@@ -3,3 +3,7 @@ _build
 *.merlin
 _opam
 
+
+# Anki add-on build output
+*.ankiaddon
+__pycache__/

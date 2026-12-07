@@ -1,0 +1,9 @@
+{
+  "api_key": "",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "replace_deck_click": true,
+  "working_set_size": 4,
+  "send_images": true,
+  "skill_path": ""
+}

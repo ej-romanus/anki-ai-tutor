@@ -9,6 +9,10 @@ with instructions for the agent.
 - **socratic-tutor** — turns an LLM into a strict personal tutor that teaches a
   topic of your choice using the Socratic method: a diagnostic, a skill map with
   levels 0-5, one question at a time, spaced review, and a final assessment.
+- **anki-socratic** (an Anki add-on, not a skill) — click a deck in Anki and
+  get questioned with the socratic-tutor skill instead of flipping cards;
+  each card is graded from your answers and the grade updates FSRS. See
+  [anki-socratic/README.md](anki-socratic/README.md).
 
 ## How to use
 
