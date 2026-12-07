@@ -8,6 +8,8 @@ what you actually said, and that grade is passed to Anki's own scheduler.
 FSRS updates, the review is logged, and it syncs to AnkiWeb, exactly as if
 you had pressed the button yourself.
 
+![The session window](preview.png)
+
 It works alongside deck-list themes such as Onigiri: you keep your deck
 list, and only what happens when you click a deck changes.
 
