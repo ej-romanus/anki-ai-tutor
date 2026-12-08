@@ -93,7 +93,7 @@ def test_source_store():
         assert store.remove(1, pdf["id"]) and not store.remove(1, pdf["id"])
         assert not os.path.exists(os.path.join(tmp, "src", "1", pdf["file"]))
         assert store.list(2) == [] and len(store.for_decks([1, 2])) == 5
-        assert set(SRC.public(t)) == {"id", "deck_id", "name", "kind", "size", "chars", "url", "added"}
+        assert set(SRC.public(t)) == {"id", "deck_id", "name", "kind", "size", "chars", "url", "added", "media"}
 
 
 def test_add_cards_and_mutations():
@@ -323,3 +323,80 @@ if __name__ == "__main__":
     test_grade_payload_and_mutations()
     test_phone_make_route()
     print("all tests passed")
+
+
+def test_recordings_are_transcribed():
+    from addon import transcribe as T
+    from addon.maker import MakeService
+
+    class FakeTranscriber:
+        def __init__(self, problem=""):
+            self._problem, self.calls = problem, []
+
+        def problem(self):
+            return self._problem
+
+        def transcribe(self, path, terms, stage, label=""):
+            self.calls.append((os.path.splitext(path)[1], open(path, "rb").read(), label, list(terms)))
+            stage(f"Transcribing {label}… 50%")
+            if label.startswith("silent"):
+                raise T.TranscribeError(f"No speech was heard in {label}.")
+            return "Enzymes have an active sight. The substrait binds there."
+
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        store = SRC.SourceStore(os.path.join(tmp, "src"))
+        fake = FakeTranscriber()
+        picked: list = []
+        svc = MakeService(lambda: col, store, run_now, lambda: (None, ""), pick_files=lambda done: picked.append(done),
+                          transcriber=fake, deck_terms=lambda d: ["substrate", "enzymes"])
+        # an upload (the phone, or a dropped file) becomes a job
+        r = svc.handle("add_file", {"deck_id": did, "name": "Lecture 3.m4a", "data": base64.b64encode(b"audio").decode()})
+        job = svc.handle("job", {"id": r["job"]})
+        assert job["status"] == "done", job
+        [src] = job["result"]["sources"]
+        assert src["name"] == "Lecture 3.m4a" and src["kind"] == "text" and src["media"] == "audio"
+        # the deck's spelling is put back
+        assert store.read(store.list(did)[0]).decode() == "Enzymes have an active sight. The substrate binds there."
+        assert fake.calls[0][:3] == (".m4a", b"audio", "Lecture 3.m4a")
+
+        # the desktop picker: plain files at once, recordings in the background
+        with open(os.path.join(tmp, "notes.txt"), "w") as f:
+            f.write("Q10 is about 2.")
+        for name in ("class.mov", "silent.wav"):
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(b"x")
+        jid = svc.handle("pick_files", {"deck_id": did})["job"]
+        picked[0]([os.path.join(tmp, n) for n in ("notes.txt", "class.mov", "silent.wav")])
+        out = svc.handle("job", {"id": jid})
+        assert out["status"] == "done"
+        assert [s.get("media") for s in out["result"]["sources"]] == ["audio", None, "video"]
+        assert out["result"]["errors"] == ["No speech was heard in silent.wav."]
+
+        # where transcription can't run, say why and add nothing
+        off = MakeService(lambda: col, store, run_now, lambda: (None, ""), transcriber=FakeTranscriber("Needs a Mac."))
+        assert off.handle("add_file", {"deck_id": did, "name": "a.mp3", "data": "eA=="}) == {"error": "Needs a Mac."}
+        assert "transcribed first" in str(_raises(lambda: store.add_file(did, "a.mp3", b"x")))
+        col.close()
+
+
+def _raises(fn):
+    try:
+        fn()
+    except Exception as e:
+        return e
+    raise AssertionError("expected an error")
+
+
+def test_transcript_spelling():
+    from addon import transcribe as T
+
+    terms = T.vocabulary(["Protein synthesis happens on ribosomes in the cytoplasm.",
+                          "Mitochondria: the Krebs cycle; glycolysis in the cytoplasm", "Purkinje fibres"])
+    assert terms[0] == "cytoplasm" and "Purkinje" in terms and "synthesis" in terms
+    english = frozenset({"happens", "carry", "aerobic", "respiration", "matrix", "fibres", "mitochondrion"})
+    said = "Mittachondria carry out aerobic respiration, glycolisis in the sitopasm. Proteins and a ribosome. Perkinje fibres. The mitochondrion."
+    assert T.correct(said, terms, english) == (
+        "Mitochondria carry out aerobic respiration, glycolysis in the cytoplasm. Proteins and a ribosome. Purkinje fibres. The mitochondrion.")
+    assert T.correct("anything", [], english) == "anything"
+    assert T.media_kind("A.MP4") == "video" and T.media_kind("a.m4a") == "audio" and T.media_kind("a.pdf") is None

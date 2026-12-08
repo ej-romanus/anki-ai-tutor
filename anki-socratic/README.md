@@ -74,7 +74,8 @@ the session's "Sources & make cards…" link, or the phone's deck list)
 opens a page where you:
 
 1. Add sources to a deck: files (PDF, Word, PowerPoint, Excel, text,
-   Markdown, HTML, CSV/JSON, images), a link to a web page or PDF, or
+   Markdown, HTML, CSV/JSON, images), lecture recordings (audio or video,
+   transcribed on your Mac, see below), a link to a web page or PDF, or
    pasted text. They are kept per deck in the add-on's `user_files`.
 2. Say what the cards should cover (optional if you tick sources) and
    whether Claude may use the internet. With no sources and the internet
@@ -90,6 +91,26 @@ opens a page where you:
    type (Front, Answer, Elaboration, Visual, Mnemonic, Hook, Source), with
    tags for level, card type, cluster and sibling group that the tutor
    reads. It questions you on one sibling per session.
+
+### Speaking and recordings
+
+On a Mac with macOS 26 or later, speech is turned into text on the Mac
+itself, by Apple's on-device speech recognition: nothing is uploaded, and
+it costs nothing.
+
+- **Speak an answer:** the mic beside Send in the session window. Click,
+  talk, click again (or press Esc); the words appear in the box for you to
+  check before sending. On the phone, use the keyboard's own dictation.
+- **Recordings as sources:** add audio (m4a, mp3, wav, aiff, aac, caf, flac)
+  or video (mp4, mov, m4v) on the Make flashcards page. The transcript is
+  kept, labelled Audio or Video, and used like any other source.
+
+The recogniser doesn't know biology, so afterwards a word that isn't
+English and sounds almost like a term on your cards is replaced by that
+term ("sitopasm" → "cytoplasm"). The small Swift helper that calls the
+recogniser (`addon/transcribe/Transcribe.swift`) is compiled the first
+time it's needed; that needs Apple's command line tools
+(`xcode-select --install`).
 
 ![Image occlusion: the tutor has covered a diagram's labels](preview-diagram.png)
 
@@ -166,7 +187,8 @@ other way round.
 - Tools > Socratic Review: start on the current deck, set up your phone,
   turn deck-click replacement on or off, open the settings.
 - A deck's gear menu and its overview screen also have a "Socratic" entry.
-- In the session: Enter sends, Shift+Enter makes a new line, Esc ends.
+- In the session: Enter sends, Shift+Enter makes a new line, the mic
+  speaks an answer, Esc ends (or stops the mic while it's listening).
   "just tell me" or "skip" gets an explanation (and an Again). "Switch to
   flashcards" leaves for the normal reviewer.
 
@@ -191,7 +213,8 @@ different SKILL.md.
 | `addon/maker.py`, `addon/make_window.py` | The "Make flashcards" page's API (shared with the phone) and its window |
 | `addon/claude.py` | Small Messages API client on the standard library |
 | `addon/claude_code.py` | Runs a turn through the local `claude` CLI and returns its JSON reply |
-| `addon/window.py` | The session window |
+| `addon/window.py`, `addon/dictate.py` | The session window, and its microphone |
+| `addon/transcribe.py`, `addon/transcribe/` | Speech to text on the Mac (a Swift helper around Apple's SpeechAnalyzer), and putting subject terms right |
 | `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |
 | `addon/web/` | HTML, CSS and JS for the window and the phone page; `qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) |
 | `tests/` | Headless tests against a real Anki collection |

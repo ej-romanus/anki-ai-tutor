@@ -27,7 +27,7 @@ from aqt.deckbrowser import DeckBrowser
 from aqt.qt import QAction, QApplication, QFileDialog, QInputDialog, QLineEdit, QMenu, Qt
 from aqt.utils import showWarning, tooltip
 
-from . import generator, prompt
+from . import generator, prompt, transcribe
 from .claude import ClaudeClient
 from .claude_code import ClaudeCodeRunner, find_claude
 from .controller import Controller
@@ -181,7 +181,7 @@ def open_session(deck_id: int) -> None:
         return
     from .window import show_window
 
-    show_window(ctrl, command)
+    show_window(ctrl, command, terms=lambda: ctrl.vocabulary() + deck_terms(ctrl.deck_id))
 
 
 def command(ctrl: Controller, name: str, arg: Any) -> Optional[str]:
@@ -298,6 +298,34 @@ def _cards_added(deck_id: int, n: int) -> None:
         mw.overview.refresh()
 
 
+_terms_cache: dict[int, tuple[float, list[str]]] = {}
+
+
+def deck_terms(deck_id: int) -> list[str]:
+    """The longer words in a deck's notes (and its subdecks'), so transcripts
+    spell the subject's terms the way the cards do. Main thread."""
+    import html as htmlmod
+    import re
+
+    from anki.utils import ids2str
+
+    hit = _terms_cache.get(deck_id)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    if mw.col is None:
+        return []
+    try:
+        dids = mw.col.decks.deck_and_child_ids(deck_id)
+        nids = mw.col.find_notes(f"did:{','.join(str(d) for d in dids)}")[:5000]
+        fields = mw.col.db.list(f"select flds from notes where id in {ids2str(nids)}") if nids else []
+    except Exception:
+        return []
+    texts = (htmlmod.unescape(re.sub(r"<[^>]+>|\x1f|\[sound:[^]]*\]", " ", f)) for f in fields)
+    terms = transcribe.vocabulary(texts)
+    _terms_cache[deck_id] = (time.time(), terms)
+    return terms
+
+
 def _pick_files(done: Callable[[list[str]], None]) -> None:
     def ask() -> None:
         from .make_window import _open as win
@@ -318,6 +346,8 @@ MAKER = MakeService(
     on_cards_added=_cards_added,
     pick_files=_pick_files,
     web_default=lambda: answer_mode() == "web",
+    transcriber=transcribe.shared(),
+    deck_terms=deck_terms,
 )
 
 

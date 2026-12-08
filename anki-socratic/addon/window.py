@@ -12,6 +12,7 @@ from aqt.utils import restoreGeom, saveGeom
 from aqt.webview import AnkiWebView
 
 from .controller import Controller, Event
+from .dictate import Dictation
 
 ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(ADDON_DIR, "web")
@@ -34,10 +35,18 @@ def theme_css() -> str:
 
 
 class TutorWindow(QDialog):
-    def __init__(self, ctrl: Controller, on_command: Callable[[Controller, str, Any], Optional[str]]) -> None:
+    def __init__(self, ctrl: Controller, on_command: Callable[[Controller, str, Any], Optional[str]],
+                 terms: Optional[Callable[[], list[str]]] = None) -> None:
         super().__init__(mw, Qt.WindowType.Window)
         self.ctrl = ctrl
         self.on_command = on_command
+        self.dictation = Dictation(
+            self,
+            terms or ctrl.vocabulary,
+            on_state=lambda state: self.web.eval(f"tutor.micState({json.dumps(state)})"),
+            on_text=lambda text: self.web.eval(f"tutor.dictated({json.dumps(text)})"),
+            on_error=lambda msg: self.web.eval(f"tutor.micState('idle'); tutor.notice({json.dumps(msg)}, true)"),
+        )
         self.closed = False
         self.subscribed = False
 
@@ -63,6 +72,9 @@ class TutorWindow(QDialog):
     def _subscribe(self) -> None:
         if not self.subscribed and not self.closed:
             self.subscribed = True
+            if Dictation.available():
+                self.web.eval("tutor.enableMic()")
+                Dictation.prepare()
             self.ctrl.subscribe(self._on_event)
 
     # -- session -> page -----------------------------------------------------
@@ -87,6 +99,9 @@ class TutorWindow(QDialog):
         if name == "end":
             self.close()
             return None
+        if name == "mic":
+            self.dictation.toggle()
+            return None
         error = self.on_command(self.ctrl, name, json.loads(arg) if arg else None)
         if error:
             self.web.eval(f"tutor.notice({json.dumps(error)}, true)")
@@ -98,6 +113,7 @@ class TutorWindow(QDialog):
         if not self.closed:
             self.closed = True
             self.ctrl.unsubscribe(self._on_event)
+            self.dictation.close()
             saveGeom(self, GEOM_KEY)
             self.web.cleanup()
             _forget(self)
@@ -118,7 +134,8 @@ def _forget(win: TutorWindow) -> None:
         _open = None
 
 
-def show_window(ctrl: Controller, on_command: Callable[[Controller, str, Any], Optional[str]]) -> None:
+def show_window(ctrl: Controller, on_command: Callable[[Controller, str, Any], Optional[str]],
+                terms: Optional[Callable[[], list[str]]] = None) -> None:
     """Show the session's window, reusing it if it is already open."""
     global _open
     if _open is not None and not _open.closed:
@@ -127,5 +144,5 @@ def show_window(ctrl: Controller, on_command: Callable[[Controller, str, Any], O
             _open.activateWindow()
             return
         _open.close()
-    _open = TutorWindow(ctrl, on_command)
+    _open = TutorWindow(ctrl, on_command, terms)
     _open.show()

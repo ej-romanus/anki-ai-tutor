@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const KIND = { pdf: "PDF", image: "Image", text: "Text", data: "Data" };
+  const KIND = { pdf: "PDF", image: "Image", text: "Text", data: "Data", audio: "Audio", video: "Video" };
 
   let deckId = null;
   let sources = [];
@@ -40,7 +40,7 @@
     $("mkSources").innerHTML = sources.length
       ? sources.map((s) => `<li>
           <label><input type="checkbox" data-src="${esc(s.id)}" ${unticked.has(s.id) ? "" : "checked"}>
-          <span class="kind k-${esc(s.kind)}">${KIND[s.kind] || esc(s.kind)}</span>
+          <span class="kind k-${esc(s.media || s.kind)}">${KIND[s.media || s.kind] || esc(s.kind)}</span>
           <span class="nm" title="${esc(s.url || s.name)}">${esc(s.name)}</span></label>
           <span class="sz">${esc(size(s))}</span>
           <button class="x" data-remove="${esc(s.id)}" title="Remove" aria-label="Remove ${esc(s.name)}">×</button></li>`).join("")
@@ -111,10 +111,11 @@
       try { data = await readFile(f); } catch (e) { status("mkSrcStatus", "Couldn't read " + f.name, true); continue; }
       const r = await call("add_file", { deck_id: deckId, name: f.name, data });
       if (r.error) { status("mkSrcStatus", r.error, true); return; }
+      if (r.job) { await afterSourceJob(r); continue; }  // a recording, being transcribed
       sources = r.sources || sources;
       renderSources();
     }
-    status("mkSrcStatus", "");
+    if (!$("mkSrcStatus").classList.contains("err")) status("mkSrcStatus", "");
   }
 
   function options() {
