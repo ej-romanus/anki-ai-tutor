@@ -47,6 +47,30 @@ MAX_IMAGE_BYTES = 3_000_000
 MAX_TOOL_ROUNDS = 6  # model calls in a row without the student speaking
 MAX_MASKS = 30
 MASK_PAD = 4  # pixels added round each box the tutor draws, in its own image space
+MASK_GAP = 2  # pixels kept between two boxes that would otherwise overlap
+
+
+def separate_boxes(boxes: list[list[float]], gap: float = MASK_GAP) -> list[list[float]]:
+    """Make boxes ([x0, y0, x1, y1, ...]) stop overlapping. Labels set close
+    together (one above the other, or side by side) get boxes that run into
+    each other, which hides one box's tag under the other. Each pair that
+    overlaps, or comes within `gap`, is split down the middle of the
+    overlap, across whichever direction it is thinner in. Boxes only ever
+    shrink, so one pass is enough; a box left too small is dropped."""
+    out = [list(b) for b in boxes]
+    for i in range(len(out)):
+        for j in range(i + 1, len(out)):
+            a, b = out[i], out[j]
+            ox = min(a[2], b[2]) - max(a[0], b[0])
+            oy = min(a[3], b[3]) - max(a[1], b[1])
+            if ox <= -gap or oy <= -gap:
+                continue
+            axis = 1 if oy <= ox else 0
+            lo, hi = (a, b) if a[axis] + a[axis + 2] <= b[axis] + b[axis + 2] else (b, a)
+            mid = (max(a[axis], b[axis]) + min(a[axis + 2], b[axis + 2])) / 2
+            lo[axis + 2] = min(lo[axis + 2], mid - gap / 2)
+            hi[axis] = max(hi[axis], mid + gap / 2)
+    return [b for b in out if b[2] - b[0] >= 2 and b[3] - b[1] >= 2]
 
 
 # ---------------------------------------------------------------------------
@@ -489,7 +513,8 @@ class TutorSession:
         if not dims:
             return [], f"The size of {name} is unknown, so parts of it can't be covered. Show it uncovered."
         w, h = dims
-        masks: list[dict[str, Any]] = []
+        rects: list[list[float]] = []
+        labels: list[str] = []
         for b in boxes[:MAX_MASKS]:
             if not isinstance(b, dict):
                 continue
@@ -502,10 +527,14 @@ class TutorSession:
             x1, y1 = min(float(w), x + bw + MASK_PAD), min(float(h), y + bh + MASK_PAD)
             if x1 - x0 < 2 or y1 - y0 < 2:
                 continue
+            rects.append([x0, y0, x1, y1, len(labels)])
+            labels.append(str(b.get("label") or "")[:12])
+        masks: list[dict[str, Any]] = []
+        for x0, y0, x1, y1, i in separate_boxes(rects):
             masks.append({
                 "x": round(x0 / w, 5), "y": round(y0 / h, 5),
                 "w": round((x1 - x0) / w, 5), "h": round((y1 - y0) / h, 5),
-                "label": str(b.get("label") or "")[:12],
+                "label": labels[int(i)],
             })
         if not masks:
             return [], f"None of the boxes fall inside {name} ({w}×{h} px)."
