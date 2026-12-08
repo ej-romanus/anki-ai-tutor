@@ -41,6 +41,7 @@ class TutorWindow(QDialog):
             self.client = ClaudeClient(engine["api_key"])
             self.session = TutorSession(mw.col, deck_id, settings, notes)
         self.closed = False
+        self.started = False
         self.busy = False
         self.graded_any = False
 
@@ -59,6 +60,9 @@ class TutorWindow(QDialog):
             context=self,
         )
         restoreGeom(self, GEOM_KEY, default_size=(1100, 760))
+        # Backup for the page's "ready" signal: this runs once the page has
+        # loaded (Anki queues it until then).
+        self.web.evalWithCallback("1", lambda _: self._start())
 
     # -- page -> python ------------------------------------------------------
 
@@ -89,6 +93,9 @@ class TutorWindow(QDialog):
     # -- flow ----------------------------------------------------------------
 
     def _start(self) -> None:
+        if self.started:
+            return
+        self.started = True
         try:
             has_cards = self.session.start()
         except FileNotFoundError as e:
@@ -111,6 +118,10 @@ class TutorWindow(QDialog):
     def _student_said(self, text: str) -> None:
         if self.busy:
             return
+        if not self.started:  # the page's ready signal never arrived
+            self._start()
+            if self.closed:
+                return
         self.session.add_student_message(text)
         self._call_model()
 

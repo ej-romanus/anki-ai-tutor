@@ -46,7 +46,8 @@
 
   const tutor = {
     cmd(name, arg) {
-      pycmd("tutor:" + name + (arg === undefined ? "" : ":" + JSON.stringify(arg)));
+      const msg = "tutor:" + name + (arg === undefined ? "" : ":" + JSON.stringify(arg));
+      whenBridgeReady(() => pycmd(msg));
     },
 
     init(info) {
@@ -130,6 +131,13 @@
       tutor.cmd("send", text);
     },
   };
+
+  // Anki defines pycmd only once its Qt web channel connects, which can be
+  // after DOMContentLoaded. Wait for it rather than lose the message.
+  function whenBridgeReady(fn) {
+    if (typeof pycmd === "function") fn();
+    else setTimeout(() => whenBridgeReady(fn), 30);
+  }
 
   function autosize() {
     const box = $("input");
