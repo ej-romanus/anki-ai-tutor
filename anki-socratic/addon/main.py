@@ -9,6 +9,9 @@ Entry points:
 - the "Socratic" button on a deck's overview screen
 - Tools > Socratic Review
 - a phone, through the small web server in phone.py
+
+"Make flashcards" (deck gear menu, overview screen, Tools menu, phone)
+opens the deck's sources and the card generator (maker.py).
 """
 
 from __future__ import annotations
@@ -21,16 +24,21 @@ from typing import Any, Callable, Optional
 
 from aqt import gui_hooks, mw
 from aqt.deckbrowser import DeckBrowser
-from aqt.qt import QAction, QApplication, QInputDialog, QLineEdit, QMenu, Qt
+from aqt.qt import QAction, QApplication, QFileDialog, QInputDialog, QLineEdit, QMenu, Qt
 from aqt.utils import showWarning, tooltip
 
-from .claude_code import find_claude
+from . import generator, prompt
+from .claude import ClaudeClient
+from .claude_code import ClaudeCodeRunner, find_claude
 from .controller import Controller
+from .maker import MakeService
 from .phone import PhoneServer, deck_tree
 from .session import NotesStore, Settings
+from .sources import ACCEPT, SourceStore, related_decks
 
 ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
 NOTES = NotesStore(os.path.join(ADDON_DIR, "user_files", "tutor_notes.json"))
+SOURCES = SourceStore(os.path.join(ADDON_DIR, "user_files", "sources"))
 DEFAULT_PORT = 27701
 
 _bypass_until = 0.0  # lets "Switch to flashcards" reach the normal screens
@@ -49,6 +57,20 @@ def write_config(cfg: dict[str, Any]) -> None:
     mw.addonManager.writeConfig(__package__, cfg)
 
 
+def answer_mode() -> str:
+    c = config()
+    # Before answer modes there was an on/off switch for outside sources;
+    # it is dropped from the config the first time the mode is changed.
+    if c.get("outside_sources") is False:
+        return "card"
+    return prompt.normalize_mode(c.get("answer_mode") or "web")
+
+
+def _choice(value: Any, allowed: tuple[str, ...], default: str) -> str:
+    v = str(value or "").upper()
+    return v if v in allowed else default
+
+
 def settings() -> Settings:
     c = config()
     return Settings(
@@ -57,7 +79,14 @@ def settings() -> Settings:
         working_set_size=max(1, int(c.get("working_set_size") or 4)),
         send_images=bool(c.get("send_images", True)),
         skill_path=c.get("skill_path") or "",
-        outside_sources=bool(c.get("outside_sources", True)),
+        answer_mode=answer_mode(),
+        tutor=prompt.TutorConfig(
+            tutor_style=_choice(c.get("tutor_style"), ("SOCRATIC_BALANCED", "RIGOROUS_EXAM", "FAST_REVIEW", "DEEP_CONCEPTUAL"), "SOCRATIC_BALANCED"),
+            learner_level=_choice(c.get("learner_level"), ("NOVICE", "INTERMEDIATE", "ADVANCED"), "INTERMEDIATE"),
+            ask_confidence=bool(c.get("ask_confidence", False)),
+            probe_frequency=_choice(c.get("probe_frequency"), ("ADAPTIVE", "ALWAYS", "MINIMAL"), "ADAPTIVE"),
+            deck_changes=bool(c.get("suggest_deck_changes", True)),
+        ),
     )
 
 
@@ -130,7 +159,7 @@ def get_session(deck_id: int, interactive: bool) -> tuple[Optional[Controller], 
         return None, problem
     if current is not None:
         current.end("replaced")
-    ctrl = Controller(mw.col, deck_id, chosen, settings(), NOTES, _background, on_end=_session_ended)
+    ctrl = Controller(mw.col, deck_id, chosen, settings(), NOTES, _background, on_end=_session_ended, sources=SOURCES)
     problem = ctrl.start() or ""
     if problem:
         return None, problem
@@ -161,12 +190,17 @@ def command(ctrl: Controller, name: str, arg: Any) -> Optional[str]:
         return "This session has ended."
     if name == "send":
         return ctrl.student_said(str(arg or ""))
-    if name == "outside":
-        on = bool(arg)
-        ctrl.set_outside(on)
+    if name == "mode":
+        ctrl.set_mode(str(arg or ""))
         cfg = config()
-        cfg["outside_sources"] = on
+        cfg["answer_mode"] = ctrl.mode
+        cfg.pop("outside_sources", None)
         write_config(cfg)
+        return None
+    if name == "mutation":
+        return ctrl.apply_mutation(str(arg or ""))
+    if name == "make":  # the desktop window's link; the phone handles it itself
+        open_make(ctrl.deck_id)
         return None
     if name == "flashcards":
         ctrl.end("flashcards")
@@ -237,6 +271,68 @@ def _intercept_on() -> bool:
     return bool(config().get("replace_deck_click", True))
 
 
+# -- making flashcards -------------------------------------------------------------
+
+
+def _structured_call() -> tuple[Optional[generator.Call], str]:
+    """How the generator reaches Claude: the same engine as tutoring."""
+    chosen, problem = engine(interactive=False)
+    if chosen is None:
+        return None, problem
+    s = settings()
+    if chosen["kind"] == "claude_code":
+        return generator.claude_code_call(ClaudeCodeRunner(chosen["binary"], s.model, chosen["workdir"])), ""
+    return generator.api_call(ClaudeClient(chosen["api_key"], timeout=600.0), s.model, s.effort), ""
+
+
+def _sources_changed(deck_id: int) -> None:
+    if current is not None and not current.ended and mw.col is not None:
+        if deck_id in related_decks(mw.col, current.deck_id):
+            current.sources_changed()
+
+
+def _cards_added(deck_id: int, n: int) -> None:
+    if mw.state == "deckBrowser":
+        mw.deckBrowser.refresh()
+    elif mw.state == "overview":
+        mw.overview.refresh()
+
+
+def _pick_files(done: Callable[[list[str]], None]) -> None:
+    def ask() -> None:
+        from .make_window import _open as win
+
+        patterns = " ".join("*" + e for e in ACCEPT)
+        paths, _ = QFileDialog.getOpenFileNames(win or mw, "Add sources", "", f"Sources ({patterns});;All files (*)")
+        done(list(paths))
+
+    mw.progress.single_shot(0, ask)
+
+
+MAKER = MakeService(
+    col=lambda: mw.col,
+    store=SOURCES,
+    background=lambda task, on_done: _background(task, on_done),
+    caller=_structured_call,
+    on_sources_changed=_sources_changed,
+    on_cards_added=_cards_added,
+    pick_files=_pick_files,
+    web_default=lambda: answer_mode() == "web",
+)
+
+
+def make_api(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    return MAKER.handle(name, args if isinstance(args, dict) else {})
+
+
+def open_make(deck_id: Optional[int] = None) -> None:
+    if mw.col is None:
+        return
+    from .make_window import show_make
+
+    show_make(deck_id, make_api)
+
+
 # -- phone ----------------------------------------------------------------------
 
 
@@ -285,6 +381,9 @@ class PhoneBackend:
 
     def command(self, ctrl: Controller, name: str, arg: Any) -> Optional[str]:
         return self._on_main(lambda: command(ctrl, name, arg))
+
+    def make(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        return self._on_main(lambda: make_api(name, args), timeout=60.0)
 
     def media_path(self, name: str) -> Optional[str]:
         base = os.path.basename(name)
@@ -402,14 +501,20 @@ def on_state_change(new_state: str, old_state: str) -> None:
 def on_deck_options_menu(menu: QMenu, deck_id: int) -> None:
     action = menu.addAction("Socratic review")
     action.triggered.connect(lambda: open_session(deck_id))
+    make = menu.addAction("Make flashcards…")
+    make.triggered.connect(lambda: open_make(deck_id))
 
 
 def on_overview_bottom(link_handler: Callable[[str], bool], links: list[list[str]]) -> Callable[[str], bool]:
     links.append(["", "socratic", "Socratic"])
+    links.append(["", "socratic_make", "Make cards"])
 
     def handler(url: str) -> bool:
         if url == "socratic":
             open_session(mw.col.decks.get_current_id())
+            return False
+        if url == "socratic_make":
+            open_make(mw.col.decks.get_current_id())
             return False
         return link_handler(url)
 
@@ -421,6 +526,10 @@ def setup_menu() -> None:
     open_action = QAction("Question me on the current deck", mw)
     open_action.triggered.connect(lambda: open_session(mw.col.decks.get_current_id()))
     menu.addAction(open_action)
+
+    make_action = QAction("Make flashcards…", mw)
+    make_action.triggered.connect(lambda: open_make(mw.col.decks.get_current_id() if mw.col else None))
+    menu.addAction(make_action)
 
     phone_action = QAction("Use on your phone…", mw)
     phone_action.triggered.connect(show_phone_dialog)

@@ -71,9 +71,22 @@ body.phone {
 .phone .counts .n { font-size: 15px; }
 .phone .counts .k { display: none; }
 
-.phone .setting { grid-column: 1 / -1; grid-row: 3; }
-.phone .switch { font-size: 13px; align-items: center; }
-.phone .switch small { display: none; }
+.phone .setting { grid-column: 1 / -1; grid-row: 3; display: flex; align-items: center; gap: 10px; }
+.phone .setting .seg { flex: 1; }
+.phone .setting .seg button { padding: 5px 2px; font-size: 12.5px; }
+.phone .setting .mode-note { display: none; }
+.phone .setting .link { white-space: nowrap; font-size: 12.5px; }
+
+/* Make flashcards */
+.make-view {
+  height: 100dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+}
+.phone .make { padding: 12px 14px 40px; }
+.phone .make textarea, .phone .make input, .phone .make select { font-size: 16px; }
+.phone .mk-deck { width: 100%; }
+.phone .mk-deck select { flex: 1; max-width: none; }
+.make-open { display: block; width: 100%; margin-top: 12px; text-align: center; padding: 11px; font-size: 15px; background: var(--panel); }
 
 .phone .log { padding: 18px 0 12px; -webkit-overflow-scrolling: touch; }
 .phone .col { padding: 0 14px; }

@@ -31,6 +31,7 @@ from anki.scheduler.v3 import CardAnswer, QueuedCards
 from . import prompt
 from .claude import supports_server_fallbacks
 from .images import seen_size
+from .sources import SourceStore, related_decks
 
 RATINGS = {
     "again": CardAnswer.AGAIN,
@@ -94,22 +95,36 @@ _ANSWER_SPLIT = re.compile(r"(?is)<hr[^>]*id=[\"']?answer[\"']?[^>]*>")
 @dataclass
 class CardSnapshot:
     cid: int
-    status: str  # new / learning / review
+    status: str  # new / learning / review / practice
     front: str
     back: str
     front_images: list[str]
     back_images: list[str]
     deck: str
+    tags: list[str] = field(default_factory=list)
+    lapses: int = 0
+    stability: Optional[float] = None  # FSRS stability in days, once reviewed
 
     @property
     def images(self) -> list[str]:
         return self.front_images + self.back_images
 
+    @property
+    def sibling(self) -> str:
+        return next((t.split("::", 1)[1].lower() for t in self.tags if t.lower().startswith("sibling::")), "")
+
     def as_text(self) -> str:
-        return (
-            f'<card id="{self.cid}" status="{self.status}" deck="{html.escape(self.deck)}">\n'
-            f"<front>\n{self.front}\n</front>\n<back>\n{self.back}\n</back>\n</card>"
-        )
+        attrs = f'id="{self.cid}" status="{self.status}" deck="{html.escape(self.deck)}" lapses="{self.lapses}"'
+        if self.stability is not None:
+            attrs += f' stability_days="{self.stability:.1f}"'
+        if self.tags:
+            attrs += f' tags="{html.escape(" ".join(self.tags[:20]))}"'
+        return f"<card {attrs}>\n<front>\n{self.front}\n</front>\n<back>\n{self.back}\n</back>\n</card>"
+
+
+# Fields of the app's own note type (cards.py), labelled for the tutor.
+_LABELLED_FIELDS = [("Answer", "Answer"), ("Elaboration", "Elaboration"), ("Visual", "Visual"),
+                    ("Mnemonic", "Memory aid"), ("Hook", "Hook"), ("Source", "Source")]
 
 
 def snapshot_card(col: Collection, card: Card, status: str) -> CardSnapshot:
@@ -119,14 +134,29 @@ def snapshot_card(col: Collection, card: Card, status: str) -> CardSnapshot:
     back_html = parts[1] if len(parts) == 2 else a_html
     deck = col.decks.name(card.current_deck_id())
     front_images = image_names(q_html)
+    note = card.note()
+    back = html_to_text(back_html)
+    names = set(note.keys())
+    if {"Answer", "Elaboration"} <= names:  # made by this app: label the parts
+        parts = [f"{label}: {html_to_text(note[f])}" for f, label in _LABELLED_FIELDS if f in names and note[f].strip()]
+        back = "\n".join(parts) or back
+    stability = None
+    try:
+        if card.memory_state is not None:
+            stability = float(card.memory_state.stability)
+    except (AttributeError, TypeError, ValueError):
+        pass
     return CardSnapshot(
         cid=card.id,
         status=status,
         front=html_to_text(q_html),
-        back=html_to_text(back_html),
+        back=back,
         front_images=front_images,
         back_images=[n for n in image_names(back_html) if n not in front_images],
         deck=deck,
+        tags=list(note.tags),
+        lapses=int(card.lapses or 0),
+        stability=stability,
     )
 
 
@@ -149,6 +179,50 @@ def _text_and_sources(content: list[dict[str, Any]]) -> tuple[str, list[dict[str
     return text, [{"url": u, "title": t} for u, t in sources.items()]
 
 
+def clean_details(d: dict[str, Any]) -> dict[str, Any]:
+    """The method's anki_update fields from a grade, checked and trimmed:
+    they are shown to the student and mutations may become Anki notes."""
+    out: dict[str, Any] = {}
+    if d.get("diagnosis") in prompt.DIAGNOSES:
+        out["diagnosis"] = d["diagnosis"]
+    units = []
+    for u in d.get("idea_units") or []:
+        if isinstance(u, dict) and str(u.get("unit") or "").strip():
+            status = str(u.get("status") or u.get("turn1_status") or "").upper()
+            units.append({"unit": str(u["unit"]).strip()[:200], "status": status if status in prompt.UNIT_STATUSES else "MISS"})
+    if units:
+        out["idea_units"] = units[:6]
+    try:
+        out["hints_used"] = max(0, int(d.get("hints_used") or 0))
+    except (TypeError, ValueError):
+        out["hints_used"] = 0
+    if isinstance(d.get("understanding_verified"), bool):
+        out["understanding_verified"] = d["understanding_verified"]
+    if d.get("confidence") in prompt.CALIBRATIONS:
+        out["confidence"] = d["confidence"]
+    muts = []
+    for m in d.get("mutations") or []:
+        if not isinstance(m, dict) or m.get("action") not in prompt.MUTATIONS:
+            continue
+        cards = []
+        for c in m.get("cards") or []:
+            if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("answer") or "").strip():
+                mode = c.get("retrieval_mode") if c.get("retrieval_mode") in prompt.RETRIEVAL_MODES else "covert"
+                cards.append({"front": str(c["front"]).strip()[:1000], "answer": str(c["answer"]).strip()[:600],
+                              "elaboration": str(c.get("elaboration") or "").strip()[:1500], "retrieval_mode": mode,
+                              "interleave_cluster": str(c.get("interleave_cluster") or "").strip()[:60]})
+        action = m["action"]
+        hook = str(m.get("hook") or "").strip()[:600]
+        if action in prompt.CARD_MAKING and not cards:
+            continue
+        if action == "APPEND_LEARNER_HOOK" and not hook:
+            continue
+        muts.append({"action": action, "reason": str(m.get("reason") or "").strip()[:300], "hook": hook, "cards": cards[:4]})
+    if muts:
+        out["mutations"] = muts[:4]
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Session state
 
@@ -164,6 +238,7 @@ class GradeEvent:
     applied: bool  # False in practice mode
     front_images: list[str] = field(default_factory=list)
     back_images: list[str] = field(default_factory=list)
+    details: dict[str, Any] = field(default_factory=dict)  # the rest of the method's anki_update record
 
 
 @dataclass
@@ -184,7 +259,8 @@ class Settings:
     send_images: bool = True
     skill_path: str = ""
     max_tokens: int = 16000
-    outside_sources: bool = True  # own knowledge beyond the cards, and web search
+    answer_mode: str = "web"  # card / sources / web: what the tutor may use besides the card
+    tutor: prompt.TutorConfig = field(default_factory=prompt.TutorConfig)
 
 
 class NotesStore:
@@ -215,8 +291,10 @@ class NotesStore:
 
 
 class TutorSession:
-    def __init__(self, col: Collection, deck_id: int, settings: Settings, notes: NotesStore) -> None:
+    def __init__(self, col: Collection, deck_id: int, settings: Settings, notes: NotesStore,
+                 sources: Optional[SourceStore] = None) -> None:
         self.col = col
+        self.sources = sources
         self.deck_id = deck_id
         self.settings = settings
         self.notes = notes
@@ -232,14 +310,48 @@ class TutorSession:
         self.snaps: dict[int, CardSnapshot] = {}  # every card seen this session
         self.image_dims: dict[str, tuple[int, int]] = {}  # size the tutor sees each image at
         self.shown: set[tuple[Any, ...]] = set()
+        self.siblings: set[str] = set()  # sibling groups already asked this session
+        self.sources_sent = False
         self.base_system = prompt.build_system_prompt(
-            prompt.load_skill(settings.skill_path), self.deck_name, notes.get(deck_id)
+            prompt.load_skill(settings.skill_path), self.deck_name, notes.get(deck_id), settings.tutor
         )
 
     @property
     def system(self) -> str:
-        """Rebuilt each turn, since the student can switch outside sources on or off."""
-        return self.base_system + "\n\n" + prompt.sources_section(self.settings.outside_sources)
+        """Rebuilt each turn, since the student can change the answer mode."""
+        mode = prompt.normalize_mode(self.settings.answer_mode)
+        return self.base_system + "\n\n" + prompt.answer_mode_section(mode, bool(self.deck_sources()))
+
+    @property
+    def web(self) -> bool:
+        return prompt.normalize_mode(self.settings.answer_mode) == "web"
+
+    # -- the student's sources -------------------------------------------------
+
+    def deck_sources(self) -> list[dict[str, Any]]:
+        if self.sources is None:
+            return []
+        if not hasattr(self, "_deck_sources"):
+            self._deck_sources = self.sources.for_decks(related_decks(self.col, self.deck_id))
+        return self._deck_sources
+
+    def refresh_sources(self) -> None:
+        """The student added or removed sources: send them again if in use."""
+        self.__dict__.pop("_deck_sources", None)
+        self.sources_sent = False
+
+    def source_blocks(self) -> list[dict[str, Any]]:
+        """The deck's sources, once per session, when the answer mode uses them."""
+        if self.sources_sent or prompt.normalize_mode(self.settings.answer_mode) == "card":
+            return []
+        entries = self.deck_sources()
+        if not entries or self.sources is None:
+            return []
+        self.sources_sent = True
+        blocks, skipped = self.sources.blocks(entries)
+        if skipped:
+            blocks.append({"type": "text", "text": "(Left out because they were too large to send: " + ", ".join(skipped) + ".)"})
+        return blocks
 
     # -- cards ---------------------------------------------------------------
 
@@ -254,6 +366,8 @@ class TutorSession:
     def _take(self, card: Card, status: str) -> CardSnapshot:
         card.start_timer()
         snap = snapshot_card(self.col, card, status)
+        if snap.sibling:
+            self.siblings.add(snap.sibling)
         self.working[card.id] = snap
         self.snaps[card.id] = snap
         self.cards[card.id] = card
@@ -278,9 +392,10 @@ class TutorSession:
                 continue
             card = self.col.get_card(cid)
             status = QUEUE_NAMES.get(qc.queue, "review")
-            # A card failed a minute ago is back in learning; ask other cards
-            # first so it isn't re-asked straight away.
-            if now - self.graded_at.get(cid, 0) < 180:
+            # A card failed a minute ago is back in learning, and a sibling of
+            # a card already asked would give itself away (the method's sibling
+            # burying); ask other cards first.
+            if now - self.graded_at.get(cid, 0) < 180 or self._sibling_seen(card):
                 recent.append((card, status))
                 continue
             added.append(self._take(card, status))
@@ -290,6 +405,10 @@ class TutorSession:
             for card, status in recent[:need]:
                 added.append(self._take(card, status))
         return added
+
+    def _sibling_seen(self, card: Card) -> bool:
+        groups = {t.split("::", 1)[1].lower() for t in card.note().tags if t.lower().startswith("sibling::")}
+        return bool(groups & self.siblings)
 
     def _fill_practice(self, need: int) -> list[CardSnapshot]:
         dids = ",".join(str(d) for d in self.col.decks.deck_and_child_ids(self.deck_id))
@@ -450,12 +569,12 @@ class TutorSession:
         if prepared is None:
             return False
         intro, added = prepared
-        self._append_user([{"type": "text", "text": intro}] + self._card_blocks(added))
+        self._append_user(self.source_blocks() + [{"type": "text", "text": intro}] + self._card_blocks(added))
         return True
 
     def add_student_message(self, text: str) -> None:
         self.rounds_without_student = 0
-        self._append_user([{"type": "text", "text": text}])
+        self._append_user(self.source_blocks() + [{"type": "text", "text": text}])
 
     def _append_user(self, blocks: list[dict[str, Any]]) -> None:
         # Merge into a trailing user turn (e.g. after a refused reply) so roles alternate.
@@ -470,7 +589,7 @@ class TutorSession:
             "model": s.model,
             "max_tokens": s.max_tokens,
             "system": self.system,
-            "tools": prompt.TOOLS + (prompt.WEB_TOOLS if s.outside_sources else []),
+            "tools": prompt.TOOLS + (prompt.WEB_TOOLS if self.web else []),
             "messages": self.messages,
             # Automatic prompt caching: the skill, tools and the conversation so
             # far are re-read from cache each turn.
@@ -544,7 +663,8 @@ class TutorSession:
         except Exception as e:  # report to the model rather than crash the session
             return f"Tool failed: {e}", True, []
 
-    def record_grade(self, card_id: Any, rating: Any, evidence: Any) -> tuple[Optional[GradeEvent], str, list[CardSnapshot]]:
+    def record_grade(self, card_id: Any, rating: Any, evidence: Any,
+                     details: Optional[dict[str, Any]] = None) -> tuple[Optional[GradeEvent], str, list[CardSnapshot]]:
         """Grade one working-set card, answer it in Anki and top the working
         set up. Returns (event or None on error, message for the model, new cards)."""
         try:
@@ -568,7 +688,7 @@ class TutorSession:
         self.graded_at[cid] = time.time()
         self.tally[rating] += 1
         event = GradeEvent(cid, rating, str(evidence or ""), next_due, snap.front, snap.back, applied,
-                           snap.front_images, snap.back_images)
+                           snap.front_images, snap.back_images, clean_details(details or {}))
         self.history.append(event)
 
         added = self._fill_working_set()
@@ -582,7 +702,7 @@ class TutorSession:
         return event, msg, added
 
     def _grade(self, args: dict[str, Any], result: TurnResult) -> tuple[str, bool, list[dict[str, Any]]]:
-        event, msg, added = self.record_grade(args.get("card_id"), args.get("rating"), args.get("evidence"))
+        event, msg, added = self.record_grade(args.get("card_id"), args.get("rating"), args.get("evidence"), args)
         if event is None:
             return msg, True, []
         result.grades.append(event)
@@ -623,9 +743,12 @@ CC_OVERLAY = """
 You have no app tools here (any web tools you have are only for finding
 information). Every reply is a JSON object with these fields:
 
-- message: what the student sees: brief feedback and ONE question.
-- grades: the cards to record now, each with card_id, rating and evidence.
-  This is exactly what grade_card means above: same rubric, each card once,
+- message: what the student sees: at most four short sentences ending in
+  ONE question (or the State 7 debrief). Never put JSON or ratings in it.
+- grades: the cards to record now, each one the card method's anki_update
+  record exactly as grade_card describes it above: card_id, rating,
+  diagnosis, idea_units, hints_used, understanding_verified, confidence,
+  evidence (the rating rationale) and mutations. Same rules: each card once,
   only after the student has attempted it. Use an empty list otherwise.
 - notes: replacement tutor notes for this deck (what save_tutor_notes means
   above), or an empty string to leave them unchanged.
@@ -652,6 +775,7 @@ class ClaudeCodeSession(TutorSession):
         self.cc_started = False
         self.pending_app: list[str] = []
         self.pending_images: list[dict[str, Any]] = []
+        self.pending_sources: list[dict[str, Any]] = []
         self.pending_student: Optional[str] = None
 
     def start(self) -> bool:
@@ -659,6 +783,7 @@ class ClaudeCodeSession(TutorSession):
         if prepared is None:
             return False
         intro, added = prepared
+        self.pending_sources.extend(self.source_blocks())
         self.pending_app.append(intro + "\n" + self._cards_text(added))
         self.pending_images.extend(self._image_blocks(added))
         return True
@@ -668,6 +793,7 @@ class ClaudeCodeSession(TutorSession):
 
     def add_student_message(self, text: str) -> None:
         self.rounds_without_student = 0
+        self.pending_sources.extend(self.source_blocks())
         self.pending_student = text if self.pending_student is None else self.pending_student + "\n" + text
 
     def build_turn(self) -> tuple[list[dict[str, Any]], str, bool]:
@@ -679,7 +805,7 @@ class ClaudeCodeSession(TutorSession):
             parts.append("Student: " + self.pending_student)
         if not parts:
             parts.append("<anki_app>Continue.</anki_app>")
-        blocks = [{"type": "text", "text": "\n\n".join(parts)}] + self.pending_images
+        blocks = self.pending_sources + [{"type": "text", "text": "\n\n".join(parts)}] + self.pending_images
         return blocks, self.cc_session_id, self.cc_started
 
     def turn_sent(self) -> None:
@@ -687,6 +813,7 @@ class ClaudeCodeSession(TutorSession):
         self.cc_started = True
         self.pending_app = []
         self.pending_images = []
+        self.pending_sources = []
         self.pending_student = None
 
     def turn_failed(self) -> None:
@@ -731,7 +858,7 @@ class ClaudeCodeSession(TutorSession):
         for g in grades:
             if not isinstance(g, dict):
                 continue
-            event, msg, added = self.record_grade(g.get("card_id"), g.get("rating"), g.get("evidence"))
+            event, msg, added = self.record_grade(g.get("card_id"), g.get("rating"), g.get("evidence"), g)
             confirmations.append(msg)
             if event is not None:
                 result.grades.append(event)

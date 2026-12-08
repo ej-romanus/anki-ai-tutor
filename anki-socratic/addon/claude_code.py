@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from typing import Any
 
+from . import prompt
 from .claude import ClaudeError
 
 REPLY_SCHEMA = {
@@ -19,12 +20,8 @@ REPLY_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {
-                    "card_id": {"type": "integer"},
-                    "rating": {"type": "string", "enum": ["again", "hard", "good", "easy"]},
-                    "evidence": {"type": "string"},
-                },
-                "required": ["card_id", "rating", "evidence"],
+                "properties": prompt.GRADE_PROPERTIES,
+                "required": prompt.GRADE_REQUIRED,
             },
         },
         "notes": {"type": "string"},
@@ -62,7 +59,8 @@ REPLY_SCHEMA = {
     "required": ["message", "grades", "notes", "show_diagram", "sources"],
 }
 
-# Claude Code's own web tools, allowed when outside sources are on.
+# Claude Code's own web tools, allowed in the web answer mode and for
+# making cards from the internet.
 WEB_TOOLS = "WebSearch,WebFetch"
 
 # Anki is a GUI app, so on macOS it does not see the shell's PATH.
@@ -104,17 +102,34 @@ class ClaudeCodeRunner:
 
     def run(self, system: str, content: list[dict[str, Any]], session_id: str, resume: bool,
             web: bool = False) -> dict[str, Any]:
-        """One tutor turn. `content` is a user message's content blocks (text
-        and images). With `web`, the tutor may search and read web pages.
+        """One tutor turn. `content` is a user message's content blocks (text,
+        images, PDFs). With `web`, the tutor may search and read web pages.
         Returns the reply object (see REPLY_SCHEMA)."""
-        # Images need the streaming input format, which in turn needs
+        session = ["--resume", session_id] if resume else ["--session-id", session_id]
+        reply = self._invoke(system, content, REPLY_SCHEMA, web, session, self.timeout)
+        if reply is None:
+            reply = {"message": "", "grades": [], "notes": "", "sources": []}
+        return reply
+
+    def run_once(self, system: str, content: list[dict[str, Any]], schema: dict[str, Any],
+                 web: bool = False, timeout: float = 900.0) -> dict[str, Any]:
+        """A single call with no conversation (making flashcards). Returns
+        the object matching `schema`."""
+        reply = self._invoke(system, content, schema, web, ["--no-session-persistence"], timeout)
+        if reply is None:
+            raise ClaudeError("Claude Code didn't return the cards in the expected form. Try again.")
+        return reply
+
+    def _invoke(self, system: str, content: list[dict[str, Any]], schema: dict[str, Any], web: bool,
+                extra: list[str], timeout: float) -> dict[str, Any] | None:
+        # Images and PDFs need the streaming input format, which in turn needs
         # streaming output; the final line of output is the result.
         args = [
             self.binary, "-p",
             "--input-format", "stream-json",
             "--output-format", "stream-json",
             "--verbose",
-            "--json-schema", json.dumps(REPLY_SCHEMA),
+            "--json-schema", json.dumps(schema),
             "--system-prompt", system,
             "--tools", WEB_TOOLS if web else "",
             "--setting-sources", "",
@@ -123,7 +138,7 @@ class ClaudeCodeRunner:
         ]
         if web:  # -p mode refuses tools that aren't pre-approved
             args += ["--allowedTools", WEB_TOOLS]
-        args += ["--resume", session_id] if resume else ["--session-id", session_id]
+        args += extra
 
         env = {k: v for k, v in os.environ.items() if k not in _BILLING_ENV}
         env["PATH"] = os.path.dirname(self.binary) + os.pathsep + env.get("PATH", "/usr/bin:/bin")
@@ -132,7 +147,7 @@ class ClaudeCodeRunner:
             proc = subprocess.run(
                 args, input=json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n",
                 capture_output=True, text=True,
-                cwd=self.workdir, env=env, timeout=self.timeout,
+                cwd=self.workdir, env=env, timeout=timeout,
             )
         except subprocess.TimeoutExpired:
             raise ClaudeError("Claude Code took too long to answer.") from None
@@ -148,12 +163,17 @@ class ClaudeCodeRunner:
             raise ClaudeError(_explain(detail) or f"Claude Code error: {detail}")
 
         reply = out.get("structured_output")
-        if not isinstance(reply, dict):
-            try:
-                reply = json.loads(out.get("result") or "")
-            except (TypeError, ValueError):
-                reply = {"message": str(out.get("result") or ""), "grades": [], "notes": "", "sources": []}
-        return reply
+        if isinstance(reply, dict):
+            return reply
+        text = str(out.get("result") or "")
+        try:
+            reply = json.loads(text)
+            return reply if isinstance(reply, dict) else None
+        except (TypeError, ValueError):
+            pass
+        if schema is REPLY_SCHEMA and text.strip():
+            return {"message": text, "grades": [], "notes": "", "sources": []}
+        return None
 
 
 def _parse(stdout: str) -> dict[str, Any] | None:

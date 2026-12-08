@@ -7,6 +7,8 @@
   $("manifest").href = "/manifest.webmanifest?t=" + encodeURIComponent(token);
 
   let session = null;  // id of the session on screen
+  let sessionDeck = null;
+  let makeFromSession = false;
   let after = 0;       // last event seen
   let gen = 0;         // bumps whenever the view changes, to stop old poll loops
 
@@ -39,6 +41,7 @@
 
   window.tutorTransport = async (name, arg) => {
     if (!session) return;
+    if (name === "make") { showMake(sessionDeck, true); return; }
     if (name === "end") {
       if (!confirm("End this session? Your grades are already saved.")) return;
     }
@@ -52,6 +55,7 @@
   };
 
   window.tutorEnded = (ev) => {
+    if (!$("makeView").hidden) { session = null; gen++; makeFromSession = false; return; }  // don't pull the student off the make page
     const note = ev.graded ? "Session ended. Your grades are saved in Anki." : "Session ended.";
     showDecks(note);
   };
@@ -81,12 +85,14 @@
     }
   }
 
-  function openSession(id) {
+  function openSession(id, deckId) {
     session = id;
+    sessionDeck = deckId || null;
     after = 0;
     const mine = ++gen;
     tutor.reset();
     $("decksView").hidden = true;
+    $("makeView").hidden = true;
     $("sessionView").hidden = false;
     document.body.classList.add("in-session");
     poll(mine);
@@ -133,9 +139,31 @@
     }
   }
 
+  // -- make flashcards -------------------------------------------------------
+
+  window.makeTransport = (name, args) => api("/api/make", { name, args });
+
+  function showMake(deckId, fromSession) {
+    makeFromSession = !!fromSession;
+    $("decksView").hidden = true;
+    $("sessionView").hidden = true;
+    $("makeView").hidden = false;
+    $("mkBack").textContent = fromSession ? "‹ Session" : "‹ Decks";
+    window.maker.open(deckId);
+  }
+
+  window.makeClose = () => {
+    $("makeView").hidden = true;
+    if (makeFromSession && session) $("sessionView").hidden = false;  // the poll loop kept running
+    else showDecks();
+  };
+
+  $("makeOpen").addEventListener("click", () => showMake(null, false));
+
   function showDecks(note) {
     session = null;
     gen++;
+    $("makeView").hidden = true;
     $("sessionView").hidden = true;
     $("decksView").hidden = false;
     document.body.classList.remove("in-session");
@@ -152,7 +180,7 @@
       const r = await api("/api/start", { deck_id: id });
       if (r.error) { status(r.error, true); return; }
       status("");
-      openSession(r.session);
+      openSession(r.session, id);
     } catch (e) {
       status("Can't reach your Mac.", true);
     }
@@ -175,12 +203,12 @@
 
   $("resume").addEventListener("click", (e) => {
     const b = e.target.closest("[data-resume]");
-    if (b) openSession(b.dataset.resume);
+    if (b) openSession(b.dataset.resume, lastDecks && lastDecks.session ? lastDecks.session.deck_id : null);
   });
 
   // Refresh counts when coming back to the app.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !session) loadDecks();
+    if (!document.hidden && !session && $("makeView").hidden) loadDecks();
   });
 
   if (!token) status("Open this page from the link or QR code in Anki (Tools › Socratic Review › Use on your phone).", true);

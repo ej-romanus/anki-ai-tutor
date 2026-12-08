@@ -182,19 +182,32 @@ img.diagram {
 }
 .sources a:hover { color: var(--text); border-color: var(--muted); }
 
-/* Outside sources switch */
-.switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 13.5px; }
-.switch input { position: absolute; opacity: 0; pointer-events: none; }
-.switch .track {
-  flex: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line);
-  position: relative; transition: background .15s; margin-top: 1px;
+/* What the tutor may use: card / + sources / + web */
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px;
+  padding: 6px 4px; cursor: pointer; border-right: 1px solid var(--line);
 }
-.switch .track::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s;
-}
-.switch input:checked + .track { background: var(--due); }
-.switch input:checked + .track::after { transform: translateX(14px); }
-.switch input:focus-visible + .track { outline: 2px solid var(--new); outline-offset: 2px; }
-.switch .text { display: flex; flex-direction: column; }
-.switch small { color: var(--muted); font-size: 12px; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--due); color: #fff; font-weight: 600; }
+.mode-note { color: var(--muted); font-size: 12px; margin: 6px 0 4px; }
+.link { background: none; border: 0; padding: 0; color: var(--new); font: inherit; font-size: 13px; cursor: pointer; }
+
+/* Idea-unit scorecard and suggested deck changes, under a grade */
+.grade .score { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; align-items: center; }
+.iu { font-size: 12px; border-radius: 6px; padding: 1px 7px; border: 1px solid var(--line); }
+.iu.hit { border-color: var(--good); color: var(--good); }
+.iu.partial { border-color: var(--hard); color: var(--hard); }
+.iu.miss { border-color: var(--again); color: var(--again); text-decoration: line-through; text-decoration-thickness: 1px; }
+.iu::before { content: "✓ "; }
+.iu.partial::before { content: "~ "; }
+.iu.miss::before { content: "✗ "; }
+.grade .facts { color: var(--muted); font-size: 12px; }
+.muts { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.muts .k { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.mut { display: flex; gap: 10px; align-items: flex-start; margin-top: 6px; font-size: 13.5px; }
+.mut-text { flex: 1; min-width: 0; }
+.mut-card { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.mut-card span:only-child { grid-column: 1 / -1; }
+.btn.small { width: auto; padding: 3px 10px; font-size: 12.5px; }
+.mut.done .done-text { color: var(--good); font-size: 12.5px; max-width: 45%; }

@@ -1,7 +1,7 @@
 """One tutoring session, independent of where it is shown.
 
 The desktop window and the phone page are both views: they send commands
-(start, a student message, the outside-sources switch, end) and render the
+(start, a student message, the answer mode, a suggested deck change, end) and render the
 session's event log. Every event is kept, so a view that joins late (the
 phone picking up a session started on the Mac) replays it from the start.
 
@@ -17,9 +17,12 @@ import threading
 from concurrent.futures import Future
 from typing import Any, Callable, Optional
 
+from . import cards as deck_cards
+from . import prompt
 from .claude import ClaudeClient, ClaudeError
 from .claude_code import ClaudeCodeRunner
 from .session import ClaudeCodeSession, GradeEvent, NotesStore, Settings, TurnResult, TutorSession
+from .sources import SourceStore
 
 Event = dict[str, Any]
 # background(task, on_done): run task off the main thread, then call
@@ -29,8 +32,10 @@ Background = Callable[[Callable[[], Any], Callable[[Future], None]], None]
 
 class Controller:
     def __init__(self, col: Any, deck_id: int, engine: dict[str, Any], settings: Settings, notes: NotesStore,
-                 background: Background, on_end: Optional[Callable[["Controller", str], None]] = None) -> None:
+                 background: Background, on_end: Optional[Callable[["Controller", str], None]] = None,
+                 sources: Optional[SourceStore] = None) -> None:
         self.id = secrets.token_hex(8)
+        self.col = col
         self.deck_id = deck_id
         self.settings = settings
         self.background = background
@@ -41,11 +46,11 @@ class Controller:
         self.engine = engine
         if self.kind == "claude_code":
             self.runner = ClaudeCodeRunner(engine["binary"], settings.model, engine["workdir"])
-            self.session: TutorSession = ClaudeCodeSession(col, deck_id, settings, notes)
+            self.session: TutorSession = ClaudeCodeSession(col, deck_id, settings, notes, sources)
         else:
             if self.kind == "api":
                 self.client = ClaudeClient(engine["api_key"])
-            self.session = (ClaudeCodeSession if engine.get("structured") else TutorSession)(col, deck_id, settings, notes)
+            self.session = (ClaudeCodeSession if engine.get("structured") else TutorSession)(col, deck_id, settings, notes, sources)
         self.events: list[Event] = []
         self.listeners: list[Callable[[Event], None]] = []
         self._cond = threading.Condition()
@@ -53,6 +58,7 @@ class Controller:
         self.busy = False
         self.ended = False
         self.graded_any = False
+        self.mutations: dict[str, dict[str, Any]] = {}  # suggested deck changes, by id
 
     @property
     def deck_name(self) -> str:
@@ -100,7 +106,7 @@ class Controller:
         self.started = True
         self.emit("init", deck=self.session.deck_name, fsrs=self.session.fsrs_enabled,
                   practice=self.session.practice_mode, model=self.model_label(),
-                  counts=self.session.counts(), outside=self.settings.outside_sources)
+                  counts=self.session.counts(), mode=self.mode, sources=len(self.session.deck_sources()))
         self._call_model()
         return None
 
@@ -120,9 +126,34 @@ class Controller:
         self._call_model()
         return None
 
-    def set_outside(self, on: bool) -> None:
-        self.settings.outside_sources = bool(on)
-        self.emit("outside", on=bool(on))
+    @property
+    def mode(self) -> str:
+        return prompt.normalize_mode(self.settings.answer_mode)
+
+    def set_mode(self, mode: str) -> None:
+        """What the tutor may use besides the card: card / sources / web."""
+        self.settings.answer_mode = prompt.normalize_mode(mode)
+        self.emit("mode", mode=self.mode)
+
+    def sources_changed(self) -> None:
+        """The deck's sources were edited: the tutor gets them afresh."""
+        self.session.refresh_sources()
+        self.emit("sources", count=len(self.session.deck_sources()))
+
+    def apply_mutation(self, mutation_id: str) -> Optional[str]:
+        """Apply one of the tutor's suggested deck changes (main thread)."""
+        item = self.mutations.get(str(mutation_id))
+        if item is None:
+            return "That suggestion is no longer available."
+        if item.get("done"):
+            return None
+        try:
+            text = deck_cards.apply_mutation(self.col, item["card_id"], item["mutation"])
+        except Exception as e:
+            return f"Couldn't change the deck: {e}"
+        item["done"] = True
+        self.emit("applied", id=mutation_id, text=text)
+        return None
 
     def end(self, how: str = "end") -> None:
         """Finish the session. `how` says where it was ended from ("end",
@@ -147,7 +178,7 @@ class Controller:
             task = self.engine["call"](session)
         elif isinstance(session, ClaudeCodeSession):
             content, sid, resume = session.build_turn()
-            system, web = session.system, self.settings.outside_sources
+            system, web = session.system, session.web
             task = lambda: self.runner.run(system, content, sid, resume, web=web)
         else:
             body = session.build_request()
@@ -179,7 +210,13 @@ class Controller:
             last = i == len(turn.texts) - 1
             self.emit("message", role="tutor", text=text, sources=turn.sources if last else [])
         for g in turn.grades:
-            self.emit("grade", **grade_dict(g))
+            data = grade_dict(g)
+            for i, m in enumerate(data.get("mutations") or []):
+                mid = f"{len(self.events) + 1}-{i}"
+                self.mutations[mid] = {"card_id": g.cid, "mutation": m}
+                m["id"] = mid
+                m["label"] = deck_cards.MUTATION_LABELS.get(m["action"], m["action"])
+            self.emit("grade", **data)
         if turn.grades:
             self.graded_any = True
             self.emit("stats", tally=dict(self.session.tally), counts=self.session.counts())
@@ -190,8 +227,11 @@ class Controller:
 
 
 def grade_dict(g: GradeEvent) -> dict[str, Any]:
+    import copy
+
     return {
         "rating": g.rating, "evidence": g.evidence, "next_due": g.next_due,
         "front": g.front, "back": g.back, "applied": g.applied,
         "front_images": g.front_images, "back_images": g.back_images,
+        **copy.deepcopy(g.details),
     }

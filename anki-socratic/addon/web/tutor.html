@@ -9,7 +9,7 @@
 
     <div class="s-graded">
       <div class="label">Graded this session</div>
-      <div class="big"><span id="gradedN">0</span><small>cards</small></div>
+      <div class="big"><span id="gradedN">0</span><small>graded</small></div>
       <div class="bar" id="bar"></div>
       <div class="rows">
         <div class="row"><span class="dot" style="background:var(--again)"></span>Again<span class="n" id="t-again">0</span></div>
@@ -29,11 +29,14 @@
     </div>
 
     <div class="setting">
-      <label class="switch">
-        <input type="checkbox" id="outside" onchange="tutor.toggleOutside()">
-        <span class="track"></span>
-        <span class="text">Outside sources<small>Web and knowledge beyond your cards</small></span>
-      </label>
+      <div class="label">Tutor may use</div>
+      <div class="seg" id="mode" role="radiogroup" aria-label="What the tutor may use">
+        <button data-mode="card" role="radio" title="Only the flashcard">Card</button>
+        <button data-mode="sources" role="radio" title="The flashcard and your sources for this deck">+ Sources</button>
+        <button data-mode="web" role="radio" title="The flashcard, your sources, its own knowledge and the internet">+ Web</button>
+      </div>
+      <div class="mode-note" id="modeNote"></div>
+      <button class="link" onclick="tutor.cmd('make')">Sources &amp; make cards…</button>
     </div>
 
     <div class="side-foot">

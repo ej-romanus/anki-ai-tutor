@@ -1,0 +1,73 @@
+<div class="make" id="make">
+  <header class="mk-head">
+    <button class="mk-back phone-only" id="mkBack" aria-label="Back">‹ Decks</button>
+    <div class="mk-title">Make flashcards</div>
+    <label class="mk-deck">Deck
+      <select id="mkDeck"></select>
+    </label>
+  </header>
+
+  <section class="mk-card">
+    <h3>Your sources for this deck</h3>
+    <p class="mk-hint">Notes, PDFs, slides, web pages, data. Cards can be made from them, and the tutor uses them when it's set to <b>+ Sources</b>.</p>
+    <ul class="mk-sources" id="mkSources"></ul>
+    <div class="mk-add">
+      <button class="btn" id="mkFiles">Add files…</button>
+      <input type="file" id="mkFileInput" multiple hidden>
+      <div class="mk-url">
+        <input id="mkUrl" type="url" placeholder="Paste a link to a web page or PDF" autocomplete="off">
+        <button class="btn" id="mkAddUrl">Add</button>
+      </div>
+      <details class="mk-paste">
+        <summary>Paste text</summary>
+        <input id="mkPasteTitle" placeholder="Title (optional)">
+        <textarea id="mkPasteText" rows="5" placeholder="Paste notes, a transcript, a table…"></textarea>
+        <button class="btn" id="mkAddText">Add text</button>
+      </details>
+    </div>
+    <div class="mk-status" id="mkSrcStatus"></div>
+  </section>
+
+  <section class="mk-card">
+    <h3>Make cards</h3>
+    <textarea id="mkRequest" rows="3" placeholder="What should the cards cover? e.g. “Enzyme inhibition for OCR A Level, focus on graphs”. Optional if you've ticked sources."></textarea>
+    <div class="mk-from" id="mkFrom"></div>
+    <label class="mk-check"><input type="checkbox" id="mkWeb"> Use the internet <small>search and read web pages</small></label>
+    <details class="mk-opts">
+      <summary>Options</summary>
+      <div class="mk-grid">
+        <label>Level
+          <select id="mkLevel"><option value="NOVICE">Beginner</option><option value="INTERMEDIATE" selected>Intermediate</option><option value="ADVANCED">Advanced</option></select>
+        </label>
+        <label>Remember for
+          <select id="mkHorizon"><option value="SHORT_EXAM">An exam in 1–4 weeks</option><option value="SEMESTER" selected>A term (1–4 months)</option><option value="LIFELONG">Long term</option></select>
+        </label>
+        <label>Style
+          <select id="mkProfile"><option value="BALANCED" selected>Balanced</option><option value="CONCEPTUAL_DEEP">Deep understanding</option><option value="EXAM_PREP">Exam prep</option><option value="LANGUAGE_VOCAB">Vocabulary</option><option value="DATA_LITERACY">Data &amp; numbers</option></select>
+        </label>
+        <label>How many
+          <input id="mkCount" type="number" min="0" max="150" placeholder="Auto">
+        </label>
+      </div>
+      <label class="mk-check"><input type="checkbox" id="mkMcq"> Allow multiple choice</label>
+      <label class="mk-check"><input type="checkbox" id="mkPretest" checked> Pretest questions first</label>
+      <label class="mk-check"><input type="checkbox" id="mkCritic" checked> Second pass to check every card <small>slower, catches vague or unfaithful cards</small></label>
+    </details>
+    <button class="btn primary" id="mkGo">Make cards</button>
+    <div class="mk-status" id="mkStatus"></div>
+  </section>
+
+  <section class="mk-card" id="mkResult" hidden>
+    <h3 id="mkResultTitle">Cards</h3>
+    <div class="mk-meta" id="mkMeta"></div>
+    <details class="mk-map" id="mkMapBox"><summary>Concept map</summary><div id="mkMap"></div></details>
+    <details class="mk-map" id="mkPretestBox"><summary>Pretest: guess these before studying</summary><div id="mkPretestList"></div></details>
+    <details class="mk-map" id="mkCriticBox"><summary>What the check changed</summary><div id="mkCritic"></div></details>
+    <div class="mk-bulk"><button class="link" id="mkAll">Select all</button> · <button class="link" id="mkNone">None</button></div>
+    <ol class="mk-cards" id="mkCards"></ol>
+    <div class="mk-addbar">
+      <button class="btn primary" id="mkAddCards">Add cards</button>
+      <span class="mk-status" id="mkAddStatus"></span>
+    </div>
+  </section>
+</div>

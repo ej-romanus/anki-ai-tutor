@@ -6,6 +6,17 @@
   const $ = (id) => document.getElementById(id);
   const RATINGS = ["again", "hard", "good", "easy"];
   let busy = false;
+  let mode = "web", sourceCount = 0;
+  const MODE_NOTES = {
+    card: "Only what's on the card.",
+    sources: "The card, plus your sources for this deck.",
+    web: "The card, your sources, its own knowledge and the web.",
+  };
+  const DIAG = {
+    D1_COMPLETE_CRISP: "Complete", D2_PARTIAL_OR_FUZZY: "Partial", D3_ROTE_WITHOUT_DEPTH: "Rote, no depth",
+    D4_MISCONCEPTION: "Misconception", D5_BLANK_OR_WRONG: "Blank / wrong",
+  };
+  const CALIB = { OVERCONFIDENT: "overconfident", UNDERCONFIDENT: "underconfident", CALIBRATED: "well calibrated" };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -101,7 +112,9 @@
         case "stats": tutor.setStats(ev); break;
         case "busy": tutor.setBusy(ev.on); break;
         case "notice": tutor.notice(ev.text, ev.error); break;
-        case "outside": tutor.setOutside(ev.on); break;
+        case "mode": tutor.setMode(ev.mode); break;
+        case "sources": sourceCount = ev.count; tutor.setMode(mode); break;
+        case "applied": tutor.applied(ev); break;
         case "ended": if (window.tutorEnded) window.tutorEnded(ev); break;
       }
     },
@@ -116,7 +129,8 @@
       b.push(`<span class="badge">${esc(info.model)}</span>`);
       $("badges").innerHTML = b.join("");
       tutor.setCounts(info.counts);
-      tutor.setOutside(info.outside);
+      sourceCount = info.sources || 0;
+      tutor.setMode(info.mode);
     },
 
     addMessage(role, text, sources) {
@@ -146,9 +160,27 @@
       el.className = "grade";
       el.style.setProperty("--c", `var(--${g.rating})`);
       const due = g.applied ? (g.next_due ? `next in ${esc(g.next_due)}` : "") : "practice";
+      // The card method's Idea-Unit scorecard, shown without opening the card.
+      const units = (g.idea_units || []).map((u) =>
+        `<span class="iu ${esc(u.status.toLowerCase())}" title="${esc(u.status)}">${esc(u.unit)}</span>`).join("");
+      const facts = [];
+      if (g.diagnosis) facts.push(esc(DIAG[g.diagnosis] || g.diagnosis));
+      if (g.hints_used) facts.push(`${g.hints_used} hint${g.hints_used > 1 ? "s" : ""}`);
+      if (g.understanding_verified === true) facts.push("understanding checked");
+      else if (g.understanding_verified === false) facts.push("understanding shaky");
+      if (CALIB[g.confidence]) facts.push(CALIB[g.confidence]);
+      const muts = (g.mutations || []).map((m) => `
+        <div class="mut" data-mid="${esc(m.id)}">
+          <div class="mut-text"><b>${esc(m.label)}</b>${m.reason ? " · " + esc(m.reason) : ""}
+            ${(m.cards || []).map((c) => `<div class="mut-card"><span>${esc(c.front)}</span><span>${esc(c.answer)}</span></div>`).join("")}
+            ${m.hook ? `<div class="mut-card"><span>${esc(m.hook)}</span></div>` : ""}</div>
+          <button class="btn small" onclick="tutor.cmd('mutation', '${esc(m.id)}')">Apply</button>
+        </div>`).join("");
       el.innerHTML = `
         <div class="top"><span class="chev">›</span><span class="r">${esc(g.rating)}</span>
           <span class="due">${due}</span><span class="q">${esc(g.front.split("\n")[0])}</span></div>
+        ${units || facts.length ? `<div class="score">${units}${facts.length ? `<span class="facts">${facts.join(" · ")}</span>` : ""}</div>` : ""}
+        ${muts ? `<div class="muts"><div class="k">Suggested change${(g.mutations || []).length > 1 ? "s" : ""} to your deck</div>${muts}</div>` : ""}
         <div class="detail">
           <div class="v ev">${esc(g.evidence)}</div>
           <div class="k">Front</div><div class="v">${esc(g.front)}</div>${figures(g.front_images)}
@@ -157,6 +189,14 @@
       el.querySelector(".top").onclick = () => el.classList.toggle("open");
       append(el);
       typeset(el);
+    },
+
+    applied(ev) {
+      const row = document.querySelector(`.mut[data-mid="${CSS.escape(ev.id)}"]`);
+      if (!row) return;
+      row.classList.add("done");
+      const b = row.querySelector("button");
+      if (b) b.replaceWith(Object.assign(document.createElement("span"), { className: "done-text", textContent: ev.text }));
     },
 
     setStats(s) {
@@ -175,13 +215,16 @@
       $("c-review").textContent = c.review;
     },
 
-    setOutside(on) {
-      const box = $("outside");
-      if (box) box.checked = !!on;
-    },
-
-    toggleOutside() {
-      tutor.cmd("outside", $("outside").checked);
+    setMode(m) {
+      mode = m || "web";
+      document.querySelectorAll("#mode [data-mode]").forEach((b) => {
+        const on = b.dataset.mode === mode;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      let note = MODE_NOTES[mode] || "";
+      if (mode !== "card") note += sourceCount ? ` ${sourceCount} source${sourceCount > 1 ? "s" : ""}.` : " No sources added yet.";
+      $("modeNote").textContent = note;
     },
 
     setBusy(on) {
@@ -233,6 +276,10 @@
   }
 
   function setup() {
+    $("mode").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-mode]");
+      if (b && b.dataset.mode !== mode) tutor.cmd("mode", b.dataset.mode);
+    });
     const box = $("input");
     box.addEventListener("input", autosize);
     box.addEventListener("keydown", (e) => {

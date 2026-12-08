@@ -30,6 +30,7 @@ from .controller import Controller
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 MAX_BODY = 64_000
+MAX_UPLOAD = 45_000_000  # a source file, base64 encoded, sent to /api/make
 LONG_POLL = 25.0  # seconds an events request may wait
 
 
@@ -41,6 +42,7 @@ class Backend(Protocol):
     def controller(self, session_id: str) -> Optional[Controller]: ...
     def command(self, ctrl: Controller, name: str, arg: Any) -> Optional[str]: ...
     def media_path(self, name: str) -> Optional[str]: ...
+    def make(self, name: str, args: dict[str, Any]) -> dict[str, Any]: ...
 
 
 def _read(name: str) -> bytes:
@@ -51,7 +53,8 @@ def _read(name: str) -> bytes:
 def phone_page() -> bytes:
     """The phone shell with the same session markup the Anki window uses."""
     shell = _read("phone.html").decode("utf-8")
-    return shell.replace("<!--TUTOR-->", _read("tutor.html").decode("utf-8")).encode("utf-8")
+    shell = shell.replace("<!--TUTOR-->", _read("tutor.html").decode("utf-8"))
+    return shell.replace("<!--MAKE-->", _read("make.html").decode("utf-8")).encode("utf-8")
 
 
 STATIC = {
@@ -59,6 +62,8 @@ STATIC = {
     "/tutor.css": "text/css",
     "/phone.js": "application/javascript",
     "/phone.css": "text/css",
+    "/make.js": "application/javascript",
+    "/make.css": "text/css",
     "/icon.png": "image/png",
 }
 
@@ -90,9 +95,11 @@ class Handler(BaseHTTPRequestHandler):
         given = self.headers.get("X-Token") or (query.get("t") or [""])[0]
         return bool(given) and secrets.compare_digest(given, self.server.backend.token)
 
-    def _body(self) -> dict[str, Any]:
+    def _body(self, limit: int = MAX_BODY) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or 0)
-        if length <= 0 or length > MAX_BODY:
+        if length <= 0 or length > limit:
+            if length > 0:  # drain it so the connection stays usable
+                self.rfile.read(length)
             return {}
         try:
             data = json.loads(self.rfile.read(length))
@@ -137,8 +144,14 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorised(query):
                 self._json({"error": "This link is out of date. Scan the code in Anki again."}, 403)
                 return
-            body = self._body()
-            if url.path == "/api/start":
+            body = self._body(MAX_UPLOAD if url.path == "/api/make" else MAX_BODY)
+            if url.path == "/api/make":
+                if not body:
+                    self._json({"error": "That was too large to send (the limit is about 30 MB per file)."}, 413)
+                    return
+                args = body.get("args")
+                self._json(backend.make(str(body.get("name") or ""), args if isinstance(args, dict) else {}))
+            elif url.path == "/api/start":
                 try:
                     deck_id = int(body.get("deck_id"))
                 except (TypeError, ValueError):

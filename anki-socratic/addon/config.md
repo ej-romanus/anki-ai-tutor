@@ -16,7 +16,17 @@
 
 **skill_path**: optional path to a different SKILL.md to use as the tutoring method.
 
-**outside_sources**: let the tutor go beyond your cards when it helps: its own knowledge, web searches and web pages (default true). Also switched from the session's sidebar. Off: the tutor uses only your cards' content. With the API backend, web searches are billed per search.
+**answer_mode**: what the tutor may use besides the flashcard, which is always the anchor and the answer key. `card`: only the flashcard. `sources`: the flashcard plus the sources and data you've added to the deck (Make flashcards › Your sources). `web` (default): the flashcard, your sources, the tutor's own knowledge, and web searches and pages. Also switched in the session's sidebar. With the API backend, web searches are billed per search.
+
+**learner_level**: `NOVICE`, `INTERMEDIATE` (default) or `ADVANCED`. The tutoring method scaffolds beginners more gently and lets intermediate and advanced students predict before it explains new material.
+
+**tutor_style**: `SOCRATIC_BALANCED` (default), `RIGOROUS_EXAM`, `FAST_REVIEW` or `DEEP_CONCEPTUAL`.
+
+**probe_frequency**: how often the tutor checks understanding after a correct answer: `ADAPTIVE` (default: conceptual and weak cards, not easy mature facts), `ALWAYS` or `MINIMAL`.
+
+**ask_confidence**: ask you to add low / med / high confidence to your first answer, to calibrate your self-judgement (default false).
+
+**suggest_deck_changes**: let the tutor suggest changes to your deck after a card (a clearer rewrite, splitting an overloaded card, a card on a misconception you showed, a contrast card, adding your own example). Nothing changes unless you tap Apply (default true).
 
 **phone_access**: run the small web server that lets you use Socratic Review from your phone (default true). See Tools > Socratic Review > Use on your phone.
 

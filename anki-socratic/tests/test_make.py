@@ -1,0 +1,325 @@
+"""Headless tests of the source library, the card generator, the "make
+flashcards" service and the tutor's suggested deck changes. Claude is
+replaced by scripted replies; run like test_engine.py."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import sys
+import tempfile
+import zipfile
+from io import BytesIO
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+
+from test_engine import make_collection, run_now, scripted  # noqa: E402
+
+from addon import cards as C  # noqa: E402
+from addon import generator as G  # noqa: E402
+from addon import session as S  # noqa: E402
+from addon import sources as SRC  # noqa: E402
+from addon.claude import ClaudeError  # noqa: E402
+
+PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+
+
+def office(files: dict[str, str]) -> bytes:
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, text in files.items():
+            z.writestr(name, text)
+    return buf.getvalue()
+
+
+def card(front: str, answer: str, **extra) -> dict:
+    c = {k: "" for k in G.CARD_FIELDS}
+    c.update(id="C1", card_type="qa", bloom_level="Understand", front=front, answer=answer,
+             elaboration="Because.", retrieval_mode="covert", direction="forward", visual_cue="null",
+             mnemonic_mediator="", learner_hook="", sibling_group_id="sib-1", interleave_cluster="enzymes",
+             difficulty_est=3, source_ref="Spec §2.1.4", confidence_flag="SOURCE_GROUNDED")
+    c.update(extra)
+    return c
+
+
+def test_source_store():
+    with tempfile.TemporaryDirectory() as tmp:
+        store = SRC.SourceStore(os.path.join(tmp, "src"))
+        t = store.add_text(1, "", "Enzymes lower activation energy.\nMore.")
+        assert t["name"] == "Enzymes lower activation energy." and t["kind"] == "text"
+        docx = office({"word/document.xml": "<w:document><w:body><w:p><w:r><w:t>Lock &amp; key</w:t></w:r></w:p>"
+                                            "<w:p><w:r><w:t>Induced fit</w:t></w:r></w:p></w:body></w:document>"})
+        d = store.add_file(1, "/some/where/notes.docx", docx)
+        assert store.read(d).decode() == "Lock & key\nInduced fit" and d["name"] == "notes.docx"
+        pptx = office({"ppt/slides/slide2.xml": "<a:p><a:t>Second</a:t></a:p>",
+                       "ppt/slides/slide1.xml": "<a:p><a:t>First</a:t></a:p>",
+                       "ppt/notesSlides/notesSlide1.xml": "<a:p><a:t>Say this</a:t></a:p>"})
+        p = store.add_file(1, "deck.pptx", pptx)
+        assert store.read(p).decode() == "--- Slide 1 ---\nFirst\nSpeaker notes: Say this\n\n--- Slide 2 ---\nSecond"
+        csv = store.add_file(1, "rates.csv", b"temp,rate\n20,1.0\n30,2.1\n")
+        assert csv["kind"] == "data"
+        pdf = store.add_file(1, "paper.pdf", PDF)
+        html = store.add_file(1, "page.html", b"<html><script>x()</script><body><p>Hello <b>there</b></p></body></html>")
+        assert "Hello there" in store.read(html).decode() and "x()" not in store.read(html).decode()
+
+        for name, data, msg in (("bad.pdf", b"nope", "valid PDF"), ("empty.txt", b"", "empty"),
+                                ("bad.docx", b"zip?", "valid docx"), ("blank.txt", b"   ", "no readable text")):
+            try:
+                store.add_file(1, name, data)
+                raise AssertionError("expected an error for " + name)
+            except SRC.SourceError as e:
+                assert msg in str(e), e
+
+        assert [e["name"] for e in store.list(1)] == [t["name"], "notes.docx", "deck.pptx", "rates.csv", "paper.pdf", "page.html"]
+        blocks, skipped = store.blocks([t, csv, pdf])
+        assert blocks[0]["text"] == "<deck_sources>" and blocks[-1]["text"] == "</deck_sources>" and not skipped
+        assert 'kind="data"' in blocks[2]["text"]
+        doc = next(b for b in blocks if b["type"] == "document")
+        assert base64.b64decode(doc["source"]["data"]) == PDF and doc["title"] == "paper.pdf"
+
+        # Over the budget: left out and named.
+        old = SRC.BUDGET_TEXT_CHARS
+        SRC.BUDGET_TEXT_CHARS = 40
+        try:
+            blocks, skipped = store.blocks([t, d])
+            assert skipped == ["notes.docx"] and len(blocks) == 3
+        finally:
+            SRC.BUDGET_TEXT_CHARS = old
+        assert store.blocks([]) == ([], [])
+
+        assert store.remove(1, pdf["id"]) and not store.remove(1, pdf["id"])
+        assert not os.path.exists(os.path.join(tmp, "src", "1", pdf["file"]))
+        assert store.list(2) == [] and len(store.for_decks([1, 2])) == 5
+        assert set(SRC.public(t)) == {"id", "deck_id", "name", "kind", "size", "chars", "url", "added"}
+
+
+def test_add_cards_and_mutations():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        ids = C.add_cards(col, did, [card("What does an enzyme do?", "Lowers activation energy", learner_hook="My kettle"),
+                                     card("", "no front")])
+        assert len(ids) == 1
+        note = col.get_note(ids[0])
+        assert note.note_type()["name"] == "Socratic Card" and note["Visual"] == "" and note["Hook"] == "My kettle"
+        assert set(note.tags) >= {"socratic::generated", "bloom::Understand", "mode::covert", "type::qa",
+                                  "cluster::enzymes", "sibling::sib-1", "difficulty::3"}
+        assert not any(t.startswith("flag::") for t in note.tags)
+        assert C.add_cards(col, did, [card("Q", "A", confidence_flag="VERIFY")]) and "flag::VERIFY" in col.get_note(col.find_notes("tag:flag::VERIFY")[0]).tags
+        C.ensure_notetype(col)  # idempotent
+        assert len([m for m in col.models.all_names_and_ids() if m.name == "Socratic Card"]) == 1
+
+        cid = note.card_ids()[0]
+        out = C.apply_mutation(col, cid, {"action": "REWRITE_AMBIGUOUS_T1", "cards": [card("Clearer Q?", "Clear A")]})
+        assert out == "Added 1 card and suspended the original."
+        assert col.get_card(cid).queue == -1 and col.find_notes("tag:socratic::tutor")
+
+        basic = col.get_note(col.find_notes('"Formula of water"')[0])
+        bcid = basic.card_ids()[0]
+        assert C.apply_mutation(col, bcid, {"action": "APPEND_LEARNER_HOOK", "hook": "Ice floats"}) == "Added your example to the card."
+        assert col.get_note(basic.id)["Back"].endswith("<i>Your example: Ice floats</i>")
+        C.apply_mutation(col, cid, {"action": "APPEND_LEARNER_HOOK", "hook": "Second"})
+        assert col.get_note(note.id)["Hook"] == "My kettle<br>Second"
+        C.apply_mutation(col, bcid, {"action": "UPGRADE_TO_OVERT_MODE"})
+        C.apply_mutation(col, bcid, {"action": "FLAG_LEECH_FOR_REWORK"})
+        C.apply_mutation(col, bcid, {"action": "FLAG_LEECH_FOR_REWORK"})
+        tags = col.get_note(basic.id).tags
+        assert "mode::overt" in tags and tags.count("leech::needs_rework") == 1
+        assert C.apply_mutation(col, bcid, {"action": "ADD_CONTRAST_CARD", "cards": []}) == "Nothing to add."
+        col.close()
+
+
+def test_generator():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        store = SRC.SourceStore(os.path.join(tmp, "src"))
+        s1 = store.add_text(did, "Notes", "Enzymes are biological catalysts.")
+        s2 = store.add_file(did, "rates.csv", b"temp,rate\n20,1\n")
+
+        assert G.input_mode(False, False, False) == "INTERNET"
+        assert G.input_mode(True, True, False) == "DATA" and G.input_mode(True, False, False) == "SOURCE"
+        assert G.input_mode(True, False, True) == "HYBRID"
+        o = G.Options.from_dict({"deck_id": did, "count": "500", "learner_level": "novice", "profile": "bogus"})
+        assert o.count == G.MAX_CARDS and o.learner_level == "NOVICE" and o.profile == "BALANCED" and o.critic
+
+        for bad in ({"deck_id": did}, {"deck_id": did, "web": True}):
+            try:
+                G.build(col, store, G.Options.from_dict(bad))
+                raise AssertionError("expected an error")
+            except ClaudeError:
+                pass
+
+        job = G.build(col, store, G.Options.from_dict({"deck_id": did, "source_ids": [s2["id"]]}))
+        assert job.mode == "DATA" and "INPUT_MODE: DATA" in job.config_text
+        job = G.build(col, store, G.Options.from_dict({"deck_id": did, "request": "Q10", "web": True}))
+        assert job.mode == "INTERNET" and job.web and G.INTERNET_WITH_WEB in job.generator_system
+        job = G.build(col, store, G.Options.from_dict({"deck_id": did, "request": "Q10"}))
+        assert G.INTERNET_WITHOUT_WEB in job.generator_system
+
+        job = G.build(col, store, G.Options.from_dict({"deck_id": did, "source_ids": [s1["id"], s2["id"]], "request": "Focus on rates"}))
+        assert job.mode == "SOURCE" and "BEGIN METHOD" not in job.generator_system
+        texts = [b.get("text", "") for b in job.material]
+        assert texts[0] == "<generation_sources>" and "<request>\nFocus on rates\n</request>" in texts
+        existing = next(t for t in texts if t.startswith("<existing_cards>"))
+        assert "- What is the role of the active site?" in existing
+
+        calls = []
+
+        def call(system, content, schema, web):
+            calls.append((system, content, schema, web))
+            if schema is G.GENERATOR_SCHEMA:
+                return {"schema_map": ["enzymes"], "confusable_pairs": [], "pretest": [{"question": "Guess?"}, {"x": 1}],
+                        "cards": [card("Q1", "A1"), card("Q2", "A2", difficulty_est="hard"), {"front": "", "answer": "x"}],
+                        "protocol": "Daily", "telemetry": "2 cards"}
+            return {"cards": [card("Q1 better", "A1", visual_cue="None")], "critic_report": [{"id": "C2", "verdict": "dropped"}]}
+
+        stages = []
+        out = G.run(job, call, stages.append)
+        assert stages == ["Writing cards…", "Checking 2 cards…"]
+        assert out["drafted"] == 2 and [c["front"] for c in out["cards"]] == ["Q1 better"] and out["cards"][0]["visual_cue"] == ""
+        assert out["pretest"] == [{"question": "Guess?"}] and out["critic_report"][0]["verdict"] == "dropped"
+        assert "<candidate_json>" in calls[1][1][-1]["text"] and calls[0][1][-1]["text"] == job.config_text
+        assert G.clean_cards([card("Q", "A", difficulty_est="hard")])[0]["difficulty_est"] == 3
+
+        def critic_fails(system, content, schema, web):
+            if schema is G.CRITIC_SCHEMA:
+                raise ClaudeError("timed out")
+            return call(system, content, schema, web)
+
+        out = G.run(job, critic_fails)
+        assert [c["front"] for c in out["cards"]] == ["Q1", "Q2"] and out["critic_error"] == "timed out"
+        try:
+            G.run(job, lambda *a: {"cards": []})
+            raise AssertionError("expected an error")
+        except ClaudeError:
+            pass
+        col.close()
+
+
+def test_make_service():
+    from addon.maker import MakeService
+
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        store = SRC.SourceStore(os.path.join(tmp, "src"))
+        changed, added = [], []
+
+        def call(system, content, schema, web):
+            return {"cards": [card("Q1", "A1"), card("Q2", "A2")], "pretest": [], "schema_map": []}
+
+        svc = MakeService(lambda: col, store, run_now, lambda: (call, ""), changed.append,
+                          lambda d, n: added.append((d, n)))
+        init = svc.handle("init", {"deck_id": did})
+        assert init["deck_id"] == did and init["sources"] == [] and any(d["full"].endswith("::Enzymes") for d in init["decks"])
+        assert "error" in svc.handle("nope", {}) and "error" in svc.handle("sources", {"deck_id": 12345})
+
+        r = svc.handle("add_text", {"deck_id": did, "title": "Pasted", "text": "Q10 is about 2."})
+        assert [s["name"] for s in r["sources"]] == ["Pasted"] and changed == [did]
+        r = svc.handle("add_file", {"deck_id": did, "name": "p.pdf", "data": base64.b64encode(PDF).decode()})
+        assert [s["kind"] for s in r["sources"]] == ["text", "pdf"]
+        assert "didn't upload" in svc.handle("add_file", {"deck_id": did, "name": "x.txt", "data": "%%%"})["error"]
+        assert svc.handle("add_url", {"deck_id": did, "url": " "})["error"]
+        assert svc.handle("pick_files", {"deck_id": did})["error"]
+
+        r = svc.handle("generate", {"deck_id": did, "source_ids": [r["sources"][0]["id"]], "critic": False})
+        job = svc.handle("job", {"id": r["job"]})
+        assert job["status"] == "done" and [c["front"] for c in job["result"]["cards"]] == ["Q1", "Q2"]
+        json.dumps(job)  # the view gets it as JSON
+        assert svc.handle("job", {"id": "gone"})["status"] == "error"
+
+        before = col.card_count()
+        assert svc.handle("add_cards", {"job": r["job"], "deck_id": did, "indices": [1]})["added"] == 1
+        again = svc.handle("add_cards", {"job": r["job"], "deck_id": did, "indices": [0, 1, 7]})
+        assert again["added"] == 1 and col.card_count() == before + 2 and added == [(did, 1), (did, 1)]
+        assert "error" in svc.handle("add_cards", {"job": r["job"], "deck_id": did, "indices": [0]})
+
+        failing = MakeService(lambda: col, store, run_now, lambda: (lambda *a: (_ for _ in ()).throw(ClaudeError("no key")), ""))
+        jid = failing.handle("generate", {"deck_id": did, "request": "anything"})["job"]
+        assert failing.handle("job", {"id": jid}) == {"status": "error", "stage": "Writing cards…", "error": "no key"}
+        assert MakeService(lambda: col, store, run_now, lambda: (None, "Sign in first."))
+        assert MakeService(lambda: col, store, run_now, lambda: (None, "Sign in first.")).handle(
+            "generate", {"deck_id": did, "request": "x"}) == {"error": "Sign in first."}
+
+        sid = store.list(did)[0]["id"]
+        assert len(svc.handle("remove_source", {"deck_id": did, "id": sid})["sources"]) == 1
+        assert MakeService(lambda: None, store, run_now, lambda: (call, "")).handle("init", {})["error"]
+        col.close()
+
+
+def test_grade_payload_and_mutations():
+    from addon.controller import Controller
+
+    raw = {"card_id": 1, "rating": "again", "diagnosis": "D4_MISCONCEPTION",
+           "idea_units": [{"unit": "lowers Ea", "status": "hit"}, {"unit": "", "status": "HIT"}, {"unit": "x", "status": "?"}],
+           "hints_used": "2", "understanding_verified": True, "confidence": "OVERCONFIDENT", "evidence": "e",
+           "mutations": [{"action": "ADD_MISCONCEPTION_CARD", "reason": "r", "cards": [{"front": "Why not?", "answer": "Because", "retrieval_mode": "weird"}]},
+                         {"action": "ADD_CONTRAST_CARD", "cards": []}, {"action": "APPEND_LEARNER_HOOK", "hook": ""},
+                         {"action": "DROP_TABLE"}, {"action": "FLAG_LEECH_FOR_REWORK", "reason": "lapses"}]}
+    d = S.clean_details(raw)
+    assert d["idea_units"] == [{"unit": "lowers Ea", "status": "HIT"}, {"unit": "x", "status": "MISS"}]
+    assert d["confidence"] == "OVERCONFIDENT" and d["hints_used"] == 2 and d["understanding_verified"] is True and d["diagnosis"] == "D4_MISCONCEPTION"
+    assert [m["action"] for m in d["mutations"]] == ["ADD_MISCONCEPTION_CARD", "FLAG_LEECH_FOR_REWORK"]
+    assert d["mutations"][0]["cards"][0]["retrieval_mode"] == "covert"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        replies = [{"message": "What does an enzyme do?", "grades": [], "notes": "", "show_diagram": {"card_id": 0, "image": "", "occlusions": []}, "sources": []}]
+        ctrl = Controller(col, did, scripted(replies), S.Settings(working_set_size=2), S.NotesStore(os.path.join(tmp, "n.json")), run_now)
+        ctrl.start()
+        cid = next(iter(ctrl.session.working))
+        replies.append({"message": "Not quite. Next?", "grades": [dict(raw, card_id=cid)], "notes": "",
+                        "show_diagram": {"card_id": 0, "image": "", "occlusions": []}, "sources": []})
+        ctrl.student_said("it heats things up")
+        grade = next(e for e in ctrl.events if e["kind"] == "grade")
+        assert grade["diagnosis"] == "D4_MISCONCEPTION" and grade["rating"] == "again"
+        mut = grade["mutations"][0]
+        assert mut["label"] == "Add a card on this misconception" and mut["id"] in ctrl.mutations
+        notes_before = col.note_count()
+        assert ctrl.apply_mutation(mut["id"]) is None and col.note_count() == notes_before + 1
+        assert ctrl.events[-1]["kind"] == "applied" and ctrl.events[-1]["id"] == mut["id"]
+        assert ctrl.apply_mutation(mut["id"]) is None and col.note_count() == notes_before + 1  # once only
+        assert ctrl.apply_mutation("nope") == "That suggestion is no longer available."
+        col.close()
+
+
+def test_phone_make_route():
+    import urllib.request
+
+    from addon.phone import PhoneServer
+
+    seen = []
+
+    class Backend:
+        token = "secret-token-123456"
+
+        def make(self, name, args):
+            seen.append((name, args))
+            return {"ok": name}
+
+    server = PhoneServer(Backend(), 0, host="127.0.0.1")
+    server.start()
+    try:
+        big = "A" * 3_000_000  # over the ordinary body limit, under the upload limit
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/api/make",
+                                     data=json.dumps({"name": "add_file", "args": {"data": big}}).encode(),
+                                     headers={"X-Token": Backend.token, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            assert json.loads(r.read()) == {"ok": "add_file"}
+        assert seen[0][0] == "add_file" and len(seen[0][1]["data"]) == len(big)
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/", timeout=10) as r:
+            page = r.read()
+        assert b"make.js" in page and b'id="makeView"' in page
+    finally:
+        server.stop()
+
+
+if __name__ == "__main__":
+    test_source_store()
+    test_add_cards_and_mutations()
+    test_generator()
+    test_make_service()
+    test_grade_payload_and_mutations()
+    test_phone_make_route()
+    print("all tests passed")

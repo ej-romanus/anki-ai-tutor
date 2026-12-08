@@ -365,21 +365,49 @@ def test_image_sizes():
     assert vision_limits("claude-opus-4-8") == (2576, 4784)
 
 
-def test_outside_sources():
+def test_answer_modes():
+    from addon.sources import SourceStore
+
     with tempfile.TemporaryDirectory() as tmp:
         col, did = make_collection(tmp)
+        store = SourceStore(os.path.join(tmp, "sources"))
         settings = S.Settings(working_set_size=2)
-        sess = S.TutorSession(col, did, settings, S.NotesStore(os.path.join(tmp, "n.json")))
+        sess = S.TutorSession(col, did, settings, S.NotesStore(os.path.join(tmp, "n.json")), store)
         sess.start()
         body = sess.build_request()
         assert {"web_search", "web_fetch"} <= {t["name"] for t in body["tools"]}
-        assert "Sources beyond the cards: on" in body["system"]
+        assert "Answer mode: flashcard + your sources + the internet" in body["system"]
+        assert "the flashcard is always the anchor" in body["system"]
 
-        settings.outside_sources = False
+        settings.answer_mode = "card"
         body = sess.build_request()
         assert not {"web_search", "web_fetch"} & {t["name"] for t in body["tools"]}
-        assert "Sources beyond the cards: off" in body["system"]
+        assert "Answer mode: flashcard only" in body["system"]
         assert body["system"].startswith(sess.base_system)
+
+        settings.answer_mode = "sources"
+        body = sess.build_request()
+        assert not {"web_search", "web_fetch"} & {t["name"] for t in body["tools"]}
+        assert "flashcard + your sources" in body["system"] and "not added any sources" in body["system"]
+
+        # Sources on the parent deck reach a session on the subdeck, once.
+        parent = col.decks.id("OCR A Level Biology A (H420)")
+        store.add_text(parent, "Spec notes", "Enzymes are biological catalysts. Q10 is about 2.")
+        sess.refresh_sources()
+        assert "not added any sources" not in sess.system
+        sess.add_student_message("hello")
+        texts = [b.get("text", "") for b in sess.messages[-1]["content"]]
+        assert any('<source name="Spec notes" kind="text">' in t for t in texts), texts
+        sess.add_student_message("again")
+        assert sum("<deck_sources>" in b.get("text", "") for m in sess.messages for b in m["content"] if isinstance(b, dict)) == 1
+
+        # In card mode they are not sent.
+        cc = S.ClaudeCodeSession(col, did, S.Settings(working_set_size=2, answer_mode="card"), S.NotesStore(os.path.join(tmp, "n.json")), store)
+        cc.start()
+        assert not cc.build_turn()[0][0]["text"].startswith("<deck_sources>")
+        cc2 = S.ClaudeCodeSession(col, did, S.Settings(working_set_size=2, answer_mode="sources"), S.NotesStore(os.path.join(tmp, "n.json")), store)
+        cc2.start()
+        assert cc2.build_turn()[0][0]["text"] == "<deck_sources>"
 
         # Cited text arrives in pieces; it is joined and its pages listed once.
         cite = {"type": "web_search_result_location", "url": "https://ocr.org.uk/spec", "title": "OCR spec", "cited_text": "x"}
@@ -440,7 +468,7 @@ def test_controller_events():
         assert ctrl.start() is None
         kinds = [e["kind"] for e in ctrl.events]
         assert kinds == ["init", "busy", "busy", "message"], kinds
-        assert ctrl.events[0]["outside"] is True
+        assert ctrl.events[0]["mode"] == "web" and ctrl.events[0]["sources"] == 0
 
         # A late view replays everything, then follows.
         seen = []
@@ -456,8 +484,10 @@ def test_controller_events():
         assert seen[-1]["tally"]["good"] == 1 and col.db.list("select ease from revlog where cid = ?", cid) == [3]
 
         assert ctrl.wait_events(len(ctrl.events), 0.01) == []
-        ctrl.set_outside(False)
-        assert ctrl.settings.outside_sources is False and seen[-1] == {"seq": len(ctrl.events), "kind": "outside", "on": False}
+        ctrl.set_mode("card")
+        assert ctrl.settings.answer_mode == "card" and seen[-1] == {"seq": len(ctrl.events), "kind": "mode", "mode": "card"}
+        ctrl.set_mode("nonsense")
+        assert ctrl.mode == "web"
 
         # Errors become notices; the session carries on.
         replies.append(RuntimeError("boom"))
@@ -583,7 +613,7 @@ if __name__ == "__main__":
     test_claude_code_runner_arguments()
     test_diagrams()
     test_image_sizes()
-    test_outside_sources()
+    test_answer_modes()
     test_controller_events()
     test_phone_server()
     print("all tests passed")
