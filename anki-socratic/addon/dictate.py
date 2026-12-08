@@ -1,5 +1,8 @@
 """The tutor window's microphone: record a spoken answer, transcribe it on
-this Mac, and hand the text to the answer box to check before sending.
+this computer, and hand the text to the answer box to check before sending.
+
+On Windows the speech recognition (whisper.cpp and a model) is downloaded
+the first time the mic is used, after asking.
 
 Recording uses Anki's own recorders (the ones behind the editor's "Record
 audio"), so it has the same microphone permission Anki already asks for.
@@ -17,6 +20,7 @@ from aqt import mw
 from aqt.qt import QTimer, QWidget
 
 from . import transcribe
+from .osinfo import IS_WINDOWS
 
 MAX_SECONDS = 300  # a long answer; the recording stops itself after this
 
@@ -33,12 +37,14 @@ def _recorder(path: str, parent: QWidget) -> Any:
 class Dictation:
     def __init__(self, parent: QWidget, terms: Callable[[], list[str]],
                  on_state: Callable[[str], None], on_text: Callable[[str], None],
-                 on_error: Callable[[str], None]) -> None:
+                 on_error: Callable[[str], None],
+                 on_notice: Callable[[str], None] = lambda _m: None) -> None:
         self.parent = parent
         self.terms = terms
         self.on_state = on_state  # "idle", "recording" or "working"
         self.on_text = on_text
         self.on_error = on_error
+        self.on_notice = on_notice  # progress and "ready" messages
         self.state = "idle"
         self.recorder: Any = None
         self.path = ""
@@ -71,6 +77,9 @@ class Dictation:
         if problem:
             self.on_error(problem)
             return
+        if transcribe.shared().needs_download():
+            self._offer_download()
+            return
         fd, self.path = tempfile.mkstemp(prefix="socratic-answer-", suffix=".wav")
         os.close(fd)
         try:
@@ -87,6 +96,32 @@ class Dictation:
         self.limit.timeout.connect(self.stop)
         self.limit.start(MAX_SECONDS * 1000)
 
+    def _offer_download(self) -> None:
+        from aqt.utils import askUser
+
+        engine = transcribe.shared()
+        if not askUser("Answering out loud on Windows uses whisper.cpp, free speech recognition that runs "
+                       f"on this PC. Download it now (about {engine.download_size_mb()} MB, once)?",
+                       parent=self.parent):
+            return
+        self._set("working")
+
+        def stage(text: str) -> None:
+            mw.taskman.run_on_main(lambda: None if self.closed else self.on_notice(text))
+
+        def fetched(fut: Future) -> None:
+            try:
+                fut.result()
+            except Exception as e:
+                self._failed(str(e) if isinstance(e, transcribe.TranscribeError)
+                             else f"Couldn't download speech recognition: {e}")
+                return
+            self._set("idle")
+            if not self.closed:
+                self.on_notice("Speech recognition is ready. Click the mic to answer out loud.")
+
+        mw.taskman.run_in_background(lambda: engine.download(stage), fetched, uses_collection=False)
+
     def stop(self) -> None:
         if self.state != "recording" or self.recorder is None:
             return
@@ -102,8 +137,9 @@ class Dictation:
     def _recorded(self, path: str, recorder: Any) -> None:
         error = getattr(recorder, "_error", None)
         if error:
-            self._failed("Anki couldn't use the microphone. Allow it in System Settings → "
-                         f"Privacy & Security → Microphone. ({error})")
+            where = ("Settings → Privacy & security → Microphone (and let desktop apps use it)" if IS_WINDOWS
+                     else "System Settings → Privacy & Security → Microphone")
+            self._failed(f"Anki couldn't use the microphone. Allow it in {where}. ({error})")
             return
         if self.closed:
             self._cleanup()

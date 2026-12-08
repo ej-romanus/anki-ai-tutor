@@ -46,6 +46,7 @@ class TutorWindow(QDialog):
             on_state=lambda state: self.web.eval(f"tutor.micState({json.dumps(state)})"),
             on_text=lambda text: self.web.eval(f"tutor.dictated({json.dumps(text)})"),
             on_error=lambda msg: self.web.eval(f"tutor.micState('idle'); tutor.notice({json.dumps(msg)}, true)"),
+            on_notice=lambda msg: self.web.eval(f"tutor.notice({json.dumps(msg)}, false)"),
         )
         self.closed = False
         self.subscribed = False

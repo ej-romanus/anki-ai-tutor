@@ -1,9 +1,10 @@
 /* Phone page: deck list, then the same session view as the Anki window,
-   talking to the add-on's server on the Mac (see phone.py). */
+   talking to the add-on's server on the computer (see phone.py). */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const token = new URLSearchParams(location.search).get("t") || "";
+  const HOST = document.documentElement.dataset.computer || "computer";  // "Mac" or "PC"
   $("manifest").href = "/manifest.webmanifest?t=" + encodeURIComponent(token);
 
   let session = null;  // id of the session on screen
@@ -25,7 +26,7 @@
     const r = await fetch(path, opts);
     let data;
     try { data = await r.json(); } catch (e) { data = {}; }
-    if (!r.ok && !data.error) data.error = "Your Mac answered with an error (" + r.status + ").";
+    if (!r.ok && !data.error) data.error = "Your " + HOST + " answered with an error (" + r.status + ").";
     return data;
   }
 
@@ -50,7 +51,7 @@
       if (r.error) tutor.notice(r.error, true);
       if (r.gone) showDecks();
     } catch (e) {
-      tutor.notice("Can't reach your Mac. Check that Anki is open and you're on the same Wi-Fi.", true);
+      tutor.notice("Can't reach your " + HOST + ". Check that Anki is open and you're on the same Wi-Fi.", true);
     }
   };
 
@@ -69,7 +70,7 @@
         failures = 0;
       } catch (e) {
         failures++;
-        if (failures === 2) tutor.notice("Lost the connection to your Mac. Retrying…", true);
+        if (failures === 2) tutor.notice("Lost the connection to your " + HOST + ". Retrying…", true);
         await sleep(Math.min(10000, 1500 * failures));
         continue;
       }
@@ -135,7 +136,7 @@
       render(r);
       if (!$("status").dataset.keep) status(r.sync || "");
     } catch (e) {
-      status("Can't reach your Mac. Check that Anki is open, the Mac is awake, and you're on the same Wi-Fi.", true);
+      status("Can't reach your " + HOST + ". Check that Anki is open, the " + HOST + " is awake, and you're on the same Wi-Fi.", true);
     }
   }
 
@@ -182,7 +183,7 @@
       status("");
       openSession(r.session, id);
     } catch (e) {
-      status("Can't reach your Mac.", true);
+      status("Can't reach your " + HOST + ".", true);
     }
   }
 

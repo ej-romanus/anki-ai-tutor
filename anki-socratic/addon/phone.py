@@ -56,7 +56,12 @@ def phone_page(theme: str = "") -> bytes:
     shell = _read("phone.html").decode("utf-8")
     shell = shell.replace("<!--THEME-->", f"<style>{theme}</style>" if theme and "</" not in theme else "")
     shell = shell.replace("<!--TUTOR-->", _read("tutor.html").decode("utf-8"))
-    return shell.replace("<!--MAKE-->", _read("make.html").decode("utf-8")).encode("utf-8")
+    shell = shell.replace("<!--MAKE-->", _read("make.html").decode("utf-8"))
+    # The page says "your Mac"; on Windows that's "your PC" (phone.js reads data-computer).
+    from .osinfo import COMPUTER
+
+    shell = shell.replace('<html lang="en">', f'<html lang="en" data-computer="{COMPUTER}">', 1)
+    return shell.replace("your Mac", f"your {COMPUTER}").encode("utf-8")
 
 
 STATIC = {

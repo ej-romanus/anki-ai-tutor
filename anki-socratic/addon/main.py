@@ -25,12 +25,13 @@ from typing import Any, Callable, Optional
 from aqt import gui_hooks, mw
 from aqt.deckbrowser import DeckBrowser
 from aqt.qt import QAction, QApplication, QFileDialog, QInputDialog, QLineEdit, QMenu, Qt
-from aqt.utils import showWarning, tooltip
+from aqt.utils import askUser, showWarning, tooltip
 
 from . import generator, prompt, transcribe
 from .claude import ClaudeClient
 from .claude_code import ClaudeCodeRunner, find_claude
 from .controller import Controller
+from .osinfo import CLAUDE_INSTALL, COMPUTER, TERMINAL
 from .maker import MakeService
 from .phone import PhoneServer, deck_tree
 from .session import NotesStore, Settings
@@ -114,7 +115,7 @@ def api_key(interactive: bool) -> str:
 
 NO_CLAUDE_CODE = (
     "Socratic Review is set to use Claude Code, but the `claude` command wasn't found.\n\n"
-    "Install it from Terminal:\n    curl -fsSL https://claude.ai/install.sh | bash\n"
+    f"Install it from {TERMINAL}:\n    {CLAUDE_INSTALL}\n"
     "then run `claude` once to sign in with your Claude account.\n\n"
     "If it is installed somewhere unusual, set claude_path in the add-on config."
 )
@@ -135,7 +136,7 @@ def engine(interactive: bool = True) -> tuple[Optional[dict[str, str]], str]:
             return None, NO_CLAUDE_CODE
     key = api_key(interactive)
     if not key:
-        return None, "Socratic Review needs Claude Code or a Claude API key on your Mac."
+        return None, f"Socratic Review needs Claude Code or a Claude API key on your {COMPUTER}."
     return {"kind": "api", "api_key": key}, ""
 
 
@@ -230,7 +231,7 @@ def sync_to_ankiweb() -> None:
     the phone reach AnkiWeb (and other devices) straight away."""
     global _sync_note
     if not mw.pm.sync_auth():
-        _sync_note = "Not sent to AnkiWeb: Anki on your Mac isn't logged in to AnkiWeb."
+        _sync_note = f"Not sent to AnkiWeb: Anki on your {COMPUTER} isn't logged in to AnkiWeb."
         return
     _sync_note = "Sending to AnkiWeb…"
     _pending_sync[0] = True
@@ -251,7 +252,7 @@ def _on_sync_finished() -> None:
         if status.required == status.NO_CHANGES:
             _sync_note = "Sent to AnkiWeb at " + time.strftime("%H:%M") + "."
         else:
-            _sync_note = "The AnkiWeb sync didn't finish. Check Anki on your Mac."
+            _sync_note = f"The AnkiWeb sync didn't finish. Check Anki on your {COMPUTER}."
 
     get_sync_status(mw, checked)
 
@@ -337,6 +338,21 @@ def _pick_files(done: Callable[[list[str]], None]) -> None:
     mw.progress.single_shot(0, ask)
 
 
+def _confirm_download(question: str) -> bool:
+    from .make_window import _open as win
+
+    return askUser(question, parent=win or mw)
+
+
+def _speech_model() -> None:
+    """Windows: the whisper model in the config (base.en, or the larger small.en)."""
+    model = str(config().get("whisper_model") or "base.en")
+    if model in transcribe.WHISPER_MODELS:
+        transcribe.shared().model = model
+
+
+_speech_model()
+
 MAKER = MakeService(
     col=lambda: mw.col,
     store=SOURCES,
@@ -348,6 +364,7 @@ MAKER = MakeService(
     web_default=lambda: answer_mode() == "web",
     transcriber=transcribe.shared(),
     deck_terms=deck_terms,
+    confirm_download=_confirm_download,
 )
 
 
@@ -387,7 +404,7 @@ class PhoneBackend:
 
         mw.taskman.run_on_main(run)
         if not done.wait(timeout):
-            raise TimeoutError("Anki on your Mac is busy. Try again in a moment.")
+            raise TimeoutError(f"Anki on your {COMPUTER} is busy. Try again in a moment.")
         if "error" in box:
             raise box["error"]
         return box["value"]
@@ -400,7 +417,7 @@ class PhoneBackend:
     def decks(self) -> dict[str, Any]:
         def read() -> dict[str, Any]:
             if mw.col is None:
-                return {"error": "Anki on your Mac has no profile open."}
+                return {"error": f"Anki on your {COMPUTER} has no profile open."}
             session = None
             if current is not None and not current.ended:
                 session = {"id": current.id, "deck_id": current.deck_id, "deck": current.deck_name}

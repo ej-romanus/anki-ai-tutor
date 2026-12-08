@@ -20,7 +20,7 @@ from . import cards as deck_cards
 from . import generator
 from .claude import ClaudeError
 from .sources import SourceError, SourceStore, public
-from .transcribe import MAX_MEDIA_BYTES, TranscribeError, Transcriber, correct, media_kind
+from .transcribe import MAX_MEDIA_BYTES, NEED_DOWNLOAD, TranscribeError, Transcriber, correct, media_kind
 
 Background = Callable[[Callable[[], Any], Callable[[Future], None]], None]
 MAX_JOBS = 20
@@ -34,7 +34,8 @@ class MakeService:
                  pick_files: Optional[Callable[[Callable[[list[str]], None]], None]] = None,
                  web_default: Callable[[], bool] = lambda: False,
                  transcriber: Optional[Transcriber] = None,
-                 deck_terms: Callable[[int], list[str]] = lambda _d: []) -> None:
+                 deck_terms: Callable[[int], list[str]] = lambda _d: [],
+                 confirm_download: Callable[[str], bool] = lambda _q: False) -> None:
         self.col = col
         self.store = store
         self.background = background
@@ -45,6 +46,7 @@ class MakeService:
         self.web_default = web_default
         self.transcriber = transcriber
         self.deck_terms = deck_terms  # the deck's own words, to spell transcripts right
+        self.confirm_download = confirm_download  # desktop: may whisper.cpp be downloaded (Windows)?
         self.jobs: dict[str, dict[str, Any]] = {}
 
     # -- dispatch --------------------------------------------------------------
@@ -148,6 +150,8 @@ class MakeService:
             raise SourceError("The file didn't upload properly. Try again.") from None
         if media_kind(name):
             self._can_transcribe()
+            if self._needs_download():  # an upload can't ask; the desktop can
+                raise TranscribeError(NEED_DOWNLOAD)
             terms = self.deck_terms(did)
 
             def task(stage: Callable[[str], None]) -> Any:
@@ -168,13 +172,16 @@ class MakeService:
         if problem:
             raise TranscribeError(problem)
 
+    def _needs_download(self) -> bool:
+        return bool(getattr(self.transcriber, "needs_download", lambda: False)())
+
     def _add_recording(self, did: int, path: str, name: str, terms: list[str],
-                       stage: Callable[[str], None]) -> dict[str, Any]:
+                       stage: Callable[[str], None], allow_download: bool = False) -> dict[str, Any]:
         """Transcribe an audio or video file and keep the transcript. Background thread."""
         assert self.transcriber is not None
         if os.path.getsize(path) > MAX_MEDIA_BYTES:
             raise SourceError(f"{name} is too large (the limit is {MAX_MEDIA_BYTES // 1_000_000_000} GB).")
-        text = correct(self.transcriber.transcribe(path, terms, stage, label=name), terms)
+        text = correct(self.transcriber.transcribe(path, terms, stage, label=name, allow_download=allow_download), terms)
         return self.store.add_text(did, name, text, kind="text", media=media_kind(name))
 
     def api_add_url(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -206,11 +213,20 @@ class MakeService:
                     self.store.add_file(did, path, data)
                 except (OSError, SourceError) as e:
                     errors.append(str(e))
+            allow_download = False
             if recordings:
                 try:
                     self._can_transcribe()
                 except TranscribeError as e:
                     errors.append(str(e))
+                    recordings = []
+            if recordings and self._needs_download():
+                assert self.transcriber is not None
+                allow_download = self.confirm_download(
+                    "Transcribing recordings on Windows uses whisper.cpp, free speech recognition that runs "
+                    f"on this PC. Download it now (about {self.transcriber.download_size_mb()} MB, once)?")
+                if not allow_download:
+                    errors.append("Recordings weren't added: speech recognition wasn't downloaded.")
                     recordings = []
             if not recordings:
                 job["result"] = dict(self._changed(did), errors=errors)
@@ -225,7 +241,7 @@ class MakeService:
             def transcribe_all() -> None:
                 for path in recordings:
                     try:
-                        self._add_recording(did, path, os.path.basename(path), terms, stage)
+                        self._add_recording(did, path, os.path.basename(path), terms, stage, allow_download)
                     except (OSError, SourceError, TranscribeError) as e:
                         errors.append(str(e))
 

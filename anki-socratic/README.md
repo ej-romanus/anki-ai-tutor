@@ -75,7 +75,7 @@ opens a page where you:
 
 1. Add sources to a deck: files (PDF, Word, PowerPoint, Excel, text,
    Markdown, HTML, CSV/JSON, images), lecture recordings (audio or video,
-   transcribed on your Mac, see below), a link to a web page or PDF, or
+   transcribed on your computer, see below), a link to a web page or PDF, or
    pasted text. They are kept per deck in the add-on's `user_files`.
 2. Say what the cards should cover (optional if you tick sources) and
    whether Claude may use the internet. With no sources and the internet
@@ -94,9 +94,17 @@ opens a page where you:
 
 ### Speaking and recordings
 
-On a Mac with macOS 26 or later, speech is turned into text on the Mac
-itself, by Apple's on-device speech recognition: nothing is uploaded, and
-it costs nothing.
+Speech is turned into text on your computer itself: nothing is uploaded,
+and it costs nothing.
+
+- **Mac** (macOS 26 or later): Apple's on-device speech recognition.
+- **Windows** (64-bit): [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+  (MIT), downloaded into the add-on's `user_files/whisper` the first time
+  you use the mic or add a recording, after asking: about 150 MB with the
+  default `base.en` model, or 490 MB with `small.en` (`whisper_model` in
+  the config), which is more accurate but slower. Recordings other than
+  WAV, MP3, FLAC and Ogg are decoded by Qt first; if one won't read, save
+  it as MP3 or WAV.
 
 - **Speak an answer:** the mic beside Send in the session window. Click,
   talk, click again (or press Esc); the words appear in the box for you to
@@ -107,10 +115,10 @@ it costs nothing.
 
 The recogniser doesn't know biology, so afterwards a word that isn't
 English and sounds almost like a term on your cards is replaced by that
-term ("sitopasm" → "cytoplasm"). The small Swift helper that calls the
-recogniser (`addon/transcribe/Transcribe.swift`) is compiled the first
-time it's needed; that needs Apple's command line tools
-(`xcode-select --install`).
+term ("sitopasm" → "cytoplasm"); whisper.cpp is also given those terms
+as a hint. On a Mac, the small Swift helper that calls the recogniser
+(`addon/transcribe/Transcribe.swift`) is compiled the first time it's
+needed; that needs Apple's command line tools (`xcode-select --install`).
 
 ![Image occlusion: the tutor has covered a diagram's labels](preview-diagram.png)
 
@@ -123,8 +131,10 @@ before, and the schedule is left alone.
 ./build.sh
 ```
 
-That makes `socratic_review.ankiaddon`. Double-click it, or in Anki use
-Tools > Add-ons > Install from file. Restart Anki.
+That makes `socratic_review.ankiaddon` (on Windows, run it from Git Bash
+or WSL, or copy the `addon` folder into Anki's `addons21` folder as
+`socratic_review`). Double-click it, or in Anki use Tools > Add-ons >
+Install from file. Restart Anki. It works on macOS and Windows.
 
 ### Two ways to reach Claude
 
@@ -139,7 +149,14 @@ To set it up:
 curl -fsSL https://claude.ai/install.sh | bash
 ```
 
-Then run `claude` once in Terminal and sign in with your Claude account.
+On Windows, in PowerShell:
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+```
+
+Then run `claude` once in Terminal (PowerShell on Windows) and sign in
+with your Claude account.
 The add-on finds it automatically (see `claude_path` in the config if not).
 Card diagrams are sent too; they use more of your plan's usage than text
 (set `send_images` to false to stop sending them).
@@ -169,7 +186,9 @@ the Mac awake.
    with today's counts, tap a deck, and you're in a session.
 
 The first time, macOS asks whether Anki may accept incoming network
-connections: allow it. To use it away from home, install
+connections: allow it. On Windows (where everything above says Mac, read
+PC), Windows Defender Firewall asks instead: allow Anki on private
+networks, and set your Wi-Fi to a private network. To use it away from home, install
 [Tailscale](https://tailscale.com) on both and open the link with the
 Mac's Tailscale address. The link contains a secret token; "New link" in
 the same dialog makes a fresh one and signs out any phone using the old
@@ -214,7 +233,9 @@ different SKILL.md.
 | `addon/claude.py` | Small Messages API client on the standard library |
 | `addon/claude_code.py` | Runs a turn through the local `claude` CLI and returns its JSON reply |
 | `addon/window.py`, `addon/dictate.py` | The session window, and its microphone |
-| `addon/transcribe.py`, `addon/transcribe/` | Speech to text on the Mac (a Swift helper around Apple's SpeechAnalyzer), and putting subject terms right |
+| `addon/transcribe.py`, `addon/transcribe/` | Speech to text: a Swift helper around Apple's SpeechAnalyzer on the Mac, whisper.cpp on Windows; and putting subject terms right |
+| `addon/audioconv.py` | Windows: decodes m4a, video soundtracks and the like to WAV for whisper.cpp, with Qt |
+| `addon/osinfo.py` | Which computer it's on, for messages and Windows process flags |
 | `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |
 | `addon/web/` | HTML, CSS and JS for the window and the phone page; `qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) |
 | `tests/` | Headless tests against a real Anki collection |

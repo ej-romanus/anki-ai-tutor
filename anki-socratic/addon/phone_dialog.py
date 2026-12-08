@@ -11,6 +11,7 @@ from aqt.qt import QDialog, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 from aqt.utils import askUser, tooltip
 from aqt.webview import AnkiWebView
 
+from .osinfo import COMPUTER, IS_WINDOWS
 from .window import read_web
 
 PAGE = """
@@ -19,14 +20,14 @@ PAGE = """
   <div class="text">
     <h2>Use Socratic Review on your phone</h2>
     <ol>
-      <li>Connect your phone to the same Wi-Fi as this Mac.</li>
+      <li>Connect your phone to the same Wi-Fi as this %(computer)s.</li>
       <li>Scan this code with the Camera app and open the link in Safari.</li>
       <li>In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>, to keep it as an app.</li>
     </ol>
-    <p class="muted">The tutor runs here, through Claude Code on this Mac, so Anki needs to stay
-    open and the Mac awake. Grades go into this collection; when you end a session on the phone,
-    Anki syncs it to AnkiWeb.</p>
-    <p class="muted">Away from home: install Tailscale on the Mac and the phone, then use the Mac's
+    <p class="muted">The tutor runs here, through Claude Code on this %(computer)s, so Anki needs to stay
+    open and the %(computer)s awake. Grades go into this collection; when you end a session on the phone,
+    Anki syncs it to AnkiWeb.</p>%(firewall)s
+    <p class="muted">Away from home: install Tailscale on the %(computer)s and the phone, then use the %(computer)s's
     Tailscale address in place of the one below.</p>
     <div class="links">%(links)s</div>
   </div>
@@ -34,7 +35,7 @@ PAGE = """
 """
 
 CSS = """
-body { font: 14px/1.5 -apple-system, system-ui, sans-serif; margin: 0; padding: 20px 24px; }
+body { font: 14px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; margin: 0; padding: 20px 24px; }
 .wrap { display: flex; gap: 24px; align-items: flex-start; }
 #qr { flex: none; background: #fff; border-radius: 10px; overflow: hidden; }
 #qr svg, #qr img { display: block; width: 240px; height: 240px; }
@@ -79,7 +80,9 @@ class PhoneDialog(QDialog):
             script = ""
         else:
             links = "".join(f"<div><code>{html.escape(u)}</code></div>" for u in st["links"])
-            body = PAGE % {"links": "Or type one of these links:" + links}
+            firewall = ("\n    <p class=\"muted\">If the phone can't connect, allow Anki through Windows Firewall "
+                        "on private networks (Windows asks the first time).</p>") if IS_WINDOWS else ""
+            body = PAGE % {"links": "Or type one of these links:" + links, "computer": COMPUTER, "firewall": firewall}
             script = (read_web("qrcode.js") + "\n(function(){var q=qrcode(0,'M');q.addData(%s);q.make();"
                       "document.getElementById('qr').innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true});})();"
                       % json.dumps(st["links"][0]))

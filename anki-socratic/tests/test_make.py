@@ -330,13 +330,21 @@ def test_recordings_are_transcribed():
     from addon.maker import MakeService
 
     class FakeTranscriber:
-        def __init__(self, problem=""):
-            self._problem, self.calls = problem, []
+        def __init__(self, problem="", download=False):
+            self._problem, self.calls, self.download = problem, [], download
 
         def problem(self):
             return self._problem
 
-        def transcribe(self, path, terms, stage, label=""):
+        def needs_download(self):
+            return self.download
+
+        def download_size_mb(self):
+            return 148
+
+        def transcribe(self, path, terms, stage, label="", allow_download=False):
+            if self.download and not allow_download:
+                raise T.TranscribeError(T.NEED_DOWNLOAD)
             self.calls.append((os.path.splitext(path)[1], open(path, "rb").read(), label, list(terms)))
             stage(f"Transcribing {label}… 50%")
             if label.startswith("silent"):
@@ -377,6 +385,28 @@ def test_recordings_are_transcribed():
         off = MakeService(lambda: col, store, run_now, lambda: (None, ""), transcriber=FakeTranscriber("Needs a Mac."))
         assert off.handle("add_file", {"deck_id": did, "name": "a.mp3", "data": "eA=="}) == {"error": "Needs a Mac."}
         assert "transcribed first" in str(_raises(lambda: store.add_file(did, "a.mp3", b"x")))
+
+        # Windows: speech recognition is downloaded once, and only with the user's yes
+        asked: list = []
+        win = FakeTranscriber(download=True)
+        def make(answer):
+            picks: list = []
+            svc = MakeService(lambda: col, store, run_now, lambda: (None, ""), pick_files=lambda done: picks.append(done),
+                              transcriber=win, confirm_download=lambda q: asked.append(q) or answer)
+            return svc, picks
+        svc, picks = make(False)
+        assert svc.handle("add_file", {"deck_id": did, "name": "a.mp3", "data": "eA=="}) == {"error": T.NEED_DOWNLOAD}
+        jid = svc.handle("pick_files", {"deck_id": did})["job"]
+        picks[0]([os.path.join(tmp, "notes.txt"), os.path.join(tmp, "class.mov")])
+        out = svc.handle("job", {"id": jid})
+        before = len(out["result"]["sources"])
+        assert "148 MB" in asked[0] and out["result"]["sources"][-1]["name"] == "notes.txt"
+        assert out["result"]["errors"] == ["Recordings weren't added: speech recognition wasn't downloaded."]
+        svc, picks = make(True)
+        jid = svc.handle("pick_files", {"deck_id": did})["job"]
+        picks[0]([os.path.join(tmp, "class.mov")])
+        after = svc.handle("job", {"id": jid})["result"]["sources"]
+        assert len(after) == before + 1 and after[-1]["media"] == "video" and len(asked) == 2
         col.close()
 
 

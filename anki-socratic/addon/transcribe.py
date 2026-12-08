@@ -28,6 +28,8 @@ import threading
 from collections import Counter
 from typing import Callable, Iterable, Optional
 
+from .osinfo import IS_WINDOWS, quiet
+
 HELPER = "socratic-transcribe"
 AUDIO_EXTS = {".m4a", ".mp3", ".wav", ".aiff", ".aif", ".aac", ".caf", ".flac"}
 VIDEO_EXTS = {".mp4", ".mov", ".m4v"}
@@ -68,29 +70,81 @@ def macos_major() -> int:
 
 
 class Transcriber:
-    def __init__(self, src_dir: str, bin_dir: str) -> None:
+    """Apple's recogniser on a Mac; whisper.cpp, downloaded once, on Windows."""
+
+    def __init__(self, src_dir: str, bin_dir: str, whisper_dir: str = "", model: str = "base.en") -> None:
         self.src = os.path.join(src_dir, "Transcribe.swift")
         self.bin = os.path.join(bin_dir, HELPER)
-        self._lock = threading.Lock()  # one build, and one recogniser, at a time
+        self.whisper_dir = whisper_dir or os.path.join(os.path.dirname(bin_dir), "whisper")
+        self.model = model if model in WHISPER_MODELS else "base.en"
+        self._lock = threading.RLock()  # one build or download, and one recogniser, at a time
+
+    @property
+    def engine(self) -> str:
+        return "whisper" if IS_WINDOWS else "apple"
 
     def problem(self) -> str:
         """Why transcription can't work here, or ""."""
+        if IS_WINDOWS:
+            if platform.machine().lower() not in ("amd64", "x86_64", "arm64", "aarch64"):
+                return "Transcription needs 64-bit Windows."
+            return ""
         major = macos_major()
         if major == 0:
-            return "Transcription uses the Mac's own speech recognition, so it only works on a Mac."
+            return "Transcription works on a Mac (macOS 26 or later) or on Windows."
         if major < 26:
             return "Transcription needs macOS 26 (Tahoe) or later."
         if not os.path.isfile(self.src):
             return "The add-on's transcription helper is missing. Reinstall the add-on."
         return ""
 
-    # -- the helper ---------------------------------------------------------------
+    # -- Windows: whisper.cpp ----------------------------------------------------------
+
+    @property
+    def cli(self) -> str:
+        return os.path.join(self.whisper_dir, "bin", "whisper-cli.exe")
+
+    @property
+    def model_path(self) -> str:
+        return os.path.join(self.whisper_dir, f"ggml-{self.model}.bin")
+
+    def needs_download(self) -> bool:
+        """Windows: whisper.cpp or its model isn't here yet (ask before fetching)."""
+        return self.engine == "whisper" and not (os.path.isfile(self.cli) and _is_model(self.model_path))
+
+    def download_size_mb(self) -> int:
+        return WHISPER_MODELS[self.model] + 3
+
+    def download(self, stage: Callable[[str], None] = lambda _s: None) -> None:
+        """Fetch whisper.cpp and the model into user_files/whisper. Background thread."""
+        with self._lock:  # the mic and a recording may both ask; the second finds it done
+            self._download(stage)
+
+    def _download(self, stage: Callable[[str], None]) -> None:
+        os.makedirs(self.whisper_dir, exist_ok=True)
+        if not os.path.isfile(self.cli):
+            zip_path = os.path.join(self.whisper_dir, "whisper-bin.zip")
+            _fetch(WHISPER_ZIP_URL, zip_path, "speech recognition", stage)
+            try:
+                _unpack_whisper(zip_path, os.path.dirname(self.cli))
+            finally:
+                _remove(zip_path)
+        if not _is_model(self.model_path):
+            _fetch(WHISPER_MODEL_URL.format(model=self.model), self.model_path,
+                   f"the speech model ({WHISPER_MODELS[self.model]} MB)", stage)
+            if not _is_model(self.model_path):
+                _remove(self.model_path)
+                raise TranscribeError("The speech model didn't download properly. Try again.")
+
+    # -- macOS: the Swift helper ------------------------------------------------------
 
     def _stamp(self) -> str:
         with open(self.src, "rb") as f:
             return hashlib.sha256(f.read()).hexdigest()[:16]
 
     def built(self) -> bool:
+        if self.engine == "whisper":
+            return not self.needs_download()
         try:
             with open(self.bin + ".stamp", encoding="utf-8") as f:
                 return os.access(self.bin, os.X_OK) and f.read().strip() == self._stamp()
@@ -99,7 +153,7 @@ class Transcriber:
 
     def build(self, stage: Callable[[str], None] = lambda _s: None) -> None:
         """Compile the helper if needed (about a minute, once). Background thread."""
-        if self.built():
+        if self.engine == "whisper" or self.built():
             return
         stage("Setting up transcription (first time only, about a minute)…")
         os.makedirs(os.path.dirname(self.bin), exist_ok=True)
@@ -121,7 +175,7 @@ class Transcriber:
     def prepare(self) -> None:
         """Compile the helper ahead of first use, so the first spoken answer
         doesn't wait for it. Background thread; failures show up later."""
-        if self.problem() or self.built():
+        if self.engine == "whisper" or self.problem() or self.built():
             return
         with self._lock:
             try:
@@ -129,8 +183,10 @@ class Transcriber:
             except TranscribeError:
                 pass
 
+    # -- transcribing --------------------------------------------------------------
+
     def transcribe(self, path: str, terms: Iterable[str] = (), stage: Callable[[str], None] = lambda _s: None,
-                   label: str = "") -> str:
+                   label: str = "", allow_download: bool = False) -> str:
         """The words spoken in an audio or video file. Background thread."""
         problem = self.problem()
         if problem:
@@ -138,6 +194,12 @@ class Transcriber:
         label = label or os.path.basename(path)
         terms = [t for t in dict.fromkeys(t.strip() for t in terms) if t][:100]
         with self._lock:
+            if self.engine == "whisper":
+                if self.needs_download():
+                    if not allow_download:
+                        raise TranscribeError(NEED_DOWNLOAD)
+                    self.download(stage)
+                return self._run_whisper(path, terms, stage, label)
             self.build(stage)
             stage(f"Transcribing {label}…")
             with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as tf:
@@ -147,24 +209,62 @@ class Transcriber:
             finally:
                 os.unlink(tf.name)
 
+    def _run_whisper(self, path: str, terms: list[str], stage: Callable[[str], None], label: str) -> str:
+        stage(f"Transcribing {label}…")
+        tmp = ""
+        if os.path.splitext(path.lower())[1] not in WHISPER_READS:
+            # whisper.cpp reads WAV, MP3, FLAC and Ogg; other sound (m4a, a
+            # video's soundtrack) is decoded to WAV first, by Qt.
+            stage(f"Reading the sound in {label}…")
+            fd, tmp = tempfile.mkstemp(prefix="socratic-", suffix=".wav")
+            os.close(fd)
+            try:
+                from .audioconv import to_wav
+
+                to_wav(path, tmp)
+            except TranscribeError:
+                _remove(tmp)
+                raise
+            except Exception as e:
+                _remove(tmp)
+                raise TranscribeError(f"Couldn't read the sound in {label} ({e}). Save it as MP3 or WAV and add that.") from None
+            path = tmp
+        try:
+            args = [self.cli, "-m", self.model_path, "-f", path, "-l", "en",
+                    "-t", str(max(1, min(8, os.cpu_count() or 4))), "-nt", "-pp"]
+            if terms:  # whisper takes a prompt: the subject's words help it spell them
+                args += ["--prompt", "Glossary: " + ", ".join(terms[:40]) + "."]
+            return whisper_output(self._follow(args, label, stage, _whisper_progress), label)
+        finally:
+            if tmp:
+                _remove(tmp)
+
     def _run(self, path: str, terms_file: str, stage: Callable[[str], None], label: str) -> str:
-        proc = subprocess.Popen([self.bin, path, "--terms", terms_file], stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        return self._follow([self.bin, path, "--terms", terms_file], label, stage, _apple_progress)
+
+    def _follow(self, args: list[str], label: str, stage: Callable[[str], None],
+                progress: Callable[[str], Optional[str]]) -> str:
+        """Run a recogniser, passing its progress (stderr) to `stage`; its stdout."""
+        try:
+            proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                    encoding="utf-8", errors="replace", **quiet())
+        except OSError as e:
+            raise TranscribeError(f"Couldn't start speech recognition: {e}") from None
         errors: list[str] = []
 
         def follow() -> None:
             assert proc.stderr is not None
             for line in proc.stderr:
                 line = line.strip()
-                if line == "downloading":
-                    stage("Downloading the speech model (first time only)…")
-                elif line.startswith("progress "):
-                    try:
-                        stage(f"Transcribing {label}… {round(float(line.split()[1]) * 100)}%")
-                    except ValueError:
-                        pass
-                elif line.startswith("error: "):
+                if line.startswith("error: "):
                     errors.append(line[7:])
+                    continue
+                note = progress(line)
+                if note:
+                    stage(note.format(label=label))
+                elif note is None and line:
+                    errors.append(line)
+                    del errors[:-5]
 
         reader = threading.Thread(target=follow, daemon=True)
         reader.start()
@@ -181,6 +281,112 @@ class Transcriber:
         if proc.returncode != 0:
             raise TranscribeError(f"Couldn't transcribe {label}: " + (errors[-1] if errors else f"exit {proc.returncode}"))
         return text.strip()
+
+
+def _apple_progress(line: str) -> Optional[str]:
+    if line == "downloading":
+        return "Downloading the speech model (first time only)…"
+    if line.startswith("progress "):
+        try:
+            return "Transcribing {label}… " + f"{round(float(line.split()[1]) * 100)}%"
+        except (ValueError, IndexError):
+            return ""
+    return None
+
+
+_WHISPER_PCT = re.compile(r"progress\s*=\s*(\d+)\s*%")
+
+
+def _whisper_progress(line: str) -> Optional[str]:
+    m = _WHISPER_PCT.search(line)
+    if m:
+        return "Transcribing {label}… " + m.group(1) + "%"
+    return "" if line.startswith(("whisper_", "system_info", "main:", "ggml_", "load_backend")) else None
+
+
+_NOISE = re.compile(r"\[[^\]]*\]|\((?:music|applause|laughter|silence|inaudible|blank_audio)[^)]*\)", re.I)
+
+
+def whisper_output(text: str, label: str) -> str:
+    """whisper.cpp's text with its markers ([BLANK_AUDIO], (music)) taken out."""
+    lines = [_NOISE.sub(" ", line).strip() for line in text.splitlines()]
+    out = re.sub(r"[ \t]+", " ", " ".join(line for line in lines if line)).strip()
+    if not out:
+        raise TranscribeError(f"No speech was heard in {label}.")
+    return out
+
+
+# -- Windows downloads --------------------------------------------------------------
+
+WHISPER_ZIP_URL = "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip"
+WHISPER_MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{model}.bin"
+WHISPER_MODELS = {"base.en": 148, "small.en": 488}  # MB
+WHISPER_READS = {".wav", ".mp3", ".flac", ".ogg"}
+NEED_DOWNLOAD = ("Speech recognition isn't set up on this PC yet. Click the mic in a session on the PC, "
+                 "or add a recording from the PC, and say yes to the download.")
+
+
+def _is_model(path: str) -> bool:
+    """A whisper.cpp model starts with the ggml magic number."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) in (b"lmgg", b"ggml", b"GGUF") and os.path.getsize(path) > 10_000_000
+    except OSError:
+        return False
+
+
+def _remove(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _fetch(url: str, dest: str, what: str, stage: Callable[[str], None]) -> None:
+    import urllib.request
+
+    from .claude import _ssl_context
+
+    part = dest + ".part"
+    stage(f"Downloading {what}…")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "socratic-review-anki-addon"})
+        with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as r, open(part, "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            done = 0
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                f.write(chunk)
+                done += len(chunk)
+                if total:
+                    stage(f"Downloading {what}… {done * 100 // total}%")
+        os.replace(part, dest)
+    except OSError as e:
+        _remove(part)
+        raise TranscribeError(f"Couldn't download {what}: {e}. Check the internet connection and try again.") from None
+
+
+def _unpack_whisper(zip_path: str, bin_dir: str) -> None:
+    """whisper-cli.exe and the DLLs beside it, wherever they are in the zip."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            names = z.namelist()
+            cli = next((n for n in names if n.lower().rsplit("/", 1)[-1] == "whisper-cli.exe"), None)
+            if cli is None:
+                raise TranscribeError("The speech recognition download didn't contain whisper-cli.exe.")
+            folder = cli.rsplit("/", 1)[0] + "/" if "/" in cli else ""
+            os.makedirs(bin_dir, exist_ok=True)
+            for n in names:
+                base = n.rsplit("/", 1)[-1]
+                if n.startswith(folder) and "/" not in n[len(folder):] and base.lower().endswith((".exe", ".dll")):
+                    with z.open(n) as src, open(os.path.join(bin_dir, base), "wb") as out:
+                        out.write(src.read())
+    except zipfile.BadZipFile:
+        raise TranscribeError("The speech recognition download was damaged. Try again.") from None
 
 
 _shared: Optional[Transcriber] = None

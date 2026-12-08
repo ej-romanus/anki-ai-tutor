@@ -7,10 +7,12 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from typing import Any
 
 from . import prompt
 from .claude import ClaudeError
+from .osinfo import IS_WINDOWS, TERMINAL, quiet
 
 REPLY_SCHEMA = {
     "type": "object",
@@ -71,6 +73,16 @@ _CANDIDATES = [
     "/usr/local/bin/claude",
     "~/.npm-global/bin/claude",
 ]
+# Windows: the native installer, then an npm install.
+_WINDOWS_CANDIDATES = [
+    "~/.local/bin/claude.exe",
+    "~/.claude/local/claude.exe",
+    "%LOCALAPPDATA%/Programs/claude/claude.exe",
+    "%APPDATA%/npm/claude.cmd",
+]
+# Windows limits a command line to 32,767 characters, and the tutoring
+# prompt alone is longer, so there it goes through a file.
+_PROMPT_IN_FILE = IS_WINDOWS
 
 # Removed from the CLI's environment: if an API key is set, Claude Code
 # would bill the API instead of using the subscription login.
@@ -79,18 +91,37 @@ _BILLING_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 _NOT_LOGGED_IN = ("login", "log in", "not logged", "authenticat", "invalid api key", "oauth")
 
 
+def _expand(path: str) -> str:
+    return os.path.normpath(os.path.expandvars(os.path.expanduser(path)))
+
+
 def find_claude(configured: str = "") -> str:
     if configured:
-        path = os.path.expanduser(configured)
+        path = _expand(configured)
         return path if os.path.isfile(path) and os.access(path, os.X_OK) else ""
     found = shutil.which("claude")
     if found:
         return found
-    for cand in _CANDIDATES:
-        path = os.path.expanduser(cand)
+    for cand in _WINDOWS_CANDIDATES if IS_WINDOWS else _CANDIDATES:
+        path = _expand(cand)
         if os.path.isfile(path) and os.access(path, os.X_OK):
             return path
     return ""
+
+
+def command(binary: str) -> list[str]:
+    """How to start Claude Code. An npm install on Windows is a .cmd script,
+    which would pass every argument through cmd.exe (mangling quotes and
+    newlines in the prompt), so run its JavaScript with node directly."""
+    if not (IS_WINDOWS and binary.lower().endswith((".cmd", ".bat"))):
+        return [binary]
+    script = os.path.join(os.path.dirname(binary), "node_modules", "@anthropic-ai", "claude-code", "cli.js")
+    node = os.path.join(os.path.dirname(binary), "node.exe")
+    node = node if os.path.isfile(node) else shutil.which("node") or ""
+    if os.path.isfile(script) and node:
+        return [node, script]
+    raise ClaudeError(f"Couldn't start Claude Code from {binary}. Reinstall it with the installer: "
+                      "in PowerShell, run  irm https://claude.ai/install.ps1 | iex")
 
 
 class ClaudeCodeRunner:
@@ -124,13 +155,19 @@ class ClaudeCodeRunner:
                 extra: list[str], timeout: float) -> dict[str, Any] | None:
         # Images and PDFs need the streaming input format, which in turn needs
         # streaming output; the final line of output is the result.
-        args = [
-            self.binary, "-p",
+        prompt_file = ""
+        if _PROMPT_IN_FILE:
+            with tempfile.NamedTemporaryFile("w", suffix=".md", prefix="socratic-prompt-", delete=False,
+                                             encoding="utf-8") as f:
+                f.write(system)
+            prompt_file = f.name
+        args = command(self.binary) + [
+            "-p",
             "--input-format", "stream-json",
             "--output-format", "stream-json",
             "--verbose",
             "--json-schema", json.dumps(schema),
-            "--system-prompt", system,
+            *(["--system-prompt-file", prompt_file] if prompt_file else ["--system-prompt", system]),
             "--tools", WEB_TOOLS if web else "",
             "--setting-sources", "",
             "--strict-mcp-config",
@@ -146,13 +183,19 @@ class ClaudeCodeRunner:
         try:
             proc = subprocess.run(
                 args, input=json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n",
-                capture_output=True, text=True,
-                cwd=self.workdir, env=env, timeout=timeout,
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                cwd=self.workdir, env=env, timeout=timeout, **quiet(),
             )
         except subprocess.TimeoutExpired:
             raise ClaudeError("Claude Code took too long to answer.") from None
         except OSError as e:
             raise ClaudeError(f"Could not start Claude Code ({self.binary}): {e}") from None
+        finally:
+            if prompt_file:
+                try:
+                    os.remove(prompt_file)
+                except OSError:
+                    pass
 
         out = _parse(proc.stdout)
         if out is None:
@@ -194,7 +237,7 @@ def _parse(stdout: str) -> dict[str, Any] | None:
 def _explain(detail: str) -> str:
     low = detail.lower()
     if any(k in low for k in _NOT_LOGGED_IN):
-        return ("Claude Code isn't signed in. Open Terminal, run `claude`, and sign in "
+        return (f"Claude Code isn't signed in. Open {TERMINAL}, run `claude`, and sign in "
                 "with your Claude account, then try again.")
     if "usage limit" in low or "rate limit" in low or "limit reached" in low:
         return "You've reached your Claude plan's usage limit for now. " + detail[:200]
