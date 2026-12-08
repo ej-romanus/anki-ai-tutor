@@ -1,5 +1,6 @@
-/* Socratic review UI. Python calls tutor.* through webview.eval();
-   the page talks back with pycmd("tutor:...").  */
+/* Socratic review UI, shared by the Anki window and the phone page.
+   The session sends events to tutor.apply(); the page sends commands with
+   tutor.cmd(), over pycmd in Anki or window.tutorTransport on the phone. */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -34,39 +35,75 @@
     return out;
   }
 
-  // Media files are served by Anki's media server, which the page's <base>
-  // points at, so a plain relative file name loads the image.
-  function figures(names) {
-    return (names || []).map((n) =>
-      `<img class="diagram" src="${encodeURIComponent(n)}" alt="${esc(n)}" title="Click to enlarge">`).join("");
+  // In Anki, media files are served from the page's <base>, so a plain file
+  // name loads; the phone page supplies its own URL builder.
+  function mediaUrl(name) {
+    return window.tutorMedia ? window.tutorMedia(name) : encodeURIComponent(name);
   }
 
-  function zoom(img) {
+  const pct = (v) => (100 * v).toFixed(3) + "%";
+
+  // A diagram, optionally with parts covered (image occlusion). Covered
+  // parts are tapped to reveal them.
+  function figure(item) {
+    const name = typeof item === "string" ? item : item.name;
+    const masks = (typeof item === "string" ? [] : item.masks) || [];
+    const boxes = masks.map((m) =>
+      `<button class="mask" style="left:${pct(m.x)};top:${pct(m.y)};width:${pct(m.w)};height:${pct(m.h)}" title="Tap to reveal">${esc(m.label || "?")}</button>`).join("");
+    return `<div class="fig"><img class="diagram" src="${mediaUrl(name)}" alt="${esc(name)}" title="Click to enlarge">${boxes}</div>`;
+  }
+  const figures = (items) => (items || []).map(figure).join("");
+
+  function zoom(fig) {
     const overlay = document.createElement("div");
     overlay.className = "zoom";
-    overlay.innerHTML = `<img src="${img.getAttribute("src")}" alt="">`;
-    overlay.onclick = () => overlay.remove();
+    overlay.appendChild(fig.cloneNode(true));
+    overlay.onclick = (e) => { if (!e.target.classList.contains("mask")) overlay.remove(); };
     document.body.appendChild(overlay);
   }
 
   document.addEventListener("click", (e) => {
-    if (e.target.classList && e.target.classList.contains("diagram")) { e.stopPropagation(); zoom(e.target); }
+    const t = e.target;
+    if (!t.classList) return;
+    if (t.classList.contains("mask")) { e.stopPropagation(); t.classList.toggle("revealed"); return; }
+    if (t.classList.contains("diagram") && !t.closest(".zoom")) { e.stopPropagation(); zoom(t.closest(".fig")); }
   });
 
   function typeset(el) {
     if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([el]).catch(() => {});
   }
 
+  function scrollDown() { const log = $("log"); log.scrollTop = log.scrollHeight; }
+
   function append(el) {
     $("thread").insertBefore(el, $("typing"));
-    const log = $("log");
-    log.scrollTop = log.scrollHeight;
+    scrollDown();
+  }
+
+  function host(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return url; }
   }
 
   const tutor = {
     cmd(name, arg) {
+      if (window.tutorTransport) { window.tutorTransport(name, arg); return; }
       const msg = "tutor:" + name + (arg === undefined ? "" : ":" + JSON.stringify(arg));
       whenBridgeReady(() => pycmd(msg));
+    },
+
+    // One session event (see controller.py).
+    apply(ev) {
+      switch (ev.kind) {
+        case "init": tutor.init(ev); break;
+        case "message": tutor.addMessage(ev.role, ev.text, ev.sources); break;
+        case "images": tutor.showImages(ev.images); break;
+        case "grade": tutor.addGrade(ev); break;
+        case "stats": tutor.setStats(ev); break;
+        case "busy": tutor.setBusy(ev.on); break;
+        case "notice": tutor.notice(ev.text, ev.error); break;
+        case "outside": tutor.setOutside(ev.on); break;
+        case "ended": if (window.tutorEnded) window.tutorEnded(ev); break;
+      }
     },
 
     init(info) {
@@ -79,27 +116,29 @@
       b.push(`<span class="badge">${esc(info.model)}</span>`);
       $("badges").innerHTML = b.join("");
       tutor.setCounts(info.counts);
-      $("input").focus();
+      tutor.setOutside(info.outside);
     },
 
-    addMessage(role, text) {
+    addMessage(role, text, sources) {
       const el = document.createElement("div");
       el.className = "msg " + role;
-      if (role === "tutor") el.innerHTML = `<div class="who">Tutor</div><div class="body">${md(text)}</div>`;
-      else el.innerHTML = `<div class="body">${esc(text)}</div>`;
+      if (role === "tutor") {
+        const src = (sources || []).map((s) =>
+          `<a href="${esc(s.url)}" target="_blank" rel="noopener" title="${esc(s.title)}">${esc(host(s.url))}</a>`).join("");
+        el.innerHTML = `<div class="who">Tutor</div><div class="body">${md(text)}</div>` +
+          (src ? `<div class="sources"><span>Sources</span>${src}</div>` : "");
+      } else el.innerHTML = `<div class="body">${esc(text)}</div>`;
       append(el);
       typeset(el);
     },
 
-    showImages(names) {
-      if (!names || !names.length) return;
+    showImages(items) {
+      if (!items || !items.length) return;
       const el = document.createElement("div");
       el.className = "figure";
-      el.innerHTML = figures(names);
+      el.innerHTML = figures(items);
       append(el);
-      el.querySelectorAll("img").forEach((img) => img.addEventListener("load", () => {
-        $("log").scrollTop = $("log").scrollHeight;
-      }));
+      el.querySelectorAll("img").forEach((img) => img.addEventListener("load", scrollDown));
     },
 
     addGrade(g) {
@@ -136,12 +175,21 @@
       $("c-review").textContent = c.review;
     },
 
+    setOutside(on) {
+      const box = $("outside");
+      if (box) box.checked = !!on;
+    },
+
+    toggleOutside() {
+      tutor.cmd("outside", $("outside").checked);
+    },
+
     setBusy(on) {
       busy = on;
       $("typing").classList.toggle("on", on);
       $("send").disabled = on;
-      if (on) $("log").scrollTop = $("log").scrollHeight;
-      else $("input").focus();
+      if (on) scrollDown();
+      else if (!window.tutorTransport) $("input").focus();  // no keyboard pop-up on phones
     },
 
     notice(text, isError) {
@@ -151,14 +199,23 @@
       append(el);
     },
 
+    // The student's message comes back as an event, so it shows wherever
+    // the session is open.
     send() {
       const box = $("input");
       const text = box.value.trim();
       if (!text || busy) return;
       box.value = "";
       autosize();
-      tutor.addMessage("student", text);
       tutor.cmd("send", text);
+    },
+
+    // Clear the page for another session (the phone reuses it).
+    reset() {
+      Array.from($("thread").children).forEach((el) => { if (el.id !== "typing") el.remove(); });
+      tutor.setStats({ tally: { again: 0, hard: 0, good: 0, easy: 0 }, counts: { new: 0, learning: 0, review: 0 } });
+      $("badges").innerHTML = "";
+      tutor.setBusy(false);
     },
   };
 
@@ -175,15 +232,24 @@
     box.style.height = Math.min(box.scrollHeight, 180) + "px";
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  function setup() {
     const box = $("input");
     box.addEventListener("input", autosize);
     box.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); tutor.send(); }
+      // On a phone, Return makes a new line; the Send button sends.
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !window.tutorTransport) { e.preventDefault(); tutor.send(); }
     });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") tutor.cmd("end"); });
-    tutor.cmd("ready");
-  });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const z = document.querySelector(".zoom");
+      if (z) z.remove();
+      else if (!window.tutorTransport) tutor.cmd("end");
+    });
+    if (!window.tutorTransport) tutor.cmd("ready");
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setup);
+  else setup();
 
   window.tutor = tutor;
 })();

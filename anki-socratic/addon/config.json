@@ -7,5 +7,10 @@
   "replace_deck_click": true,
   "working_set_size": 4,
   "send_images": true,
-  "skill_path": ""
+  "skill_path": "",
+  "outside_sources": true,
+  "phone_access": true,
+  "phone_port": 27701,
+  "phone_token": "",
+  "sync_after_phone_session": true
 }

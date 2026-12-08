@@ -1,0 +1,88 @@
+/* Phone layout, on top of tutor.css. */
+html, body { height: 100%; }
+body.phone {
+  overflow: hidden; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+}
+.phone .desktop-only { display: none !important; }
+[hidden] { display: none !important; }
+
+/* Deck list */
+.decks-view {
+  height: 100dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 24px);
+}
+.phone-head { margin-bottom: 14px; }
+.phone-head .title { font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+.status { color: var(--muted); font-size: 13.5px; margin-top: 4px; min-height: 1em; }
+.status.err { color: var(--again); }
+
+.resume {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--due) 50%, var(--line)); border-radius: 12px;
+  background: color-mix(in srgb, var(--due) 12%, var(--panel)); color: var(--text);
+  font: inherit; padding: 12px 14px; margin-bottom: 14px; text-align: left;
+}
+.resume span { color: var(--due); font-weight: 600; font-size: 13px; }
+.resume b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.deck-list { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.deck {
+  display: grid; grid-template-columns: 22px 1fr 40px 40px 40px; align-items: center; gap: 4px;
+  padding: 11px 12px 11px calc(8px + var(--depth, 0) * 18px); border-top: 1px solid var(--line);
+  cursor: pointer; font-size: 15.5px;
+}
+.deck:first-child { border-top: 0; }
+.deck:active { background: var(--bubble); }
+.deck.head {
+  cursor: default; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); font-weight: 600; padding-top: 9px; padding-bottom: 9px;
+  grid-template-columns: 1fr 40px 40px 40px; padding-left: 38px;
+}
+.deck.head:active { background: transparent; }
+.deck .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.deck .n.zero { opacity: .3; }
+.twisty {
+  appearance: none; border: 0; background: none; color: var(--muted); font-size: 13px;
+  padding: 6px 0; width: 22px; text-align: center;
+}
+.foot { color: var(--muted); font-size: 12.5px; text-align: center; margin: 16px 8px 0; }
+
+/* Session: the sidebar becomes a compact header */
+.phone .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100dvh; }
+.phone .side {
+  display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center;
+  padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; border-right: 0;
+  border-bottom: 1px solid var(--line); overflow: visible;
+}
+.phone .side .label, .phone .side .rows, .phone .badges { display: none; }
+.phone .s-deck { grid-column: 1; grid-row: 1; min-width: 0; }
+.phone .deck-path { font-size: 11.5px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .deck-name { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .side-foot { grid-column: 2; grid-row: 1; margin: 0; }
+.phone .side-foot .btn { padding: 6px 12px; font-size: 14px; }
+
+.phone .s-graded { grid-column: 1; grid-row: 2; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.phone .big { font-size: 17px; white-space: nowrap; }
+.phone .big small { font-size: 12.5px; margin-left: 3px; }
+.phone .bar { flex: 1; margin: 0; height: 5px; }
+.phone .s-counts { grid-column: 2; grid-row: 2; }
+.phone .counts { display: flex; gap: 10px; }
+.phone .counts .n { font-size: 15px; }
+.phone .counts .k { display: none; }
+
+.phone .setting { grid-column: 1 / -1; grid-row: 3; }
+.phone .switch { font-size: 13px; align-items: center; }
+.phone .switch small { display: none; }
+
+.phone .log { padding: 18px 0 12px; -webkit-overflow-scrolling: touch; }
+.phone .col { padding: 0 14px; }
+.phone .msg.tutor { padding-right: 0; }
+.phone .msg.student { padding-left: 40px; }
+.phone .composer { padding: 10px 0 calc(env(safe-area-inset-bottom) + 10px); }
+.phone textarea { font-size: 16px; }  /* below 16px, iOS zooms in on focus */
+.phone .send { font-size: 15px; padding: 8px 14px; }
+.phone .hint { display: none; }
+.phone img.diagram { max-height: 300px; }
+.phone .zoom { padding: 12px; }
+.phone .mask { font-size: 11px; }

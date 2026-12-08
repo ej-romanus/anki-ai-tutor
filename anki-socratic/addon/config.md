@@ -15,3 +15,13 @@
 **send_images**: send card diagrams to the tutor so it can see them and show them to you (default true). Images use more of your plan's usage or API tokens than text.
 
 **skill_path**: optional path to a different SKILL.md to use as the tutoring method.
+
+**outside_sources**: let the tutor go beyond your cards when it helps: its own knowledge, web searches and web pages (default true). Also switched from the session's sidebar. Off: the tutor uses only your cards' content. With the API backend, web searches are billed per search.
+
+**phone_access**: run the small web server that lets you use Socratic Review from your phone (default true). See Tools > Socratic Review > Use on your phone.
+
+**phone_port**: the port the phone server listens on (default 27701).
+
+**phone_token**: the secret in the phone link. Made automatically; "New link" in the phone dialog replaces it.
+
+**sync_after_phone_session**: sync with AnkiWeb when you end a session on the phone, so the grades reach your other devices (default true). Needs Anki on the Mac to be logged in to AnkiWeb.

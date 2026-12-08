@@ -8,13 +8,16 @@ Entry points:
 - the deck's gear menu: "Socratic review"
 - the "Socratic" button on a deck's overview screen
 - Tools > Socratic Review
+- a phone, through the small web server in phone.py
 """
 
 from __future__ import annotations
 
 import os
+import secrets
+import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from aqt import gui_hooks, mw
 from aqt.deckbrowser import DeckBrowser
@@ -22,12 +25,20 @@ from aqt.qt import QAction, QApplication, QInputDialog, QLineEdit, QMenu, Qt
 from aqt.utils import showWarning, tooltip
 
 from .claude_code import find_claude
+from .controller import Controller
+from .phone import PhoneServer, deck_tree
 from .session import NotesStore, Settings
 
 ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
 NOTES = NotesStore(os.path.join(ADDON_DIR, "user_files", "tutor_notes.json"))
+DEFAULT_PORT = 27701
 
 _bypass_until = 0.0  # lets "Switch to flashcards" reach the normal screens
+current: Optional[Controller] = None  # the one session in progress, wherever it is shown
+_recent: dict[str, Controller] = {}  # so a phone can read the end of a session that just ended
+_phone: Optional[PhoneServer] = None
+_phone_error = ""
+_sync_note = ""
 
 
 def config() -> dict[str, Any]:
@@ -46,12 +57,13 @@ def settings() -> Settings:
         working_set_size=max(1, int(c.get("working_set_size") or 4)),
         send_images=bool(c.get("send_images", True)),
         skill_path=c.get("skill_path") or "",
+        outside_sources=bool(c.get("outside_sources", True)),
     )
 
 
-def api_key() -> str:
+def api_key(interactive: bool) -> str:
     key = (config().get("api_key") or os.environ.get("ANTHROPIC_API_KEY") or "").strip()
-    if key:
+    if key or not interactive:
         return key
     key, ok = QInputDialog.getText(
         mw,
@@ -71,38 +83,143 @@ def api_key() -> str:
     return key if ok else ""
 
 
-def engine() -> dict[str, str] | None:
+NO_CLAUDE_CODE = (
+    "Socratic Review is set to use Claude Code, but the `claude` command wasn't found.\n\n"
+    "Install it from Terminal:\n    curl -fsSL https://claude.ai/install.sh | bash\n"
+    "then run `claude` once to sign in with your Claude account.\n\n"
+    "If it is installed somewhere unusual, set claude_path in the add-on config."
+)
+
+
+def engine(interactive: bool = True) -> tuple[Optional[dict[str, str]], str]:
     """Pick how to reach Claude: the local Claude Code CLI (your Claude
-    subscription) when available, otherwise the API with a key."""
+    subscription) when available, otherwise the API with a key. Returns
+    (engine, problem); `interactive` allows asking for a key."""
     cfg = config()
     backend = (cfg.get("backend") or "auto").lower()
     if backend in ("auto", "claude_code"):
         binary = find_claude(cfg.get("claude_path") or "")
         if binary:
             return {"kind": "claude_code", "binary": binary,
-                    "workdir": os.path.join(ADDON_DIR, "user_files", "claude_code")}
+                    "workdir": os.path.join(ADDON_DIR, "user_files", "claude_code")}, ""
         if backend == "claude_code":
-            showWarning(
-                "Socratic Review is set to use Claude Code, but the `claude` command wasn't found.\n\n"
-                "Install it from Terminal:\n    curl -fsSL https://claude.ai/install.sh | bash\n"
-                "then run `claude` once to sign in with your Claude account.\n\n"
-                "If it is installed somewhere unusual, set claude_path in the add-on config."
-            )
-            return None
-    key = api_key()
+            return None, NO_CLAUDE_CODE
+    key = api_key(interactive)
     if not key:
-        tooltip("Socratic Review needs Claude Code or a Claude API key.")
-        return None
-    return {"kind": "api", "api_key": key}
+        return None, "Socratic Review needs Claude Code or a Claude API key on your Mac."
+    return {"kind": "api", "api_key": key}, ""
+
+
+# -- sessions -------------------------------------------------------------------
+
+
+def _background(task: Callable[[], Any], on_done: Callable[[Any], None]) -> None:
+    mw.taskman.run_in_background(task, on_done, uses_collection=False)
+
+
+def get_session(deck_id: int, interactive: bool) -> tuple[Optional[Controller], str]:
+    """The session for this deck: the one in progress, or a new one (which
+    ends a session on another deck)."""
+    global current
+    if current is not None and not current.ended and current.deck_id == deck_id:
+        return current, ""
+    if mw.col is None:
+        return None, "Anki has no profile open."
+    chosen, problem = engine(interactive)
+    if chosen is None:
+        return None, problem
+    if current is not None:
+        current.end("replaced")
+    ctrl = Controller(mw.col, deck_id, chosen, settings(), NOTES, _background, on_end=_session_ended)
+    problem = ctrl.start() or ""
+    if problem:
+        return None, problem
+    current = ctrl
+    _recent[ctrl.id] = ctrl
+    while len(_recent) > 4:
+        _recent.pop(next(iter(_recent)))
+    return ctrl, ""
 
 
 def open_session(deck_id: int) -> None:
-    chosen = engine()
-    if chosen is None:
+    """Start (or return to) a session in the desktop window."""
+    ctrl, problem = get_session(int(deck_id), interactive=True)
+    if ctrl is None:
+        if problem == NO_CLAUDE_CODE or "\n" in problem:
+            showWarning(problem)
+        elif problem:
+            tooltip(problem, parent=mw)
         return
-    from .window import open_window
+    from .window import show_window
 
-    open_window(int(deck_id), chosen, settings(), NOTES, open_flashcards)
+    show_window(ctrl, command)
+
+
+def command(ctrl: Controller, name: str, arg: Any) -> Optional[str]:
+    """A command from either view. Returns a problem to show, if any."""
+    if ctrl.ended:
+        return "This session has ended."
+    if name == "send":
+        return ctrl.student_said(str(arg or ""))
+    if name == "outside":
+        on = bool(arg)
+        ctrl.set_outside(on)
+        cfg = config()
+        cfg["outside_sources"] = on
+        write_config(cfg)
+        return None
+    if name == "flashcards":
+        ctrl.end("flashcards")
+        open_flashcards(ctrl.deck_id)
+        return None
+    if name == "end":
+        ctrl.end("phone")
+        return None
+    return f"Unknown command {name}."
+
+
+def _session_ended(ctrl: Controller, how: str) -> None:
+    global current
+    if current is ctrl:
+        current = None
+    if ctrl.graded_any and how != "closing":
+        if mw.state == "deckBrowser":
+            mw.deckBrowser.refresh()
+        elif mw.state == "overview":
+            mw.overview.refresh()
+        if how == "phone" and config().get("sync_after_phone_session", True):
+            sync_to_ankiweb()
+
+
+def sync_to_ankiweb() -> None:
+    """Sync the collection the way the Sync button does, so grades given on
+    the phone reach AnkiWeb (and other devices) straight away."""
+    global _sync_note
+    if not mw.pm.sync_auth():
+        _sync_note = "Not sent to AnkiWeb: Anki on your Mac isn't logged in to AnkiWeb."
+        return
+    _sync_note = "Sending to AnkiWeb…"
+    _pending_sync[0] = True
+    mw.on_sync_button_clicked()
+
+
+_pending_sync = [False]
+
+
+def _on_sync_finished() -> None:
+    if not _pending_sync[0]:
+        return
+    _pending_sync[0] = False
+    from aqt.sync import get_sync_status
+
+    def checked(status: Any) -> None:
+        global _sync_note
+        if status.required == status.NO_CHANGES:
+            _sync_note = "Sent to AnkiWeb at " + time.strftime("%H:%M") + "."
+        else:
+            _sync_note = "The AnkiWeb sync didn't finish. Check Anki on your Mac."
+
+    get_sync_status(mw, checked)
 
 
 def open_flashcards(deck_id: int) -> None:
@@ -118,6 +235,133 @@ def _intercept_on() -> bool:
     if QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier:
         return False
     return bool(config().get("replace_deck_click", True))
+
+
+# -- phone ----------------------------------------------------------------------
+
+
+class PhoneBackend:
+    """What the phone server may do, each step run on Anki's main thread."""
+
+    def __init__(self, token: str, media_dir: str) -> None:
+        self.token = token
+        self.media_dir = media_dir
+
+    def _on_main(self, fn: Callable[[], Any], timeout: float = 20.0) -> Any:
+        box: dict[str, Any] = {}
+        done = threading.Event()
+
+        def run() -> None:
+            try:
+                box["value"] = fn()
+            except Exception as e:
+                box["error"] = e
+            finally:
+                done.set()
+
+        mw.taskman.run_on_main(run)
+        if not done.wait(timeout):
+            raise TimeoutError("Anki on your Mac is busy. Try again in a moment.")
+        if "error" in box:
+            raise box["error"]
+        return box["value"]
+
+    def decks(self) -> dict[str, Any]:
+        def read() -> dict[str, Any]:
+            if mw.col is None:
+                return {"error": "Anki on your Mac has no profile open."}
+            session = None
+            if current is not None and not current.ended:
+                session = {"id": current.id, "deck_id": current.deck_id, "deck": current.deck_name}
+            return {"decks": deck_tree(mw.col), "session": session, "sync": _sync_note}
+
+        return self._on_main(read)
+
+    def start(self, deck_id: int) -> tuple[Optional[Controller], Optional[str]]:
+        return self._on_main(lambda: get_session(deck_id, interactive=False))
+
+    def controller(self, session_id: str) -> Optional[Controller]:
+        return _recent.get(session_id)
+
+    def command(self, ctrl: Controller, name: str, arg: Any) -> Optional[str]:
+        return self._on_main(lambda: command(ctrl, name, arg))
+
+    def media_path(self, name: str) -> Optional[str]:
+        base = os.path.basename(name)
+        if not base or base != name or base.startswith("."):
+            return None
+        path = os.path.join(self.media_dir, base)
+        return path if os.path.isfile(path) else None
+
+
+def phone_token(new: bool = False) -> str:
+    cfg = config()
+    token = cfg.get("phone_token") or ""
+    if new or len(token) < 16:
+        token = secrets.token_urlsafe(18)
+        cfg["phone_token"] = token
+        write_config(cfg)
+    return token
+
+
+def phone_port() -> int:
+    try:
+        return int(config().get("phone_port") or DEFAULT_PORT)
+    except (TypeError, ValueError):
+        return DEFAULT_PORT
+
+
+def start_phone_server() -> None:
+    global _phone, _phone_error
+    stop_phone_server()
+    if not config().get("phone_access", True) or mw.col is None:
+        return
+    try:
+        _phone = PhoneServer(PhoneBackend(phone_token(), mw.col.media.dir()), phone_port())
+        _phone.start()
+        _phone_error = ""
+    except OSError as e:
+        _phone = None
+        _phone_error = f"The phone server couldn't start on port {phone_port()}: {e.strerror or e}."
+
+
+def stop_phone_server() -> None:
+    global _phone
+    if _phone is not None:
+        _phone.stop()
+        _phone = None
+
+
+def show_phone_dialog() -> None:
+    from .phone_dialog import PhoneDialog
+
+    PhoneDialog(mw, _phone_state, _new_phone_link).exec()
+
+
+def _phone_state() -> dict[str, Any]:
+    from .phone import links
+
+    return {
+        "enabled": bool(config().get("phone_access", True)),
+        "running": _phone is not None,
+        "error": _phone_error,
+        "links": links(phone_port(), phone_token()) if _phone is not None else [],
+    }
+
+
+def _new_phone_link() -> None:
+    phone_token(new=True)
+    start_phone_server()
+
+
+def on_profile_open() -> None:
+    start_phone_server()
+
+
+def on_profile_close() -> None:
+    if current is not None:
+        current.end("closing")
+    stop_phone_server()
 
 
 # -- deck click ---------------------------------------------------------------
@@ -178,6 +422,10 @@ def setup_menu() -> None:
     open_action.triggered.connect(lambda: open_session(mw.col.decks.get_current_id()))
     menu.addAction(open_action)
 
+    phone_action = QAction("Use on your phone…", mw)
+    phone_action.triggered.connect(show_phone_dialog)
+    menu.addAction(phone_action)
+
     toggle = QAction("Clicking a deck starts Socratic review", mw)
     toggle.setCheckable(True)
     toggle.setChecked(bool(config().get("replace_deck_click", True)))
@@ -219,3 +467,6 @@ gui_hooks.state_did_change.append(on_state_change)
 gui_hooks.deck_browser_will_show_options_menu.append(on_deck_options_menu)
 gui_hooks.overview_will_render_bottom.append(on_overview_bottom)
 gui_hooks.main_window_did_init.append(setup_menu)
+gui_hooks.profile_did_open.append(on_profile_open)
+gui_hooks.profile_will_close.append(on_profile_close)
+gui_hooks.sync_did_finish.append(_on_sync_finished)

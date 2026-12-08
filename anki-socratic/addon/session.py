@@ -30,6 +30,7 @@ from anki.scheduler.v3 import CardAnswer, QueuedCards
 
 from . import prompt
 from .claude import supports_server_fallbacks
+from .images import seen_size
 
 RATINGS = {
     "again": CardAnswer.AGAIN,
@@ -43,6 +44,8 @@ QUEUE_NAMES = {QueuedCards.NEW: "new", QueuedCards.LEARNING: "learning", QueuedC
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
 MAX_IMAGE_BYTES = 3_000_000
 MAX_TOOL_ROUNDS = 6  # model calls in a row without the student speaking
+MAX_MASKS = 30
+MASK_PAD = 4  # pixels added round each box the tutor draws, in its own image space
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +130,25 @@ def snapshot_card(col: Collection, card: Card, status: str) -> CardSnapshot:
     )
 
 
+def _text_and_sources(content: list[dict[str, Any]]) -> tuple[str, list[dict[str, str]]]:
+    """The reply's text, and the web pages it cites. With web search the
+    text arrives split into several blocks around its citations."""
+    parts: list[str] = []
+    sources: dict[str, str] = {}
+    cited = False
+    for block in content:
+        if block.get("type") != "text":
+            continue
+        parts.append(block.get("text", ""))
+        for c in block.get("citations") or []:
+            cited = True
+            url = c.get("url")
+            if url and url not in sources:
+                sources[url] = c.get("title") or url
+    text = ("" if cited else "\n\n").join(p if cited else p.strip() for p in parts).strip()
+    return text, [{"url": u, "title": t} for u, t in sources.items()]
+
+
 # ---------------------------------------------------------------------------
 # Session state
 
@@ -151,6 +173,7 @@ class TurnResult:
     needs_followup: bool = False
     notice: Optional[str] = None  # an app message, e.g. a refusal
     shows: list[dict[str, Any]] = field(default_factory=list)  # diagrams to show the student
+    sources: list[dict[str, str]] = field(default_factory=list)  # web pages the reply drew on
 
 
 @dataclass
@@ -161,6 +184,7 @@ class Settings:
     send_images: bool = True
     skill_path: str = ""
     max_tokens: int = 16000
+    outside_sources: bool = True  # own knowledge beyond the cards, and web search
 
 
 class NotesStore:
@@ -205,10 +229,17 @@ class TutorSession:
         self.history: list[GradeEvent] = []
         self.practice_mode = False
         self.rounds_without_student = 0
-        self.diagrams_shown: set[int] = set()
-        self.system = prompt.build_system_prompt(
+        self.snaps: dict[int, CardSnapshot] = {}  # every card seen this session
+        self.image_dims: dict[str, tuple[int, int]] = {}  # size the tutor sees each image at
+        self.shown: set[tuple[Any, ...]] = set()
+        self.base_system = prompt.build_system_prompt(
             prompt.load_skill(settings.skill_path), self.deck_name, notes.get(deck_id)
         )
+
+    @property
+    def system(self) -> str:
+        """Rebuilt each turn, since the student can switch outside sources on or off."""
+        return self.base_system + "\n\n" + prompt.sources_section(self.settings.outside_sources)
 
     # -- cards ---------------------------------------------------------------
 
@@ -224,6 +255,7 @@ class TutorSession:
         card.start_timer()
         snap = snapshot_card(self.col, card, status)
         self.working[card.id] = snap
+        self.snaps[card.id] = snap
         self.cards[card.id] = card
         return snap
 
@@ -282,31 +314,96 @@ class TutorSession:
             for side, name in sides[:4]:
                 block = self._image_block(name)
                 if block:
-                    blocks.append({"type": "text", "text": f"Image {name} from the {side} of card {s.cid}:"})
+                    dims = self.image_dims.get(name)
+                    size = f" ({dims[0]}×{dims[1]} px)" if dims else ""
+                    blocks.append({"type": "text", "text": f"Image {name}{size} from the {side} of card {s.cid}:"})
                     blocks.append(block)
         return blocks
 
-    def show_diagram(self, card_id: Any) -> tuple[Optional[dict[str, Any]], str]:
-        """Front diagrams of a working-set card, for the window to display."""
+    def show_diagram(self, card_id: Any, image: Any = "", occlusions: Any = None) -> tuple[Optional[dict[str, Any]], str]:
+        """A card's diagram for the window to display, optionally with parts
+        covered (image occlusion). Returns (what to show or None on error,
+        message for the model); an empty dict means it is already on screen."""
         try:
             cid = int(card_id)
         except (TypeError, ValueError):
             return None, "card_id must be an integer."
-        snap = self.working.get(cid)
+        snap = self.snaps.get(cid)
         if snap is None:
-            return None, f"Card {cid} is not in the working set."
-        if not snap.front_images:
-            return None, f"Card {cid} has no front diagram to show."
-        if cid in self.diagrams_shown:  # already on screen; don't repeat it
-            return {}, f"The diagram of card {cid} is already on the student's screen."
-        self.diagrams_shown.add(cid)
-        return {"card_id": cid, "images": snap.front_images}, f"Showing the front diagram of card {cid}."
+            return None, f"Card {cid} is not one of this session's cards. {self.working_set_summary()}"
+        if not snap.images:
+            return None, f"Card {cid} has no diagram."
+        image = str(image or "").strip()
+        if image and image not in snap.images:
+            return None, f"Card {cid} has no image {image}. Its images: {', '.join(snap.images)}."
+        names = [image] if image else (snap.front_images or snap.images[:1])
+        boxes = occlusions if isinstance(occlusions, list) else []
+        if boxes and len(names) != 1:
+            return None, "To cover parts of a diagram, name one image."
+
+        ungraded = cid in self.working
+        back = [n for n in names if n in snap.back_images]
+        if back and ungraded and not boxes:
+            return None, (f"{back[0]} is on the back of card {cid}, so it shows the answer. "
+                          "Cover the answer parts with occlusions, or show it after grading.")
+
+        items: list[dict[str, Any]] = []
+        for name in names:
+            masks: list[dict[str, Any]] = []
+            if boxes:
+                masks, err = self._masks(name, boxes)
+                if err:
+                    return None, err
+            items.append({"name": name, "masks": masks})
+
+        key = (cid, tuple(json.dumps(i, sort_keys=True) for i in items))
+        if key in self.shown:  # already on screen; don't repeat it
+            return {}, f"That diagram of card {cid} is already on the student's screen."
+        self.shown.add(key)
+        what = "with " + str(len(items[0]["masks"])) + " parts covered" if boxes else "uncovered"
+        return {"card_id": cid, "images": items}, f"Showing {', '.join(names)} of card {cid} {what}."
+
+    def _masks(self, name: str, boxes: list[Any]) -> tuple[list[dict[str, Any]], str]:
+        """The tutor's boxes (pixels of the image as it sees it) as fractions
+        of the image, which is how the page positions them."""
+        dims = self.image_dims.get(name) or self._seen(name)
+        if not dims:
+            return [], f"The size of {name} is unknown, so parts of it can't be covered. Show it uncovered."
+        w, h = dims
+        masks: list[dict[str, Any]] = []
+        for b in boxes[:MAX_MASKS]:
+            if not isinstance(b, dict):
+                continue
+            try:
+                x, y = float(b.get("x", 0)), float(b.get("y", 0))
+                bw, bh = float(b.get("width", 0)), float(b.get("height", 0))
+            except (TypeError, ValueError):
+                continue
+            x0, y0 = max(0.0, x - MASK_PAD), max(0.0, y - MASK_PAD)
+            x1, y1 = min(float(w), x + bw + MASK_PAD), min(float(h), y + bh + MASK_PAD)
+            if x1 - x0 < 2 or y1 - y0 < 2:
+                continue
+            masks.append({
+                "x": round(x0 / w, 5), "y": round(y0 / h, 5),
+                "w": round((x1 - x0) / w, 5), "h": round((y1 - y0) / h, 5),
+                "label": str(b.get("label") or "")[:12],
+            })
+        if not masks:
+            return [], f"None of the boxes fall inside {name} ({w}×{h} px)."
+        return masks, ""
+
+    def _seen(self, name: str) -> Optional[tuple[int, int]]:
+        dims = seen_size(os.path.join(self.col.media.dir(), os.path.basename(name)), self.settings.model)
+        if dims:
+            self.image_dims[name] = dims
+        return dims
 
     def _image_block(self, name: str) -> Optional[dict[str, Any]]:
         ext = os.path.splitext(name)[1].lower()
         mime = IMAGE_TYPES.get(ext)
         if not mime:
             return None
+        self._seen(name)
         path = os.path.join(self.col.media.dir(), os.path.basename(name))
         try:
             if os.path.getsize(path) > MAX_IMAGE_BYTES:
@@ -373,7 +470,7 @@ class TutorSession:
             "model": s.model,
             "max_tokens": s.max_tokens,
             "system": self.system,
-            "tools": prompt.TOOLS,
+            "tools": prompt.TOOLS + (prompt.WEB_TOOLS if s.outside_sources else []),
             "messages": self.messages,
             # Automatic prompt caching: the skill, tools and the conversation so
             # far are re-read from cache each turn.
@@ -398,14 +495,18 @@ class TutorSession:
             return result
 
         content = resp.get("content", [])
-        # Keep the assistant turn exactly as returned (thinking blocks included).
+        # Keep the assistant turn exactly as returned (thinking blocks and
+        # web search results included).
         self.messages.append({"role": "assistant", "content": content})
-        for block in content:
-            if block.get("type") == "text" and block.get("text", "").strip():
-                result.texts.append(block["text"].strip())
+        text, result.sources = _text_and_sources(content)
+        if text:
+            result.texts.append(text)
 
         tool_uses = [b for b in content if b.get("type") == "tool_use"]
         if not tool_uses:
+            if stop == "pause_turn":  # a long web search: let the server carry on
+                self.rounds_without_student += 1
+                result.needs_followup = self.rounds_without_student < MAX_TOOL_ROUNDS
             return result
 
         results: list[dict[str, Any]] = []
@@ -430,7 +531,7 @@ class TutorSession:
             if name == "grade_card":
                 return self._grade(args, result)
             if name == "show_diagram":
-                shown, msg = self.show_diagram(args.get("card_id"))
+                shown, msg = self.show_diagram(args.get("card_id"), args.get("image"), args.get("occlusions"))
                 if shown is None:
                     return msg, True, []
                 if shown:
@@ -519,7 +620,8 @@ class TutorSession:
 CC_OVERLAY = """
 ## How your replies reach the app (this session has no tools)
 
-You have no tools here. Every reply is a JSON object with three fields:
+You have no app tools here (any web tools you have are only for finding
+information). Every reply is a JSON object with these fields:
 
 - message: what the student sees: brief feedback and ONE question.
 - grades: the cards to record now, each with card_id, rating and evidence.
@@ -527,9 +629,12 @@ You have no tools here. Every reply is a JSON object with three fields:
   only after the student has attempted it. Use an empty list otherwise.
 - notes: replacement tutor notes for this deck (what save_tutor_notes means
   above), or an empty string to leave them unchanged.
-- show_diagram_card_id: the id of a working-set card whose front diagram
-  the student should see with this message (what show_diagram means
-  above), or 0 for none.
+- show_diagram: a diagram to show with this message, exactly what the
+  show_diagram tool means above: card_id, image ("" for the card's front
+  diagram) and occlusions (boxes to cover, or an empty list). Use card_id 0
+  to show nothing.
+- sources: the web pages this message draws on, each with title and url.
+  An empty list when you used none.
 
 Grades are applied after you write your message, so keep your question on
 cards still in the working set. Messages from the app (confirmations, new
@@ -542,7 +647,7 @@ class ClaudeCodeSession(TutorSession):
         super().__init__(*args, **kwargs)
         import uuid
 
-        self.system += "\n" + CC_OVERLAY
+        self.base_system += "\n" + CC_OVERLAY
         self.cc_session_id = str(uuid.uuid4())
         self.cc_started = False
         self.pending_app: list[str] = []
@@ -602,9 +707,15 @@ class ClaudeCodeSession(TutorSession):
         if notes:
             self.notes.set(self.deck_id, notes)
 
-        # Shown before grades are applied, so the card is still in the working set.
-        if out.get("show_diagram_card_id"):
-            shown, msg = self.show_diagram(out.get("show_diagram_card_id"))
+        for src in out.get("sources") or []:
+            if isinstance(src, dict) and str(src.get("url", "")).startswith(("http://", "https://")):
+                result.sources.append({"url": str(src["url"]), "title": str(src.get("title") or src["url"])})
+
+        # Shown before grades are applied, so the card's back diagram stays
+        # covered if the same reply grades it.
+        show = out.get("show_diagram")
+        if isinstance(show, dict) and show.get("card_id"):
+            shown, msg = self.show_diagram(show.get("card_id"), show.get("image"), show.get("occlusions"))
             if shown is None:
                 self.pending_app.append(f"Could not show a diagram: {msg}")
             elif shown:

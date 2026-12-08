@@ -1,13 +1,13 @@
 <div class="app">
   <aside class="side">
-    <div>
+    <div class="s-deck">
       <div class="label">Socratic review</div>
       <div class="deck-path" id="deckPath"></div>
       <div class="deck-name" id="deckName"></div>
       <div class="badges" id="badges"></div>
     </div>
 
-    <div>
+    <div class="s-graded">
       <div class="label">Graded this session</div>
       <div class="big"><span id="gradedN">0</span><small>cards</small></div>
       <div class="bar" id="bar"></div>
@@ -19,7 +19,7 @@
       </div>
     </div>
 
-    <div>
+    <div class="s-counts">
       <div class="label">Left in deck today</div>
       <div class="counts">
         <div><div class="n c-new" id="c-new">0</div><div class="k">New</div></div>
@@ -28,9 +28,17 @@
       </div>
     </div>
 
+    <div class="setting">
+      <label class="switch">
+        <input type="checkbox" id="outside" onchange="tutor.toggleOutside()">
+        <span class="track"></span>
+        <span class="text">Outside sources<small>Web and knowledge beyond your cards</small></span>
+      </label>
+    </div>
+
     <div class="side-foot">
-      <button class="btn" onclick="tutor.cmd('flashcards')">Switch to flashcards</button>
-      <button class="btn" onclick="tutor.cmd('end')">End session <span class="kbd">Esc</span></button>
+      <button class="btn desktop-only" onclick="tutor.cmd('flashcards')">Switch to flashcards</button>
+      <button class="btn" onclick="tutor.cmd('end')">End session <span class="kbd desktop-only">Esc</span></button>
     </div>
   </aside>
 

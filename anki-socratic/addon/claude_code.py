@@ -28,10 +28,42 @@ REPLY_SCHEMA = {
             },
         },
         "notes": {"type": "string"},
-        "show_diagram_card_id": {"type": "integer"},
+        "show_diagram": {
+            "type": "object",
+            "properties": {
+                "card_id": {"type": "integer"},
+                "image": {"type": "string"},
+                "occlusions": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": {"type": "string"},
+                            "x": {"type": "integer"},
+                            "y": {"type": "integer"},
+                            "width": {"type": "integer"},
+                            "height": {"type": "integer"},
+                        },
+                        "required": ["label", "x", "y", "width", "height"],
+                    },
+                },
+            },
+            "required": ["card_id", "image", "occlusions"],
+        },
+        "sources": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"title": {"type": "string"}, "url": {"type": "string"}},
+                "required": ["title", "url"],
+            },
+        },
     },
-    "required": ["message", "grades", "notes", "show_diagram_card_id"],
+    "required": ["message", "grades", "notes", "show_diagram", "sources"],
 }
+
+# Claude Code's own web tools, allowed when outside sources are on.
+WEB_TOOLS = "WebSearch,WebFetch"
 
 # Anki is a GUI app, so on macOS it does not see the shell's PATH.
 _CANDIDATES = [
@@ -70,9 +102,11 @@ class ClaudeCodeRunner:
         self.workdir = workdir
         self.timeout = timeout
 
-    def run(self, system: str, content: list[dict[str, Any]], session_id: str, resume: bool) -> dict[str, Any]:
+    def run(self, system: str, content: list[dict[str, Any]], session_id: str, resume: bool,
+            web: bool = False) -> dict[str, Any]:
         """One tutor turn. `content` is a user message's content blocks (text
-        and images). Returns the reply object (see REPLY_SCHEMA)."""
+        and images). With `web`, the tutor may search and read web pages.
+        Returns the reply object (see REPLY_SCHEMA)."""
         # Images need the streaming input format, which in turn needs
         # streaming output; the final line of output is the result.
         args = [
@@ -82,11 +116,13 @@ class ClaudeCodeRunner:
             "--verbose",
             "--json-schema", json.dumps(REPLY_SCHEMA),
             "--system-prompt", system,
-            "--tools", "",
+            "--tools", WEB_TOOLS if web else "",
             "--setting-sources", "",
             "--strict-mcp-config",
             "--model", self.model,
         ]
+        if web:  # -p mode refuses tools that aren't pre-approved
+            args += ["--allowedTools", WEB_TOOLS]
         args += ["--resume", session_id] if resume else ["--session-id", session_id]
 
         env = {k: v for k, v in os.environ.items() if k not in _BILLING_ENV}
@@ -116,7 +152,7 @@ class ClaudeCodeRunner:
             try:
                 reply = json.loads(out.get("result") or "")
             except (TypeError, ValueError):
-                reply = {"message": str(out.get("result") or ""), "grades": [], "notes": ""}
+                reply = {"message": str(out.get("result") or ""), "grades": [], "notes": "", "sources": []}
         return reply
 
 

@@ -11,7 +11,8 @@ you had pressed the button yourself.
 ![The session window](preview.png)
 
 It works alongside deck-list themes such as Onigiri: you keep your deck
-list, and only what happens when you click a deck changes.
+list, and only what happens when you click a deck changes. It also works
+from your phone (see [On your phone](#on-your-phone)).
 
 ## How it works
 
@@ -30,12 +31,21 @@ list, and only what happens when you click a deck changes.
    to see the card's front and back.
 5. The tutor keeps short notes on your misconceptions per deck and reads
    them at the start of your next session on that deck.
+6. Card diagrams go to the tutor as images, with their size in pixels.
+   When a question needs a diagram, the tutor shows it above the question
+   (click to enlarge). It can also cover parts of a diagram, image
+   occlusion style, as it sees fit: typically the labels on a labelled
+   diagram, each covered box tagged A, B, C so it can ask "what is B?".
+   Tap a box to reveal it. A card's back (answer) diagram is only shown
+   before grading with its answers covered.
+7. With **Outside sources** on (the switch in the session's sidebar), the
+   tutor may go beyond your cards when it helps: its own knowledge, web
+   searches and web pages, for example to check the exam specification's
+   wording or flag a card that looks wrong. Pages it used are listed under
+   its message. Grades still judge only what each card tests. Switch it
+   off and the tutor sticks to your cards' content and never searches.
 
-6. Card diagrams go to the tutor as images. When a question needs a
-   card's front diagram, the tutor shows it above the question (click to
-   enlarge); back diagrams appear in the card preview once it is graded.
-
-![A diagram in the session window](preview-diagram.png)
+![Image occlusion: the tutor has covered a diagram's labels](preview-diagram.png)
 
 If nothing is due, the session becomes free practice on cards you have seen
 before, and the schedule is left alone.
@@ -53,7 +63,8 @@ Tools > Add-ons > Install from file. Restart Anki.
 
 **Claude Code (no API bill).** If the `claude` command is installed and
 signed in with your Claude account, the add-on runs each tutor turn through
-it (`claude -p`, with all of Claude Code's tools switched off). Turns count
+it (`claude -p`, with Claude Code's tools switched off apart from web
+search and fetch when outside sources are on). Turns count
 against your Claude plan's usage limits instead of being billed per token.
 To set it up:
 
@@ -75,11 +86,39 @@ computer and billed per token.
 Requires Anki 23.10 or later. Turn FSRS on in a deck's options for the
 grades to drive FSRS; otherwise they drive SM-2.
 
+## On your phone
+
+The add-on runs a small web server so you can use Socratic Review from an
+iPhone (or any phone). Anki on your Mac stays the engine: the tutor runs
+there through Claude Code (so still on your subscription), grades go into
+the Mac's collection, and when you end a session on the phone, Anki syncs
+it to AnkiWeb. Your phone needs to reach the Mac, so Anki must be open and
+the Mac awake.
+
+1. In Anki: Tools > Socratic Review > Use on your phone.
+2. Scan the QR code with the phone's camera (same Wi-Fi as the Mac) and
+   open it in Safari.
+3. Share > Add to Home Screen. It then opens like an app: your deck list
+   with today's counts, tap a deck, and you're in a session.
+
+The first time, macOS asks whether Anki may accept incoming network
+connections: allow it. To use it away from home, install
+[Tailscale](https://tailscale.com) on both and open the link with the
+Mac's Tailscale address. The link contains a secret token; "New link" in
+the same dialog makes a fresh one and signs out any phone using the old
+one. Set `phone_access` to false in the config to turn the server off.
+
+A session is the same session wherever it is shown: start on the Mac and
+continue on the phone (the deck list offers "Continue session"), or the
+other way round.
+
+![The phone app](preview-phone.png)
+
 ## Using it
 
 - Click a deck: Socratic review. Shift+click: normal flashcards.
-- Tools > Socratic Review: start on the current deck, turn deck-click
-  replacement on or off, open the settings.
+- Tools > Socratic Review: start on the current deck, set up your phone,
+  turn deck-click replacement on or off, open the settings.
 - A deck's gear menu and its overview screen also have a "Socratic" entry.
 - In the session: Enter sends, Shift+Enter makes a new line, Esc ends.
   "just tell me" or "skip" gets an explanation (and an Again). "Switch to
@@ -87,19 +126,22 @@ grades to drive FSRS; otherwise they drive SM-2.
 
 Settings (Tools > Add-ons > Socratic Review > Config) are described in
 [addon/config.md](addon/config.md): model, effort, working set size, images,
-and an optional different SKILL.md.
+outside sources, phone access, and an optional different SKILL.md.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `addon/main.py` | Hooks: deck click, menus, gear menu, overview button |
-| `addon/session.py` | The engine: queue, card text, Claude turns, tool calls, grading. No Qt |
+| `addon/main.py` | Hooks: deck click, menus, gear menu, overview button; the one session in progress; AnkiWeb sync after phone sessions |
+| `addon/session.py` | The engine: queue, card text, Claude turns, tool calls, grading, occlusion boxes. No Qt |
+| `addon/controller.py` | One session as a log of events that any view (window or phone) can replay and follow. No Qt |
+| `addon/images.py` | Image sizes, and the size Claude sees an image at, so its boxes land on the right spot |
 | `addon/prompt.py` | System prompt: the skill plus the Anki overlay and grading rubric; tool definitions |
 | `addon/claude.py` | Small Messages API client on the standard library |
 | `addon/claude_code.py` | Runs a turn through the local `claude` CLI and returns its JSON reply |
 | `addon/window.py` | The session window |
-| `addon/web/` | Its HTML, CSS and JS |
+| `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |
+| `addon/web/` | HTML, CSS and JS for the window and the phone page; `qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) |
 | `tests/test_engine.py` | Headless tests against a real Anki collection |
 
 `claude.py` calls the API over HTTPS directly rather than through the
@@ -116,5 +158,6 @@ pytest anki-socratic/tests
 The tests build a collection with FSRS on, script Claude's replies (and use
 a fake `claude` command for the Claude Code mode), and check that grades
 become real reviews (revlog entries, FSRS memory state),
-that practice mode leaves the schedule alone, and that the conversation
-history stays valid.
+that practice mode leaves the schedule alone, that the conversation
+history stays valid, that occlusion boxes map onto the image, and that the
+phone server serves decks, sessions, events and media only with its token.

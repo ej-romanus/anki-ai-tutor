@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Socratic">
+<meta name="theme-color" content="#1b1b1b">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" id="manifest" href="/manifest.webmanifest">
+<title>Socratic Review</title>
+<link rel="stylesheet" href="/tutor.css">
+<link rel="stylesheet" href="/phone.css">
+<script>
+  // Follow the phone's light/dark setting.
+  (function () {
+    var m = window.matchMedia("(prefers-color-scheme: dark)");
+    var set = function () { document.documentElement.classList.toggle("night-mode", m.matches); };
+    set(); m.addEventListener && m.addEventListener("change", set);
+  })();
+</script>
+</head>
+<body class="phone">
+<section id="decksView" class="decks-view">
+  <header class="phone-head">
+    <div class="title">Socratic Review</div>
+    <div class="status" id="status"></div>
+  </header>
+  <div id="resume"></div>
+  <div class="deck-list" id="deckList"></div>
+  <p class="foot">Tap a deck to be questioned on it. The tutor runs on your Mac; grades go into Anki there and on to AnkiWeb.</p>
+</section>
+<section id="sessionView" class="session-view" hidden>
+<!--TUTOR-->
+</section>
+<script src="/tutor.js"></script>
+<script src="/phone.js"></script>
+</body>
+</html>
