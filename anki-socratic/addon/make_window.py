@@ -22,6 +22,7 @@ class MakeWindow(QDialog):
     def __init__(self, deck_id: Optional[int], api: Api) -> None:
         super().__init__(mw, Qt.WindowType.Window)
         self.api = api
+        self.closed = False
         self.setWindowTitle("Make flashcards")
         self.setMinimumSize(560, 480)
         layout = QVBoxLayout(self)
@@ -56,10 +57,12 @@ window.makeTransport = (name, args) => new Promise((resolve) => {
             return {"error": f"{type(e).__name__}: {e}"}
 
     def closeEvent(self, evt: Any) -> None:
-        saveGeom(self, GEOM_KEY)
-        self.web.cleanup()
-        _forget(self)
-        super().closeEvent(evt)
+        if not self.closed:
+            self.closed = True
+            saveGeom(self, GEOM_KEY)
+            self.web.cleanup()
+            _forget(self)
+        evt.accept()  # not QDialog.closeEvent, which re-enters close() via reject() (see window.py)
 
     def reject(self) -> None:
         self.close()

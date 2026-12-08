@@ -120,7 +120,10 @@ class TutorWindow(QDialog):
             _forget(self)
             # Closing the window ends the session (and refreshes the deck list).
             self.ctrl.end("desktop")
-        super().closeEvent(evt)
+        # Not QDialog.closeEvent: it calls reject() while the window is still
+        # visible, reject() calls close() again, Qt drops that nested close and
+        # then ignores this one, so the window stayed open with its page gone.
+        evt.accept()
 
     def reject(self) -> None:  # Esc
         self.close()
