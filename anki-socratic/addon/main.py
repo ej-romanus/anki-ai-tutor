@@ -362,6 +362,11 @@ class PhoneBackend:
             raise box["error"]
         return box["value"]
 
+    def theme_css(self) -> str:
+        from .window import theme_css
+
+        return theme_css()
+
     def decks(self) -> dict[str, Any]:
         def read() -> dict[str, Any]:
             if mw.col is None:

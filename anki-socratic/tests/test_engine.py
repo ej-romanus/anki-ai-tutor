@@ -368,6 +368,26 @@ def test_occlusion_boxes_dont_overlap():
     assert S.separate_boxes([[0, 0, 10, 10], [50, 50, 60, 60]]) == [[0, 0, 10, 10], [50, 50, 60, 60]]
 
 
+def test_onigiri_theme():
+    from addon import theme
+
+    with tempfile.TemporaryDirectory() as tmp:
+        assert theme.page_css(tmp, "User 1") == ""  # no Onigiri: tutor.css's own defaults
+        base = os.path.join(tmp, "1011095603", "user_files")
+        os.makedirs(base)
+        with open(os.path.join(tmp, "1011095603", "meta.json"), "w") as f:
+            json.dump({"name": "Onigiri (by Peace)"}, f)
+        with open(os.path.join(base, "settings_User 1.json"), "w") as f:
+            json.dump({"colors": {"light": {"--accent-color": "#33AEBF", "--bg": "#ffffff", "--border": "#e3e4e7",
+                                            "--fg": "red; } body { display: none"},
+                                  "dark": {"--accent-color": "#33AEBF", "--canvas-inset": "#202020"}}}, f)
+        out = theme.page_css(tmp, "User 1")
+        assert ":root { --accent: #33AEBF; --bg: #ffffff; --line: color-mix(in srgb, #e3e4e7 64%, transparent); }" in out
+        assert ".night-mode { --accent: #33AEBF; --panel: #202020; }" in out
+        assert "display: none" not in out  # only plain colours get through
+        assert theme.page_css(tmp, "Someone else") == ""
+
+
 def test_image_sizes():
     from addon.images import image_size, resized_size, vision_limits
 
@@ -633,6 +653,7 @@ if __name__ == "__main__":
     test_claude_code_runner_arguments()
     test_diagrams()
     test_occlusion_boxes_dont_overlap()
+    test_onigiri_theme()
     test_image_sizes()
     test_answer_modes()
     test_controller_events()

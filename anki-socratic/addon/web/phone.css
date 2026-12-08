@@ -8,35 +8,36 @@ body.phone {
 
 /* Deck list */
 .decks-view {
+  background: var(--side);
   height: 100dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
   padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 24px);
 }
-.phone-head { margin-bottom: 14px; }
-.phone-head .title { font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+.phone-head { margin: 6px 2px 18px; }
+.phone-head .title { font-size: 30px; font-weight: 700; letter-spacing: -.025em; }
 .status { color: var(--muted); font-size: 13.5px; margin-top: 4px; min-height: 1em; }
 .status.err { color: var(--again); }
 
 .resume {
   width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  border: 1px solid color-mix(in srgb, var(--due) 50%, var(--line)); border-radius: 12px;
-  background: color-mix(in srgb, var(--due) 12%, var(--panel)); color: var(--text);
-  font: inherit; padding: 12px 14px; margin-bottom: 14px; text-align: left;
+  border: 0; border-radius: var(--r);
+  background: var(--accent); color: var(--accent-ink);
+  font: inherit; padding: 14px 16px; margin-bottom: 16px; text-align: left;
 }
-.resume span { color: var(--due); font-weight: 600; font-size: 13px; }
+.resume span { font-weight: 600; font-size: 13px; opacity: .9; }
 .resume b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.deck-list { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.deck-list { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; padding: 4px 6px 6px; }
 .deck {
-  display: grid; grid-template-columns: 22px 1fr 40px 40px 40px; align-items: center; gap: 4px;
-  padding: 11px 12px 11px calc(8px + var(--depth, 0) * 18px); border-top: 1px solid var(--line);
-  cursor: pointer; font-size: 15.5px;
+  display: grid; grid-template-columns: 22px 1fr 40px 44px 40px; align-items: center; gap: 4px;
+  padding: 10px 8px 10px calc(4px + var(--depth, 0) * 18px); border-radius: 8px;
+  cursor: pointer; font-size: 16px; font-weight: 500;
 }
-.deck:first-child { border-top: 0; }
-.deck:active { background: var(--bubble); }
+.deck:active { background: var(--hover); }
 .deck.head {
-  cursor: default; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase;
-  color: var(--muted); font-weight: 600; padding-top: 9px; padding-bottom: 9px;
-  grid-template-columns: 1fr 40px 40px 40px; padding-left: 38px;
+  cursor: default; font: 600 10px/1 var(--font); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--muted); padding-top: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
+  border-radius: 0; margin-bottom: 4px;
+  grid-template-columns: 1fr 40px 44px 40px; padding-left: 30px;
 }
 .deck.head:active { background: transparent; }
 .deck .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -46,13 +47,13 @@ body.phone {
   appearance: none; border: 0; background: none; color: var(--muted); font-size: 13px;
   padding: 6px 0; width: 22px; text-align: center;
 }
-.foot { color: var(--muted); font-size: 12.5px; text-align: center; margin: 16px 8px 0; }
+.foot { color: var(--muted); font-size: 12.5px; line-height: 1.5; text-align: center; margin: 18px 12px 0; }
 
 /* Session: the sidebar becomes a compact header */
 .phone .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100dvh; }
 .phone .side {
-  display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center;
-  padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; border-right: 0;
+  display: grid; grid-template-columns: 1fr auto; gap: 10px 12px; align-items: center;
+  padding: calc(env(safe-area-inset-top) + 12px) 16px 12px; border-right: 0;
   border-bottom: 1px solid var(--line); overflow: visible;
 }
 .phone .side .label, .phone .side .rows, .phone .badges { display: none; }
@@ -68,14 +69,17 @@ body.phone {
 .phone .bar { flex: 1; margin: 0; height: 5px; }
 .phone .s-counts { grid-column: 2; grid-row: 2; }
 .phone .counts { display: flex; gap: 10px; }
+.phone .counts > div { background: none; border: 0; padding: 0; }
 .phone .counts .n { font-size: 15px; }
 .phone .counts .k { display: none; }
 
 .phone .setting { grid-column: 1 / -1; grid-row: 3; display: flex; align-items: center; gap: 10px; }
 .phone .setting .seg { flex: 1; }
-.phone .setting .seg button { padding: 5px 2px; font-size: 12.5px; }
+.phone .setting .seg button { padding: 7px 4px; font-size: 13.5px; }
 .phone .setting .mode-note { display: none; }
-.phone .setting .link { white-space: nowrap; font-size: 12.5px; }
+.phone .setting .link { white-space: nowrap; font-size: 14px; padding: 6px 2px; }
+.phone .link .long { display: none; }
+.phone .link .short { display: inline; }
 
 /* Make flashcards */
 .make-view {
@@ -86,7 +90,11 @@ body.phone {
 .phone .make textarea, .phone .make input, .phone .make select { font-size: 16px; }
 .phone .mk-deck { width: 100%; }
 .phone .mk-deck select { flex: 1; max-width: none; }
-.make-open { display: block; width: 100%; margin-top: 12px; text-align: center; padding: 11px; font-size: 15px; background: var(--panel); }
+.make-open { display: block; width: 100%; margin-top: 12px; text-align: center; padding: 13px; font-size: 15px; border-radius: var(--r); }
+.phone .btn:hover { background: var(--panel); color: var(--text); border-color: var(--line); }  /* no sticky hover on touch */
+.phone .btn:active { background: var(--text); color: var(--bg); }
+.phone .btn.primary:hover, .phone .btn.primary:active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.phone .make-view { background: var(--side); }
 
 .phone .log { padding: 18px 0 12px; -webkit-overflow-scrolling: touch; }
 .phone .col { padding: 0 14px; }

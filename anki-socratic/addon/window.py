@@ -23,6 +23,16 @@ def read_web(name: str) -> str:
         return f.read()
 
 
+def theme_css() -> str:
+    """Onigiri's colours, when it is installed (see theme.py)."""
+    from .theme import page_css
+
+    try:
+        return page_css(mw.addonManager.addonsFolder(), mw.pm.name)
+    except Exception:
+        return ""
+
+
 class TutorWindow(QDialog):
     def __init__(self, ctrl: Controller, on_command: Callable[[Controller, str, Any], Optional[str]]) -> None:
         super().__init__(mw, Qt.WindowType.Window)
@@ -42,7 +52,7 @@ class TutorWindow(QDialog):
             read_web("tutor.html") + f"<script>{read_web('tutor.js')}</script>",
             css=[],
             js=["js/mathjax.js", "js/vendor/mathjax/tex-chtml-full.js"],
-            head=f"<style>{read_web('tutor.css')}</style>",
+            head=f"<style>{read_web('tutor.css')}\n{theme_css()}</style>",
             context=self,
         )
         restoreGeom(self, GEOM_KEY, default_size=(1100, 760))

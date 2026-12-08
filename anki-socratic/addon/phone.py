@@ -50,9 +50,11 @@ def _read(name: str) -> bytes:
         return f.read()
 
 
-def phone_page() -> bytes:
-    """The phone shell with the same session markup the Anki window uses."""
+def phone_page(theme: str = "") -> bytes:
+    """The phone shell with the same session markup the Anki window uses,
+    and the theme's colours (see theme.py)."""
     shell = _read("phone.html").decode("utf-8")
+    shell = shell.replace("<!--THEME-->", f"<style>{theme}</style>" if theme and "</" not in theme else "")
     shell = shell.replace("<!--TUTOR-->", _read("tutor.html").decode("utf-8"))
     return shell.replace("<!--MAKE-->", _read("make.html").decode("utf-8")).encode("utf-8")
 
@@ -116,7 +118,8 @@ class Handler(BaseHTTPRequestHandler):
         backend = self.server.backend
         try:
             if path == "/":
-                self._send(200, phone_page(), "text/html; charset=utf-8")
+                theme = getattr(backend, "theme_css", None)
+                self._send(200, phone_page(theme() if theme else ""), "text/html; charset=utf-8")
             elif path in STATIC:
                 self._send(200, _read(path[1:]), STATIC[path], cache=True)
             elif path == "/manifest.webmanifest":

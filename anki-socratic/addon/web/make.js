@@ -157,14 +157,15 @@
   function renderResult() {
     const res = result;
     $("mkResult").hidden = false;
-    $("mkResultTitle").textContent = `${res.cards.length} cards ${MODE[res.mode] || ""}`;
+    $("mkResultTitle").textContent = `${res.cards.length} card${res.cards.length === 1 ? "" : "s"} ${MODE[res.mode] || ""}`;
     const meta = [];
     if (res.critic_report && res.critic_report.length) meta.push(`the check rewrote or dropped ${res.critic_report.length} of ${res.drafted}`);
     if (res.critic_error) meta.push("the check didn't finish: " + res.critic_error);
     const verify = res.cards.filter((c) => c.confidence_flag === "VERIFY").length;
     if (verify) meta.push(`${verify} flagged to verify`);
     if ((res.skipped_sources || []).length) meta.push("left out (too large): " + res.skipped_sources.join(", "));
-    $("mkMeta").textContent = meta.join(" · ");
+    const metaText = meta.join(" · ");
+    $("mkMeta").textContent = metaText.charAt(0).toUpperCase() + metaText.slice(1);
 
     const map = (res.schema_map || []).concat((res.confusable_pairs || []).map((p) => "Easily confused: " + p));
     $("mkMapBox").hidden = !map.length;
