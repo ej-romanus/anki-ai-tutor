@@ -1,0 +1,64 @@
+<div class="app">
+  <aside class="side">
+    <div class="s-deck">
+      <div class="label">Socratic review</div>
+      <div class="deck-path" id="deckPath"></div>
+      <div class="deck-name" id="deckName"></div>
+      <div class="badges" id="badges"></div>
+    </div>
+
+    <div class="s-graded">
+      <div class="label">Graded this session</div>
+      <div class="big"><span id="gradedN">0</span><small>graded</small></div>
+      <div class="bar" id="bar"></div>
+      <div class="rows">
+        <div class="row"><span class="dot" style="background:var(--again)"></span>Again<span class="n" id="t-again">0</span></div>
+        <div class="row"><span class="dot" style="background:var(--hard)"></span>Hard<span class="n" id="t-hard">0</span></div>
+        <div class="row"><span class="dot" style="background:var(--good)"></span>Good<span class="n" id="t-good">0</span></div>
+        <div class="row"><span class="dot" style="background:var(--easy)"></span>Easy<span class="n" id="t-easy">0</span></div>
+      </div>
+    </div>
+
+    <div class="s-counts">
+      <div class="label">Left in deck today</div>
+      <div class="counts">
+        <div><div class="n c-new" id="c-new">0</div><div class="k">New</div></div>
+        <div><div class="n c-learn" id="c-learning">0</div><div class="k">Learning</div></div>
+        <div><div class="n c-due" id="c-review">0</div><div class="k">Due</div></div>
+      </div>
+    </div>
+
+    <div class="setting">
+      <div class="label">Tutor may use</div>
+      <div class="seg" id="mode" role="radiogroup" aria-label="What the tutor may use">
+        <button data-mode="card" role="radio" title="Only the flashcard">Card</button>
+        <button data-mode="sources" role="radio" title="The flashcard and your sources for this deck">+ Sources</button>
+        <button data-mode="web" role="radio" title="The flashcard, your sources, its own knowledge and the internet">+ Web</button>
+      </div>
+      <div class="mode-note" id="modeNote"></div>
+      <button class="link" onclick="tutor.cmd('make')">Sources &amp; make cards…</button>
+    </div>
+
+    <div class="side-foot">
+      <button class="btn desktop-only" onclick="tutor.cmd('flashcards')">Switch to flashcards</button>
+      <button class="btn" onclick="tutor.cmd('end')">End session <span class="kbd desktop-only">Esc</span></button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="log" id="log">
+      <div class="col" id="thread">
+        <div class="typing" id="typing"><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="composer">
+      <div class="col">
+        <div class="box">
+          <textarea id="input" rows="1" placeholder="Type your answer…"></textarea>
+          <button class="send" id="send" onclick="tutor.send()">Send</button>
+        </div>
+        <div class="hint"><span>Enter to send · Shift+Enter for a new line</span><span>"just tell me" · "skip" · "harder"</span></div>
+      </div>
+    </div>
+  </main>
+</div>

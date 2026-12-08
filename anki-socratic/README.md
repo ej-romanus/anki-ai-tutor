@@ -1,0 +1,215 @@
+# Socratic Review for Anki
+
+An Anki add-on that replaces flashcard flipping with Socratic questioning.
+Click a deck and Claude questions you on that deck's due cards, following a
+card-by-card tutoring method (`addon/methods/socratic_tutor.md`) on top of the
+[socratic-tutor](../socratic-tutor/SKILL.md) skill from this repository. As
+the conversation goes, it grades each card Again / Hard / Good / Easy from
+what you actually said, and that grade is passed to Anki's own scheduler.
+FSRS updates, the review is logged, and it syncs to AnkiWeb, exactly as if
+you had pressed the button yourself.
+
+![The session window](preview.png)
+
+It works alongside deck-list themes such as Onigiri: you keep your deck
+list, and only what happens when you click a deck changes. It also works
+from your phone (see [On your phone](#on-your-phone)).
+
+## How it works
+
+1. You click a deck. The add-on takes the deck list's `open:<deck id>`
+   command (or, if a theme opens decks another way, it catches the move to
+   the overview screen) and opens the session window instead.
+2. It asks Anki's scheduler for the deck's queued cards, so daily limits,
+   learning steps and display order are respected, and gives the tutor a
+   small working set (4 by default), front, back and any images included.
+3. The tutor asks one question at a time and never shows you the back
+   before you have tried. It may link related cards into one question.
+4. When it has enough evidence about a card it calls a `grade_card` tool.
+   The add-on answers the card through `col.sched.answer_card`, the same
+   call the reviewer's buttons make, then tops the working set up from the
+   queue. The window shows the rating and the next interval; click a grade
+   to see the card's front and back.
+5. The tutor keeps short notes on your misconceptions per deck and reads
+   them at the start of your next session on that deck.
+6. Card diagrams go to the tutor as images, with their size in pixels.
+   When a question needs a diagram, the tutor shows it above the question
+   (click to enlarge). It can also cover parts of a diagram, image
+   occlusion style, as it sees fit: typically the labels on a labelled
+   diagram, each covered box tagged A, B, C so it can ask "what is B?".
+   Tap a box to reveal it. A card's back (answer) diagram is only shown
+   before grading with its answers covered.
+7. The **answer mode** switch in the session decides what the tutor may
+   draw on. The flashcard is always the anchor: it is what is asked and
+   what is graded.
+   - **Card**: only the flashcard.
+   - **+ Sources**: the flashcard plus the sources you have added to this
+     deck (or a parent deck), and nothing else.
+   - **+ Web**: the flashcard, your sources, the tutor's own knowledge and
+     web searches; pages it used are listed under its message.
+
+### The tutoring method
+
+For each card the tutor asks first and lets you answer in your own words.
+It then silently splits the card's answer into idea units and scores your
+first answer on them. It diagnoses one of: complete, partial or fuzzy,
+rote without depth, misconception, or blank. Help comes in steps: a pump
+("what else?"), then a hint, then a prompt, then the answer itself, which
+you restate in your own words. Misconceptions get a short refutation.
+Grading is strict:
+any hint means Again, since the card wasn't recalled unaided. Each grade
+shows the idea units you hit, half-hit or missed, the diagnosis and the
+hints used.
+
+When a card itself seems to be the problem (ambiguous, overloaded, or you
+keep confusing it with another), the tutor suggests a change under the
+grade: a clearer replacement, a split, a misconception or contrast card,
+your own example added to the card, or a flag for rework. Nothing changes
+in your deck until you press **Apply**. Replacements suspend the original.
+
+### Making flashcards
+
+**Make flashcards…** (Tools menu, a deck's gear menu, the overview screen,
+the session's "Sources & make cards…" link, or the phone's deck list)
+opens a page where you:
+
+1. Add sources to a deck: files (PDF, Word, PowerPoint, Excel, text,
+   Markdown, HTML, CSV/JSON, images), a link to a web page or PDF, or
+   pasted text. They are kept per deck in the add-on's `user_files`.
+2. Say what the cards should cover (optional if you tick sources) and
+   whether Claude may use the internet. With no sources and the internet
+   ticked, cards are made from web research; with neither, from Claude's
+   own knowledge of your request.
+3. Pick level, time horizon, card mix and count, then **Make cards**.
+   Claude follows a card-writing method (`addon/methods/flashcard_generator.md`):
+   a concept map first, a spread across levels of thinking, one fact per
+   card, short answers with an elaboration, and contrast cards for
+   look-alikes. A second pass checks every card against the sources and
+   rewrites or drops weak ones (you can turn it off).
+4. Tick the cards you want and add them. They use a "Socratic Card" note
+   type (Front, Answer, Elaboration, Visual, Mnemonic, Hook, Source), with
+   tags for level, card type, cluster and sibling group that the tutor
+   reads. It questions you on one sibling per session.
+
+![Image occlusion: the tutor has covered a diagram's labels](preview-diagram.png)
+
+If nothing is due, the session becomes free practice on cards you have seen
+before, and the schedule is left alone.
+
+## Install
+
+```bash
+./build.sh
+```
+
+That makes `socratic_review.ankiaddon`. Double-click it, or in Anki use
+Tools > Add-ons > Install from file. Restart Anki.
+
+### Two ways to reach Claude
+
+**Claude Code (no API bill).** If the `claude` command is installed and
+signed in with your Claude account, the add-on runs each tutor turn through
+it (`claude -p`, with Claude Code's tools switched off apart from web
+search and fetch in the + Web answer mode). Turns count
+against your Claude plan's usage limits instead of being billed per token.
+To set it up:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+Then run `claude` once in Terminal and sign in with your Claude account.
+The add-on finds it automatically (see `claude_path` in the config if not).
+Card diagrams are sent too; they use more of your plan's usage than text
+(set `send_images` to false to stop sending them).
+
+**Claude API.** If Claude Code isn't installed, you are asked for an API
+key from console.anthropic.com, stored in the add-on's config on your
+computer and billed per token.
+
+`backend` in the config forces one or the other.
+
+Requires Anki 23.10 or later. Turn FSRS on in a deck's options for the
+grades to drive FSRS; otherwise they drive SM-2.
+
+## On your phone
+
+The add-on runs a small web server so you can use Socratic Review from an
+iPhone (or any phone). Anki on your Mac stays the engine: the tutor runs
+there through Claude Code (so still on your subscription), grades go into
+the Mac's collection, and when you end a session on the phone, Anki syncs
+it to AnkiWeb. Your phone needs to reach the Mac, so Anki must be open and
+the Mac awake.
+
+1. In Anki: Tools > Socratic Review > Use on your phone.
+2. Scan the QR code with the phone's camera (same Wi-Fi as the Mac) and
+   open it in Safari.
+3. Share > Add to Home Screen. It then opens like an app: your deck list
+   with today's counts, tap a deck, and you're in a session.
+
+The first time, macOS asks whether Anki may accept incoming network
+connections: allow it. To use it away from home, install
+[Tailscale](https://tailscale.com) on both and open the link with the
+Mac's Tailscale address. The link contains a secret token; "New link" in
+the same dialog makes a fresh one and signs out any phone using the old
+one. Set `phone_access` to false in the config to turn the server off.
+
+A session is the same session wherever it is shown: start on the Mac and
+continue on the phone (the deck list offers "Continue session"), or the
+other way round.
+
+![The phone app](preview-phone.png)
+
+## Using it
+
+- Click a deck: Socratic review. Shift+click: normal flashcards.
+- Tools > Socratic Review: start on the current deck, set up your phone,
+  turn deck-click replacement on or off, open the settings.
+- A deck's gear menu and its overview screen also have a "Socratic" entry.
+- In the session: Enter sends, Shift+Enter makes a new line, Esc ends.
+  "just tell me" or "skip" gets an explanation (and an Again). "Switch to
+  flashcards" leaves for the normal reviewer.
+
+Settings (Tools > Add-ons > Socratic Review > Config) are described in
+[addon/config.md](addon/config.md): model, effort, working set size, images,
+answer mode, learner level, tutoring style, phone access, and an optional
+different SKILL.md.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `addon/main.py` | Hooks: deck click, menus, gear menu, overview button; the one session in progress; AnkiWeb sync after phone sessions |
+| `addon/session.py` | The engine: queue, card text, Claude turns, tool calls, grading, occlusion boxes. No Qt |
+| `addon/controller.py` | One session as a log of events that any view (window or phone) can replay and follow. No Qt |
+| `addon/images.py` | Image sizes, and the size Claude sees an image at, so its boxes land on the right spot |
+| `addon/prompt.py` | System prompt: the skill, the tutoring method, the Anki overlay, answer modes; tool definitions |
+| `addon/methods/` | The tutoring and card-making methods (prompts) |
+| `addon/sources.py` | Each deck's source library: files, links, pasted text, and how they're sent to Claude |
+| `addon/generator.py` | Making cards: the method, then the checking pass, through either engine |
+| `addon/cards.py` | The Socratic Card note type; adding cards; applying the tutor's suggested changes |
+| `addon/maker.py`, `addon/make_window.py` | The "Make flashcards" page's API (shared with the phone) and its window |
+| `addon/claude.py` | Small Messages API client on the standard library |
+| `addon/claude_code.py` | Runs a turn through the local `claude` CLI and returns its JSON reply |
+| `addon/window.py` | The session window |
+| `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |
+| `addon/web/` | HTML, CSS and JS for the window and the phone page; `qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) |
+| `tests/` | Headless tests against a real Anki collection |
+
+`claude.py` calls the API over HTTPS directly rather than through the
+`anthropic` SDK, because add-ons run in Anki's bundled Python and the SDK's
+compiled dependencies can't be installed there.
+
+## Tests
+
+```bash
+pip install anki pytest
+pytest anki-socratic/tests
+```
+
+The tests build a collection with FSRS on, script Claude's replies (and use
+a fake `claude` command for the Claude Code mode), and check that grades
+become real reviews (revlog entries, FSRS memory state),
+that practice mode leaves the schedule alone, that the conversation
+history stays valid, that occlusion boxes map onto the image, and that the
+phone server serves decks, sessions, events and media only with its token.
