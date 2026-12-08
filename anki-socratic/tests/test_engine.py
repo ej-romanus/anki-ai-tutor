@@ -348,6 +348,26 @@ def test_diagrams():
         col.close()
 
 
+def test_occlusion_boxes_dont_overlap():
+    # The layout from a real session: labels A and B stacked at the top left,
+    # D on its own. A's and B's boxes ran into each other.
+    boxes = [[62, 90, 248, 117, "A"], [82, 112, 186, 141, "B"], [73, 601, 208, 632, "D"]]
+    out = S.separate_boxes(boxes)
+    a, b, d = out
+    assert a[3] + S.MASK_GAP <= b[1] + 1e-9, (a, b)          # A now ends above B
+    assert a[:3] == [62, 90, 248] and b[0::2][:2] == [82, 186]  # only the shared edge moved
+    assert d == boxes[2]                                     # untouched
+    for i in range(len(out)):
+        for j in range(i + 1, len(out)):
+            p, q = out[i], out[j]
+            assert min(p[2], q[2]) <= max(p[0], q[0]) or min(p[3], q[3]) <= max(p[1], q[1])
+
+    # Side by side: split left/right. Far apart: left alone.
+    l, r = S.separate_boxes([[0, 0, 60, 20], [50, 2, 120, 22]])
+    assert l[2] < r[0] and l[1] == 0 and r[3] == 22
+    assert S.separate_boxes([[0, 0, 10, 10], [50, 50, 60, 60]]) == [[0, 0, 10, 10], [50, 50, 60, 60]]
+
+
 def test_image_sizes():
     from addon.images import image_size, resized_size, vision_limits
 
@@ -612,6 +632,7 @@ if __name__ == "__main__":
     test_claude_code_session_flow()
     test_claude_code_runner_arguments()
     test_diagrams()
+    test_occlusion_boxes_dont_overlap()
     test_image_sizes()
     test_answer_modes()
     test_controller_events()

@@ -185,7 +185,9 @@ is, or what it does. Each occlusion is a box in pixels of the image as you
 see it (origin top left; the size is in the image's label) and a short tag
 shown on the box ("A", "B", or "1", "2") that you refer to in your question.
 Draw each box tightly round the label's text, not round the leader line or
-the structure itself. Cover only what you are testing, and ask about one
+the structure itself. Boxes must not overlap: where labels sit close
+together, keep each box to its own label's text so the student can tell
+them apart. Cover only what you are testing, and ask about one
 covered part at a time. The student can tap a box to reveal it once they
 have answered; to move on to another part, show the diagram again with
 different boxes. A back diagram shows the answer, so it can only be shown
