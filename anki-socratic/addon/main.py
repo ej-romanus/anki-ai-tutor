@@ -98,6 +98,8 @@ def _intercept_on() -> bool:
 def on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool, Any]:
     """The deck list sends "open:<deck id>" when a deck is clicked; take it
     over before the deck browser moves to the overview screen."""
+    if handled[0]:  # another add-on already acted on this message
+        return handled
     if isinstance(context, DeckBrowser) and message.startswith("open:") and _intercept_on():
         try:
             did = int(message.split(":", 1)[1])
@@ -172,7 +174,19 @@ def _open_settings() -> None:
     mw.addonManager.onAddonsDialog()
 
 
-gui_hooks.webview_did_receive_js_message.append(on_js_message)
+def _run_first(hook: Any, fn: Callable[..., Any]) -> None:
+    """Register ahead of other add-ons. Deck-list themes such as Onigiri
+    also handle "open:<deck id>" (to skip the overview), and add-ons load in
+    folder-name order, so a plain append would let them start flashcards
+    before we see the click."""
+    hooks = getattr(hook, "_hooks", None)
+    if isinstance(hooks, list):
+        hooks.insert(0, fn)
+    else:
+        hook.append(fn)
+
+
+_run_first(gui_hooks.webview_did_receive_js_message, on_js_message)
 gui_hooks.state_did_change.append(on_state_change)
 gui_hooks.deck_browser_will_show_options_menu.append(on_deck_options_menu)
 gui_hooks.overview_will_render_bottom.append(on_overview_bottom)
