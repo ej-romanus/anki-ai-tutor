@@ -132,9 +132,9 @@ class TutorWindow(QDialog):
         if self.use_cli:
             session = self.session
             assert isinstance(session, ClaudeCodeSession)
-            prompt, sid, resume = session.build_turn()
+            content, sid, resume = session.build_turn()
             system = session.system
-            task: Callable[[], Any] = lambda: self.runner.run(system, prompt, sid, resume)
+            task: Callable[[], Any] = lambda: self.runner.run(system, content, sid, resume)
         else:
             body = self.session.build_request()
             task = lambda: self.client.create_message(body)
@@ -159,6 +159,8 @@ class TutorWindow(QDialog):
             turn: TurnResult = self.session.apply_structured(resp)
         else:
             turn = self.session.apply_response(resp)
+        for shown in turn.shows:
+            self._js("showImages", shown["images"])
         for text in turn.texts:
             self._js("addMessage", "tutor", text)
         for g in turn.grades:
@@ -175,6 +177,7 @@ class TutorWindow(QDialog):
         self._js("addGrade", {
             "rating": g.rating, "evidence": g.evidence, "next_due": g.next_due,
             "front": g.front, "back": g.back, "applied": g.applied,
+            "front_images": g.front_images, "back_images": g.back_images,
         })
 
     # -- closing -------------------------------------------------------------

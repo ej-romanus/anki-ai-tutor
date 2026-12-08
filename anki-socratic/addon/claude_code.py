@@ -28,8 +28,9 @@ REPLY_SCHEMA = {
             },
         },
         "notes": {"type": "string"},
+        "show_diagram_card_id": {"type": "integer"},
     },
-    "required": ["message", "grades", "notes"],
+    "required": ["message", "grades", "notes", "show_diagram_card_id"],
 }
 
 # Anki is a GUI app, so on macOS it does not see the shell's PATH.
@@ -69,11 +70,16 @@ class ClaudeCodeRunner:
         self.workdir = workdir
         self.timeout = timeout
 
-    def run(self, system: str, prompt: str, session_id: str, resume: bool) -> dict[str, Any]:
-        """One tutor turn. Returns the reply object (message, grades, notes)."""
+    def run(self, system: str, content: list[dict[str, Any]], session_id: str, resume: bool) -> dict[str, Any]:
+        """One tutor turn. `content` is a user message's content blocks (text
+        and images). Returns the reply object (see REPLY_SCHEMA)."""
+        # Images need the streaming input format, which in turn needs
+        # streaming output; the final line of output is the result.
         args = [
             self.binary, "-p",
-            "--output-format", "json",
+            "--input-format", "stream-json",
+            "--output-format", "stream-json",
+            "--verbose",
             "--json-schema", json.dumps(REPLY_SCHEMA),
             "--system-prompt", system,
             "--tools", "",
@@ -88,7 +94,8 @@ class ClaudeCodeRunner:
         os.makedirs(self.workdir, exist_ok=True)
         try:
             proc = subprocess.run(
-                args, input=prompt, capture_output=True, text=True,
+                args, input=json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n",
+                capture_output=True, text=True,
                 cwd=self.workdir, env=env, timeout=self.timeout,
             )
         except subprocess.TimeoutExpired:
@@ -114,14 +121,17 @@ class ClaudeCodeRunner:
 
 
 def _parse(stdout: str) -> dict[str, Any] | None:
-    # The JSON result is the last line; anything before it is ignored.
+    """The `result` event from the stream; earlier events are ignored."""
     for line in reversed((stdout or "").strip().splitlines()):
         line = line.strip()
-        if line.startswith("{"):
-            try:
-                return json.loads(line)
-            except ValueError:
-                return None
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("type") == "result":
+            return event
     return None
 
 

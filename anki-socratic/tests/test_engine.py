@@ -68,7 +68,7 @@ def test_session_grades_cards_through_fsrs():
         assert body["fallbacks"] == "default"
         assert "Socratic Tutor" in body["system"]  # the repo skill is loaded
         assert "OCR A Level Biology" in body["system"]
-        assert {t["name"] for t in body["tools"]} == {"grade_card", "save_tutor_notes"}
+        assert {t["name"] for t in body["tools"]} == {"grade_card", "save_tutor_notes", "show_diagram"}
 
         # Model asks a question.
         turn = sess.apply_response({"stop_reason": "end_turn", "content": [{"type": "text", "text": "What happens at the active site?"}]})
@@ -93,6 +93,7 @@ def test_session_grades_cards_through_fsrs():
         assert turn.needs_followup
         assert [g.rating for g in turn.grades] == ["good", "again"]
         assert all(g.applied and g.next_due for g in turn.grades)
+        assert not any(ch in g.next_due for g in turn.grades for ch in "\u2068\u2069")
 
         after = col.get_card(target)
         assert after.memory_state is not None, "FSRS memory state should be set"
@@ -167,7 +168,8 @@ def test_claude_code_session_flow():
         sess = S.ClaudeCodeSession(col, did, S.Settings(working_set_size=2), notes)
         assert sess.start()
         assert "no tools" in sess.system
-        prompt, sid, resume = sess.build_turn()
+        blocks, sid, resume = sess.build_turn()
+        prompt = blocks[0]["text"]
         assert "<anki_cards>" in prompt and not resume
         sess.turn_sent()
 
@@ -176,8 +178,8 @@ def test_claude_code_session_flow():
         assert turn.texts == ["What does an enzyme do?"] and not turn.needs_followup
 
         sess.add_student_message("speeds up reactions")
-        prompt, sid2, resume = sess.build_turn()
-        assert resume and sid2 == sid and prompt == "Student: speeds up reactions"
+        blocks, sid2, resume = sess.build_turn()
+        assert resume and sid2 == sid and blocks == [{"type": "text", "text": "Student: speeds up reactions"}]
         sess.turn_sent()
 
         # Grading one of two cards: no follow-up, confirmation queued for next turn.
@@ -186,7 +188,7 @@ def test_claude_code_session_flow():
         assert col.db.list("select ease from revlog where cid = ?", a) == [3]
         assert notes.get(did) == "weak on Vmax"
         sess.add_student_message("x")
-        prompt, _, _ = sess.build_turn()
+        prompt = sess.build_turn()[0][0]["text"]
         assert prompt.startswith("<anki_app>") and f"Card {a} recorded as good" in prompt and "Student: x" in prompt
         sess.turn_sent()
 
@@ -194,7 +196,7 @@ def test_claude_code_session_flow():
         in_play = list(sess.working)
         turn = sess.apply_structured({"message": "", "grades": [{"card_id": c, "rating": "hard", "evidence": "e"} for c in in_play], "notes": ""})
         assert turn.needs_followup
-        prompt, _, _ = sess.build_turn()
+        prompt = sess.build_turn()[0][0]["text"]
         assert "<anki_cards>" in prompt and "Student:" not in prompt
 
         # Bad grades are reported back, not applied.
@@ -213,9 +215,11 @@ def test_claude_code_runner_arguments():
         with open(fake, "w") as f:
             f.write(f"""#!{sys.executable}
 import json, os, sys
-stdin = sys.stdin.read()
-json.dump({{"argv": sys.argv[1:], "stdin": stdin, "key": os.environ.get("ANTHROPIC_API_KEY")}}, open({log!r}, "w"))
-if "LOGIN" in stdin:
+msg = json.loads(sys.stdin.readline())
+content = msg["message"]["content"]
+json.dump({{"argv": sys.argv[1:], "content": content, "key": os.environ.get("ANTHROPIC_API_KEY")}}, open({log!r}, "w"))
+print(json.dumps({{"type": "system", "subtype": "init"}}))
+if "LOGIN" in content[0]["text"]:
     print(json.dumps({{"type": "result", "is_error": True, "result": "Not logged in · Please run /login"}}))
 else:
     print(json.dumps({{"type": "result", "is_error": False, "structured_output": {{"message": "hi", "grades": [], "notes": ""}}}}))
@@ -224,22 +228,76 @@ else:
         os.environ["ANTHROPIC_API_KEY"] = "sk-should-not-leak"
         try:
             runner = ClaudeCodeRunner(fake, "claude-opus-5-5", os.path.join(tmp, "wd"))
-            assert runner.run("SYS", "hello", "abc", False) == {"message": "hi", "grades": [], "notes": ""}
+            text = lambda t: [{"type": "text", "text": t}]
+            image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}
+            assert runner.run("SYS", text("hello") + [image], "abc", False) == {"message": "hi", "grades": [], "notes": ""}
             seen = json.load(open(log))
             argv = seen["argv"]
-            assert seen["stdin"] == "hello" and seen["key"] is None
+            assert seen["content"] == text("hello") + [image] and seen["key"] is None
+            assert argv[argv.index("--input-format") + 1] == "stream-json"
             assert argv[argv.index("--session-id") + 1] == "abc" and "--resume" not in argv
             assert argv[argv.index("--tools") + 1] == "" and argv[argv.index("--system-prompt") + 1] == "SYS"
-            runner.run("SYS", "again", "abc", True)
+            runner.run("SYS", text("again"), "abc", True)
             argv = json.load(open(log))["argv"]
             assert argv[argv.index("--resume") + 1] == "abc"
             try:
-                runner.run("SYS", "LOGIN", "abc", True)
+                runner.run("SYS", text("LOGIN"), "abc", True)
                 raise AssertionError("expected ClaudeError")
             except ClaudeError as e:
                 assert "sign in" in str(e)
         finally:
             del os.environ["ANTHROPIC_API_KEY"]
+
+
+
+PNG_1PX = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de"
+    "0000000c4944415408d763f8cfc0000003010100c9fe92ef0000000049454e44ae426082"
+)
+
+
+def test_diagrams():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        col.media.write_data("heart.png", PNG_1PX)
+        col.media.write_data("heart_labelled.png", PNG_1PX)
+        note = col.new_note(col.models.by_name("Basic"))
+        note["Front"] = 'Name chamber X <img src="heart.png">'
+        note["Back"] = 'Left ventricle <img src="heart_labelled.png">'
+        col.add_note(note, did)
+        cid = note.cards()[0].id
+
+        for cls in (S.TutorSession, S.ClaudeCodeSession):
+            sess = cls(col, did, S.Settings(working_set_size=10), S.NotesStore(os.path.join(tmp, "n.json")))
+            assert sess.start()
+            snap = sess.working[cid]
+            assert snap.front_images == ["heart.png"] and snap.back_images == ["heart_labelled.png"]
+            labels = [b["text"] for b in sess._image_blocks([snap]) if b["type"] == "text"]
+            assert labels == [f"Image heart.png from the front of card {cid}:", f"Image heart_labelled.png from the back of card {cid}:"]
+            assert "show_diagram" in sess.system
+
+        # Claude Code: images ride along with the first turn and can be shown.
+        blocks = sess.build_turn()[0]
+        assert [b["type"] for b in blocks].count("image") == 2
+        other = next(c for c in sess.working if c != cid)
+        turn = sess.apply_structured({"message": "What is X?", "grades": [], "notes": "", "show_diagram_card_id": cid})
+        assert turn.shows == [{"card_id": cid, "images": ["heart.png"]}]
+        turn = sess.apply_structured({"message": "again", "grades": [], "notes": "", "show_diagram_card_id": cid})
+        assert not turn.shows, "a diagram is shown once"
+        turn = sess.apply_structured({"message": "m", "grades": [], "notes": "", "show_diagram_card_id": other})
+        assert not turn.shows and "no front diagram" in sess.pending_app[-1]
+        turn = sess.apply_structured({"message": "m", "grades": [{"card_id": cid, "rating": "good", "evidence": "e"}], "notes": "", "show_diagram_card_id": 0})
+        g = turn.grades[0]
+        assert g.front_images == ["heart.png"] and g.back_images == ["heart_labelled.png"]
+
+        # API mode: the show_diagram tool.
+        api = S.TutorSession(col, did, S.Settings(working_set_size=10), S.NotesStore(os.path.join(tmp, "n.json")))
+        api.start()
+        with_img = next(c for c, s in api.working.items() if s.front_images) if any(s.front_images for s in api.working.values()) else None
+        if with_img:
+            turn = api.apply_response({"stop_reason": "tool_use", "content": [tool_use(1, "show_diagram", card_id=with_img)]})
+            assert turn.shows and turn.needs_followup
+        col.close()
 
 
 if __name__ == "__main__":
@@ -248,4 +306,5 @@ if __name__ == "__main__":
     test_practice_mode_when_nothing_due()
     test_claude_code_session_flow()
     test_claude_code_runner_arguments()
+    test_diagrams()
     print("all tests passed")

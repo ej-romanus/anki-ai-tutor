@@ -34,6 +34,25 @@
     return out;
   }
 
+  // Media files are served by Anki's media server, which the page's <base>
+  // points at, so a plain relative file name loads the image.
+  function figures(names) {
+    return (names || []).map((n) =>
+      `<img class="diagram" src="${encodeURIComponent(n)}" alt="${esc(n)}" title="Click to enlarge">`).join("");
+  }
+
+  function zoom(img) {
+    const overlay = document.createElement("div");
+    overlay.className = "zoom";
+    overlay.innerHTML = `<img src="${img.getAttribute("src")}" alt="">`;
+    overlay.onclick = () => overlay.remove();
+    document.body.appendChild(overlay);
+  }
+
+  document.addEventListener("click", (e) => {
+    if (e.target.classList && e.target.classList.contains("diagram")) { e.stopPropagation(); zoom(e.target); }
+  });
+
   function typeset(el) {
     if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([el]).catch(() => {});
   }
@@ -72,6 +91,17 @@
       typeset(el);
     },
 
+    showImages(names) {
+      if (!names || !names.length) return;
+      const el = document.createElement("div");
+      el.className = "figure";
+      el.innerHTML = figures(names);
+      append(el);
+      el.querySelectorAll("img").forEach((img) => img.addEventListener("load", () => {
+        $("log").scrollTop = $("log").scrollHeight;
+      }));
+    },
+
     addGrade(g) {
       const el = document.createElement("div");
       el.className = "grade";
@@ -82,8 +112,8 @@
           <span class="due">${due}</span><span class="q">${esc(g.front.split("\n")[0])}</span></div>
         <div class="detail">
           <div class="v ev">${esc(g.evidence)}</div>
-          <div class="k">Front</div><div class="v">${esc(g.front)}</div>
-          <div class="k">Back</div><div class="v">${esc(g.back)}</div>
+          <div class="k">Front</div><div class="v">${esc(g.front)}</div>${figures(g.front_images)}
+          <div class="k">Back</div><div class="v">${esc(g.back)}</div>${figures(g.back_images)}
         </div>`;
       el.querySelector(".top").onclick = () => el.classList.toggle("open");
       append(el);

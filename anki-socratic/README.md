@@ -31,6 +31,12 @@ list, and only what happens when you click a deck changes.
 5. The tutor keeps short notes on your misconceptions per deck and reads
    them at the start of your next session on that deck.
 
+6. Card diagrams go to the tutor as images. When a question needs a
+   card's front diagram, the tutor shows it above the question (click to
+   enlarge); back diagrams appear in the card preview once it is graded.
+
+![A diagram in the session window](preview-diagram.png)
+
 If nothing is due, the session becomes free practice on cards you have seen
 before, and the schedule is left alone.
 
@@ -57,11 +63,12 @@ curl -fsSL https://claude.ai/install.sh | bash
 
 Then run `claude` once in Terminal and sign in with your Claude account.
 The add-on finds it automatically (see `claude_path` in the config if not).
-In this mode the tutor gets card text only, not card images.
+Card diagrams are sent too; they use more of your plan's usage than text
+(set `send_images` to false to stop sending them).
 
 **Claude API.** If Claude Code isn't installed, you are asked for an API
 key from console.anthropic.com, stored in the add-on's config on your
-computer and billed per token. This mode also sends card images.
+computer and billed per token.
 
 `backend` in the config forces one or the other.
 

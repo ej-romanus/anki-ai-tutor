@@ -12,6 +12,6 @@
 
 **working_set_size**: how many cards the tutor has in play at once (it can link related cards into one question). New cards are pulled from Anki's own queue as cards are graded.
 
-**send_images**: send card images (diagrams) to the tutor.
+**send_images**: send card diagrams to the tutor so it can see them and show them to you (default true). Images use more of your plan's usage or API tokens than text.
 
 **skill_path**: optional path to a different SKILL.md to use as the tutoring method.

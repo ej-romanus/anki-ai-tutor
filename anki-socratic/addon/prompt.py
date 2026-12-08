@@ -88,6 +88,15 @@ cards remain and gives you any new ones; carry on with the next question
 without announcing the rating (the app shows it). If the student asks to
 stop, give a two or three sentence summary of what to revisit.
 
+## Diagrams
+
+Some cards have diagrams. When you can see them they arrive as images
+labelled with their card and side; otherwise the card text names them as
+[image: file]. The student sees nothing of a card unless you show it, so
+when a question needs a card's front diagram, show it with `show_diagram`.
+Never show it when the diagram itself gives the answer away. A card's back
+diagrams are revealed to the student automatically once you grade it.
+
 ## Notes that carry over between sessions
 
 Use `save_tutor_notes` to record misconceptions and weak spots worth
@@ -140,6 +149,20 @@ TOOLS = [
                 },
             },
             "required": ["card_id", "rating", "evidence"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "show_diagram",
+        "description": (
+            "Show the student the front diagram(s) of a working-set card, next to your "
+            "next message. Use it when your question is about the diagram."
+        ),
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"card_id": {"type": "integer"}},
+            "required": ["card_id"],
             "additionalProperties": False,
         },
     },

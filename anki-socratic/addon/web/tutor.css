@@ -144,3 +144,16 @@ textarea {
 }
 .send:disabled { opacity: .4; cursor: default; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 6px; display: flex; justify-content: space-between; }
+
+/* Diagrams */
+.figure { margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 10px; animation: in .18s ease-out; }
+img.diagram {
+  max-width: 100%; max-height: 340px; border-radius: 8px; border: 1px solid var(--line);
+  background: #fff; cursor: zoom-in; display: block;
+}
+.grade .detail img.diagram { max-height: 220px; margin-top: 6px; }
+.zoom {
+  position: fixed; inset: 0; background: rgba(0,0,0,.82); display: flex;
+  align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; padding: 32px;
+}
+.zoom img { max-width: 100%; max-height: 100%; border-radius: 8px; background: #fff; }

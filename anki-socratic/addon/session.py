@@ -94,8 +94,13 @@ class CardSnapshot:
     status: str  # new / learning / review
     front: str
     back: str
-    images: list[str]
+    front_images: list[str]
+    back_images: list[str]
     deck: str
+
+    @property
+    def images(self) -> list[str]:
+        return self.front_images + self.back_images
 
     def as_text(self) -> str:
         return (
@@ -110,12 +115,14 @@ def snapshot_card(col: Collection, card: Card, status: str) -> CardSnapshot:
     parts = _ANSWER_SPLIT.split(a_html, maxsplit=1)
     back_html = parts[1] if len(parts) == 2 else a_html
     deck = col.decks.name(card.current_deck_id())
+    front_images = image_names(q_html)
     return CardSnapshot(
         cid=card.id,
         status=status,
         front=html_to_text(q_html),
         back=html_to_text(back_html),
-        images=image_names(q_html + back_html),
+        front_images=front_images,
+        back_images=[n for n in image_names(back_html) if n not in front_images],
         deck=deck,
     )
 
@@ -133,6 +140,8 @@ class GradeEvent:
     front: str
     back: str
     applied: bool  # False in practice mode
+    front_images: list[str] = field(default_factory=list)
+    back_images: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -141,6 +150,7 @@ class TurnResult:
     grades: list[GradeEvent] = field(default_factory=list)
     needs_followup: bool = False
     notice: Optional[str] = None  # an app message, e.g. a refusal
+    shows: list[dict[str, Any]] = field(default_factory=list)  # diagrams to show the student
 
 
 @dataclass
@@ -195,6 +205,7 @@ class TutorSession:
         self.history: list[GradeEvent] = []
         self.practice_mode = False
         self.rounds_without_student = 0
+        self.diagrams_shown: set[int] = set()
         self.system = prompt.build_system_prompt(
             prompt.load_skill(settings.skill_path), self.deck_name, notes.get(deck_id)
         )
@@ -257,15 +268,39 @@ class TutorSession:
         return [self._take(self.col.get_card(cid), "practice") for cid in ids[:need]]
 
     def _card_blocks(self, snaps: list[CardSnapshot]) -> list[dict[str, Any]]:
-        blocks: list[dict[str, Any]] = [{"type": "text", "text": "<anki_cards>\n" + "\n".join(s.as_text() for s in snaps) + "\n</anki_cards>"}]
-        if self.settings.send_images:
-            for s in snaps:
-                for name in s.images[:3]:
-                    block = self._image_block(name)
-                    if block:
-                        blocks.append({"type": "text", "text": f"Image {name} from card {s.cid}:"})
-                        blocks.append(block)
+        text = {"type": "text", "text": "<anki_cards>\n" + "\n".join(s.as_text() for s in snaps) + "\n</anki_cards>"}
+        return [text] + self._image_blocks(snaps)
+
+    def _image_blocks(self, snaps: list[CardSnapshot]) -> list[dict[str, Any]]:
+        """The cards' diagrams as image blocks, each labelled with its card and
+        side so the tutor knows which ones the student may be shown."""
+        blocks: list[dict[str, Any]] = []
+        if not self.settings.send_images:
+            return blocks
+        for s in snaps:
+            sides = [("front", n) for n in s.front_images] + [("back", n) for n in s.back_images]
+            for side, name in sides[:4]:
+                block = self._image_block(name)
+                if block:
+                    blocks.append({"type": "text", "text": f"Image {name} from the {side} of card {s.cid}:"})
+                    blocks.append(block)
         return blocks
+
+    def show_diagram(self, card_id: Any) -> tuple[Optional[dict[str, Any]], str]:
+        """Front diagrams of a working-set card, for the window to display."""
+        try:
+            cid = int(card_id)
+        except (TypeError, ValueError):
+            return None, "card_id must be an integer."
+        snap = self.working.get(cid)
+        if snap is None:
+            return None, f"Card {cid} is not in the working set."
+        if not snap.front_images:
+            return None, f"Card {cid} has no front diagram to show."
+        if cid in self.diagrams_shown:  # already on screen; don't repeat it
+            return {}, f"The diagram of card {cid} is already on the student's screen."
+        self.diagrams_shown.add(cid)
+        return {"card_id": cid, "images": snap.front_images}, f"Showing the front diagram of card {cid}."
 
     def _image_block(self, name: str) -> Optional[dict[str, Any]]:
         ext = os.path.splitext(name)[1].lower()
@@ -394,6 +429,13 @@ class TutorSession:
         try:
             if name == "grade_card":
                 return self._grade(args, result)
+            if name == "show_diagram":
+                shown, msg = self.show_diagram(args.get("card_id"))
+                if shown is None:
+                    return msg, True, []
+                if shown:
+                    result.shows.append(shown)
+                return msg, False, []
             if name == "save_tutor_notes":
                 self.notes.set(self.deck_id, str(args.get("notes", "")))
                 return "Notes saved.", False, []
@@ -424,7 +466,8 @@ class TutorSession:
 
         self.graded_at[cid] = time.time()
         self.tally[rating] += 1
-        event = GradeEvent(cid, rating, str(evidence or ""), next_due, snap.front, snap.back, applied)
+        event = GradeEvent(cid, rating, str(evidence or ""), next_due, snap.front, snap.back, applied,
+                           snap.front_images, snap.back_images)
         self.history.append(event)
 
         added = self._fill_working_set()
@@ -448,6 +491,13 @@ class TutorSession:
         """Answer the card through Anki's scheduler, exactly as the reviewer's
         buttons do, so FSRS (or SM-2) updates and the review is logged and synced."""
         sched = self.col.sched
+        # Anki caches its study queue and only accepts an answer for the card
+        # at the top of it, but the tutor grades cards in conversation order.
+        # Re-saving the card unchanged (outside undo history) drops the cache.
+        fresh = self.col.get_card(card.id)
+        self.col.update_card(fresh, skip_undo_entry=True)
+        fresh.timer_started = card.timer_started
+        card = fresh
         states = self.col._backend.get_scheduling_states(card.id)
         labels = sched.describe_next_states(states)
         answer = sched.build_answer(card=card, states=states, rating=RATINGS[rating])
@@ -455,7 +505,8 @@ class TutorSession:
         answer.milliseconds_taken = card.time_taken(capped=True)
         sched.answer_card(answer)
         try:
-            return labels[RATING_INDEX[rating]]
+            # Anki wraps parts of the label in Unicode direction isolates.
+            return re.sub("[\u2066-\u2069]", "", labels[RATING_INDEX[rating]])
         except IndexError:
             return ""
 
@@ -476,6 +527,9 @@ You have no tools here. Every reply is a JSON object with three fields:
   only after the student has attempted it. Use an empty list otherwise.
 - notes: replacement tutor notes for this deck (what save_tutor_notes means
   above), or an empty string to leave them unchanged.
+- show_diagram_card_id: the id of a working-set card whose front diagram
+  the student should see with this message (what show_diagram means
+  above), or 0 for none.
 
 Grades are applied after you write your message, so keep your question on
 cards still in the working set. Messages from the app (confirmations, new
@@ -492,6 +546,7 @@ class ClaudeCodeSession(TutorSession):
         self.cc_session_id = str(uuid.uuid4())
         self.cc_started = False
         self.pending_app: list[str] = []
+        self.pending_images: list[dict[str, Any]] = []
         self.pending_student: Optional[str] = None
 
     def start(self) -> bool:
@@ -500,6 +555,7 @@ class ClaudeCodeSession(TutorSession):
             return False
         intro, added = prepared
         self.pending_app.append(intro + "\n" + self._cards_text(added))
+        self.pending_images.extend(self._image_blocks(added))
         return True
 
     def _cards_text(self, snaps: list[CardSnapshot]) -> str:
@@ -509,8 +565,8 @@ class ClaudeCodeSession(TutorSession):
         self.rounds_without_student = 0
         self.pending_student = text if self.pending_student is None else self.pending_student + "\n" + text
 
-    def build_turn(self) -> tuple[str, str, bool]:
-        """(prompt, session id, resume?) for the next `claude -p` call."""
+    def build_turn(self) -> tuple[list[dict[str, Any]], str, bool]:
+        """(content blocks, session id, resume?) for the next `claude -p` call."""
         parts = []
         if self.pending_app:
             parts.append("<anki_app>\n" + "\n\n".join(self.pending_app) + "\n</anki_app>")
@@ -518,12 +574,14 @@ class ClaudeCodeSession(TutorSession):
             parts.append("Student: " + self.pending_student)
         if not parts:
             parts.append("<anki_app>Continue.</anki_app>")
-        return "\n\n".join(parts), self.cc_session_id, self.cc_started
+        blocks = [{"type": "text", "text": "\n\n".join(parts)}] + self.pending_images
+        return blocks, self.cc_session_id, self.cc_started
 
     def turn_sent(self) -> None:
         """The CLI accepted the turn; it is now part of its saved session."""
         self.cc_started = True
         self.pending_app = []
+        self.pending_images = []
         self.pending_student = None
 
     def turn_failed(self) -> None:
@@ -543,6 +601,14 @@ class ClaudeCodeSession(TutorSession):
         notes = str(out.get("notes") or "").strip()
         if notes:
             self.notes.set(self.deck_id, notes)
+
+        # Shown before grades are applied, so the card is still in the working set.
+        if out.get("show_diagram_card_id"):
+            shown, msg = self.show_diagram(out.get("show_diagram_card_id"))
+            if shown is None:
+                self.pending_app.append(f"Could not show a diagram: {msg}")
+            elif shown:
+                result.shows.append(shown)
 
         grades = out.get("grades") or []
         if not isinstance(grades, list):
@@ -565,6 +631,7 @@ class ClaudeCodeSession(TutorSession):
             text = "\n".join(confirmations)
             if new_cards:
                 text += "\n" + self._cards_text(new_cards)
+                self.pending_images.extend(self._image_blocks(new_cards))
             self.pending_app.append(text)
 
         # If the model graded everything it had, its question has nothing left
