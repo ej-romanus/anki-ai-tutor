@@ -63,7 +63,9 @@ body {
 button { font-family: inherit; }
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 
-.app { display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+/* minmax(0, 1fr): the row stays the window's height and the conversation
+   scrolls inside it, instead of the row growing with the text. */
+.app { display: grid; grid-template-columns: 280px 1fr; grid-template-rows: minmax(0, 1fr); height: 100vh; }
 
 /* -- Sidebar: Things-style, a quiet grey column of small-caps sections -- */
 .side {
@@ -124,8 +126,8 @@ button { font-family: inherit; }
 .btn.primary:disabled, .btn.primary:disabled:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 /* -- Conversation -- */
-.main { display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
-.log { flex: 1; overflow-y: auto; padding: 40px 0 24px; scroll-behavior: smooth; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 40px 0 24px; }
 .col { max-width: 760px; margin: 0 auto; padding: 0 36px; }
 
 .msg { margin: 0 0 22px; animation: in .2s ease-out; }

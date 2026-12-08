@@ -81,10 +81,19 @@
   });
 
   function typeset(el) {
-    if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([el]).catch(() => {});
+    if (!(window.MathJax && MathJax.typesetPromise)) return;
+    // Equations change the height once drawn: follow if the student is at the bottom.
+    MathJax.typesetPromise([el]).then(() => { if (pinned) scrollDown(); }).catch(() => {});
   }
 
-  function scrollDown() { const log = $("log"); log.scrollTop = log.scrollHeight; }
+  // pinned: the student is at the bottom of the conversation. Late growth
+  // (images, equations) follows it then, and leaves them be if they scrolled up.
+  let pinned = true;
+  function scrollDown() { const log = $("log"); log.scrollTop = log.scrollHeight; pinned = true; }
+  $("log").addEventListener("scroll", () => {
+    const log = $("log");
+    pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  }, { passive: true });
 
   function append(el) {
     $("thread").insertBefore(el, $("typing"));
@@ -152,7 +161,7 @@
       el.className = "figure";
       el.innerHTML = figures(items);
       append(el);
-      el.querySelectorAll("img").forEach((img) => img.addEventListener("load", scrollDown));
+      el.querySelectorAll("img").forEach((img) => img.addEventListener("load", () => { if (pinned) scrollDown(); }));
     },
 
     addGrade(g) {

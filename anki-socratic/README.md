@@ -43,9 +43,9 @@ from your phone (see [On your phone](#on-your-phone)).
    draw on. The flashcard is always the anchor: it is what is asked and
    what is graded.
    - **Card**: only the flashcard.
-   - **+ Sources**: the flashcard plus the sources you have added to this
+   - **Sources**: the flashcard plus the sources you have added to this
      deck (or a parent deck), and nothing else.
-   - **+ Web**: the flashcard, your sources, the tutor's own knowledge and
+   - **Web**: the flashcard, your sources, the tutor's own knowledge and
      web searches; pages it used are listed under its message.
 
 ### The tutoring method
@@ -110,7 +110,7 @@ Tools > Add-ons > Install from file. Restart Anki.
 **Claude Code (no API bill).** If the `claude` command is installed and
 signed in with your Claude account, the add-on runs each tutor turn through
 it (`claude -p`, with Claude Code's tools switched off apart from web
-search and fetch in the + Web answer mode). Turns count
+search and fetch in the Web answer mode). Turns count
 against your Claude plan's usage limits instead of being billed per token.
 To set it up:
 
