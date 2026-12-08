@@ -17,6 +17,7 @@ Qt-free and Anki-free, so it can be tested headless.
 from __future__ import annotations
 
 import difflib
+import functools
 import hashlib
 import os
 import platform
@@ -49,13 +50,21 @@ def media_kind(name: str) -> Optional[str]:
     return "audio" if ext in AUDIO_EXTS else "video" if ext in VIDEO_EXTS else None
 
 
+@functools.lru_cache(maxsize=None)
 def macos_major() -> int:
     if platform.system() != "Darwin":
         return 0
     try:
-        return int(platform.mac_ver()[0].split(".")[0])
+        major = int(platform.mac_ver()[0].split(".")[0])
     except (ValueError, IndexError):
-        return 0
+        major = 0
+    if major < 26:  # a Python built against an old SDK can report 10.16 or 16
+        try:
+            out = subprocess.run(["/usr/bin/sw_vers", "-productVersion"], capture_output=True, text=True, timeout=5)
+            major = max(major, int(out.stdout.strip().split(".")[0]))
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+            pass
+    return major
 
 
 class Transcriber:
