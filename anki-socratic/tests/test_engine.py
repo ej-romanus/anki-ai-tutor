@@ -11,6 +11,7 @@ answer real cards through Anki's scheduler.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -158,8 +159,93 @@ def test_html_to_text():
     assert S.image_names('<img src="a.png"><img src="https://x/y.png">') == ["a.png"]
 
 
+
+def test_claude_code_session_flow():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        notes = S.NotesStore(os.path.join(tmp, "n.json"))
+        sess = S.ClaudeCodeSession(col, did, S.Settings(working_set_size=2), notes)
+        assert sess.start()
+        assert "no tools" in sess.system
+        prompt, sid, resume = sess.build_turn()
+        assert "<anki_cards>" in prompt and not resume
+        sess.turn_sent()
+
+        a, b = list(sess.working)
+        turn = sess.apply_structured({"message": "What does an enzyme do?", "grades": [], "notes": ""})
+        assert turn.texts == ["What does an enzyme do?"] and not turn.needs_followup
+
+        sess.add_student_message("speeds up reactions")
+        prompt, sid2, resume = sess.build_turn()
+        assert resume and sid2 == sid and prompt == "Student: speeds up reactions"
+        sess.turn_sent()
+
+        # Grading one of two cards: no follow-up, confirmation queued for next turn.
+        turn = sess.apply_structured({"message": "Next: ...?", "grades": [{"card_id": a, "rating": "good", "evidence": "ok"}], "notes": "weak on Vmax"})
+        assert [g.rating for g in turn.grades] == ["good"] and not turn.needs_followup
+        assert col.db.list("select ease from revlog where cid = ?", a) == [3]
+        assert notes.get(did) == "weak on Vmax"
+        sess.add_student_message("x")
+        prompt, _, _ = sess.build_turn()
+        assert prompt.startswith("<anki_app>") and f"Card {a} recorded as good" in prompt and "Student: x" in prompt
+        sess.turn_sent()
+
+        # Grading everything it had triggers a follow-up turn with the new cards.
+        in_play = list(sess.working)
+        turn = sess.apply_structured({"message": "", "grades": [{"card_id": c, "rating": "hard", "evidence": "e"} for c in in_play], "notes": ""})
+        assert turn.needs_followup
+        prompt, _, _ = sess.build_turn()
+        assert "<anki_cards>" in prompt and "Student:" not in prompt
+
+        # Bad grades are reported back, not applied.
+        turn = sess.apply_structured({"message": "m", "grades": [{"card_id": 999, "rating": "easy", "evidence": ""}], "notes": ""})
+        assert not turn.grades
+        col.close()
+
+
+def test_claude_code_runner_arguments():
+    from addon.claude_code import ClaudeCodeRunner
+    from addon.claude import ClaudeError
+
+    with tempfile.TemporaryDirectory() as tmp:
+        fake = os.path.join(tmp, "claude")
+        log = os.path.join(tmp, "args.json")
+        with open(fake, "w") as f:
+            f.write(f"""#!{sys.executable}
+import json, os, sys
+stdin = sys.stdin.read()
+json.dump({{"argv": sys.argv[1:], "stdin": stdin, "key": os.environ.get("ANTHROPIC_API_KEY")}}, open({log!r}, "w"))
+if "LOGIN" in stdin:
+    print(json.dumps({{"type": "result", "is_error": True, "result": "Not logged in · Please run /login"}}))
+else:
+    print(json.dumps({{"type": "result", "is_error": False, "structured_output": {{"message": "hi", "grades": [], "notes": ""}}}}))
+""")
+        os.chmod(fake, 0o755)
+        os.environ["ANTHROPIC_API_KEY"] = "sk-should-not-leak"
+        try:
+            runner = ClaudeCodeRunner(fake, "claude-opus-5-5", os.path.join(tmp, "wd"))
+            assert runner.run("SYS", "hello", "abc", False) == {"message": "hi", "grades": [], "notes": ""}
+            seen = json.load(open(log))
+            argv = seen["argv"]
+            assert seen["stdin"] == "hello" and seen["key"] is None
+            assert argv[argv.index("--session-id") + 1] == "abc" and "--resume" not in argv
+            assert argv[argv.index("--tools") + 1] == "" and argv[argv.index("--system-prompt") + 1] == "SYS"
+            runner.run("SYS", "again", "abc", True)
+            argv = json.load(open(log))["argv"]
+            assert argv[argv.index("--resume") + 1] == "abc"
+            try:
+                runner.run("SYS", "LOGIN", "abc", True)
+                raise AssertionError("expected ClaudeError")
+            except ClaudeError as e:
+                assert "sign in" in str(e)
+        finally:
+            del os.environ["ANTHROPIC_API_KEY"]
+
+
 if __name__ == "__main__":
     test_html_to_text()
     test_session_grades_cards_through_fsrs()
     test_practice_mode_when_nothing_due()
+    test_claude_code_session_flow()
+    test_claude_code_runner_arguments()
     print("all tests passed")

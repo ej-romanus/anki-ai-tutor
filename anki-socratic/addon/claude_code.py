@@ -1,0 +1,135 @@
+"""Run the tutor through the local Claude Code CLI (`claude -p`), so turns
+count against the user's Claude subscription instead of API billing."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from typing import Any
+
+from .claude import ClaudeError
+
+REPLY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "message": {"type": "string"},
+        "grades": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "card_id": {"type": "integer"},
+                    "rating": {"type": "string", "enum": ["again", "hard", "good", "easy"]},
+                    "evidence": {"type": "string"},
+                },
+                "required": ["card_id", "rating", "evidence"],
+            },
+        },
+        "notes": {"type": "string"},
+    },
+    "required": ["message", "grades", "notes"],
+}
+
+# Anki is a GUI app, so on macOS it does not see the shell's PATH.
+_CANDIDATES = [
+    "~/.local/bin/claude",
+    "~/.claude/local/claude",
+    "/opt/homebrew/bin/claude",
+    "/usr/local/bin/claude",
+    "~/.npm-global/bin/claude",
+]
+
+# Removed from the CLI's environment: if an API key is set, Claude Code
+# would bill the API instead of using the subscription login.
+_BILLING_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+
+_NOT_LOGGED_IN = ("login", "log in", "not logged", "authenticat", "invalid api key", "oauth")
+
+
+def find_claude(configured: str = "") -> str:
+    if configured:
+        path = os.path.expanduser(configured)
+        return path if os.path.isfile(path) and os.access(path, os.X_OK) else ""
+    found = shutil.which("claude")
+    if found:
+        return found
+    for cand in _CANDIDATES:
+        path = os.path.expanduser(cand)
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return ""
+
+
+class ClaudeCodeRunner:
+    def __init__(self, binary: str, model: str, workdir: str, timeout: float = 300.0) -> None:
+        self.binary = binary
+        self.model = model
+        self.workdir = workdir
+        self.timeout = timeout
+
+    def run(self, system: str, prompt: str, session_id: str, resume: bool) -> dict[str, Any]:
+        """One tutor turn. Returns the reply object (message, grades, notes)."""
+        args = [
+            self.binary, "-p",
+            "--output-format", "json",
+            "--json-schema", json.dumps(REPLY_SCHEMA),
+            "--system-prompt", system,
+            "--tools", "",
+            "--setting-sources", "",
+            "--strict-mcp-config",
+            "--model", self.model,
+        ]
+        args += ["--resume", session_id] if resume else ["--session-id", session_id]
+
+        env = {k: v for k, v in os.environ.items() if k not in _BILLING_ENV}
+        env["PATH"] = os.path.dirname(self.binary) + os.pathsep + env.get("PATH", "/usr/bin:/bin")
+        os.makedirs(self.workdir, exist_ok=True)
+        try:
+            proc = subprocess.run(
+                args, input=prompt, capture_output=True, text=True,
+                cwd=self.workdir, env=env, timeout=self.timeout,
+            )
+        except subprocess.TimeoutExpired:
+            raise ClaudeError("Claude Code took too long to answer.") from None
+        except OSError as e:
+            raise ClaudeError(f"Could not start Claude Code ({self.binary}): {e}") from None
+
+        out = _parse(proc.stdout)
+        if out is None:
+            detail = (proc.stderr or proc.stdout or "").strip()[-400:]
+            raise ClaudeError(_explain(detail) or f"Claude Code failed: {detail or 'no output'}")
+        if out.get("is_error"):
+            detail = str(out.get("result") or out.get("subtype") or "unknown error")
+            raise ClaudeError(_explain(detail) or f"Claude Code error: {detail}")
+
+        reply = out.get("structured_output")
+        if not isinstance(reply, dict):
+            try:
+                reply = json.loads(out.get("result") or "")
+            except (TypeError, ValueError):
+                reply = {"message": str(out.get("result") or ""), "grades": [], "notes": ""}
+        return reply
+
+
+def _parse(stdout: str) -> dict[str, Any] | None:
+    # The JSON result is the last line; anything before it is ignored.
+    for line in reversed((stdout or "").strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                return None
+    return None
+
+
+def _explain(detail: str) -> str:
+    low = detail.lower()
+    if any(k in low for k in _NOT_LOGGED_IN):
+        return ("Claude Code isn't signed in. Open Terminal, run `claude`, and sign in "
+                "with your Claude account, then try again.")
+    if "usage limit" in low or "rate limit" in low or "limit reached" in low:
+        return "You've reached your Claude plan's usage limit for now. " + detail[:200]
+    return ""

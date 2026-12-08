@@ -43,10 +43,27 @@ before, and the schedule is left alone.
 That makes `socratic_review.ankiaddon`. Double-click it, or in Anki use
 Tools > Add-ons > Install from file. Restart Anki.
 
-You need a Claude API key from console.anthropic.com. You are asked for it
-the first time you open a session; it is stored in the add-on's config on
-your computer. Requests go from Anki straight to the Claude API and are
-billed to that key.
+### Two ways to reach Claude
+
+**Claude Code (no API bill).** If the `claude` command is installed and
+signed in with your Claude account, the add-on runs each tutor turn through
+it (`claude -p`, with all of Claude Code's tools switched off). Turns count
+against your Claude plan's usage limits instead of being billed per token.
+To set it up:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+Then run `claude` once in Terminal and sign in with your Claude account.
+The add-on finds it automatically (see `claude_path` in the config if not).
+In this mode the tutor gets card text only, not card images.
+
+**Claude API.** If Claude Code isn't installed, you are asked for an API
+key from console.anthropic.com, stored in the add-on's config on your
+computer and billed per token. This mode also sends card images.
+
+`backend` in the config forces one or the other.
 
 Requires Anki 23.10 or later. Turn FSRS on in a deck's options for the
 grades to drive FSRS; otherwise they drive SM-2.
@@ -73,6 +90,7 @@ and an optional different SKILL.md.
 | `addon/session.py` | The engine: queue, card text, Claude turns, tool calls, grading. No Qt |
 | `addon/prompt.py` | System prompt: the skill plus the Anki overlay and grading rubric; tool definitions |
 | `addon/claude.py` | Small Messages API client on the standard library |
+| `addon/claude_code.py` | Runs a turn through the local `claude` CLI and returns its JSON reply |
 | `addon/window.py` | The session window |
 | `addon/web/` | Its HTML, CSS and JS |
 | `tests/test_engine.py` | Headless tests against a real Anki collection |
@@ -88,7 +106,8 @@ pip install anki pytest
 pytest anki-socratic/tests
 ```
 
-The tests build a collection with FSRS on, script Claude's replies, and
-check that grades become real reviews (revlog entries, FSRS memory state),
+The tests build a collection with FSRS on, script Claude's replies (and use
+a fake `claude` command for the Claude Code mode), and check that grades
+become real reviews (revlog entries, FSRS memory state),
 that practice mode leaves the schedule alone, and that the conversation
 history stays valid.

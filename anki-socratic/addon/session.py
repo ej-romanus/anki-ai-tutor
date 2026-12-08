@@ -289,15 +289,15 @@ class TutorSession:
 
     # -- conversation --------------------------------------------------------
 
-    def start(self) -> bool:
-        """Prepare the opening turn. Returns False if the deck has nothing
-        to study at all."""
+    def _prepare_start(self) -> Optional[tuple[str, list[CardSnapshot]]]:
+        """Fill the first working set and write the opening note. None if the
+        deck has nothing to study at all."""
         added = self._fill_working_set()
         if not added:
             self.practice_mode = True
             added = self._fill_working_set()
             if not added:
-                return False
+                return None
         intro = (
             f'Session start. Deck: "{self.deck_name}". '
             f"Scheduler: {'FSRS' if self.fsrs_enabled else 'SM-2'}.\n"
@@ -305,10 +305,19 @@ class TutorSession:
         if self.practice_mode:
             intro += (
                 "Nothing is due in this deck today, so this is free practice on cards the "
-                "student has seen before. grade_card still records your judgement but will "
+                "student has seen before. Grades still record your judgement but will "
                 "not change the schedule.\n"
             )
         intro += "Here is the working set. Ask your first question."
+        return intro, added
+
+    def start(self) -> bool:
+        """Prepare the opening turn. Returns False if the deck has nothing
+        to study at all."""
+        prepared = self._prepare_start()
+        if prepared is None:
+            return False
+        intro, added = prepared
         self._append_user([{"type": "text", "text": intro}] + self._card_blocks(added))
         return True
 
@@ -392,16 +401,18 @@ class TutorSession:
         except Exception as e:  # report to the model rather than crash the session
             return f"Tool failed: {e}", True, []
 
-    def _grade(self, args: dict[str, Any], result: TurnResult) -> tuple[str, bool, list[dict[str, Any]]]:
+    def record_grade(self, card_id: Any, rating: Any, evidence: Any) -> tuple[Optional[GradeEvent], str, list[CardSnapshot]]:
+        """Grade one working-set card, answer it in Anki and top the working
+        set up. Returns (event or None on error, message for the model, new cards)."""
         try:
-            cid = int(args.get("card_id"))
+            cid = int(card_id)
         except (TypeError, ValueError):
-            return "card_id must be an integer.", True, []
-        rating = str(args.get("rating", "")).lower()
+            return None, "card_id must be an integer.", []
+        rating = str(rating or "").lower()
         if rating not in RATINGS:
-            return "rating must be again, hard, good or easy.", True, []
+            return None, "rating must be again, hard, good or easy.", []
         if cid not in self.working:
-            return f"Card {cid} is not in the working set. {self.working_set_summary()}", True, []
+            return None, f"Card {cid} is not in the working set. {self.working_set_summary()}", []
 
         snap = self.working.pop(cid)
         card = self.cards.pop(cid)
@@ -413,21 +424,25 @@ class TutorSession:
 
         self.graded_at[cid] = time.time()
         self.tally[rating] += 1
-        event = GradeEvent(cid, rating, str(args.get("evidence", "")), next_due, snap.front, snap.back, applied)
+        event = GradeEvent(cid, rating, str(evidence or ""), next_due, snap.front, snap.back, applied)
         self.history.append(event)
-        result.grades.append(event)
 
         added = self._fill_working_set()
         msg = f"Card {cid} recorded as {rating}"
         msg += f"; next due in {next_due}." if next_due else " (practice: schedule unchanged)."
         msg += " " + self.working_set_summary()
-        extra: list[dict[str, Any]] = []
         if added:
             msg += " New cards added below."
-            extra = self._card_blocks(added)
         elif not self.working:
             msg += " No more cards are due in this deck today. Give a short wrap-up and save your notes."
-        return msg, False, extra
+        return event, msg, added
+
+    def _grade(self, args: dict[str, Any], result: TurnResult) -> tuple[str, bool, list[dict[str, Any]]]:
+        event, msg, added = self.record_grade(args.get("card_id"), args.get("rating"), args.get("evidence"))
+        if event is None:
+            return msg, True, []
+        result.grades.append(event)
+        return msg, False, self._card_blocks(added) if added else []
 
     def answer_card(self, card: Card, rating: str) -> str:
         """Answer the card through Anki's scheduler, exactly as the reviewer's
@@ -443,3 +458,120 @@ class TutorSession:
             return labels[RATING_INDEX[rating]]
         except IndexError:
             return ""
+
+
+# ---------------------------------------------------------------------------
+# Claude Code mode: the local `claude` CLI (your Claude subscription) instead
+# of the API. It has no custom tools here, so the model answers with JSON
+# (see claude_code.REPLY_SCHEMA) and app messages travel as text.
+
+CC_OVERLAY = """
+## How your replies reach the app (this session has no tools)
+
+You have no tools here. Every reply is a JSON object with three fields:
+
+- message: what the student sees: brief feedback and ONE question.
+- grades: the cards to record now, each with card_id, rating and evidence.
+  This is exactly what grade_card means above: same rubric, each card once,
+  only after the student has attempted it. Use an empty list otherwise.
+- notes: replacement tutor notes for this deck (what save_tutor_notes means
+  above), or an empty string to leave them unchanged.
+
+Grades are applied after you write your message, so keep your question on
+cards still in the working set. Messages from the app (confirmations, new
+cards, problems) arrive inside <anki_app> at the start of the next turn.
+"""
+
+
+class ClaudeCodeSession(TutorSession):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        import uuid
+
+        self.system += "\n" + CC_OVERLAY
+        self.cc_session_id = str(uuid.uuid4())
+        self.cc_started = False
+        self.pending_app: list[str] = []
+        self.pending_student: Optional[str] = None
+
+    def start(self) -> bool:
+        prepared = self._prepare_start()
+        if prepared is None:
+            return False
+        intro, added = prepared
+        self.pending_app.append(intro + "\n" + self._cards_text(added))
+        return True
+
+    def _cards_text(self, snaps: list[CardSnapshot]) -> str:
+        return "<anki_cards>\n" + "\n".join(s.as_text() for s in snaps) + "\n</anki_cards>"
+
+    def add_student_message(self, text: str) -> None:
+        self.rounds_without_student = 0
+        self.pending_student = text if self.pending_student is None else self.pending_student + "\n" + text
+
+    def build_turn(self) -> tuple[str, str, bool]:
+        """(prompt, session id, resume?) for the next `claude -p` call."""
+        parts = []
+        if self.pending_app:
+            parts.append("<anki_app>\n" + "\n\n".join(self.pending_app) + "\n</anki_app>")
+        if self.pending_student is not None:
+            parts.append("Student: " + self.pending_student)
+        if not parts:
+            parts.append("<anki_app>Continue.</anki_app>")
+        return "\n\n".join(parts), self.cc_session_id, self.cc_started
+
+    def turn_sent(self) -> None:
+        """The CLI accepted the turn; it is now part of its saved session."""
+        self.cc_started = True
+        self.pending_app = []
+        self.pending_student = None
+
+    def turn_failed(self) -> None:
+        """The turn did not complete. If the session never got going, use a
+        fresh id so a half-created CLI session can't block the retry."""
+        if not self.cc_started:
+            import uuid
+
+            self.cc_session_id = str(uuid.uuid4())
+
+    def apply_structured(self, out: dict[str, Any]) -> TurnResult:
+        result = TurnResult()
+        message = str(out.get("message") or "").strip()
+        if message:
+            result.texts.append(message)
+
+        notes = str(out.get("notes") or "").strip()
+        if notes:
+            self.notes.set(self.deck_id, notes)
+
+        grades = out.get("grades") or []
+        if not isinstance(grades, list):
+            grades = []
+        in_play = set(self.working)
+        graded: set[int] = set()
+        confirmations: list[str] = []
+        new_cards: list[CardSnapshot] = []
+        for g in grades:
+            if not isinstance(g, dict):
+                continue
+            event, msg, added = self.record_grade(g.get("card_id"), g.get("rating"), g.get("evidence"))
+            confirmations.append(msg)
+            if event is not None:
+                result.grades.append(event)
+                graded.add(event.cid)
+                new_cards.extend(added)
+
+        if confirmations:
+            text = "\n".join(confirmations)
+            if new_cards:
+                text += "\n" + self._cards_text(new_cards)
+            self.pending_app.append(text)
+
+        # If the model graded everything it had, its question has nothing left
+        # to be about: let it see the new cards and ask again straight away.
+        if result.grades and in_play and in_play <= graded and new_cards:
+            self.rounds_without_student += 1
+            result.needs_followup = self.rounds_without_student < MAX_TOOL_ROUNDS
+        elif result.grades and not self.working:
+            result.notice = "That was the last card due in this deck today."
+        return result

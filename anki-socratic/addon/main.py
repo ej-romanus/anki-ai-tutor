@@ -19,8 +19,9 @@ from typing import Any, Callable
 from aqt import gui_hooks, mw
 from aqt.deckbrowser import DeckBrowser
 from aqt.qt import QAction, QApplication, QInputDialog, QLineEdit, QMenu, Qt
-from aqt.utils import tooltip
+from aqt.utils import showWarning, tooltip
 
+from .claude_code import find_claude
 from .session import NotesStore, Settings
 
 ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -55,8 +56,11 @@ def api_key() -> str:
     key, ok = QInputDialog.getText(
         mw,
         "Socratic Review",
-        "Paste a Claude API key (from console.anthropic.com).\n"
-        "It is stored in this add-on's config on this computer.",
+        "Claude Code wasn't found, so the paid Claude API is needed.\n"
+        "To use your Claude subscription instead, install Claude Code\n"
+        "(curl -fsSL https://claude.ai/install.sh | bash), sign in by\n"
+        "running `claude` once, and cancel this.\n\n"
+        "Or paste a Claude API key (stored in this add-on's config):",
         QLineEdit.EchoMode.Password,
     )
     key = (key or "").strip()
@@ -67,14 +71,38 @@ def api_key() -> str:
     return key if ok else ""
 
 
-def open_session(deck_id: int) -> None:
+def engine() -> dict[str, str] | None:
+    """Pick how to reach Claude: the local Claude Code CLI (your Claude
+    subscription) when available, otherwise the API with a key."""
+    cfg = config()
+    backend = (cfg.get("backend") or "auto").lower()
+    if backend in ("auto", "claude_code"):
+        binary = find_claude(cfg.get("claude_path") or "")
+        if binary:
+            return {"kind": "claude_code", "binary": binary,
+                    "workdir": os.path.join(ADDON_DIR, "user_files", "claude_code")}
+        if backend == "claude_code":
+            showWarning(
+                "Socratic Review is set to use Claude Code, but the `claude` command wasn't found.\n\n"
+                "Install it from Terminal:\n    curl -fsSL https://claude.ai/install.sh | bash\n"
+                "then run `claude` once to sign in with your Claude account.\n\n"
+                "If it is installed somewhere unusual, set claude_path in the add-on config."
+            )
+            return None
     key = api_key()
     if not key:
-        tooltip("Socratic Review needs a Claude API key.")
+        tooltip("Socratic Review needs Claude Code or a Claude API key.")
+        return None
+    return {"kind": "api", "api_key": key}
+
+
+def open_session(deck_id: int) -> None:
+    chosen = engine()
+    if chosen is None:
         return
     from .window import open_window
 
-    open_window(int(deck_id), key, settings(), NOTES, open_flashcards)
+    open_window(int(deck_id), chosen, settings(), NOTES, open_flashcards)
 
 
 def open_flashcards(deck_id: int) -> None:

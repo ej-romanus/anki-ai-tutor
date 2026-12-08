@@ -13,7 +13,8 @@ from aqt.utils import restoreGeom, saveGeom, showWarning, tooltip
 from aqt.webview import AnkiWebView
 
 from .claude import ClaudeClient, ClaudeError
-from .session import GradeEvent, NotesStore, Settings, TurnResult, TutorSession
+from .claude_code import ClaudeCodeRunner
+from .session import ClaudeCodeSession, GradeEvent, NotesStore, Settings, TurnResult, TutorSession
 
 ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(ADDON_DIR, "web")
@@ -26,13 +27,19 @@ def _read(name: str) -> str:
 
 
 class TutorWindow(QDialog):
-    def __init__(self, deck_id: int, api_key: str, settings: Settings, notes: NotesStore,
+    def __init__(self, deck_id: int, engine: dict[str, str], settings: Settings, notes: NotesStore,
                  on_flashcards: Callable[[int], None]) -> None:
         super().__init__(mw, Qt.WindowType.Window)
         self.deck_id = deck_id
         self.on_flashcards = on_flashcards
-        self.client = ClaudeClient(api_key)
-        self.session = TutorSession(mw.col, deck_id, settings, notes)
+        # engine: {"kind": "claude_code", "binary", "workdir"} or {"kind": "api", "api_key"}
+        self.use_cli = engine["kind"] == "claude_code"
+        if self.use_cli:
+            self.runner = ClaudeCodeRunner(engine["binary"], settings.model, engine["workdir"])
+            self.session: TutorSession = ClaudeCodeSession(mw.col, deck_id, settings, notes)
+        else:
+            self.client = ClaudeClient(engine["api_key"])
+            self.session = TutorSession(mw.col, deck_id, settings, notes)
         self.closed = False
         self.busy = False
         self.graded_any = False
@@ -96,7 +103,7 @@ class TutorWindow(QDialog):
             "deck": self.session.deck_name,
             "fsrs": self.session.fsrs_enabled,
             "practice": self.session.practice_mode,
-            "model": self.session.settings.model,
+            "model": ("Claude Code · " if self.use_cli else "API · ") + self.session.settings.model,
             "counts": self.session.counts(),
         })
         self._call_model()
@@ -110,12 +117,17 @@ class TutorWindow(QDialog):
     def _call_model(self) -> None:
         self.busy = True
         self._js("setBusy", True)
-        body = self.session.build_request()  # built on the main thread
-        mw.taskman.run_in_background(
-            lambda: self.client.create_message(body),
-            self._on_response,
-            uses_collection=False,
-        )
+        # Everything the background thread needs is built here, on the main thread.
+        if self.use_cli:
+            session = self.session
+            assert isinstance(session, ClaudeCodeSession)
+            prompt, sid, resume = session.build_turn()
+            system = session.system
+            task: Callable[[], Any] = lambda: self.runner.run(system, prompt, sid, resume)
+        else:
+            body = self.session.build_request()
+            task = lambda: self.client.create_message(body)
+        mw.taskman.run_in_background(task, self._on_response, uses_collection=False)
 
     def _on_response(self, fut: Future) -> None:
         if self.closed:
@@ -124,14 +136,18 @@ class TutorWindow(QDialog):
         self._js("setBusy", False)
         try:
             resp = fut.result()
-        except ClaudeError as e:
-            self._js("notice", str(e) + " Send a message to retry.", True)
-            return
-        except Exception as e:  # unexpected: show it rather than lose the session
-            self._js("notice", f"Unexpected error: {e}", True)
+        except Exception as e:
+            if isinstance(self.session, ClaudeCodeSession):
+                self.session.turn_failed()
+            msg = str(e) if isinstance(e, ClaudeError) else f"Unexpected error: {e}"
+            self._js("notice", msg + " Send a message to retry.", True)
             return
 
-        turn: TurnResult = self.session.apply_response(resp)
+        if isinstance(self.session, ClaudeCodeSession):
+            self.session.turn_sent()
+            turn: TurnResult = self.session.apply_structured(resp)
+        else:
+            turn = self.session.apply_response(resp)
         for text in turn.texts:
             self._js("addMessage", "tutor", text)
         for g in turn.grades:
@@ -177,7 +193,7 @@ def _forget(win: TutorWindow) -> None:
         _open = None
 
 
-def open_window(deck_id: int, api_key: str, settings: Settings, notes: NotesStore,
+def open_window(deck_id: int, engine: dict[str, str], settings: Settings, notes: NotesStore,
                 on_flashcards: Callable[[int], None]) -> None:
     global _open
     if _open is not None:
@@ -186,5 +202,5 @@ def open_window(deck_id: int, api_key: str, settings: Settings, notes: NotesStor
             _open.activateWindow()
             return
         _open.close()
-    _open = TutorWindow(deck_id, api_key, settings, notes, on_flashcards)
+    _open = TutorWindow(deck_id, engine, settings, notes, on_flashcards)
     _open.show()

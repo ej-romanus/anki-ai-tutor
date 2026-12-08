@@ -1,4 +1,8 @@
-**api_key**: your Claude API key from console.anthropic.com. Stored in plain text in this add-on's folder on this computer. If empty, the `ANTHROPIC_API_KEY` environment variable is used, or you are asked on first use.
+**backend**: how the add-on reaches Claude. `auto` (default) uses Claude Code if it is installed, otherwise the API. `claude_code` uses only Claude Code: turns run through the `claude` command and count against your Claude subscription's usage limits, with no API billing. `api` uses only the paid API with `api_key`.
+
+**claude_path**: full path to the `claude` command, if the add-on can't find it (it looks on PATH, then `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` and `/usr/local/bin`).
+
+**api_key**: only for the API backend: your Claude API key from console.anthropic.com. Stored in plain text in this add-on's folder on this computer. If empty, the `ANTHROPIC_API_KEY` environment variable is used, or you are asked on first use.
 
 **model**: the Claude model that tutors you. `claude-opus-5-5` (default) is the strongest; `claude-sonnet-5-5` is faster and cheaper; `claude-haiku-5-5` is cheapest.
 
