@@ -11,7 +11,7 @@ from aqt.qt import QDialog, QVBoxLayout, Qt
 from aqt.utils import restoreGeom, saveGeom
 from aqt.webview import AnkiWebView
 
-from .window import read_web
+from .window import read_web, theme_css
 
 GEOM_KEY = "socraticMake"
 
@@ -41,7 +41,7 @@ window.makeTransport = (name, args) => new Promise((resolve) => {
             boot + read_web("make.html") + f"<script>{read_web('make.js')}</script>" + start,
             css=[],
             js=[],
-            head=f"<style>{read_web('tutor.css')}\n{read_web('make.css')}</style>",
+            head=f"<style>{read_web('tutor.css')}\n{read_web('make.css')}\n{theme_css()}</style>",
             context=self,
         )
         restoreGeom(self, GEOM_KEY, default_size=(860, 820))

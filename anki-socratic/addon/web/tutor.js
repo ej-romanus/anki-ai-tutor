@@ -159,6 +159,8 @@
       const el = document.createElement("div");
       el.className = "grade";
       el.style.setProperty("--c", `var(--${g.rating})`);
+      el.style.setProperty("--cb", `var(--${g.rating}-bg)`);
+      el.style.setProperty("--cf", `var(--${g.rating}-fg)`);
       const due = g.applied ? (g.next_due ? `next in ${esc(g.next_due)}` : "") : "practice";
       // The card method's Idea-Unit scorecard, shown without opening the card.
       const units = (g.idea_units || []).map((u) =>
