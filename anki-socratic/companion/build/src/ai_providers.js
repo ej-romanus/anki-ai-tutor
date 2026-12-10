@@ -1,0 +1,335 @@
+// Clean 3-provider Zero-API AI client for Socratic Review: Claude, Gemini, ChatGPT
+// Tracks which providers the user has set up (greying out the rest), prompts for setup
+// on first use in Settings or in the flashcard Tutor, and embeds Socratic Bridge downloads.
+
+export const PROVIDERS = [
+  { id: "claude", label: "Claude", effortLabel: "Thinking effort", cliHint: "Claude Code CLI (claude) or Antigravity (agy)" },
+  { id: "gemini", label: "Gemini", effortLabel: "Thinking effort", cliHint: "Gemini CLI (gemini) or Antigravity (agy)" },
+  { id: "chatgpt", label: "ChatGPT", effortLabel: "Reasoning effort", cliHint: "ChatGPT desktop app / Codex CLI (codex)" },
+];
+
+export const MODELS_BY_PROVIDER = {
+  claude: [
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", sub: "Balanced, fast & strong", efforts: ["low", "medium", "high"] },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5", sub: "Deepest reasoning", efforts: ["low", "medium", "high", "max"] },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", sub: "Fastest replies", efforts: ["low", "medium", "high"] },
+    { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", sub: "Claude Code default", efforts: ["low", "medium", "high"] },
+    { id: "claude-opus-4-6", label: "Claude Opus 4.6", sub: "Complex material", efforts: ["low", "medium", "high", "max"] },
+  ],
+  gemini: [
+    { id: "gemini-4-neon", label: "Gemini 4 Neon", sub: "Balanced & capable", efforts: ["low", "medium", "high", "xhigh"] },
+    { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", sub: "Fastest Gemini 4", efforts: ["low", "medium", "high"] },
+    { id: "gemini-4-carbon", label: "Gemini 4 Carbon", sub: "Strong reasoning", efforts: ["low", "medium", "high"] },
+    { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", sub: "Google CLI flagship", efforts: ["low", "medium", "high"] },
+    { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", sub: "Quick replies", efforts: ["low", "medium", "high"] },
+  ],
+  chatgpt: [
+    { id: "auto", label: "ChatGPT (Default)", sub: "Your ChatGPT login default", efforts: ["low", "medium", "high"] },
+    { id: "gpt-5.4", label: "GPT-5.4", sub: "Flagship OpenAI model", efforts: ["low", "medium", "high", "xhigh"] },
+    { id: "gpt-5.3-codex", label: "GPT-5.3 Codex", sub: "Analytical & structured", efforts: ["low", "medium", "high"] },
+    { id: "o3", label: "o3", sub: "Deep step-by-step reasoning", efforts: ["low", "medium", "high"] },
+  ],
+};
+
+export const EFFORT_LABELS = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
+};
+
+export function defaultBridgeUrl() {
+  if (typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
+    return window.location.origin;
+  }
+  return "http://127.0.0.1:18765";
+}
+
+export function isInClaudeHost() {
+  return typeof window !== "undefined" && !!(window.claude && window.claude.use);
+}
+
+export function getEnabledProviders(settings) {
+  const s = settings || {};
+  if (Array.isArray(s.aiEnabledProviders)) {
+    return s.aiEnabledProviders.filter((p) => !!MODELS_BY_PROVIDER[p]);
+  }
+  return [];
+}
+
+export function isAISetup(settings) {
+  if (isInClaudeHost()) return true;
+  const s = settings || {};
+  return !!(s.aiSetupDone && (getEnabledProviders(s).length > 0 || s.aiPhoneHandoffOnly));
+}
+
+export function getProviderModels(provider, settings) {
+  const base = MODELS_BY_PROVIDER[provider] || MODELS_BY_PROVIDER.claude;
+  const custom = ((settings && settings.customModels) || []).filter((m) => m.provider === provider);
+  return base.concat(custom);
+}
+
+export function getSelection(settings) {
+  const s = settings || {};
+  const enabled = getEnabledProviders(s);
+  let provider = s.aiProvider || enabled[0] || "claude";
+  if (!MODELS_BY_PROVIDER[provider]) provider = enabled[0] || "claude";
+  if (enabled.length && enabled.indexOf(provider) < 0) provider = enabled[0];
+
+  let modelId = s.aiModelId;
+  if (!modelId && s.aiModel && s.aiModel.indexOf(":") > 0) {
+    const parts = s.aiModel.split(":");
+    if (parts[0] === "agy") {
+      modelId = parts[1].replace(/-(low|medium|high|xhigh|max)$/, "");
+    } else if (MODELS_BY_PROVIDER[parts[0]]) {
+      modelId = parts[1];
+    }
+  }
+  const activeModels = getProviderModels(provider, s);
+  const modelObj = activeModels.find((m) => m.id === modelId) || activeModels[0];
+  const efforts = modelObj.efforts || ["low", "medium", "high"];
+  let effort = s.effort || "medium";
+  if (efforts.indexOf(effort) < 0) effort = efforts.indexOf("medium") >= 0 ? "medium" : efforts[0];
+  return { provider, model: modelObj, effort, efforts, enabled };
+}
+
+function scanJsonObjects(str) {
+  const results = [];
+  for (let i = 0; i < str.length; i++) {
+    if (str[i] !== "{") continue;
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let j = i; j < str.length; j++) {
+      const ch = str[j];
+      if (inStr) {
+        if (esc) { esc = false; }
+        else if (ch === "\\") { esc = true; }
+        else if (ch === '"') { inStr = false; }
+      } else {
+        if (ch === '"') inStr = true;
+        else if (ch === "{") depth++;
+        else if (ch === "}") {
+          depth--;
+          if (depth === 0) {
+            try {
+              const parsed = JSON.parse(str.slice(i, j + 1));
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                results.push(parsed);
+              }
+            } catch {}
+            i = j;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return results;
+}
+
+export function extractJsonReply(rawText) {
+  const s = String(rawText || "").trim();
+  if (!s) throw { message: "The AI returned an empty reply. Try again." };
+
+  // 1. Try direct JSON.parse first (prevents breaking when "message" itself contains ```code``` fences!)
+  try {
+    const direct = JSON.parse(s);
+    if (direct && typeof direct === "object" && !Array.isArray(direct)) return direct;
+  } catch {}
+
+  // 2. Unwrap an outer markdown fence if present and parse that
+  const fence = /^```(?:json)?\s*([\s\S]*?)```\s*$/i.exec(s) || /```json\s*([\s\S]*?)```/i.exec(s);
+  if (fence && fence[1]) {
+    try {
+      const inner = JSON.parse(fence[1].trim());
+      if (inner && typeof inner === "object" && !Array.isArray(inner)) return inner;
+    } catch {}
+  }
+
+  // 3. Balanced-brace scan (handles preamble/trailing text even with extra braces)
+  const objs = scanJsonObjects(s);
+  if (objs.length) {
+    for (let k = objs.length - 1; k >= 0; k--) {
+      if ("message" in objs[k] || "done" in objs[k]) return objs[k];
+    }
+    return objs[objs.length - 1];
+  }
+
+  // 4. Plain-text fallback for non-JSON replies
+  if (!s.startsWith("{")) {
+    return { message: s, done: false, grade: null, missed: null, summary: null };
+  }
+  throw { message: "Couldn't read JSON from the AI's reply. Try again." };
+}
+
+function fetchWithTimeout(url, init, timeoutMs, externalSignal) {
+  const ac = new AbortController();
+  const onExt = () => ac.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) ac.abort();
+    else externalSignal.addEventListener("abort", onExt, { once: true });
+  }
+  const timer = timeoutMs ? setTimeout(() => ac.abort(), timeoutMs) : null;
+  return fetch(url, Object.assign({}, init || {}, { signal: ac.signal })).finally(() => {
+    if (timer) clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener("abort", onExt);
+  });
+}
+
+export async function checkBridgeHealth(bridgeUrl, opts) {
+  const base = (bridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
+  const suffix = opts && opts.refresh ? "?refresh=1" : "";
+  const resp = await fetchWithTimeout(base + "/api/ai/health" + suffix, { method: "GET" }, 4500);
+  if (!resp.ok) throw new Error("Bridge HTTP " + resp.status);
+  return await resp.json();
+}
+
+export async function askViaBridge(bridgeUrl, sel, prompt, opts) {
+  const base = (bridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
+  const resp = await fetchWithTimeout(
+    base + "/api/ai/ask",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: sel.provider,
+        model: sel.model.id,
+        effort: sel.effort,
+        prompt,
+      }),
+    },
+    130000,
+    opts && opts.signal
+  );
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data.error) {
+    throw { code: "bridge_error", message: data.error || ("AI companion error (HTTP " + resp.status + ")") };
+  }
+  return data;
+}
+
+export function installAIProviders() {
+  const app = globalThis.OSR;
+  if (!app || app.__aiProvidersInstalled) return;
+  app.__aiProvidersInstalled = true;
+
+  const origAsk = app.ask;
+  const origBoot = app.boot;
+  const origTutorPrompt = app.tutorPrompt;
+
+  // Enhance tutorPrompt so the tutor returns structured 4-part feedback for the corner notification
+  if (origTutorPrompt && !app.__tutorPromptEnhanced) {
+    app.__tutorPromptEnhanced = true;
+    app.tutorPrompt = function (card, turns) {
+      let base = origTutorPrompt.call(app, card, turns);
+      const oldJsonLine = 'Reply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
+      const newJsonLine =
+        'When done is true, in "message" briefly and warmly tell the student how they did in 1-3 short sentences (keep the chat natural and concise), and put the detailed breakdown into the JSON fields below.\n' +
+        'Reply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, ' +
+        '"gotRight": ["short bullet of what the student got right (empty array [] if none or not done)"], ' +
+        '"partial": ["short bullet of what they partially got right (empty array [] if none or not done)"], ' +
+        '"wrong": ["short bullet of what they got wrong or missed (empty array [] if none or not done)"], ' +
+        '"improve": ["short actionable tip on what to improve next time (empty array [] if none or not done)"], ' +
+        '"missed": "the main gap in one short sentence, or null", ' +
+        '"summary": "when done: one short sentence on how they did; otherwise null"}';
+      if (/Reply with JSON only:[\s\S]*$/i.test(base)) {
+        base = base.replace(/Reply with JSON only:[\s\S]*$/i, newJsonLine);
+      } else {
+        base += "\n\n" + newJsonLine;
+      }
+      return base;
+    };
+  }
+
+  app.boot = function () {
+    const r = origBoot.apply(this, arguments);
+    setTimeout(() => {
+      try {
+        if (
+          app.col &&
+          app.col.d &&
+          app.col.d.settings &&
+          typeof window !== "undefined" &&
+          /^https?:$/i.test(window.location.protocol) &&
+          !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname) &&
+          !app.col.d.settings.ankiConnectUrl
+        ) {
+          app.col.d.settings.ankiConnectUrl = window.location.origin + "/api/ankiconnect";
+        }
+      } catch {}
+    }, 500);
+    return r;
+  };
+
+  app.ask = function (prompt, tier, opts) {
+    opts = opts || {};
+    const s = (app.col && app.col.d && app.col.d.settings) || {};
+
+    // If AI hasn't been set up yet outside claude.ai, prompt to set it up right here or jump to Settings!
+    if (!isAISetup(s)) {
+      if (!opts._retried && app.win && app.win.OSRTabs && app.win.OSRTabs.aiSetupDialog) {
+        return app.win.OSRTabs.aiSetupDialog({ fromTutor: true }).then((didSetup) => {
+          if (!didSetup) throw { message: "Set up an AI provider in Settings to use the tutor." };
+          return app.ask(prompt, tier, Object.assign({}, opts, { _retried: true }));
+        });
+      }
+      return Promise.reject({ message: "Set up an AI provider in Settings to use the tutor." });
+    }
+
+    // Phone copy & paste only mode
+    if (s.aiPhoneHandoffOnly && !getEnabledProviders(s).length) {
+      if (app.win && app.win.OSRTabs && app.win.OSRTabs.aiHandoffDialog) {
+        return app.win.OSRTabs.aiHandoffDialog(prompt, null).then((text) => {
+          app.lastModel = "Copied reply";
+          return extractJsonReply(text);
+        });
+      }
+      return Promise.reject({ message: "Copy & Paste phone mode isn't available on this screen." });
+    }
+
+    const sel = getSelection(s);
+    if (isInClaudeHost() && sel.provider === "claude") {
+      return origAsk.call(app, prompt, tier, Object.assign({ model: sel.model.id, effort: sel.effort }, opts));
+    }
+
+    const bridgeUrl = s.aiBridgeUrl || defaultBridgeUrl();
+    return askViaBridge(bridgeUrl, sel, prompt, { signal: opts.signal }).then(
+      (res) => {
+        app.lastModel = (res && res.modelApplied) || sel.model.label;
+        return extractJsonReply(res && res.text);
+      },
+      (err) => {
+        if (err && err.name === "AbortError") throw err;
+        const isNetworkErr = !err || !err.code || err.code !== "bridge_error";
+        if (isNetworkErr && !(opts.signal && opts.signal.aborted) && app.win && app.win.OSRTabs && app.win.OSRTabs.aiHandoffDialog) {
+          return app.win.OSRTabs.aiHandoffDialog(
+            prompt,
+            "Socratic Bridge isn't reachable (" + bridgeUrl + "). Start it on your computer, or copy this prompt into Claude, Gemini, or ChatGPT and paste the reply below."
+          ).then((text) => {
+            app.lastModel = sel.model.label + " (handoff)";
+            return extractJsonReply(text);
+          });
+        }
+        throw err;
+      }
+    );
+  };
+}
+
+globalThis.OSRAI = {
+  PROVIDERS,
+  MODELS_BY_PROVIDER,
+  EFFORT_LABELS,
+  defaultBridgeUrl,
+  isInClaudeHost,
+  getEnabledProviders,
+  isAISetup,
+  getProviderModels,
+  getSelection,
+  extractJsonReply,
+  checkBridgeHealth,
+  askViaBridge,
+  install: installAIProviders,
+};

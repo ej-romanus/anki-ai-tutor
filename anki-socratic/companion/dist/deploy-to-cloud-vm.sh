@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Run this on your Mac to deploy Socratic Review + Socratic Bridge to your Cloud VM in one command!
+#
+# First-time setup:
+#   ./deploy-to-cloud-vm.sh ubuntu@<VM_PUBLIC_IP>
+#   ./deploy-to-cloud-vm.sh -i ~/.ssh/oracle.key ubuntu@<VM_PUBLIC_IP>
+#
+# Quick update (after Socratic Review.html changes — no re-login needed):
+#   ./deploy-to-cloud-vm.sh --update ubuntu@<VM_PUBLIC_IP>
+#   ./deploy-to-cloud-vm.sh --update -i ~/.ssh/oracle.key ubuntu@<VM_PUBLIC_IP>
+
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+UPDATE_ONLY=0
+SSH_ARGS=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --update)
+      UPDATE_ONLY=1
+      shift
+      ;;
+    -i|-p)
+      SSH_ARGS+=("$1" "$2")
+      shift 2
+      ;;
+    *)
+      TARGET="$1"
+      shift
+      ;;
+  esac
+done
+
+if [ -z "${TARGET:-}" ]; then
+  echo "Usage:"
+  echo "  First-time setup:  $0 [-i path/to/key.pem] user@vm-ip"
+  echo "  Quick app update:  $0 --update [-i path/to/key.pem] user@vm-ip"
+  exit 1
+fi
+
+SCP_ARGS=()
+for ((i=0; i<${#SSH_ARGS[@]}; i++)); do
+  if [ "${SSH_ARGS[$i]}" = "-p" ]; then
+    SCP_ARGS+=("-P" "${SSH_ARGS[$((i+1))]}")
+    i=$((i+1))
+  else
+    SCP_ARGS+=("${SSH_ARGS[$i]}")
+  fi
+done
+
+echo "Creating ~/socratic-bridge on $TARGET..."
+ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "mkdir -p ~/socratic-bridge"
+
+echo "Uploading Socratic Review.html, socratic-bridge.mjs, and setup-cloud-vm.sh..."
+scp ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} \
+  "$DIR/Socratic Review.html" \
+  "$DIR/socratic-bridge.mjs" \
+  "$DIR/setup-cloud-vm.sh" \
+  "$TARGET:~/socratic-bridge/"
+
+ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "chmod +x ~/socratic-bridge/setup-cloud-vm.sh"
+
+if [ "$UPDATE_ONLY" -eq 1 ]; then
+  echo "Restarting socratic-bridge service..."
+  ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "sudo systemctl restart socratic-bridge && sleep 2 && curl -s http://127.0.0.1:18765/api/ai/health && echo ''"
+  echo "Updated cleanly!"
+else
+  echo "Launching interactive Cloud VM setup..."
+  ssh -t ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "bash ~/socratic-bridge/setup-cloud-vm.sh"
+fi
