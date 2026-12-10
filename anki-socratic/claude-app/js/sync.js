@@ -179,12 +179,12 @@
       cur.cards.push(c); n++;
     });
     all.notesEdit.forEach(function (e) { if (n > 250) fresh(); cur.notesEdit.push(e); n++; });
-    var result = { pushed: 0, conflicts: [], reviews: 0 };
+    var result = { pushed: 0, conflicts: [], reviews: 0, notesAdded: 0, notesEdited: 0, deleted: 0 };
     var chain = Promise.resolve(), i = 0;
     batches.forEach(function (b) {
       chain = chain.then(function () {
         if (progress) progress("Sending to Anki… " + Math.round(++i / batches.length * 100) + "%");
-        return self.call("push", b).then(function (out) { self.applyPush(b, out); result.pushed += b.cards.length + b.notesNew.length + b.notesEdit.length; result.reviews += out.reviews || 0; result.conflicts = result.conflicts.concat(out.conflicts || []); });
+        return self.call("push", b).then(function (out) { self.applyPush(b, out); result.pushed += b.cards.length + b.notesNew.length + b.notesEdit.length; result.reviews += out.reviews || 0; result.notesAdded += out.notesAdded || 0; result.notesEdited += out.notesEdited || 0; result.deleted += out.deleted || 0; result.conflicts = result.conflicts.concat(out.conflicts || []); });
       });
     });
     return chain.then(function () {
@@ -234,8 +234,10 @@
   };
 
   // Bring Anki's state in: decks, presets, note types, notes and cards, history.
-  P.pull = function (progress) {
-    var self = this, col = this.app.col, d = col.d, started = Math.floor(Date.now() / 1000) - 5;
+  // opts.partial: a deck package, not the whole collection: bring things in,
+  // never take away what isn't in it, and don't count it as a full pull.
+  P.pull = function (progress, opts) {
+    var self = this, col = this.app.col, d = col.d, started = Math.floor(Date.now() / 1000) - 5, partial = !!(opts && opts.partial);
     var decks = d.settings.syncDecks || [];
     return this.call("pull_meta", { decks: decks }).then(function (meta) {
       self.meta = meta;
@@ -253,7 +255,7 @@
       });
       // drop decks deleted in Anki (only ones that came from Anki and hold no unsynced work)
       var live = {}; meta.decks.forEach(function (x) { live[x.id] = 1; });
-      d.decks = d.decks.filter(function (dk) { return !dk.anki || live[dk.anki] || dk.dirty; });
+      if (!partial) d.decks = d.decks.filter(function (dk) { return !dk.anki || live[dk.anki] || dk.dirty; });
       meta.configs.forEach(function (c) {
         var id = "a" + c.id, ex = d.dconf.find(function (x) { return x.id === id; });
         if (ex && ex.dirtyLocal) return; // the app's edits go to Anki on the next push
@@ -277,24 +279,26 @@
       });
       // note types deleted in Anki (with no unsent notes here)
       var liveM = {}; meta.models.forEach(function (m) { liveM["a" + m.id] = 1; });
-      Object.keys(d.models).forEach(function (k) {
+      if (!partial) Object.keys(d.models).forEach(function (k) {
         if (k.charAt(0) === "a" && !liveM[k] && !d.models[k].mdirty && !d.notes.some(function (n) { return n.mid === k; })) delete d.models[k];
       });
-      d.dayCounts = {};
-      Object.keys(meta.daysAgo || {}).forEach(function (k) { d.dayCounts[t - (+k)] = meta.daysAgo[k]; });
+      if (!partial) {
+        d.dayCounts = {};
+        Object.keys(meta.daysAgo || {}).forEach(function (k) { d.dayCounts[t - (+k)] = meta.daysAgo[k]; });
+      }
       if (meta.onigiri) d.settings.onigiri = meta.onigiri;
       if (meta.rollover != null) d.conf.rollover = meta.rollover;
       col.reindex();
-      return self.pullNotes(meta, progress).then(function () { return self.pullRevlog(progress); }).then(function () {
-        d.sync.last = started; d.sync.lastAt = Date.now();
+      return self.pullNotes(meta, progress, partial).then(function () { return self.pullRevlog(progress, partial); }).then(function () {
+        if (!partial) { d.sync.last = started; d.sync.lastAt = Date.now(); }
         col.reindex(); col.unburyOld();
         G.OSRStore.saveAll(col);
         return meta;
       });
     });
   };
-  P.pullNotes = function (meta, progress) {
-    var self = this, col = this.app.col, d = col.d, since = d.sync.last || 0, t = K.today();
+  P.pullNotes = function (meta, progress, partial) {
+    var self = this, col = this.app.col, d = col.d, since = partial ? 0 : d.sync.last || 0, t = K.today();
     var decks = d.settings.syncDecks || [], got = 0;
     var byAnkiNote = {}, byAnkiCard = {};
     d.notes.forEach(function (n) { if (n.anki) byAnkiNote[n.anki] = n; });
@@ -337,6 +341,7 @@
       });
     }
     return page(0).then(function () {
+      if (partial) { col.reindex(); return; }
       // notes deleted in Anki
       var live = {}; (meta.noteIds || []).forEach(function (id) { live[id] = 1; });
       var syncAll = !decks.length;
@@ -352,9 +357,9 @@
       col.reindex();
     });
   };
-  P.pullRevlog = function (progress) {
+  P.pullRevlog = function (progress, partial) {
     var self = this, col = this.app.col, d = col.d;
-    var days = d.sync.last ? Math.min(365, Math.ceil((Date.now() / 1000 - d.sync.last) / 86400) + 2) : 365;
+    var days = d.sync.last && !partial ? Math.min(365, Math.ceil((Date.now() / 1000 - d.sync.last) / 86400) + 2) : 365;
     var have = {}; d.revlog.forEach(function (r) { have[r.id + ":" + r.cid] = 1; have["id:" + r.id] = 1; });
     function page(offset) {
       return self.call("pull_revlog", { days: days, offset: offset }).then(function (r) {

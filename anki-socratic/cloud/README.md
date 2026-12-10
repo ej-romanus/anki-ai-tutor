@@ -2,7 +2,9 @@
 
 The claude.ai app normally syncs through Anki on your computer. When that
 computer isn't on, a Claude cloud session can do the same job with Anki's own
-sync code:
+sync code. (Someone with only the app and AnkiMobile can also sync through a
+`.colpkg` file inside the app itself, with no cloud session: see "With only
+the app" in the main README.)
 
 1. It reads the app's collection from your Claude account to a file.
 2. It downloads your collection from AnkiWeb into the cloud machine.

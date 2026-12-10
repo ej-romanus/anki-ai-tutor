@@ -866,7 +866,9 @@
       "- Make cards flow into each other as a teacher would. If this card follows on from an earlier one, build on it (\"So if that's why the rate rises, what happens when...\"). If it's a new topic, move on the way a person changes subject mid-conversation, not with a cold restart. Use how earlier cards went: come back to a gap they showed, go gentler after a run of Again, push harder after a run of Easy. You can steer towards what's coming next, but don't ask about it or give it away.\n" +
       "- Within a card, build each question on what they actually said, picking up their words, and use the opening scene again where it helps.\n" +
       "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the scene if there was one), and finish the card.\n" +
-      "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
+      "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n" +
+      "Language: talk in the language the student writes in; before they have written, use the card's language. Keep technical terms as the card has them.\n" +
+      "Maths and science: write every formula, symbol or equation as LaTeX between \\( and \\) (inline) or \\[ and \\] (on its own line), e.g. \\(v = \\frac{d}{t}\\), and chemical equations as \\(\\ce{2H2 + O2 -> 2H2O}\\). Inside JSON, escape each backslash as \\\\.\n\n" +
       "Grade when you finish: 1 = couldn't recall or the answer had to be given, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure.\n" + rules + "\n" +
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       session + "\n" +
@@ -895,6 +897,69 @@
     }, function (e) {
       if (!opts.quiet) app.toast((e && e.message) || "Sync didn't finish.");
       if (app.win && app.win.__baSetSyncResult) app.win.__baSetSyncResult("error");
+    });
+  };
+
+  // Anki through a file (no computer): a .colpkg goes both ways, an .apkg only brings cards in.
+  // Resolves { report, file, twoWay, media } ; file.exportColpkg() then gives the bytes to take back to Anki.
+  app.fileSync = function (bytes, name, progress) {
+    var FA = G.OSRFileAnki, twoWay = /\.colpkg(\.zip)?$/i.test(name || "");
+    if (!FA) return Promise.reject(new Error("This version of the app can't open Anki files."));
+    progress = progress || function () {};
+    progress("Opening " + (twoWay ? "your collection" : "the deck") + "…");
+    return FA.open(bytes).then(function (file) {
+      if (twoWay && file.coll.legacy) { file.close(); throw new Error("This file was exported with “Support older Anki versions” ticked. Export it again with that box unticked."); }
+      var sy = new G.OSRSync(app), report = {};
+      sy.mcp = file; sy.state = "on"; file.readOnly = !twoWay;
+      var col = app.col;
+      col.d.notes.filter(function (n) { return n.example; }).forEach(function (n) { col.deleteNote(n.id, true); report.droppedExample = true; });
+      col.d.decks.filter(function (x) { return x.example; }).forEach(function (x) {
+        if (!col.d.cards.some(function (c) { return col.subtreeIds(x.id)[c.did]; })) col.deleteDeck(x.id); else delete x.example;
+      });
+      delete col.d.sample;
+      var go = twoWay ? sy.push(progress).then(function (r) { report.push = r; return sy.pull(progress); }) : sy.pull(progress, { partial: true });
+      return go.then(function (meta) {
+        report.cards = meta && meta.cardCount;
+        if (twoWay) { col.d.sync.fileAt = Date.now(); col.d.sync.fileName = String(name || "").slice(0, 120); }
+        return app.fileMedia(file, progress);
+      }).then(function (media) {
+        Store.saveAll(col);
+        app.changed();
+        return { report: report, file: file, twoWay: twoWay, media: media };
+      }, function (e) { file.close(); throw e; });
+    });
+  };
+  // Pictures and sounds the cards use, from the file into this browser's media store.
+  app.fileMedia = function (file, progress) {
+    var want = {}, names = [], A = G.OSRApkg, re = /<img[^>]*?src=["']?([^"' >]+)|\[sound:([^\]]+)\]/gi;
+    app.col.d.notes.forEach(function (n) {
+      (n.f || []).forEach(function (f) { var m; re.lastIndex = 0; while ((m = re.exec(f || ""))) { var nm = m[1] || m[2]; if (nm && !want[nm] && file.meta.mediaIndex[nm] != null) { want[nm] = 1; names.push(nm); } } });
+    });
+    if (!names.length) return Promise.resolve(0);
+    var done = 0, total = 0, LIMIT = 150 * 1024 * 1024;
+    return idb().then(function (db) {
+      if (!db) return 0;
+      function have(nm) { return new Promise(function (res) { try { var t = db.transaction("m").objectStore("m").count(nm); t.onsuccess = function () { res(t.result > 0); }; t.onerror = function () { res(false); }; } catch (e) { res(false); } }); }
+      var i = 0;
+      function next() {
+        if (i >= names.length || total > LIMIT) return done;
+        var nm = names[i++];
+        return have(nm).then(function (h) {
+          if (h) return next();
+          return file.mediaB64(nm).then(function (b) {
+            if (b) {
+              var ext = (nm.split(".").pop() || "").toLowerCase();
+              var type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4" }[ext] || "application/octet-stream";
+              var url = "data:" + type + ";base64," + b; total += b.length;
+              try { db.transaction("m", "readwrite").objectStore("m").put(url, nm); } catch (e) {}
+              done++;
+              if (done % 25 === 0) progress("Bringing in pictures and sounds… " + done + " of " + names.length);
+            }
+            return next();
+          });
+        });
+      }
+      return next();
     });
   };
 

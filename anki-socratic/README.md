@@ -313,8 +313,18 @@ open again.
 - Note types you make, image occlusion notes and their pictures, preset
   options, deck descriptions, note type changes and deleted cards all go to
   Anki at the next sync. Filtered decks stay in the app.
-- What it can't do: open `.apkg` files (import those in Anki and sync).
-  Recording your voice works only where the claude.ai viewer allows the
+- **Any language, and maths**: cards, the tutor and your answers work in
+  any script. Arabic, Hebrew, Persian and Urdu read right to left (each
+  paragraph and box takes its direction from its own words), and typing
+  Chinese, Japanese or Korean through an input method doesn't send early on
+  Enter. The tutor answers in the language you write in, and the card maker
+  writes in the language of your material. Formulas written as `\( \)`,
+  `\[ \]`, Anki's `[$] [$$] [latex]`, or (in the tutor) `$ $` and `$$ $$` are
+  drawn as real maths: fractions, roots, sums, integrals, matrices,
+  `align` and `cases`, accents, arrows, `\mathbb` and friends, `\boxed`,
+  `\cancel`, units with `\SI`/`\si`, and chemistry with `\ce` (charges,
+  states, isotopes, hydrates, labelled arrows). "$5 and $10" stays money.
+- Recording your voice works only where the claude.ai viewer allows the
   microphone.
 - **Model**: Settings lets you choose which Claude does the tutoring:
   automatic, a speed tier, or a named model with its effort.
@@ -365,7 +375,26 @@ Two things set it up, both on the Mac:
 Until then the app works fully offline and Settings says what's missing. The
 Claude app may ask you to confirm a sync, since it changes your collection.
 
-**Without your computer**: a Claude cloud session can sync the app with
+**With only the app (no computer, no add-on)**: Settings ▸ Anki ▸ "No
+computer? Use a file", or Import file, opens a collection file:
+
+1. In AnkiMobile (or Anki), export **All decks** as a collection package
+   (`.colpkg`, with media) and save it to Files.
+2. Open it in the app. Your reviews, new and edited notes, deleted notes and
+   deck changes made in the app go into the file, and everything from Anki
+   comes into the app (cards, scheduling, review history, note types, decks,
+   presets, pictures and sounds). A note changed on both sides keeps Anki's
+   version and the app says which.
+3. Tap **Save the file**. The viewer may save it as `NAME.colpkg.zip`:
+   rename it to end in `.colpkg`, import it in AnkiMobile (it replaces the
+   collection there), and sync, choosing **Upload to AnkiWeb** if asked.
+
+A deck package (`.apkg`) opens too, one way: its cards come into the app.
+Older collection files (from before Anki 2.1.50) open but can't be written
+back. The work happens in the page: SQLite compiled to WebAssembly reads
+and writes the collection, so nothing is sent anywhere.
+
+**Without your computer, from a Claude cloud session**: a Claude cloud session can sync the app with
 AnkiWeb directly, with Anki's own sync code and this add-on's bridge running
 in the cloud. Your reviews and new notes go to AnkiWeb (so AnkiMobile and
 Anki on your computer get them), and what changed in Anki comes back to the
@@ -411,6 +440,8 @@ different SKILL.md.
 | `addon/osinfo.py` | Which computer it's on, for messages and Windows process flags |
 | `addon/bridge.py`, `addon/sync.py`, `addon/mcp_bridge.py` | The claude.ai app's link to Anki: the work on the collection, the two-way sync, and the local MCP connector the Claude desktop app runs |
 | `claude-app/` | The Socratic Review app published on claude.ai (offline collection, FSRS, Anki sync; `oni/` holds Onigiri's files) |
+| `claude-app/js/fileanki.js`, `claude-app/vendor/` | Syncing through a `.colpkg` file in the page: the same pull and push as `addon/sync.py`, over SQLite in WebAssembly ([sqlite-wasm](https://sqlite.org/wasm), public domain) and [fzstd](https://github.com/101arrowz/fzstd) (MIT) for zstd; licences in `vendor/README.txt` |
+| `claude-app/js/cardx.js` | What Anki's card view adds: TeX and `\ce` to MathML, image occlusion, type-in answers, text to speech |
 | `tools/build_app.mjs` | Builds the copy of `claude-app/` that is published: bundles and minifies the scripts and styles so the app opens faster (`node tools/build_app.mjs claude-app dist`, with esbuild installed where you run it) |
 | `cloud/` | Syncing the app with AnkiWeb from a Claude cloud session, without your computer ([cloud/README.md](cloud/README.md)) |
 | `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |

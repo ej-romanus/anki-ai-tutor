@@ -5,6 +5,10 @@
   "use strict";
   var O = (W.OSRHostWin || W.parent).OSR; if (!O) return;
   var K = O.K, esc = K.esc, D = W.document;
+  // Typing Chinese, Japanese, Korean and other languages through an input
+  // method: Enter and the arrow keys pick characters there, so no shortcut
+  // or form here may act on them.
+  D.addEventListener("keydown", function (e) { if (e.isComposing || e.keyCode === 229) e.stopImmediatePropagation(); }, true);
   var col = function () { return O.col; };
   var T = {};
   W.OSRTabs = T;
@@ -85,6 +89,67 @@
     d.querySelector('[data-x="yes"]').onclick = go;
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
   }
+  // AnkiWeb through a file: pick a .colpkg (or .apkg), merge, then save the result for Anki.
+  T.fileSync = function (file) {
+    var d = modal('<div class="osr-fs"><h2>Sync with a collection file</h2>' +
+      '<ol class="osr-fs-steps"><li><b>In AnkiMobile or Anki, export your whole collection</b> as a collection package (<code>.colpkg</code>). Leave “Support older Anki versions” unticked. Include media if you want your pictures here.</li>' +
+      '<li><b>Open it here.</b> What you did in this app goes into it, and your decks and changes from Anki come in.</li>' +
+      '<li><b>Save the new file and open it in Anki or AnkiMobile.</b> Let it replace the collection, then sync and choose <b>Upload</b> to AnkiWeb.</li></ol>' +
+      '<p class="osr-fs-warn">Do the three steps in one go: anything studied in Anki after step 1 is replaced at step 3.</p>' +
+      '<p class="dim small">A deck package (<code>.apkg</code>) works too, but only brings its cards in.</p>' +
+      '<div class="osr-fs-progress" aria-live="polite" hidden></div>' +
+      '<div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><label class="osr-btn primary" data-x="pickbtn"><input type="file" accept=".colpkg,.apkg,.zip" data-x="pick" hidden>Choose the file…</label></div></div>', { wide: true });
+    var prog = $(".osr-fs-progress", d), pick = $('[data-x="pick"]', d), busy = false;
+    $('[data-x="no"]', d).onclick = function () { if (!busy) closeModal(); };
+    function say(msg) { prog.hidden = false; prog.textContent = msg; }
+    function run(f) {
+      if (!f) return;
+      if (!/\.(colpkg|apkg)(\.zip)?$/i.test(f.name)) { say("Choose a .colpkg (whole collection) or .apkg (deck package) file from Anki."); return; }
+      busy = true; $('[data-x="pickbtn"]', d).classList.add("off"); $('[data-x="no"]', d).disabled = true;
+      say("Reading " + f.name + "…");
+      f.arrayBuffer().then(function (buf) { return O.fileSync(new Uint8Array(buf), f.name, say); }).then(function (r) {
+        busy = false; done(r);
+      }, function (e) {
+        busy = false; $('[data-x="pickbtn"]', d).classList.remove("off"); $('[data-x="no"]', d).disabled = false;
+        say("That didn’t work: " + ((e && e.message) || e) + " Nothing in the app was changed by it.");
+      });
+    }
+    pick.onchange = function () { run(pick.files && pick.files[0]); };
+    if (file) run(file);
+    function done(r) {
+      var p = r.report.push || {}, lines = [];
+      if (r.twoWay) {
+        var sent = [];
+        if (p.reviews) sent.push(plural(p.reviews, "review"));
+        if (p.notesAdded) sent.push(plural(p.notesAdded, "new note"));
+        if (p.notesEdited) sent.push(plural(p.notesEdited, "edited note"));
+        if (p.cardsChanged && !p.reviews) sent.push(plural(p.cardsChanged, "card change"));
+        if (p.deleted) sent.push(plural(p.deleted, "deletion"));
+        lines.push(sent.length ? "Into the file: " + sent.join(", ") + "." : "Nothing from the app needed to go into the file.");
+        if (p.conflicts && p.conflicts.length) lines.push(plural(p.conflicts.length, "card") + " kept Anki’s schedule, because you studied " + (p.conflicts.length === 1 ? "it" : "them") + " in Anki too.");
+      }
+      if (r.report.cards != null) lines.push("From Anki: " + plural(r.report.cards, "card") + (r.media ? ", " + r.media.toLocaleString() + (r.media === 1 ? " picture or sound" : " pictures and sounds") : "") + ".");
+      if (r.report.droppedExample) lines.push("The example deck was removed now that your own decks are here.");
+      var body = '<h2>' + (r.twoWay ? "Now save the file for Anki" : "Cards brought in") + "</h2><p>" + lines.map(esc).join("<br>") + "</p>";
+      if (r.twoWay) body += '<p class="dim small">Open the saved file in Anki (File ▸ Import) or AnkiMobile, let it replace the collection, then sync and choose <b>Upload</b>. If it saves as <code>.colpkg.zip</code>, rename it to end in <code>.colpkg</code> first.</p>' +
+        '<div class="osr-actions"><button type="button" class="osr-btn" data-x="close">Later</button><button type="button" class="osr-btn primary" data-x="save" autofocus>Save the file</button></div>';
+      else body += '<div class="osr-actions"><button type="button" class="osr-btn primary" data-x="close" autofocus>Done</button></div>';
+      var d2 = modal(body, { wide: true });
+      $('[data-x="close"]', d2).onclick = function () { r.file.close(); closeModal(); if (O.page === "home" || O.page === "settings") O.go(O.page, O.args || {}); };
+      var sv = $('[data-x="save"]', d2);
+      if (sv) sv.onclick = function () {
+        sv.disabled = true; sv.textContent = "Making the file…";
+        r.file.exportColpkg().then(function (bytes) {
+          var nm = "Collection " + new Date().toISOString().slice(0, 10) + ".colpkg";
+          saveFile(nm, bytes, function (ok) {
+            sv.disabled = false; sv.textContent = ok ? "Save again" : "Save the file";
+            if (ok) $('[data-x="close"]', d2).textContent = "Done";
+          });
+        }, function (e) { sv.disabled = false; sv.textContent = "Save the file"; T.toast("Couldn’t make the file: " + ((e && e.message) || e), "error"); });
+      };
+    }
+  };
+
   // New deck: a centred dialog instead of the sidebar's inline field, so the
   // name being typed sits in the middle of the screen on every size.
   function newDeckDialog() {
@@ -511,7 +576,12 @@
   var tutor = { open: false, turns: [], busy: false, cid: null, keep: false, view: "chat", shown: 0 };
   var GRADES = ["", "Again", "Hard", "Good", "Easy"];
   // The tutor may stress a word with *italics* or **bold**; nothing else is markup.
-  function rich(t) { return esc(t).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1<em>$2</em>"); }
+  // Tutor text: maths ($…$, \(…\) and the rest) as MathML, then **bold** and *italic*.
+  function rich(t) {
+    var X = (W.OSRHostWin || W.parent).OSRCardX, r = X && X.mathText ? X.mathText(esc(t)) : esc(t), h = typeof r === "string" ? r : r.html;
+    h = h.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1<em>$2</em>");
+    return typeof r === "string" ? h : X.restore({ html: h, keep: r.keep });
+  }
   var GRADE_WHY = ["", "Not recalled this time; it comes back soon.", "Recalled with a lot of help.", "Recalled with a little prompting.", "Fast, complete and accurate."];
   T.toggleTutor = function (on) {
     var p = $("#osr-tutor"); if (!p) return;
@@ -605,8 +675,8 @@
     if (tutor.shown > tutor.turns.length) { log.innerHTML = ""; tutor.shown = 0; }
     for (var i = tutor.shown; i < tutor.turns.length; i++) {
       var t = tutor.turns[i], n;
-      if (t.who === "t") n = el('<div class="osr-msg t"><div class="osr-who">Tutor</div><div class="osr-say">' + rich(t.text) + "</div></div>");
-      else { n = el('<div class="osr-msg s"></div>'); n.textContent = t.text; }
+      if (t.who === "t") n = el('<div class="osr-msg t"><div class="osr-who">Tutor</div><div class="osr-say" dir="auto">' + rich(t.text) + "</div></div>");
+      else n = el('<div class="osr-msg s" dir="auto">' + rich(t.text) + "</div>");
       log.appendChild(n); if (tutor.open) fx(n, RISE, 260);
     }
     tutor.shown = tutor.turns.length;
@@ -645,7 +715,7 @@
     }).join("");
     box.innerHTML = '<div class="osr-tt-grade g' + g + '"><span class="osr-tt-grade-k">You got</span><span class="osr-tt-grade-w">' + GRADES[g] + '</span><span class="osr-tt-grade-y">' + GRADE_WHY[g] + "</span></div>" +
       (tutor.summary ? '<p class="osr-tt-sum"></p>' : "") +
-      (last ? '<div class="osr-tt-final"><div class="osr-who">Tutor</div><p>' + rich(last.text) + "</p></div>" : "") +
+      (last ? '<div class="osr-tt-final"><div class="osr-who">Tutor</div><p dir="auto">' + rich(last.text) + "</p></div>" : "") +
       (tutor.missed ? '<section class="osr-tt-sec miss"><h4>To work on</h4><p class="osr-tt-missed"></p></section>' : "") +
       '<section class="osr-tt-sec ans g' + g + '"><h4>Front</h4><p class="osr-tt-q"></p><h4>Back</h4><p class="osr-tt-a"></p>' +
       parts.more.map(function (x) { return "<h5>" + esc(x[0]) + "</h5><p>" + esc(x[1]) + "</p>"; }).join("") +
@@ -1068,6 +1138,8 @@
       "- command: the exam command word the question asks with (State, Describe, Explain, Compare, Evaluate, Calculate, Suggest, …); write the front so it fits that word.\n" +
       "- spec: the specification point or heading the card tests, copied from the material when it gives one (e.g. \"(c) (i) factors affecting membrane permeability\"), else \"\".\n" +
       "- steps: for answers worth several marks, the separate marking points (2–6 short items, in order); else [].\n" +
+      "- Write the cards in the language of the material (or of the student's request, if they name one), whatever the script.\n" +
+      "- Write formulas, symbols and equations as LaTeX between \\( and \\) (or \\[ and \\] for a displayed one), e.g. \\(E = mc^2\\); chemistry as \\(\\ce{H2SO4}\\). In the JSON, escape each backslash as \\\\.\n" +
       (style ? "- The student asks: " + style + "\n" : "") +
       "Deck: " + deckName + "\n" + (existing.length ? "Existing cards (don't repeat):\n" + existing.join("\n") + "\n" : "") +
       "\nMATERIAL\n" + material +
@@ -1812,11 +1884,12 @@
   // ------------------------------------------------------------ Import
   TABS.import = function (body) {
     var C = col();
-    body.innerHTML = '<div class="osr-card-panel"><h3>From a file</h3><p class="dim">Plain text or CSV with one note per line (Anki’s “Notes in plain text” export works), or a backup or deck file from this app. For .apkg decks, import them in Anki and sync.</p>' +
-      '<div class="osr-actions left"><label class="osr-btn primary"><input type="file" accept=".txt,.csv,.tsv,.json" data-x="file" hidden>Choose a file…</label></div></div>' +
+    body.innerHTML = '<div class="osr-card-panel"><h3>From a file</h3><p class="dim">Plain text or CSV with one note per line (Anki’s “Notes in plain text” export works), or a backup or deck file from this app. Anki deck packages (.apkg) and whole collections (.colpkg) open here too.</p>' +
+      '<div class="osr-actions left"><label class="osr-btn primary"><input type="file" accept=".txt,.csv,.tsv,.json,.apkg,.colpkg" data-x="file" hidden>Choose a file…</label></div></div>' +
       '<div class="osr-card-panel"><h3>Or paste</h3><textarea rows="6" data-x="paste" placeholder="Question&#9;Answer, one note per line (tabs, semicolons or commas between fields)"></textarea><div class="osr-actions"><button type="button" class="osr-btn" data-x="parse">Continue</button></div></div><div data-x="map"></div>';
     $('[data-x="file"]', body).onchange = function (e) {
       var f = e.target.files[0]; if (!f) return;
+      if (/\.(apkg|colpkg)(\.zip)?$/i.test(f.name)) { T.fileSync(f); return; }
       if (f.size > 40e6) { T.toast("That file is too big."); return; }
       f.text().then(function (txt) { if (/\.json$/i.test(f.name)) importJson(txt, body); else mapping(txt, body); });
     };
@@ -1933,7 +2006,10 @@
       '<div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="syncnow">Sync now</button><button type="button" class="osr-btn" data-x="connect">Check the link</button></div>' +
       '<label class="osr-check"><input type="checkbox" data-x="autoSync"' + (s.autoSync !== false ? " checked" : "") + "> Sync when the app opens, if Anki is reachable</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="ankiweb"' + (s.ankiweb ? " checked" : "") + "> After syncing, have Anki sync to AnkiWeb too</label>" +
-      '<div data-x="decks"></div></section>' +
+      '<div data-x="decks"></div>' +
+      '<h4>No computer? Use a file</h4><p class="dim small">Export your collection from AnkiMobile or Anki, open it here, and take back the file this makes. Your study here and Anki’s changes meet in it, and Anki then uploads it to AnkiWeb.</p>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="filesync">Sync with a collection file…</button></div>' +
+      (C.d.sync.fileAt ? '<p class="dim small">Last file sync ' + esc(new Date(C.d.sync.fileAt).toLocaleString()) + ".</p>" : "") + "</section>" +
 
       '<section class="osr-card-panel"><h3>Appearance</h3><div class="osr-row"><label class="osr-field"><span>Theme</span><select data-x="theme">' + [["system", "Match Claude"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<option value="' + o[0] + '"' + ((s.theme || "system") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="lookpage">Colours, wallpaper and fonts…</button><button type="button" class="osr-btn" data-x="profpage">Profile…</button></div>' +
@@ -1973,6 +2049,7 @@
     bind("cardStyle", function (v) { if (v) s.cardStyle = v; else delete s.cardStyle; });
     bind("rollover", function (v) { C.d.conf.rollover = +v; K.clock.rollover = +v; });
     $('[data-x="syncnow"]', body).onclick = function () { O.runSync({ ankiweb: s.ankiweb }); };
+    $('[data-x="filesync"]', body).onclick = function () { T.fileSync(); };
     $('[data-x="connect"]', body).onclick = function () { if (O.sync) O.sync.connect().then(function () { T.refreshSettings(); }); };
     $('[data-x="backup"]', body).onclick = function () {
       O.save(true);

@@ -22,24 +22,60 @@
     gg: "≫", cong: "≅", therefore: "∴", because: "∵", langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉",
     setminus: "∖", backslash: "\\", lbrace: "{", rbrace: "}", vert: "|", Vert: "‖", "|": "‖", "{": "{", "}": "}", "%": "%",
     "$": "$", "#": "#", "&": "&", "_": "_", checkmark: "✓", dagger: "†", top: "⊤", bot: "⊥", models: "⊨", vdash: "⊢",
-    leftharpoonup: "↼", rightharpoonup: "⇀", nearrow: "↗", searrow: "↘", sharp: "♯", flat: "♭", natural: "♮", deg: "°" };
+    leftharpoonup: "↼", rightharpoonup: "⇀", nearrow: "↗", searrow: "↘", sharp: "♯", flat: "♭", natural: "♮", deg: "°",
+    lvert: "|", rvert: "|", lVert: "‖", rVert: "‖", leftrightharpoons: "⇋", rightleftarrows: "⇄", longleftrightarrow: "⟷",
+    Longrightarrow: "⟹", Longleftarrow: "⟸", Longleftrightarrow: "⟺", hookrightarrow: "↪", leadsto: "⇝", nleq: "≰", ngeq: "≱",
+    lesssim: "≲", gtrsim: "≳", leqslant: "⩽", geqslant: "⩾", prec: "≺", succ: "≻", sqsubseteq: "⊑", nsubseteq: "⊈", complement: "∁",
+    triangleq: "≜", coloneqq: "≔", doteq: "≐", asymp: "≍", bowtie: "⋈", diamond: "⋄", square: "□", blacksquare: "■", Box: "□",
+    lozenge: "◊", bigstar: "★", clubsuit: "♣", diamondsuit: "♢", heartsuit: "♡", spadesuit: "♠", wp: "℘", mho: "℧", eth: "ð",
+    imath: "ı", jmath: "ȷ", cdotp: "⋅", colon: ":", surd: "√", amalg: "⨿", uplus: "⊎", sqcup: "⊔", sqcap: "⊓", wr: "≀",
+    bigvee: "⋁", bigwedge: "⋀", lll: "⋘", ggg: "⋙", nexists: "∄", varpropto: "∝", smallsetminus: "∖", upharpoonright: "↾",
+    downharpoonright: "⇂", updownarrow: "↕", Uparrow: "⇑", Downarrow: "⇓", textdegree: "°", euro: "€", pounds: "£" };
   var SPACE = { ",": "0.17em", ":": "0.22em", ";": "0.28em", " ": "0.25em", quad: "1em", qquad: "2em", "!": "-0.17em", enspace: "0.5em" };
   var BIG = { sum: ["∑", 1], prod: ["∏", 1], coprod: ["∐", 1], bigcup: ["⋃", 1], bigcap: ["⋂", 1], bigoplus: ["⨁", 1], bigotimes: ["⨂", 1],
     "int": ["∫", 0], iint: ["∬", 0], iiint: ["∭", 0], oint: ["∮", 0] };
   var FUNCS = "sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh coth log ln lg exp det gcd deg dim ker arg hom Pr mod";
   var LIMFUNCS = "lim liminf limsup max min sup inf argmax argmin";
+  // siunitx unit macros, for \SI \si \qty \unit \ang
+  var UNITS = { metre: "m", meter: "m", second: "s", kilogram: "kg", gram: "g", mole: "mol", kelvin: "K", ampere: "A", candela: "cd",
+    joule: "J", newton: "N", watt: "W", pascal: "Pa", litre: "L", liter: "L", hertz: "Hz", volt: "V", coulomb: "C", ohm: "Ω",
+    farad: "F", henry: "H", tesla: "T", weber: "Wb", siemens: "S", becquerel: "Bq", gray: "Gy", sievert: "Sv", lumen: "lm", lux: "lx",
+    electronvolt: "eV", minute: "min", hour: "h", day: "d", degree: "°", degreeCelsius: "°C", celsius: "°C", percent: "%", bar: "bar",
+    dalton: "Da", atomicmassunit: "u", angstrom: "Å", molar: "M", decibel: "dB", radian: "rad", steradian: "sr", katal: "kat",
+    yotta: "Y", zetta: "Z", exa: "E", peta: "P", tera: "T", giga: "G", mega: "M", kilo: "k", hecto: "h", deca: "da", deci: "d",
+    centi: "c", milli: "m", micro: "μ", nano: "n", pico: "p", femto: "f", atto: "a" };
+  function siUnit(u) {
+    if (u.indexOf("\\") < 0) return u.replace(/\s*([*.~])\s*/g, "⋅").replace(/\^\{?(-?\d+)\}?/g, function (a, n) { return "^" + n; });
+    var out = [], per = false;
+    u.replace(/\\([a-zA-Z]+)(?:\{([^}]*)\})?|([^\\\s])/g, function (all, c, arg, ch) {
+      if (ch) { out.push({ t: ch }); return all; }
+      if (c === "per") { per = true; return all; }
+      if (c === "squared" || c === "square") { var l = out[out.length - 1]; if (l) l.p = (l.p || 1) * 2; return all; }
+      if (c === "cubed" || c === "cubic") { var l3 = out[out.length - 1]; if (l3) l3.p = (l3.p || 1) * 3; return all; }
+      if (c === "tothe" && out.length) { out[out.length - 1].p = +arg || 1; return all; }
+      var sym = UNITS[c] != null ? UNITS[c] : c;
+      var prev = out[out.length - 1];
+      if (prev && prev.prefix) { prev.t += sym; prev.prefix = false; prev.neg = prev.neg || per; per = false; return all; }
+      out.push({ t: sym, prefix: /^(yotta|zetta|exa|peta|tera|giga|mega|kilo|hecto|deca|deci|centi|milli|micro|nano|pico|femto|atto)$/.test(c), neg: per });
+      if (!out[out.length - 1].prefix) per = false;
+      return all;
+    });
+    return out.map(function (x) { var p = (x.p || 1) * (x.neg ? -1 : 1); return x.t + (p !== 1 ? "^{" + p + "}" : ""); }).join("\\,");
+  }
+  function siTex(u) { return siUnit(u).split("\\,").map(function (p) { return p.replace(/^([^^]+)/, "\\mathrm{$1}"); }).join("\\,"); }
   var ACC = { hat: "^", widehat: "^", bar: "‾", overline: "‾", vec: "→", overrightarrow: "→", dot: "˙", ddot: "¨", tilde: "~", widetilde: "~", check: "ˇ", breve: "˘", acute: "´", grave: "`" };
-  var IGNORE = "displaystyle textstyle scriptstyle scriptscriptstyle limits nolimits left. right. middle big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr label nonumber notag";
-  function letters(t, base, skip) {
+  var IGNORE = "displaystyle textstyle scriptstyle scriptscriptstyle limits nolimits left. right. middle big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr label nonumber notag allowbreak newline centering normalsize small large Large LARGE huge Huge tiny footnotesize scriptsize";
+  function letters(t, base, skip, lower) {
     return Array.from(t).map(function (ch) {
       if (skip[ch]) return skip[ch];
       var c = ch.charCodeAt(0);
       if (c >= 65 && c <= 90) return String.fromCodePoint(base + c - 65);
-      if (c >= 97 && c <= 122 && base === 0x1D538) return String.fromCodePoint(0x1D552 + c - 97);
+      if (c >= 97 && c <= 122 && lower) return String.fromCodePoint(lower + c - 97);
       return ch;
     }).join("");
   }
-  var BB = { C: "ℂ", H: "ℍ", N: "ℕ", P: "ℙ", Q: "ℚ", R: "ℝ", Z: "ℤ" }, CAL = { B: "ℬ", E: "ℰ", F: "ℱ", H: "ℋ", I: "ℐ", L: "ℒ", M: "ℳ", R: "ℛ" };
+  var BB = { C: "ℂ", H: "ℍ", N: "ℕ", P: "ℙ", Q: "ℚ", R: "ℝ", Z: "ℤ" }, CAL = { B: "ℬ", E: "ℰ", F: "ℱ", H: "ℋ", I: "ℐ", L: "ℒ", M: "ℳ", R: "ℛ", e: "ℯ", g: "ℊ", o: "ℴ" },
+    FRAK = { C: "ℭ", H: "ℌ", I: "ℑ", R: "ℜ", Z: "ℨ" };
   // Splits a table body at & or \\, outside braces and nested environments.
   function splitTop(t, sep) {
     var out = [], depth = 0, cur = "", i = 0;
@@ -87,6 +123,11 @@
         if (end && s[i] === end) break;
         if (end === "R" && s.startsWith("\\right", i)) break;
         if (s[i] === "^" || s[i] === "_") { scripts(out); continue; }
+        if (/^\\(over|choose|atop)(?![a-zA-Z])/.test(s.slice(i, i + 8))) {
+          var kind = cmd(), num = row(out), den = row(seq(end));
+          var fr = kind === "over" ? "<mfrac>" + num + den + "</mfrac>" : '<mfrac linethickness="0">' + num + den + "</mfrac>";
+          return [kind === "choose" ? "<mrow><mo>(</mo>" + fr + "<mo>)</mo></mrow>" : fr];
+        }
         if (s[i] === "'") { i++; var b = out.length ? out.pop() : "<mrow></mrow>"; out.push("<msup>" + b + "<mo>′</mo></msup>"); continue; }
         var a = atom(); if (a) out.push(a);
       }
@@ -112,7 +153,7 @@
       var tbl = "<mtable" + (align ? ' columnalign="right left" columnspacing="0"' : name === "cases" ? ' columnalign="left left"' : "") + ">" +
         rows.map(function (r) { return "<mtr>" + splitTop(r, "&").map(function (c) { return "<mtd>" + inner(c) + "</mtd>"; }).join("") + "</mtr>"; }).join("") + "</mtable>";
       var F = { pmatrix: ["(", ")"], bmatrix: ["[", "]"], Bmatrix: ["{", "}"], vmatrix: ["|", "|"], Vmatrix: ["‖", "‖"], cases: ["{", ""] }[name];
-      return F ? "<mrow><mo>" + esc(F[0]) + "</mo>" + tbl + (F[1] ? "<mo>" + esc(F[1]) + "</mo>" : "") + "</mrow>" : tbl;
+      return F ? '<mrow><mo fence="true" stretchy="true" symmetric="true">' + esc(F[0]) + "</mo>" + tbl + (F[1] ? '<mo fence="true" stretchy="true" symmetric="true">' + esc(F[1]) + "</mo>" : "") + "</mrow>" : tbl;
     }
     function atom() {
       ws(); var ch = s[i]; if (ch == null) return "";
@@ -131,8 +172,19 @@
         if (c === "mathrm" || c === "operatorname" || c === "mathsf" || c === "mathtt") return '<mi mathvariant="normal">' + esc(raw().replace(/\\,/g, " ").replace(/\\/g, "")) + "</mi>";
         if (c === "mathbf" || c === "boldsymbol" || c === "bm") return '<mrow style="font-weight:bold">' + group() + "</mrow>";
         if (c === "mathit") return group();
-        if (c === "mathbb") return '<mi mathvariant="normal">' + letters(raw(), 0x1D538, BB) + "</mi>";
-        if (c === "mathcal" || c === "mathscr") return '<mi mathvariant="normal">' + letters(raw(), 0x1D49C, CAL) + "</mi>";
+        if (c === "mathbb") return '<mi mathvariant="normal">' + letters(raw(), 0x1D538, BB, 0x1D552) + "</mi>";
+        if (c === "mathcal" || c === "mathscr") return '<mi mathvariant="normal">' + letters(raw(), 0x1D49C, CAL, 0x1D4B6) + "</mi>";
+        if (c === "mathfrak") return '<mi mathvariant="normal">' + letters(raw(), 0x1D504, FRAK, 0x1D51E) + "</mi>";
+        if (c === "boxed" || c === "fbox") return '<mrow style="border:1px solid currentColor;padding:0.15em 0.3em">' + (c === "fbox" ? "<mtext>" + esc(raw()) + "</mtext>" : group()) + "</mrow>";
+        if (/^(cancel|bcancel|xcancel|sout)$/.test(c)) return '<mrow style="background:linear-gradient(to top right,transparent calc(50% - 0.6px),currentColor calc(50% - 0.6px),currentColor calc(50% + 0.6px),transparent calc(50% + 0.6px))">' + group() + "</mrow>";
+        if (c === "cancelto") { var ct = group(), cb = group(); return '<msup><mrow style="background:linear-gradient(to top right,transparent calc(50% - 0.6px),currentColor calc(50% - 0.6px),currentColor calc(50% + 0.6px),transparent calc(50% + 0.6px))">' + cb + "</mrow>" + ct + "</msup>"; }
+        if (c === "phantom" || c === "hphantom" || c === "vphantom") return "<mphantom>" + group() + "</mphantom>";
+        if (c === "hspace" || c === "kern" || c === "mkern" || c === "hskip") { var len = c === "hspace" ? raw() : (/^\s*-?[\d.]+\s*[a-z]{2}/.exec(s.slice(i)) || [""])[0]; if (c !== "hspace") i += len.length; len = len.trim().replace(/mu$/, "em"); return /^-?[\d.]+\s*(em|ex|pt|px|mm|cm|in)$/.test(len) ? '<mspace width="' + len.replace(/\s+/g, "") + '"></mspace>' : ""; }
+        if (c === "tag") { var tg = raw(); return '<mspace width="2em"></mspace><mtext>(' + esc(tg) + ")</mtext>"; }
+        if (c === "SI" || c === "qty" || c === "SIrange") { opt(); var nv = raw(); if (c === "SIrange") { var nv2 = raw(); nv = nv + "\\text{ to }" + nv2; } var uv = raw(); return "<mrow>" + inner(nv.replace(/e(-?\d+)/i, "\\times 10^{$1}")) + '<mspace width="0.17em"></mspace>' + '<mrow class="osr-unit">' + inner(siTex(uv)) + "</mrow></mrow>"; }
+        if (c === "si" || c === "unit") { opt(); return inner(siTex(raw())); }
+        if (c === "num") { opt(); return inner(raw().replace(/e(-?\d+)/i, "\\times 10^{$1}")); }
+        if (c === "ang") { opt(); return inner(raw() + "^\\circ"); }
         if (c === "left") { var l = delim(), body = seq("R"); var rr = ""; if (s.startsWith("\\right", i)) { i += 6; rr = delim(); } return "<mrow>" + (l ? '<mo fence="true" stretchy="true">' + esc(l) + "</mo>" : "") + body.join("") + (rr ? '<mo fence="true" stretchy="true">' + esc(rr) + "</mo>" : "") + "</mrow>"; }
         if (c === "right") { delim(); return ""; }
         if (/^(big|Big|bigg|Bigg)[lrm]?$/.test(c)) { var dl = delim(); return dl ? '<mo stretchy="false" style="font-size:' + ({ big: 1.2, Big: 1.6, bigg: 2, Bigg: 2.4 }[c.replace(/[lrm]$/, "")]) + 'em">' + esc(dl) + "</mo>" : ""; }
@@ -148,7 +200,7 @@
         if (c === "not") { var nx = atom(); return "<mrow>" + nx.replace(/<mo>(.)<\/mo>/, "<mo>$1̸</mo>") + "</mrow>"; }
         if (c === "stackrel" || c === "overset") { var top = group(), base = group(); return "<mover>" + base + top + "</mover>"; }
         if (c === "underset") { var under = group(), b2 = group(); return "<munder>" + b2 + under + "</munder>"; }
-        if (c === "xrightarrow" || c === "xleftarrow") { opt(); var lab = group(); return "<mover><mo>" + (c === "xrightarrow" ? "⟶" : "⟵") + "</mo>" + lab + "</mover>"; }
+        if (/^x(right|left|leftright)arrow$|^xrightleftharpoons$|^xLeftrightarrow$|^xRightarrow$/.test(c)) { var below = opt(), lab = group(); var ar = { xrightarrow: "⟶", xleftarrow: "⟵", xleftrightarrow: "⟷", xrightleftharpoons: "⇌", xLeftrightarrow: "⟺", xRightarrow: "⟹" }[c]; return below != null ? "<munderover><mo stretchy=\"true\">" + ar + "</mo>" + inner(below) + lab + "</munderover>" : "<mover><mo stretchy=\"true\">" + ar + "</mo>" + lab + "</mover>"; }
         if (GREEK[c]) return /^[A-Z]/.test(c) ? '<mi mathvariant="normal">' + GREEK[c] + "</mi>" : "<mi>" + GREEK[c] + "</mi>";
         if (SPACE[c]) return '<mspace width="' + SPACE[c] + '"></mspace>';
         if (BIG[c]) return BIG[c][1] ? '<mo data-lim="1" largeop="true" movablelimits="true">' + BIG[c][0] + "</mo>" : '<mo largeop="true">' + BIG[c][0] + "</mo>";
@@ -180,7 +232,16 @@
     while (i < t.length) {
       var r = t.slice(i);
       if ((m = /^\s+/.exec(r))) { i += m[0].length; continue; }
-      if ((m = /^(<=>|<->|->|<-|=)/.exec(r))) { out.push("<mo>" + { "<=>": "⇌", "<->": "↔", "->": "→", "<-": "←", "=": "=" }[m[1]] + "</mo>"); i += m[0].length; continue; }
+      if ((m = /^(<=>>|<<=>|<=>|<->|->|<-|=)(?:\[([^\]]*)\])?(?:\[([^\]]*)\])?/.exec(r))) {
+        var arw = "<mo stretchy=\"true\">" + { "<=>>": "⇌", "<<=>": "⇌", "<=>": "⇌", "<->": "↔", "->": "→", "<-": "←", "=": "=" }[m[1]] + "</mo>";
+        function lbl(x) { return /\\|\$/.test(x) ? tex(x.replace(/\$/g, "")) : /^[a-z\s,.]*$/i.test(x) && !/[A-Z][a-z]?\d/.test(x) ? "<mtext>" + esc(x) + "</mtext>" : ce(x); }
+        if (m[2] != null && m[3] != null) arw = "<munderover>" + arw + lbl(m[3]) + lbl(m[2]) + "</munderover>";
+        else if (m[2] != null) arw = "<mover>" + arw + lbl(m[2]) + "</mover>";
+        out.push(arw); i += m[0].length; continue;
+      }
+      if ((m = /^\^\{(\d+)\}_\{(\d+)\}([A-Z][a-z]?)/.exec(r)) || (m = /^\^(\d+)_(\d+)([A-Z][a-z]?)/.exec(r))) { out.push("<mmultiscripts><mi mathvariant=\"normal\">" + m[3] + "</mi><mprescripts></mprescripts><mn>" + m[2] + "</mn><mn>" + m[1] + "</mn></mmultiscripts>"); i += m[0].length; continue; }
+      if ((m = /^[.*·](?=\s*\d*[A-Z])/.exec(r))) { out.push("<mo>⋅</mo>"); i += m[0].length; continue; }
+      if ((m = /^\\([a-zA-Z]+)/.exec(r))) { out.push(tex(m[0])); i += m[0].length; continue; }
       if ((m = /^\^\{?([0-9]*[+-]?)\}?/.exec(r))) { charge(m[1].replace("-", "−")); i += m[0].length; continue; }
       if ((m = /^_\{?([0-9a-z]+)\}?/.exec(r))) { var lb = out.pop() || "<mrow></mrow>"; out.push("<msub>" + lb + "<mn>" + esc(m[1]) + "</mn></msub>"); i += m[0].length; continue; }
       if ((m = /^\((s|l|g|aq)\)/.exec(r))) { out.push("<mtext>(" + m[1] + ")</mtext>"); i += m[0].length; continue; }
@@ -198,20 +259,52 @@
     return "<mrow>" + out.join("") + "</mrow>";
   }
   function decode(h) {
-    return h.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+    return h.replace(/<br\s*\/?>/gi, " ").replace(/<\/?[a-zA-Z][^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
   }
   function texToMathml(src, display) {
     try { return '<math class="osr-math" display="' + (display ? "block" : "inline") + '">' + tex(decode(src)) + "</math>"; }
     catch (e) { return null; }
   }
-  // Every \( \) and \[ \] in some card HTML, as MathML.
+  // Every \( \) and \[ \] in some card HTML, as MathML; also Anki's
+  // [$] [$$] [latex] tags, which Anki itself draws as pictures.
   function mathify(html) {
-    if (html.indexOf("\\(") < 0 && html.indexOf("\\[") < 0) return html;
-    return html.replace(/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)/g, function (all, d, inl) {
-      var m = texToMathml(d != null ? d : inl, d != null);
-      return m == null ? all : m;
-    });
+    if (!/\\\(|\\\[|\[\$|\[latex\]/i.test(html)) return html;
+    function one(src, display, all) { var m = texToMathml(src, display); return m == null ? all : m; }
+    return html.replace(/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\[\$\$\]([\s\S]*?)\[\/\$\$\]|\[\$\]([\s\S]*?)\[\/\$\]|\[latex\]([\s\S]*?)\[\/latex\]/gi,
+      function (all, d, inl, ad, ai, lx) {
+        if (d != null) return one(d, true, all);
+        if (inl != null) return one(inl, false, all);
+        if (ad != null) return one(ad, true, all);
+        if (ai != null) return one(ai, false, all);
+        // [latex]: a small LaTeX document; draw its maths, keep its words
+        var body = lx.replace(/^[\s\S]*?\\begin\{document\}|\\end\{document\}[\s\S]*$/g, "");
+        return body.replace(/\$\$([\s\S]+?)\$\$|\$([^$]+?)\$|\\begin\{(equation\*?|align\*?|gather\*?|displaymath)\}([\s\S]*?)\\end\{\3\}|\\begin\{(\w*matrix|cases|array)\}[\s\S]*?\\end\{\5\}/g,
+          function (all2, dd, ii, en, eb) {
+            if (dd != null) return one(dd, true, all2);
+            if (ii != null) return one(ii, false, all2);
+            if (en != null) return one(/^align/.test(en) ? "\\begin{aligned}" + eb + "\\end{aligned}" : eb, true, all2);
+            return one(all2, true, all2);
+          }).replace(/\\(textbf|textit|emph)\{([^{}]*)\}/g, function (z, c, t) { return c === "textbf" ? "<b>" + t + "</b>" : "<i>" + t + "</i>"; })
+          .replace(/\\\\(\s*)/g, "<br>").replace(/\\(?:newline|par)\b/g, "<br>");
+      });
   }
+  // Plain text someone typed or an AI wrote (already HTML-escaped): the
+  // card forms above plus Markdown-style $…$ and $$…$$. A $ only opens
+  // maths when text follows it at once and closes before a non-digit, so
+  // "$5 and $10" stays money.
+  function mathText(h) {
+    if (h.indexOf("$") < 0 && h.indexOf("\\") < 0 && h.indexOf("[latex]") < 0) return h;
+    var keep = [];
+    function hold(x) { keep.push(x); return "\u0000" + (keep.length - 1) + "\u0000"; }
+    h = h.replace(/\$\$([\s\S]+?)\$\$/g, function (all, t) { var m = texToMathml(t, true); return m == null ? all : hold(m); });
+    h = mathify(h).replace(/<math[\s\S]*?<\/math>/g, hold);
+    h = h.replace(/(^|[^\\$\w])\$(?=\S)([^$\n]*?[^\s\\$])\$(?![\d$])/g, function (all, pre, t) {
+      if (/^\d+([.,]\d+)?$/.test(t)) return all;
+      var m = texToMathml(t, false); return m == null ? all : pre + hold(m);
+    });
+    return { html: h, keep: keep };
+  }
+  function restore(r) { return typeof r === "string" ? r : r.html.replace(/\u0000(\d+)\u0000/g, function (a, n) { return r.keep[+n]; }); }
 
   // ================================================================ image occlusion
   function num(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
@@ -303,7 +396,8 @@
     var ti = root.querySelector("input#typeans");
     if (ti) {
       if (opts.typed != null) ti.value = opts.typed;
-      ti.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (opts.onEnter) opts.onEnter(); } });
+      ti.setAttribute("dir", "auto");
+      ti.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); if (opts.onEnter) opts.onEnter(); } });
       if (opts.focus !== false) setTimeout(function () { try { ti.focus(); } catch (e) {} }, 30);
     }
     Array.prototype.slice.call(root.querySelectorAll(".osr-tts")).forEach(function (b) {
@@ -311,5 +405,5 @@
     });
   }
 
-  G.OSRCardX = { tex: texToMathml, mathify: mathify, enhance: enhance, speak: speak, ce: ce };
+  G.OSRCardX = { tex: texToMathml, mathify: mathify, mathText: mathText, restore: restore, enhance: enhance, speak: speak, ce: ce };
 })(window);
