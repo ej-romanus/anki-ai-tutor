@@ -313,7 +313,9 @@ async function main() {
         102: { noteId: 102, modelName: "Basic", tags: [], fields: { Front: { value: "Q2", order: 0 }, Back: { value: "A2", order: 1 } }, cards: [1002], mod: 5 },
         103: { noteId: 103, modelName: "Cloze", tags: [], fields: { Text: { value: "{{c1::a}} {{c3::b}}", order: 0 }, Extra: { value: "", order: 1 } }, cards: [1003, 1004], mod: 5 },
       };
+      const calls4 = [];
       const mcp4 = { async callTool(sv, tool, a) {
+        calls4.push(tool);
         if (tool === "list_decks") return txt({ decks: [{ deck_id: 11, name: "Med", is_filtered: false }, { deck_id: 12, name: "Med::Pharm", is_filtered: false }, { deck_id: 13, name: "Filt", is_filtered: true }] });
         if (tool === "find_notes") return txt({ noteIds: a.query === '"deck:Med"' ? [101, 102, 103] : [], hasMore: false });
         if (tool === "notes_info") return txt({ notes: a.notes.map((id) => notes[id]) });
@@ -335,8 +337,36 @@ async function main() {
       check(!col4.deckByName["filt"], "filtered decks aren't brought in");
       check(col4.d.models["amcp_Cloze"] && col4.d.models["amcp_Cloze"].cloze, "note types come with their templates");
       check(col4.d.sync.last > 0, "a pull moves 'last'");
+      check(calls4.filter((x) => x === "model_templates").length === 2, "each note type's templates are read once (" + calls4.filter((x) => x === "model_templates").length + ")");
       const s5 = await OSRAnkiMCP.pushAndSync(app4, mcp4, "AnkiMCP", { ankiweb: false });
       check(s5.pulledNotes === 0 && col4.d.notes.length === 3 && col4.d.cards.length === 4, "a second pull adds nothing twice");
+    }
+    // Real AnkiMCP 0.42 shapes: find_notes pages with hasMore/offset; list_decks counts let empty decks be skipped
+    {
+      const col6 = new OSRCore.Col(); col6.d.settings = {};
+      const app6 = { col: col6, changed() {}, mediaData: async () => null }; app6.sync = new OSRSync(app6);
+      const txt = (o) => ({ content: [{ type: "text", text: JSON.stringify(o) }] });
+      const all = Array.from({ length: 1203 }, (_, i) => 5000 + i);
+      const statAsked = [];
+      const mcp6 = { async callTool(sv, tool, a) {
+        if (tool === "list_decks") return txt({ decks: [
+          { deck_id: 1, name: "A", is_filtered: false, stats: { total_in_deck: 1203 } },
+          { deck_id: 2, name: "A::B", is_filtered: false, stats: { total_in_deck: 1203 } },
+          { deck_id: 3, name: "A::Empty", is_filtered: false, stats: { total_in_deck: 0 } },
+          { deck_id: 4, name: "Z", is_filtered: false, stats: { total_in_deck: 0 } }], total: 4 });
+        if (tool === "find_notes") {
+          const ids = a.query === '"deck:A"' ? all.slice(a.offset, a.offset + a.limit) : [];
+          return txt({ noteIds: ids, total: a.query === '"deck:A"' ? all.length : 0, hasMore: a.query === '"deck:A"' && a.offset + a.limit < all.length, offset: a.offset });
+        }
+        if (tool === "notes_info") return txt({ notes: a.notes.map((id) => ({ noteId: id, modelName: "Basic", tags: [], fields: { Front: { value: "Q" + id, order: 0 }, Back: { value: "A", order: 1 } }, cards: [id * 10], mod: 1 })), count: a.notes.length });
+        if (tool === "model_field_names") return txt({ field_names: ["Front", "Back"], fields: [{ name: "Front" }, { name: "Back" }] });
+        if (tool === "cards_stats") { statAsked.push(a.deck); return txt({ cards: all.slice(a.offset, a.offset + a.limit).map((id) => ({ cid: id * 10, nid: id, type: 0, queue: 0, ivl: 0 })), total: all.length, hasMore: a.offset + a.limit < all.length }); }
+        return txt({});
+      } };
+      const s6 = await OSRAnkiMCP.pushAndSync(app6, mcp6, "AnkiMCP", { ankiweb: false });
+      check(s6.pulledNotes === 1203 && col6.d.cards.length === 1203, "find_notes is paged through (1203 notes over 3 pages)");
+      check(statAsked.join() === "A::B,A::B", "cards_stats is asked only for decks with cards of their own (" + statAsked.join() + ")");
+      check(col6.card[50000].did === col6.deckByName["a::b"].id, "cards land in their subdeck");
     }
     const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
     check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");

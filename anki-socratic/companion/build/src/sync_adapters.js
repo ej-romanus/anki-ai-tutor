@@ -110,6 +110,20 @@ function missingFieldsNote(byModel, via) {
     : "";
 }
 
+// Runs fn over items, at most n at a time; results keep the items' order.
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+  return out;
+}
+
 function collectMediaNames(changes) {
   const names = new Set(changes.media || []);
   const re = /<img[^>]*?src=["']?([^"' >]+)|\[sound:([^\]]+)\]/gi;
@@ -864,7 +878,7 @@ export const OSRAnkiMCP = {
 
     // Decks
     progress("Reading your decks from Anki…");
-    const dres = await this.call(mcp, serverName, "list_decks", {});
+    const dres = await this.call(mcp, serverName, "list_decks", { include_stats: true }).catch(() => this.call(mcp, serverName, "list_decks", {}));
     const ankiDecks = ((dres && dres.decks) || []).filter((d) => d && d.name && !d.is_filtered);
     const deckByAnki = {};
     S.decks.forEach((d) => { if (d.anki) deckByAnki[d.anki] = d; });
@@ -880,7 +894,8 @@ export const OSRAnkiMCP = {
     // Which decks: the ones chosen in Settings, or all of them
     const syncDecks = (S.settings && S.settings.syncDecks) || [];
     const chosen = syncDecks.map((did) => col.deck[did]).filter(Boolean).map((d) => d.name);
-    const roots = chosen.length ? chosen : ankiDecks.map((d) => d.name).filter((n) => n.indexOf("::") < 0);
+    // (skipping decks list_decks counts as empty)
+    const roots = chosen.length ? chosen : ankiDecks.filter((d) => d.name.indexOf("::") < 0 && !(d.stats && d.stats.total_in_deck === 0)).map((d) => d.name);
 
     // Notes
     const nids = [];
@@ -898,8 +913,10 @@ export const OSRAnkiMCP = {
     // Note types, as Anki has them
     const modelKeyByName = {};
     Object.keys(S.models).forEach((k) => { const m = S.models[k]; if (m && m.ankiName) modelKeyByName[m.ankiName] = k; });
+    const modelDone = {};
     const ensureModel = async (name) => {
-      if (modelKeyByName[name] && S.models[modelKeyByName[name]].mdirty) return modelKeyByName[name];
+      if (modelDone[name]) return modelDone[name];
+      if (modelKeyByName[name] && S.models[modelKeyByName[name]] && S.models[modelKeyByName[name]].mdirty) return (modelDone[name] = modelKeyByName[name]);
       const key = modelKeyByName[name] || "amcp_" + String(name).replace(/[^\w]/g, "_");
       modelKeyByName[name] = key;
       try {
@@ -923,7 +940,7 @@ export const OSRAnkiMCP = {
           tmplOrds: tmpls.map((_, i) => i),
         };
       } catch {}
-      return key;
+      return (modelDone[name] = key);
     };
 
     const noteByAnki = {}, cardByAnki = {};
@@ -931,10 +948,17 @@ export const OSRAnkiMCP = {
     S.cards.forEach((c) => { if (c.anki) cardByAnki[c.anki] = c; });
     const cardNote = {}; // Anki card id -> { note, ord }
     let pulled = 0;
-    for (let i = 0; i < nids.length; i += 100) {
-      progress("Bringing your notes from Anki… " + Math.min(nids.length, i + 100) + "/" + nids.length);
-      const r = await this.call(mcp, serverName, "notes_info", { notes: nids.slice(i, i + 100) });
-      const infos = (r && (r.notes || r.result)) || (Array.isArray(r) ? r : []);
+    // notes_info takes at most 100 notes (AnkiMCP's default max_notes_per_batch); a few batches at a time
+    const batches = [];
+    for (let i = 0; i < nids.length; i += 100) batches.push(nids.slice(i, i + 100));
+    let done = 0;
+    const infoBatches = await pool(batches, 4, async (b) => {
+      const r = await this.call(mcp, serverName, "notes_info", { notes: b });
+      done += b.length;
+      progress("Bringing your notes from Anki… " + done + "/" + nids.length);
+      return (r && (r.notes || r.result)) || (Array.isArray(r) ? r : []);
+    });
+    for (const infos of infoBatches) {
       for (const ni of infos) {
         if (!ni || !ni.noteId) continue;
         const mKey = await ensureModel(ni.modelName);
@@ -959,19 +983,34 @@ export const OSRAnkiMCP = {
       }
     }
 
-    // Card schedules: deepest deck wins, so each card lands in its own subdeck
-    const statDecks = ankiDecks.filter((d) => roots.some((r) => d.name === r || d.name.indexOf(r + "::") === 0))
-      .sort((a, b) => a.name.split("::").length - b.name.split("::").length);
-    const stat = {};
-    for (const d of statDecks) {
+    // Card schedules. cards_stats takes subdecks along, so it's asked only for
+    // decks that hold cards of their own (from list_decks' counts), a few at a
+    // time, and the deepest deck wins: each card lands in its own subdeck.
+    const inRoots = (n) => roots.some((r) => n === r || n.indexOf(r + "::") === 0);
+    const total = (d) => (d.stats && d.stats.total_in_deck != null ? Number(d.stats.total_in_deck) : null);
+    const statDecks = ankiDecks.filter((d) => {
+      if (!inRoots(d.name)) return false;
+      const t = total(d);
+      if (t == null) return true; // no counts: ask every deck
+      if (!t) return false;
+      const kids = ankiDecks.filter((k) => k.name.indexOf(d.name + "::") === 0 && k.name.slice(d.name.length + 2).indexOf("::") < 0);
+      return t > kids.reduce((sum, k) => sum + (total(k) || 0), 0);
+    }).sort((a, b) => a.name.split("::").length - b.name.split("::").length);
+    let asked = 0;
+    const statPages = await pool(statDecks, 6, async (d) => {
+      const out = [];
       for (let offset = 0; ; offset += 1000) {
-        progress("Reading card schedules from Anki… (" + d.name + ")");
         let r;
         try { r = await this.call(mcp, serverName, "cards_stats", { deck: d.name, limit: 1000, offset }); } catch { break; }
-        ((r && r.cards) || []).forEach((c) => { stat[c.cid] = Object.assign({}, c, { deckName: d.name }); });
+        out.push(...((r && r.cards) || []));
         if (!(r && r.hasMore)) break;
       }
-    }
+      asked++;
+      progress("Reading card schedules from Anki… " + asked + "/" + statDecks.length + " decks");
+      return out.map((c) => Object.assign({}, c, { deckName: d.name }));
+    });
+    const stat = {};
+    statPages.forEach((cards) => cards.forEach((c) => { stat[c.cid] = c; })); // in depth order: deeper decks overwrite
 
     let newPos = 0;
     Object.keys(cardNote).forEach((cidStr) => {
