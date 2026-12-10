@@ -171,28 +171,66 @@
       fileInput.value = "";
     };
 
+    // The app's changes count as sent, and Anki's side is merged in, only
+    // once the updated file has been saved (res.commit).
+    function commitResult(res) {
+      var failed = null;
+      try { res.commit(); } catch (err) { failed = err; }
+      res.committed = true;
+      if (host.OSRStore) host.OSRStore.saveAll(app.col);
+      save();
+      renderSummary(res);
+      statusEl.textContent = failed
+        ? "Your changes are in the file, but reading Anki\u2019s side back failed: " + ((failed && failed.message) || failed)
+        : res.needsSave ? "Saved. Import it in Anki to finish." : "Merged cleanly.";
+      if (app.page === "home" || app.page === "browse") app.changed();
+      else if (tabs.refreshSettings) tabs.refreshSettings();
+    }
+
     dlBtn.onclick = function () {
-      if (!lastResult) return;
-      downloadBinary(lastResult.filename, lastResult.bytes);
+      var res = lastResult;
+      if (!res) return;
+      Promise.resolve(downloadBinary(res.filename, res.bytes)).then(function (ok) {
+        if (ok && !res.committed && res === lastResult) commitResult(res);
+      });
     };
+
+    // Asked when the chosen file is older than the last one made here (D4)
+    function confirmOlder(info) {
+      return new Promise(function (resolve) {
+        var when = info.lastAt ? new Date(info.lastAt).toLocaleString() : "";
+        statusEl.innerHTML =
+          '<div role="alert"><b>This file is older than the last one Socratic Review made</b>' +
+          (info.lastName ? ' (<b>' + esc(info.lastName) + '</b>' + (when ? ", " + esc(when) : "") + ')' : "") +
+          '. Syncing it would bring back an older state of Anki. Import the newer file in Anki and export again, or continue anyway.</div>' +
+          '<div class="osr-actions left" style="margin-top:8px;">' +
+            '<button type="button" class="osr-btn" data-x="olderNo">Cancel</button>' +
+            '<button type="button" class="osr-btn primary danger" data-x="olderYes">Use this file anyway</button>' +
+          '</div>';
+        $('[data-x="olderNo"]', statusEl).onclick = function () { resolve(false); };
+        $('[data-x="olderYes"]', statusEl).onclick = function () { statusEl.textContent = "Merging\u2026"; resolve(true); };
+      });
+    }
 
     function renderSummary(res) {
       var s = res.summary;
       var lines = [];
       lines.push("<li><b>New notes sent to file:</b> " + s.notesNew.toLocaleString() + "</li>");
+      if (s.notesKnown) lines.push("<li><b>Notes already in the file:</b> " + s.notesKnown.toLocaleString() + " (not added twice)</li>");
       lines.push("<li><b>Edited notes sent:</b> " + s.notesEdit.toLocaleString() + "</li>");
       lines.push("<li><b>Reviews merged:</b> " + s.reviews.toLocaleString() + "</li>");
       if (s.cardsUpdated) lines.push("<li><b>Cards updated:</b> " + s.cardsUpdated.toLocaleString() + "</li>");
       if (s.mediaAdded) lines.push("<li><b>Images/media added:</b> " + s.mediaAdded.toLocaleString() + "</li>");
       if (s.deleted) lines.push("<li><b>Deletions synced:</b> " + s.deleted.toLocaleString() + "</li>");
-      lines.push("<li><b>Pulled from Anki:</b> " + s.pulledNotes.toLocaleString() + " new " + (s.pulledNotes === 1 ? "note" : "notes") + ", " + s.pulledReviews.toLocaleString() + " " + (s.pulledReviews === 1 ? "review" : "reviews") + "</li>");
+      if (res.committed) lines.push("<li><b>Pulled from Anki:</b> " + s.pulledNotes.toLocaleString() + " new " + (s.pulledNotes === 1 ? "note" : "notes") + ", " + s.pulledReviews.toLocaleString() + " " + (s.pulledReviews === 1 ? "review" : "reviews") + "</li>");
+      else lines.push("<li><b>Anki\u2019s changes:</b> merged in here once you download the file</li>");
       if (s.conflicts && s.conflicts.length) {
         lines.push("<li><b>Conflicts:</b> " + s.conflicts.length + " (kept Anki\u2019s schedule; both review logs preserved)</li>");
       }
       lines.push("<li><b>Collection total:</b> " + s.totalNotes.toLocaleString() + " notes, " + s.totalCards.toLocaleString() + " cards (" + esc(s.format) + ")</li>");
 
       summaryEl.innerHTML =
-        '<div style="font-weight:600;margin-bottom:6px;">Sync complete &mdash; ready for Anki</div>' +
+        '<div style="font-weight:600;margin-bottom:6px;">' + (res.committed ? "Sync complete &mdash; ready for Anki" : "File ready &mdash; download it to finish") + '</div>' +
         '<ul style="margin:6px 0 8px 18px;padding:0;line-height:1.55;">' + lines.join("") + '</ul>' +
         '<p class="dim small" style="margin:0;">Import <b>' + esc(res.filename) + '</b> in Anki (<b>File &rarr; Import</b>, then sync to AnkiWeb).' +
         (isIOS ? ' On iPhone, if Safari saves it as <b>.zip</b>, rename it to <b>.colpkg</b> in Files and open in AnkiMobile.' : '') +
@@ -211,6 +249,7 @@
       inFlight = true;
       statusEl.textContent = "Reading " + file.name + "\u2026";
       summaryEl.hidden = true;
+      lastResult = null; // a file built before but never saved: nothing of it was applied
       dlBtn.hidden = true;
       pickBtn.disabled = true;
 
@@ -218,26 +257,25 @@
         return host.OSRColpkg.syncFile(app, new Uint8Array(ab), {
           fileName: file.name,
           cacheMedia: cacheMediaDataUrl,
+          confirmOlder: confirmOlder,
           progress: function (msg) { statusEl.textContent = msg; },
         });
       }).then(function (res) {
         inFlight = false;
         lastResult = res;
         pickBtn.disabled = false;
-        statusEl.textContent = "Merged cleanly. Click Download updated .colpkg below.";
-        if (host.OSRStore) host.OSRStore.saveAll(app.col);
-        save();
-        renderSummary(res);
-        // Refresh current view in background if home/settings/browse
-        if (app.page === "home" || app.page === "browse") {
-          app.changed();
-        } else if (tabs.refreshSettings) {
-          tabs.refreshSettings();
+        if (!res.needsSave) {
+          // nothing of the app's to send: take Anki's side in now
+          commitResult(res);
+          return;
         }
+        renderSummary(res);
+        statusEl.textContent = "Download the updated .colpkg below. Your changes count as sent once it\u2019s saved; until then they stay waiting here.";
       }).catch(function (err) {
         inFlight = false;
         pickBtn.disabled = false;
-        statusEl.textContent = "Couldn't sync that file: " + ((err && err.message) || err);
+        statusEl.textContent = err && err.code === "cancelled" ? "Cancelled. Nothing was changed."
+          : "Couldn't sync that file: " + ((err && err.message) || err);
       });
     }
 
