@@ -1,0 +1,272 @@
+/* Socratic Review — what Anki's Python side gives Onigiri's pages.
+   A port of Onigiri's things_theme builders (deck tree, standing, heatmap,
+   weekly chart, reviewer header and ease keys) fed from the offline
+   collection, and the page specs view.js turns into a screen. */
+(function (G) {
+  "use strict";
+  var K = G.OSRCore, esc = K.esc;
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var O = "oni/";
+
+  var DEF = {
+    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#757575", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
+    dark: { bg: "#171717", inset: "#2c2c2c", fg: "#e0e0e0", subtle: "#9e9e9e", border: "#424242", accent: "#0077c8", new: "#68a0d9", learn: "#d96868", review: "#68d98a" }
+  };
+  var MAP = { bg: "--bg", inset: "--canvas-inset", fg: "--fg", subtle: "--fg-subtle", border: "--border", accent: "--accent-color", new: "--new-count-bubble-bg", learn: "--learn-count-bubble-bg", review: "--review-count-bubble-bg" };
+  var HEX = /^#[0-9a-fA-F]{3,8}$|^rgba?\([0-9.,\s%]+\)$/;
+  function color(v, fb) { return typeof v === "string" && HEX.test(v.trim()) ? v.trim() : fb; }
+
+  // The user's Onigiri settings (from Anki when linked) or Onigiri's defaults.
+  function cfg(oni) {
+    oni = oni || {};
+    var tt = oni.things_theme || {}, colors = oni.colors || {};
+    var c = {
+      theme: oni.onigiriThemeMode || "system",
+      light: colors.light || {}, dark: colors.dark || {},
+      active: tt.active_cards_colors || { new: "#55a8ee", learning: "#ffd33d", relearning: "#eb3f70", young: "#6fc66f", mature: "#78b8b4" },
+      heatmapWeeks: Math.max(8, Math.min(260, +tt.heatmap_weeks || 53)),
+      heatmapColor: tt.heatmap_color, weekly: tt.weekly_reviews_color, progress: tt.progress_color,
+      showHeatmap: tt.show_heatmap !== false, showChart: tt.show_review_chart !== false,
+      cardWidth: tt.reviewer_card_width || "medium", fontSize: tt.reviewer_font_size || "medium",
+      opts: {
+        assetBase: "icons", cmdk: tt.cmdk !== false, skipOverview: true,
+        deckList: { startup: tt.deck_tree_startup || "remember", dragMove: tt.deck_drag_move !== false, singleHero: false },
+        sidebar: { hero: tt.sidebar_hero !== false, heroStat: /^(due|new|learn)$/.test(tt.sidebar_hero_stat) ? tt.sidebar_hero_stat : "due",
+          ready: false, donut: tt.sidebar_donut !== false, tasks: tt.sidebar_tasks !== false, progress: tt.sidebar_progress !== false },
+        reviewer: { clickToReveal: tt.click_to_reveal !== false, pressFeedback: tt.press_feedback !== false, cardStyling: tt.reviewer_card_styling !== false,
+          answerButtons: "intervals", progress: tt.show_progress !== false }
+      }
+    };
+    return c;
+  }
+
+  function shades(accent, bg) {
+    var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(accent || "") || [0, "6c", "8c", "ff"];
+    var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+    return [0.22, 0.45, 0.72, 1].map(function (q) {
+      function h(a, z) { var v = Math.floor(a + (z - a) * q); return (v < 16 ? "0" : "") + v.toString(16); }
+      return "#" + h(bg[0], r) + h(bg[1], g) + h(bg[2], b);
+    });
+  }
+  function style(c, accentMode) {
+    var decl = [];
+    ["light", "dark"].forEach(function (mode) {
+      var p = c[mode];
+      for (var name in MAP) decl.push("--rf-" + mode + "-" + name + ":" + color(p[MAP[name]], DEF[mode][name]) + ";");
+      var acc = color(p["--accent-color"], DEF[mode].accent);
+      var tok = { new: "--new-count-bubble-bg", learning: "--learn-count-bubble-bg", relearning: "--learn-count-bubble-bg", young: "--review-count-bubble-bg", mature: "--accent-color" };
+      for (var a in tok) decl.push("--rf-" + mode + "-active-" + a + ":" + color(c.active[a], color(p[tok[a]], acc)) + ";");
+      decl.push("--rf-" + mode + "-heatmap-color:" + color(c.heatmapColor, color(p["--heatmap-color"], acc)) + ";");
+      decl.push("--rf-" + mode + "-weekly-reviews-color:" + color(c.weekly, acc) + ";");
+      decl.push("--rf-" + mode + "-progress-color:" + color(c.progress, acc) + ";");
+    });
+    ["sidebar", "decks", "widgets"].forEach(function (s) { decl.push("--rf-" + s + "-opacity:100%;--rf-" + s + "-blur:0px;"); });
+    decl.push("--rf-background-image:none;");
+    var dark = accentMode === "dark";
+    var accent = color((dark ? c.dark : c.light)["--accent-color"], "#0077c8");
+    var widths = { narrow: "640px", medium: "780px", wide: "920px", full: "100%" };
+    var sizes = { small: "22px", medium: "28px", large: "34px", "x-large": "40px" };
+    var scale = { small: "0.85", medium: "1", large: "1.25", "x-large": "1.5" };
+    decl.push("--rf-card-max-width:" + (widths[c.cardWidth] || "780px") + ";--rf-card-font-size:" + (sizes[c.fontSize] || "28px") + ";--rf-chrome-scale:" + (scale[c.fontSize] || "1") + ";");
+    var hm = color(c.heatmapColor, accent);
+    var d = shades(color(c.heatmapColor, color(c.dark["--accent-color"], "#0077c8")), [12, 14, 22]);
+    var l = shades(color(c.heatmapColor, color(c.light["--accent-color"], "#0077c8")), [246, 243, 236]);
+    function lv(s) { return "--rf-hm-l1:" + s[0] + "!important;--rf-hm-l2:" + s[1] + "!important;--rf-hm-l3:" + s[2] + "!important;--rf-hm-l4:" + s[3] + "!important;"; }
+    void hm;
+    return "html:not(.osr-ready) body{opacity:0}" +
+      ":root,.night-mode,body{--rf-accent:" + accent + ";" + decl.join("") + "}" +
+      ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
+      ':root[data-rf-theme="light"]{' + lv(l) + "}" +
+      '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + lv(l) + "}}";
+  }
+
+  // ------------------------------------------------------------ payloads
+  function streak(counts, t) {
+    var s = 0, p = counts[t] > 0 ? t : t - 1;
+    while (counts[p] > 0) { s++; p--; }
+    return s;
+  }
+  function deckTree(col, current) {
+    var tc = col.treeCounts(), doneToday = {}, t = K.today();
+    col.d.revlog.forEach(function (r) { if (K.dayKey(r.id) === t) { var c = col.card[r.cid]; if (c) doneToday[c.did] = (doneToday[c.did] || 0) + 1; } });
+    var rows = [];
+    col.decksSorted().forEach(function (dk) {
+      var parts = dk.name.split("::"), n = tc[dk.id] || { new: 0, learn: 0, review: 0 };
+      var done = 0, sub = col.subtreeIds(dk.id);
+      for (var k in sub) done += doneToday[k] || 0;
+      if (dk.id === 1 && dk.name === "Default" && col.d.decks.length > 1 && !col.d.cards.some(function (c) { return c.did === 1; })) return;
+      rows.push({ did: dk.id, name: parts[parts.length - 1], path: dk.name, depth: parts.length - 1,
+        new: n.new, learn: n.learn, review: n.review, done: done, current: dk.id === current, filtered: false,
+        collapsed: !!(col.d.conf.collapsed || {})[dk.id] && col.children(dk.id).length > 0 });
+    });
+    return rows;
+  }
+  function standing(col, c) {
+    var byDay = col.reviewsByDay(), t = K.today(), tree = deckTree(col), n = 0, l = 0, r = 0;
+    tree.forEach(function (x) { if (x.depth === 0) { n += x.new; l += x.learn; r += x.review; } });
+    var rt = col.revToday(), total = 0;
+    for (var k in byDay) total += byDay[k];
+    var hs = c.opts.sidebar.heroStat;
+    return {
+      streak: streak(byDay, t), due: r, new: n, learn: l,
+      heroValue: { due: r, new: n, learn: l }[hs], heroLabel: { due: "Due Today", new: "New Today", learn: "Learning Today" }[hs],
+      today: byDay[t] || 0, todayMin: Math.floor(rt.ms / 60000), total: total, singleDeck: false,
+      last7: [6, 5, 4, 3, 2, 1, 0].map(function (i) { return (byDay[t - i] || 0) > 0; }),
+      last14: [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(function (i) { return byDay[t - i] || 0; }),
+      states: col.stateCounts()
+    };
+  }
+  function levelFn(counts) {
+    var nz = Object.keys(counts).map(function (k) { return counts[k]; }).filter(function (x) { return x > 0; }).sort(function (a, b) { return a - b; });
+    if (!nz.length) return function () { return 0; };
+    var uniq = nz.filter(function (v, i) { return i === 0 || nz[i - 1] !== v; });
+    if (uniq.length <= 4) return function (n) { var i = uniq.indexOf(n); return n > 0 && i >= 0 ? i + 1 : 0; };
+    function pct(p) { return nz[Math.max(0, Math.min(nz.length - 1, Math.round(p * (nz.length - 1))))]; }
+    var peak = nz[nz.length - 1], med = pct(0.5) || 1, p95 = pct(0.95) || 1, skew = peak / med, out = peak / p95;
+    if (out > 3 && nz.length >= 8) { var q1 = pct(0.25), q2 = pct(0.5), q3 = pct(0.75);
+      return function (n) { return n <= 0 ? 0 : n <= q1 ? 1 : n <= q2 ? 2 : n <= q3 ? 3 : 4; }; }
+    if (skew > 10) { var lp = Math.log1p(peak) || 1; return function (n) { return n <= 0 ? 0 : Math.min(4, 1 + Math.floor(Math.log1p(n) * 4 / lp)); }; }
+    if (skew > 3) { var sp = Math.sqrt(peak) || 1; return function (n) { return n <= 0 ? 0 : Math.min(4, 1 + Math.floor(Math.sqrt(n) * 4 / sp)); }; }
+    return function (n) { return n <= 0 ? 0 : Math.min(4, 1 + Math.floor(n * 4 / (peak + 0.0001))); };
+  }
+  function dateOf(idx, t) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (t - idx)); return d; }
+  function dow(idx, t) { return dateOf(idx, t).getDay(); }
+  function heatmap(col, weeks) {
+    var counts = col.reviewsByDay(), t = K.today(), start = t - (weeks * 7 - 1);
+    var gs = start - dow(start, t), vis = {}, nz = [];
+    for (var k in counts) if (+k >= start && +k <= t) { vis[k] = counts[k]; if (counts[k] > 0) nz.push(counts[k]); }
+    var peak = nz.length ? Math.max.apply(null, nz) : 1, level = levelFn(vis);
+    var cols = Math.floor((t - gs) / 7) + 1, cells = [], spans = [], prev = null;
+    for (var w = 0; w < cols; w++) {
+      var cd = dateOf(gs + w * 7, t);
+      if (cd.getMonth() !== prev) { spans.push([MONTHS[cd.getMonth()], 1]); prev = cd.getMonth(); } else spans[spans.length - 1][1]++;
+      var cc = [];
+      for (var r = 0; r < 7; r++) {
+        var idx = gs + w * 7 + r;
+        if (idx < start || idx > t) { cc.push('<div class="rf-hm-cell rf-hm-empty"></div>'); continue; }
+        var n = counts[idx] || 0, d = dateOf(idx, t);
+        var human = WD[d.getDay()] + ", " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+        var rel = idx === t ? "today" : idx === t - 1 ? "yesterday" : "";
+        cc.push('<div class="rf-hm-cell rf-hm-l' + level(n) + '" data-count="' + n + '" data-human="' + human + '" data-rel="' + rel + '" data-peak="' + (n === peak && peak >= 8 ? 1 : 0) + '"></div>');
+      }
+      cells.push('<div class="rf-hm-col">' + cc.join("") + "</div>");
+    }
+    var total = 0; for (k in vis) total += vis[k];
+    return '<div class="rf-heatmap"><div class="rf-hm-head"><span class="rf-hm-title">Review activity</span>' +
+      '<span class="rf-hm-stats"><b>' + (counts[t] || 0) + "</b> today &nbsp;·&nbsp; " + streak(counts, t) + " day streak &nbsp;·&nbsp; " +
+      total.toLocaleString() + " reviews in " + weeks + " weeks</span></div>" +
+      '<div class="rf-hm-body"><div class="rf-hm-wds"><span class="rf-hm-mon-spacer"></span>' +
+      [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<span class="rf-hm-wd">' + (i % 2 ? WD[i] : "") + "</span>"; }).join("") +
+      '</div><div class="rf-hm-scroll"><div class="rf-hm-months">' +
+      spans.map(function (s) { return '<span class="rf-hm-mon" style="width:' + s[1] * 14 + 'px">' + (s[1] >= 4 ? s[0] : "") + "</span>"; }).join("") +
+      '</div><div class="rf-hm-grid">' + cells.join("") + "</div></div></div></div>";
+  }
+  function weeklyChart(col, days) {
+    var counts = col.reviewsByDay(), t = K.today(), start = t - (days - 1), gs = start - dow(start, t);
+    var cols = Math.floor((t - gs) / 7) + 1, weekly = [];
+    for (var c = 0; c < cols; c++) {
+      var s = 0; for (var i = gs + c * 7; i < gs + c * 7 + 7; i++) if (i >= start && i <= t) s += counts[i] || 0;
+      weekly.push(s);
+    }
+    var total = weekly.reduce(function (a, b) { return a + b; }, 0), L = 12, R = 628, T = 22, B = 116;
+    var peak = Math.max.apply(null, weekly.concat([0])) || 1;
+    var pts = weekly.map(function (v, i) { return [L + (R - L) * (i / Math.max(1, weekly.length - 1)), B - (B - T) * (v / peak)]; });
+    if (!pts.length) pts = [[L, B], [R, B]];
+    var line = pts.map(function (p, i) { return (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ");
+    var area = line + " L" + pts[pts.length - 1][0].toFixed(1) + "," + B.toFixed(1) + " L" + pts[0][0].toFixed(1) + "," + B.toFixed(1) + " Z";
+    function sd(idx) { var d = dateOf(idx, t); return MONTHS[d.getMonth()] + " " + d.getDate(); }
+    return '<section class="ba-review-chart" aria-label="Weekly review counts over the last ' + days + ' days">' +
+      '<div class="ba-analytics-head"><span>Weekly reviews</span><strong>' + total.toLocaleString() + "<small> total</small></strong></div>" +
+      '<svg class="ba-review-chart-svg" viewBox="0 0 640 150" preserveAspectRatio="none" aria-hidden="true">' +
+      '<line x1="12" y1="22" x2="628" y2="22" class="ba-chart-grid" /><line x1="12" y1="69" x2="628" y2="69" class="ba-chart-grid" />' +
+      '<line x1="12" y1="116" x2="628" y2="116" class="ba-chart-grid" /><path d="' + area + '" class="ba-chart-area" /><path d="' + line + '" class="ba-chart-line" /></svg>' +
+      '<div class="ba-chart-labels"><span>' + sd(start) + "</span><span>" + sd(start + Math.floor((days - 1) / 2)) + "</span><span>" + sd(t) + "</span></div></section>";
+  }
+  function practice(col, c) {
+    var parts = [];
+    if (c.showChart) parts.push(weeklyChart(col, c.heatmapWeeks * 7));
+    if (c.showHeatmap) parts.push('<section class="ba-heatmap-card">' + heatmap(col, c.heatmapWeeks) + "</section>");
+    return parts.length ? '<section class="ba-practice"><div class="ba-analytics' + (parts.length === 1 ? " is-single" : "") + '">' + parts.join("") + "</div></section>" : "";
+  }
+
+  // ------------------------------------------------------------ reviewer
+  var EDIT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  var MORE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+  var TUTOR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  function reviewerHead(name, counts) {
+    var segs = name.split("::").filter(Boolean), leaf = esc(segs[segs.length - 1] || "Studying");
+    return '<header class="ba-rv-head"><div class="ba-rv-head-left">' +
+      '<button class="ba-rv-back" type="button" onclick="pycmd(\'ba:decks\')" title="Back to decks (Esc)" aria-label="Back to decks">‹</button>' +
+      '<span class="ba-rv-deck" title="' + esc(name) + '"><span class="ba-rv-deck-leaf">' + leaf + "</span></span></div>" +
+      '<div class="ba-rv-head-right"><span class="ba-rv-counts">' +
+      '<span class="ba-rv-count ba-rv-c-new" title="New cards still to study"><b id="ba-rv-c-new">' + counts.new + "</b><i>new</i></span>" +
+      '<span class="ba-rv-count ba-rv-c-learn" title="Cards in learning"><b id="ba-rv-c-learn">' + counts.learn + "</b><i>learning</i></span>" +
+      '<span class="ba-rv-count ba-rv-c-due" title="Review cards due today"><b id="ba-rv-c-due">' + counts.review + "</b><i>due</i></span></span>" +
+      '<button class="ba-rv-icon-btn osr-tutor-btn" type="button" onclick="pycmd(\'osr:tutor\')" title="Ask the tutor (T)" aria-label="Ask the tutor">' + TUTOR_SVG + "</button>" +
+      '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'edit\')" title="Edit card (E)" aria-label="Edit card">' + EDIT_SVG + "</button>" +
+      '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'more\')" title="More options (M)" aria-label="More options">' + MORE_SVG + "</button></div></header>";
+  }
+  var EASE = '<div class="ba-rv-ease" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
+    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" onclick="pycmd(\'ease' + e + '\')" data-ease="' + e + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
+  }).join("") + "</div>";
+
+  // ------------------------------------------------------------ specs
+  var BASE_CSS = [O + "tokens.css"], OSR_CSS = "css/osr.css";
+  function home(col, c, theme) {
+    return {
+      page: "home", theme: theme, style: style(c, theme),
+      css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js"],
+      globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
+      bodyClass: "deckbrowser",
+      body: '<center class="ba-home ba-multi"><table id="decktree" cellspacing="0" cellpadding="3"></table>' + practice(col, c) + "</center>"
+    };
+  }
+  // Add, Browse, Stats and Settings sit beside the sidebar,
+  // as Onigiri embeds Anki's own windows as tabs.
+  function tab(col, c, theme, name, args) {
+    return {
+      page: "tab", tab: name, args: args || {}, theme: theme, style: style(c, theme),
+      css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js"],
+      globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
+      bodyClass: "deckbrowser osr-tab-page",
+      body: '<main class="osr-tab" data-tab="' + esc(name) + '"></main>'
+    };
+  }
+  function reviewer(col, c, theme, deckName, counts) {
+    return {
+      page: "review", theme: theme, style: style(c, theme),
+      css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js"],
+      globals: { __baOpts: c.opts },
+      bodyClass: "card card1",
+      body: reviewerHead(deckName, counts) + '<div id="_mark" hidden>&#x2605;</div><div id="_flag" hidden>&#x2691;</div><div id="qa"></div>' + EASE +
+        '<section class="osr-tutor" id="osr-tutor" hidden></section>'
+    };
+  }
+  function congrats(col, c, theme, did) {
+    var tree = deckTree(col, did), ids = col.subtreeIds(did), t = K.today();
+    var st = { thisDeck: 0, timeSec: 0, breakdown: { again: 0, hard: 0, good: 0, easy: 0 } };
+    col.d.revlog.forEach(function (r) {
+      var cd = col.card[r.cid]; if (!cd || !ids[cd.did] || K.dayKey(r.id) !== t) return;
+      st.thisDeck++; st.timeSec += (r.time || 0) / 1000; st.breakdown[["", "again", "hard", "good", "easy"][r.ease]]++;
+    });
+    var others = tree.filter(function (x) { return !ids[x.did] && x.new + x.learn + x.review > 0; }).map(function (x) {
+      return { did: x.did, name: x.name, depth: x.depth, new: x.new, learn: x.learn, review: x.review, collapsed: false };
+    });
+    var name = ((col.deck[did] || {}).name || "this deck").split("::").pop();
+    return {
+      page: "congrats", theme: theme, style: style(c, theme),
+      css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js"],
+      globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baStandingData: standing(col, c), __baDeckTree: tree, __baTasksData: col.d.tasks,
+        __baCongratsData: { deckId: did, deckName: name, thisDeck: st.thisDeck, todayTotal: col.revToday().n, timeSec: Math.round(st.timeSec), breakdown: st.breakdown, otherDecks: others } },
+      bodyClass: "osr-congrats",
+      body: '<div class="congrats"></div>'
+    };
+  }
+
+  G.OSRPages = { cfg: cfg, home: home, tab: tab, reviewer: reviewer, congrats: congrats, deckTree: deckTree, standing: standing, style: style };
+})(window);

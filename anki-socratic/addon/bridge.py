@@ -137,7 +137,8 @@ def add_cards(col: Any, deck_id: Any, cards: Any) -> dict[str, Any]:
 
 
 def handle(col: Any, name: str, args: dict[str, Any], sync: Callable[[], str],
-           sync_note: Callable[[], str] = lambda: "") -> dict[str, Any]:
+           sync_note: Callable[[], str] = lambda: "",
+           onigiri: Callable[[], Any] | None = None) -> dict[str, Any]:
     """One bridge call. Errors come back as {"error": ...}, never raised."""
     if col is None:
         return {"error": "Anki has no profile open."}
@@ -154,6 +155,24 @@ def handle(col: Any, name: str, args: dict[str, Any], sync: Callable[[], str],
             return {"status": sync()}
         if name == "sync_status":
             return {"status": sync_note()}
+        if name in ("pull_meta", "pull_notes", "pull_revlog", "push", "media"):
+            from . import sync as app_sync
+
+            args = args if isinstance(args, dict) else {}
+            try:
+                if name == "pull_meta":
+                    return app_sync.pull_meta(col, args, onigiri)
+                if name == "pull_notes":
+                    return app_sync.pull_notes(col, args)
+                if name == "pull_revlog":
+                    return app_sync.pull_revlog(col, args)
+                if name == "media":
+                    return app_sync.media(col, args)
+                return app_sync.push(col, args)
+            except app_sync.SyncError as e:
+                return {"error": str(e)}
+        if name == "onigiri_theme":
+            return {"onigiri": onigiri() if onigiri else None}
         return {"error": f"Unknown bridge call {name}."}
     except BridgeError as e:
         return {"error": str(e)}

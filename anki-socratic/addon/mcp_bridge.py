@@ -43,9 +43,29 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "sync_status", "description": "How the last AnkiWeb sync went.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "pull_meta", "description": "For the app's offline copy: decks, deck presets, note types, Anki's day, "
+     "review counts per day, the user's Onigiri theme, and the ids of the notes in the chosen decks.",
+     "inputSchema": {"type": "object", "properties": {"decks": {"type": "array", "items": {"type": "integer"}}}}},
+    {"name": "pull_notes", "description": "For the app's offline copy: notes with their cards' scheduling, a page at a time.",
+     "inputSchema": {"type": "object", "properties": {
+         "decks": {"type": "array", "items": {"type": "integer"}}, "since": {"type": "integer"},
+         "offset": {"type": "integer"}, "limit": {"type": "integer"}}}},
+    {"name": "pull_revlog", "description": "For the app's offline copy: recent review history, a page at a time.",
+     "inputSchema": {"type": "object", "properties": {"days": {"type": "integer"}, "offset": {"type": "integer"}}}},
+    {"name": "media", "description": "One image or sound file from Anki's media folder, for a card shown in the app.",
+     "inputSchema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}},
+    {"name": "onigiri_theme", "description": "The user's Onigiri colours and layout settings, so the app matches Anki.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "push", "description": "Write the app's offline work into Anki: reviews with their real times and the "
+     "app's FSRS schedule, new and edited notes, card and deck changes, deletions.",
+     "inputSchema": {"type": "object", "properties": {
+         "lastPull": {"type": "integer"}, "decks": {"type": "array"}, "notesNew": {"type": "array"},
+         "notesEdit": {"type": "array"}, "cards": {"type": "array"}, "notesDelete": {"type": "array"},
+         "decksDelete": {"type": "array"}}}},
 ]
 for _t in TOOLS:  # reads need no confirming in the Claude app; grades, new cards and syncs do
-    _t["annotations"] = {"readOnlyHint": _t["name"] in ("list_decks", "next_cards", "sync_status")}
+    _t["annotations"] = {"readOnlyHint": _t["name"] in ("list_decks", "next_cards", "sync_status", "pull_meta",
+                                                    "pull_notes", "pull_revlog", "media", "onigiri_theme")}
 NAMES = {t["name"] for t in TOOLS}
 
 

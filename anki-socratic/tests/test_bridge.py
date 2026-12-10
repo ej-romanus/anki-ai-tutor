@@ -104,7 +104,8 @@ def test_connector_speaks_mcp_to_the_addon():
             assert sorted(out) == [1, 2, 3, 4, 5, 6, 7, 8], run.stderr  # no answer to the notification
             assert out[1]["result"]["serverInfo"]["name"] == "anki"
             assert [t["name"] for t in out[2]["result"]["tools"]] == [
-                "list_decks", "next_cards", "answer_card", "add_cards", "sync", "sync_status"]
+                "list_decks", "next_cards", "answer_card", "add_cards", "sync", "sync_status",
+                "pull_meta", "pull_notes", "pull_revlog", "media", "onigiri_theme", "push"]
             assert any(d["deck_id"] == did for d in out[3]["result"]["structuredContent"]["decks"])
             card = out[4]["result"]["structuredContent"]["cards"][0]
             assert card["front"] == "What is the role of the active site?"

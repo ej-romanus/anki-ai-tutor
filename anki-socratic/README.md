@@ -200,40 +200,72 @@ other way round.
 
 ![The phone app](preview-phone.png)
 
-## On claude.ai, linked to Anki
+## On claude.ai, working offline and syncing to Anki
 
-`claude-app/index.html` is the same idea as a Claude app (an artifact on
-claude.ai): decks, a Claude tutor that questions you on each card and
-grades you, and card making from your pasted sources. On its own it keeps
-its decks in your Claude account.
+`claude-app/` is a full flashcard app published as a Claude app (an artifact
+on claude.ai). It keeps its own copy of your collection in your Claude
+account, so you can study for weeks without the Mac, then sync when Anki is
+open again.
 
-In the **Claude desktop app** it can also use your real Anki decks: grades
-go through Anki's scheduler, cards it makes are added to Anki, and its
-Sync button syncs Anki with AnkiWeb. It reaches Anki through a small local
-connector, `addon/mcp_bridge.py`, which talks to this add-on's local server
-(the same one the phone uses), so Anki must be open with `phone_access` on.
+- **Home first**, in Onigiri's "Things" look: the deck list, sidebar, tasks,
+  active-cards ring, weekly reviews and heatmap. Its files are Onigiri's own
+  (MIT, Noah Lloyd Robson), run in the app as they run in Anki.
+- **Scheduling is FSRS-6**, the same maths as Anki (checked against Anki's
+  own memory-state code), with Anki's v3 queues: learning steps, relearning,
+  daily limits, bury siblings, leeches, new-card order, day rollover.
+- **Reviewer**: show answer, grade 1–4 with interval previews, undo, edit
+  in place, flags, mark, bury, suspend, set due date, card info, custom
+  study, and the **Socratic tutor** on `T` (or on every card, in Settings).
+  The tutor suggests a grade; you still choose.
+- **Add** (by hand, or have Claude draft cards from your sources),
+  **Browse** (search, sort, bulk changes), **Stats** (forecast, reviews,
+  retention, intervals, stability, difficulty, hour of day), **Deck
+  options**, **Import** (tab-separated or CSV text, and this app's backups),
+  and **Export** and **Backup**. The claude.ai viewer can't save files, so
+  those open as text with a Copy button.
+- **Model**: Settings lets you choose which Claude does the tutoring:
+  automatic, a speed tier, or a named model with its effort.
+- It starts with a small example deck. The first sync with Anki removes it.
 
-To set it up, add this to the desktop app's config file
-(`~/Library/Application Support/Claude/claude_desktop_config.json` on a Mac,
-`%APPDATA%\Claude\claude_desktop_config.json` on Windows), then restart the
-Claude app:
+### Syncing with Anki
 
-```json
-{
-  "mcpServers": {
-    "anki": {
-      "command": "/usr/bin/python3",
-      "args": ["/Users/YOU/Library/Application Support/Anki2/addons21/socratic_review/mcp_bridge.py"]
-    }
-  }
-}
-```
+The app reaches Anki through a small local connector, `addon/mcp_bridge.py`,
+which talks to this add-on's local server (the one the phone uses), so Anki
+must be open with `phone_access` on. A sync sends your reviews (with their
+real times), new and edited notes, suspensions and deck changes into Anki,
+then brings back what changed in Anki. Anki then syncs with AnkiWeb as
+usual.
 
-On Windows use `python` (or `py`) as the command and the add-on's folder
-under `%APPDATA%\Anki2\addons21`. The server must be named `anki`: the app
-looks for it by that name. The Claude app may ask you to confirm each
-grade, new card or sync, since those change your collection; reads don't
-ask.
+Two things set it up, both on the Mac:
+
+1. Add the connector to the Claude desktop app's config file
+   (`~/Library/Application Support/Claude/claude_desktop_config.json` on a
+   Mac, `%APPDATA%\Claude\claude_desktop_config.json` on Windows), then
+   restart the Claude app:
+
+   ```json
+   {
+     "mcpServers": {
+       "anki": {
+         "command": "/usr/bin/python3",
+         "args": ["/Users/YOU/Library/Application Support/Anki2/addons21/socratic_review/mcp_bridge.py"]
+       }
+     }
+   }
+   ```
+
+   On Windows use `python` (or `py`) and the add-on's folder under
+   `%APPDATA%\Anki2\addons21`. The server must be named `anki`.
+
+2. Let the app use the sync tools. A Claude session in the cloud can't turn
+   on local tools, so in a Claude Code session on the Mac ask Claude to
+   update the Socratic Review app's declaration so its `host:anki` tools are
+   `list_decks`, `next_cards`, `answer_card`, `add_cards`, `sync`,
+   `sync_status`, `pull_meta`, `pull_notes`, `pull_revlog`, `media`,
+   `onigiri_theme` and `push`.
+
+Until then the app works fully offline and Settings says what's missing. The
+Claude app may ask you to confirm a sync, since it changes your collection.
 
 ## Using it
 
@@ -271,8 +303,8 @@ different SKILL.md.
 | `addon/transcribe.py`, `addon/transcribe/` | Speech to text: a Swift helper around Apple's SpeechAnalyzer on the Mac, whisper.cpp on Windows; and putting subject terms right |
 | `addon/audioconv.py` | Windows: decodes m4a, video soundtracks and the like to WAV for whisper.cpp, with Qt |
 | `addon/osinfo.py` | Which computer it's on, for messages and Windows process flags |
-| `addon/bridge.py`, `addon/mcp_bridge.py` | The claude.ai app's link to Anki: the work on the collection, and the local MCP connector the Claude desktop app runs |
-| `claude-app/index.html` | The Socratic Review app published on claude.ai |
+| `addon/bridge.py`, `addon/sync.py`, `addon/mcp_bridge.py` | The claude.ai app's link to Anki: the work on the collection, the two-way sync, and the local MCP connector the Claude desktop app runs |
+| `claude-app/` | The Socratic Review app published on claude.ai (offline collection, FSRS, Anki sync; `oni/` holds Onigiri's files) |
 | `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |
 | `addon/web/` | HTML, CSS and JS for the window and the phone page; `qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) |
 | `tests/` | Headless tests against a real Anki collection |

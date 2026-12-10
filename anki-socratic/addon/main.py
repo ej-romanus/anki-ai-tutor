@@ -226,6 +226,17 @@ def _session_ended(ctrl: Controller, how: str) -> None:
             sync_to_ankiweb()
 
 
+def _onigiri_for_app() -> Any:
+    """The Onigiri settings the app needs to look like the user's Anki."""
+    from . import theme
+
+    data = theme.onigiri_settings(mw.addonManager.addonsFolder(), mw.pm.name)
+    if not isinstance(data, dict):
+        return None
+    keep = ("colors", "things_theme", "onigiriThemeMode", "onigiri_ui_theme", "userName")
+    return {k: data[k] for k in keep if k in data}
+
+
 def _bridge_sync() -> str:
     """The claude.ai app's Sync button: the same sync as after a phone session."""
     if _pending_sync[0]:
@@ -456,8 +467,9 @@ class PhoneBackend:
         from . import bridge
 
         def run() -> dict[str, Any]:
-            result = bridge.handle(mw.col, name, args, sync=_bridge_sync, sync_note=lambda: _sync_note)
-            if name in ("answer_card", "add_cards") and "error" not in result:
+            result = bridge.handle(mw.col, name, args, sync=_bridge_sync, sync_note=lambda: _sync_note,
+                                   onigiri=_onigiri_for_app)
+            if name in ("answer_card", "add_cards", "push") and "error" not in result:
                 _refresh_main_window()
             return result
 

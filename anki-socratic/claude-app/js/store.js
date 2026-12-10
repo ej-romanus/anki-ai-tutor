@@ -1,0 +1,160 @@
+/* Socratic Review — where the collection lives.
+   Your account's private storage (db) when the page runs on claude.ai,
+   mirrored in this browser so it opens fast and works offline; this
+   browser alone otherwise. The collection is split into documents: one
+   for decks/presets/settings, notes and their cards in chunks of a few
+   hundred, the review log by month, and one per source. */
+(function (G) {
+  "use strict";
+  var K = G.OSRCore;
+  var LS = "osr-col-v1", CHUNK_BYTES = 450000;
+  var S = { db: null, base: "", mode: "pending", writing: {}, queued: {}, timer: null, onStatus: function () {}, last: {} };
+
+  function lsGet() { try { var s = localStorage.getItem(LS); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+  function lsPut(obj) { try { localStorage.setItem(LS, JSON.stringify(obj)); return true; } catch (e) { return false; } }
+
+  function month(id) { var d = new Date(id); return d.getFullYear() * 100 + d.getMonth() + 1; }
+  function packRev(r) { return [r.id, r.cid, r.ease, r.ivl, r.lastIvl || 0, r.time || 0, r.type || 0, r.local ? 1 : 0, r.notFirst ? 1 : 0]; }
+  function unpackRev(a) { var r = { id: a[0], cid: a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] }; if (a[7]) r.local = 1; if (a[8]) r.notFirst = 1; return r; }
+
+  // Split a collection into documents.
+  function docs(col, only) {
+    var d = col.d, out = {};
+    if (!only || only.meta) {
+      out.meta = { v: 1, crt: d.crt, conf: d.conf, decks: d.decks, dconf: d.dconf, models: d.models, tasks: d.tasks,
+        sync: d.sync, dayCounts: d.dayCounts, settings: d.settings || {}, sources: (d.sources || []).map(function (s) { return { id: s.id, did: s.did, name: s.name, len: (s.text || "").length }; }) };
+    }
+    var chunks = {};
+    if (!only || only.notes) {
+      d.notes.forEach(function (n) {
+        var k = n.k || 0;
+        if (only && only.notes && !only.notes[k]) return;
+        (chunks[k] = chunks[k] || { notes: [], cards: [] }).notes.push(n);
+      });
+      d.cards.forEach(function (c) {
+        var n = col.note[c.nid]; if (!n) return;
+        var k = n.k || 0; if (chunks[k]) chunks[k].cards.push(c);
+      });
+      if (only && only.notes) for (var k in only.notes) if (!chunks[k]) chunks[k] = { notes: [], cards: [] };
+      for (k in chunks) out["n-" + k] = chunks[k];
+    }
+    if (!only || only.revlog) {
+      var months = {};
+      d.revlog.forEach(function (r) { var m = month(r.id); if (only && only.months && !only.months[m]) return; (months[m] = months[m] || []).push(packRev(r)); });
+      if (only && only.months) for (var mm in only.months) if (!months[mm]) months[mm] = [];
+      for (var m in months) out["r-" + m] = { rev: months[m] };
+    }
+    if (!only || only.sources) (d.sources || []).forEach(function (s) { if (!only || !only.sources || only.sources[s.id]) out["s-" + s.id] = s; });
+    return out;
+  }
+  function assemble(map) {
+    var meta = map.meta; if (!meta) return null;
+    var d = K.emptyCol();
+    ["crt", "conf", "decks", "dconf", "models", "tasks", "sync", "dayCounts", "settings"].forEach(function (k) { if (meta[k] != null) d[k] = meta[k]; });
+    d.notes = []; d.cards = []; d.revlog = []; d.sources = [];
+    Object.keys(map).forEach(function (key) {
+      var v = map[key];
+      if (key.indexOf("n-") === 0) { d.notes = d.notes.concat(v.notes || []); d.cards = d.cards.concat(v.cards || []); }
+      else if (key.indexOf("r-") === 0) (v.rev || []).forEach(function (a) { d.revlog.push(unpackRev(a)); });
+      else if (key.indexOf("s-") === 0) d.sources.push(v);
+    });
+    d.revlog.sort(function (a, b) { return a.id - b.id; });
+    var srcMeta = meta.sources || [];
+    srcMeta.forEach(function (sm) { if (!d.sources.some(function (s) { return s.id === sm.id; })) d.sources.push({ id: sm.id, did: sm.did, name: sm.name, text: "" }); });
+    return d;
+  }
+
+  // Keep chunks under the document cap: move notes on from a full chunk.
+  function rechunk(col) {
+    var size = {}, max = 0;
+    col.d.notes.forEach(function (n) {
+      var k = n.k || 0, cs = col.cardsOf[n.id] || [];
+      var b = JSON.stringify(n).length + JSON.stringify(cs).length;
+      if ((size[k] || 0) + b > CHUNK_BYTES) {
+        var fresh = Math.max(max, k) + 1; while ((size[fresh] || 0) + b > CHUNK_BYTES) fresh++;
+        col.dirty.notes[k] = 1; n.k = fresh; k = fresh; col.dirty.notes[k] = 1;
+      }
+      size[k] = (size[k] || 0) + b; if (k > max) max = k;
+    });
+    col.d.conf.fillChunk = max;
+  }
+
+  // Load the collection: the browser copy first (fast), then the account's.
+  function load(onLocal) {
+    var local = lsGet();
+    if (local && onLocal) onLocal(local);
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish(mode, data) { if (done) return; done = true; S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local }); }
+      var timer = setTimeout(function () { finish("local", null); }, 15000);
+      Promise.all([G.claudeUse("db"), G.claudeUse("user")]).then(function (r) {
+        var db = r[0], user = r[1];
+        if (!db || !user) { clearTimeout(timer); return finish("local", null); }
+        return user.id().then(function (id) {
+          S.db = db; S.base = "data/users/" + id + "/lists/osr";
+          return db.collection(S.base).get().then(function (snap) {
+            clearTimeout(timer);
+            if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return finish("db", "unknown");
+            var map = {};
+            snap.docs.forEach(function (doc) { map[doc.id] = doc.data(); });
+            finish("db", map.meta ? assemble(map) : "empty");
+          });
+        });
+      }).catch(function () { clearTimeout(timer); finish(S.db ? "db" : "local", S.db ? "unknown" : null); });
+    });
+  }
+
+  // The previous version of the app kept decks, cards and sources here.
+  function legacy() {
+    if (!S.db) return Promise.resolve(null);
+    var base = S.base.replace(/osr$/, "");
+    return Promise.all(["decks", "cards", "sources"].map(function (k) {
+      return S.db.collection(base + k).get().then(function (s) { return s.docs.map(function (d) { return d.data(); }); }).catch(function () { return []; });
+    })).then(function (r) { return r[0].length || r[1].length ? { decks: r[0], cards: r[1], sources: r[2] } : null; });
+  }
+
+  function write(key, value) {
+    if (S.writing[key]) { S.queued[key] = value; return; }
+    S.writing[key] = true;
+    var ref = S.db.collection(S.base).doc(key);
+    var p = value === null ? ref.delete() : ref.set(JSON.parse(JSON.stringify(value)));
+    p.then(function () { S.last[key] = Date.now(); }, function (e) { S.error = (e && e.message) || String(e); S.onStatus(); })
+      .then(function () {
+        S.writing[key] = false;
+        if (key in S.queued) { var v = S.queued[key]; delete S.queued[key]; write(key, v); } else S.onStatus();
+      });
+  }
+  // Save what changed, a moment after the last change.
+  function save(col, now) {
+    clearTimeout(S.timer);
+    S.timer = setTimeout(function () { flush(col); }, now ? 0 : 900);
+  }
+  function flush(col) {
+    var dirty = col.dirty;
+    if (!dirty.meta && !Object.keys(dirty.notes).length && !dirty.revlog && !dirty.sources) return;
+    rechunk(col);
+    var only = { meta: dirty.meta, notes: Object.keys(dirty.notes).length ? dirty.notes : null, revlog: dirty.revlog, months: null, sources: dirty.sources || null };
+    if (dirty.revlog) {
+      only.months = {};
+      var m = dirty.months || {};
+      if (!Object.keys(m).length) { var t = Date.now(); m[month(t)] = 1; m[month(t - 40 * 864e5)] = 1; }
+      only.months = dirty.allMonths ? null : m;
+    }
+    var out = docs(col, only);
+    col.dirty = { notes: {}, meta: false, revlog: false };
+    S.localOk = lsPut({ d: col.d, at: Date.now() });
+    if (S.mode !== "db" || !S.db) { S.onStatus(); return; }
+    Object.keys(out).forEach(function (k) {
+      if (k.indexOf("n-") === 0 && !out[k].notes.length) write(k, null);
+      else write(k, out[k]);
+    });
+  }
+  function saveAll(col) {
+    col.dirty = { notes: {}, meta: true, revlog: true, allMonths: true, sources: null };
+    col.d.notes.forEach(function (n) { col.dirty.notes[n.k || 0] = 1; });
+    flush(col);
+  }
+  function pending() { return Object.keys(S.writing).some(function (k) { return S.writing[k]; }); }
+
+  G.OSRStore = { S: S, load: load, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month };
+})(window);

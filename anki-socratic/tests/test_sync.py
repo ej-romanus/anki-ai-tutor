@@ -1,0 +1,147 @@
+"""Two-way sync for the offline app (addon/sync.py) on a real collection."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+from test_engine import make_collection  # noqa: E402
+
+from addon import bridge as B  # noqa: E402
+
+
+def call(col, name, args=None, onigiri=None):
+    out = B.handle(col, name, args or {}, sync=lambda: "", onigiri=onigiri)
+    assert "error" not in out, out
+    return out
+
+
+def pull_all(col, decks=None, since=0):
+    notes, offset = [], 0
+    while offset is not None:
+        page = call(col, "pull_notes", {"decks": decks or [], "since": since, "offset": offset, "limit": 4})
+        notes += page["notes"]
+        offset = page["next"]
+    return notes
+
+
+def test_pull_gives_decks_notes_and_history():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        col.set_config("fsrs", True)
+        card = col.get_card(col.find_cards(f"did:{did}")[0])
+        B.handle(col, "answer_card", {"card_id": card.id, "grade": 3}, sync=lambda: "")
+        meta = call(col, "pull_meta", {}, onigiri=lambda: {"colors": {"light": {"--accent-color": "#33aebf"}}})
+        assert meta["today"] == col.sched.today and meta["fsrs"] is True
+        assert any(d["id"] == did for d in meta["decks"])
+        conf = meta["configs"][0]
+        assert conf["learnSteps"] == [1.0, 10.0] and conf["newPerDay"] == 20
+        basic = next(m for m in meta["models"] if m["name"] == "Basic")
+        assert basic["fields"] == ["Front", "Back"] and "{{Front}}" in basic["tmpls"][0]["q"]
+        assert meta["daysAgo"] == {"0": 1}
+        assert meta["onigiri"]["colors"]["light"]["--accent-color"] == "#33aebf"
+        assert sorted(meta["noteIds"]) == sorted(col.db.list("select id from notes"))
+
+        notes = pull_all(col, [did])
+        assert len(notes) == 6  # paged 4 + 2
+        reviewed = next(c for n in notes for c in n["cards"] if c["id"] == card.id)
+        assert reviewed["type"] == 1 and "dueSecs" in reviewed and reviewed["lastReview"] > 0
+        assert reviewed["s"] > 0 and 1 <= reviewed["d"] <= 10
+        fresh = next(c for n in notes for c in n["cards"] if c["id"] != card.id)
+        assert fresh["type"] == 0 and "pos" in fresh
+
+        assert len(call(col, "pull_revlog", {"days": 30})["revlog"]) == 1
+        # only what changed since a time
+        assert pull_all(col, [did], since=int(time.time()) + 5) == []
+
+
+def test_push_replays_offline_work_into_anki():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        col.set_config("fsrs", True)
+        last_pull = int(time.time()) - 5
+        cids = col.find_cards(f"did:{did}")
+        a, b = col.get_card(cids[0]), col.get_card(cids[1])
+        old_rev_ms = (int(time.time()) - 3 * 86400) * 1000
+
+        # b was reviewed in Anki after the app's pull: Anki keeps its schedule
+        B.handle(col, "answer_card", {"card_id": b.id, "grade": 3}, sync=lambda: "")
+        b_due = col.get_card(b.id).due
+
+        out = call(col, "push", {
+            "lastPull": last_pull,
+            "decks": [{"id": 555, "name": "Biology::Offline"}],
+            "notesNew": [
+                {"id": 9001, "kind": "basic", "did": 555, "f": ["Made offline", "Yes"], "tags": ["app"],
+                 "cards": [{"id": 9101, "ord": 0, "did": 555}]},
+                {"id": 9002, "kind": "cloze", "did": did, "f": ["{{c1::Mitochondria}} make {{c2::ATP}}", ""],
+                 "cards": [{"id": 9201, "ord": 0}, {"id": 9202, "ord": 1}]},
+                {"id": 9003, "kind": "socratic", "did": did, "f": ["Why?", "Because", "More"],
+                 "cards": [{"id": 9301, "ord": 0}]},
+            ],
+            "notesEdit": [{"anki": a.nid, "f": ["Edited front", col.get_note(a.nid).fields[1]], "tags": ["edited"],
+                           "mod": int(time.time())}],
+            "cards": [
+                {"id": a.id, "anki": a.id, "reviews": [
+                    {"id": old_rev_ms, "ease": 3, "ivl": -600, "lastIvl": 0, "time": 8000, "type": 0},
+                    {"id": old_rev_ms + 700_000, "ease": 3, "ivl": 3, "lastIvl": -600, "time": 6000, "type": 0}],
+                 "state": {"type": 2, "queue": 2, "dueDays": 1, "ivl": 3, "reps": 2, "lapses": 0, "stepsLeft": 0,
+                           "s": 3.1, "d": 5.2}},
+                {"id": b.id, "anki": b.id, "reviews": [
+                    {"id": old_rev_ms, "ease": 1, "ivl": -60, "lastIvl": 0, "time": 5000, "type": 0}],
+                 "state": {"type": 1, "queue": 1, "dueSecs": int(time.time()) + 60, "reps": 1, "stepsLeft": 2}},
+                {"id": 9101, "new": True, "reviews": [
+                    {"id": old_rev_ms + 5, "ease": 4, "ivl": 4, "lastIvl": 0, "time": 3000, "type": 0}],
+                 "state": {"type": 2, "queue": 2, "dueDays": 2, "ivl": 4, "reps": 1, "s": 8.3, "d": 3.0}},
+                {"id": 9201, "new": True, "flags": 2, "did": 555},
+            ],
+        })
+        assert out["notesAdded"] == 3 and out["notesEdited"] == 1
+        assert out["reviews"] == 4
+        assert out["conflicts"] == [{"card": b.id, "kept": "anki"}]
+
+        # a: the app's schedule and memory, the reviews at their real times
+        a = col.get_card(a.id)
+        assert a.type == 2 and a.queue == 2 and a.ivl == 3 and a.due == col.sched.today + 1
+        assert abs(a.memory_state.stability - 3.1) < 1e-3 and abs(a.memory_state.difficulty - 5.2) < 1e-3
+        assert col.db.list("select id from revlog where cid=? order by id", a.id) == [old_rev_ms, old_rev_ms + 700_000]
+        assert col.get_note(a.nid).fields[0] == "Edited front" and col.get_note(a.nid).tags == ["edited"]
+        # b: Anki's own schedule kept, the offline review still recorded
+        assert col.get_card(b.id).due == b_due
+        assert col.db.scalar("select count() from revlog where cid=?", b.id) == 2
+
+        new_deck = out["decks"]["555"]
+        assert col.decks.name(new_deck) == "Biology::Offline"
+        made = out["notes"]["9001"]
+        c9101 = col.get_card(made["cards"]["9101"])
+        assert c9101.did == new_deck and c9101.ivl == 4 and c9101.due == col.sched.today + 2
+        cloze = out["notes"]["9002"]["cards"]
+        assert len(cloze) == 2
+        c9201 = col.get_card(cloze["9201"])
+        assert c9201.flags == 2 and c9201.did == new_deck
+        assert col.get_note(out["notes"]["9003"]["nid"]).note_type()["name"] == "Socratic Card"
+
+        # pushing the same reviews again adds nothing
+        again = call(col, "push", {"cards": [{"id": a.id, "anki": a.id, "reviews": [
+            {"id": old_rev_ms, "ease": 3, "ivl": -600, "lastIvl": 0, "time": 8000, "type": 0}]}]})
+        assert again["reviews"] == 0
+
+        # deletions
+        gone = call(col, "push", {"notesDelete": [out["notes"]["9003"]["nid"]], "decksDelete": []})
+        assert gone["deleted"] == 1
+
+
+def test_media_is_read_safely():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, _ = make_collection(tmp)
+        with open(os.path.join(col.media.dir(), "cell.png"), "wb") as f:
+            f.write(b"\x89PNG fake")
+        assert call(col, "media", {"name": "cell.png"})["data"]
+        assert call(col, "media", {"name": "nope.png"})["missing"]
+        assert "error" in B.handle(col, "media", {"name": "../secret"}, sync=lambda: "")
