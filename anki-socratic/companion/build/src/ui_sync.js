@@ -277,7 +277,7 @@
       '</div>' +
 
       '<div class="osr-actions left" style="margin-bottom:10px;">' +
-        '<button type="button" class="osr-btn primary" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
+        '<button type="button" class="osr-btn" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
       '</div>' +
 
       '<div data-x="mcpPanel" ' + (method === "ankimcp" ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
@@ -823,7 +823,7 @@
                 : 'Runs without API keys via Socratic Bridge on Mac or Windows (download above and double-click Start Socratic Review).') +
             '</div>' +
           '</div>' +
-          '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;opacity:.42;pointer-events:none;" aria-disabled="true">' +
+          '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;" aria-disabled="true">' +
             ai.PROVIDERS.map(function (p) {
               return '<button type="button" class="osr-btn" style="flex:1 1 90px;white-space:normal;" disabled>' + esc(p.label) + ' <span class="dim small">(Not set up)</span></button>';
             }).join("") +

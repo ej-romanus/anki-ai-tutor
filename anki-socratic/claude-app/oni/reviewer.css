@@ -322,21 +322,23 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
 .ba-rv-icon-btn[hidden] { display: none !important; }
 
 /* Ease key colours — used by the ease selector below the answer. */
+/* Light shades are deep enough for the interval text to read on the
+   paper and on the tinted touch buttons (about 4.5:1 or better). */
 :root {
-  --rf-again: #c95a4b;
-  --rf-hard:  #c69142;
-  --rf-good:  #4a8f6b;
-  --rf-easy:  #3f7fb2;
+  --rf-again: #a63a2b;
+  --rf-hard:  #82590f;
+  --rf-good:  #2a6646;
+  --rf-easy:  #285e8e;
 }
 :root[data-rf-theme="dark"], :root.night-mode {
-  --rf-again: #e07466;
+  --rf-again: #ee8577;
   --rf-hard:  #d4a35d;
   --rf-good:  #79b69b;
   --rf-easy:  #6fa9d8;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-rf-theme="light"]) {
-    --rf-again: #e07466;
+    --rf-again: #ee8577;
     --rf-hard:  #d4a35d;
     --rf-good:  #79b69b;
     --rf-easy:  #6fa9d8;

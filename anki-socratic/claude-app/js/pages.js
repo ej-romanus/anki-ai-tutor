@@ -15,7 +15,7 @@
   function assetUrl(dir) { try { return new URL(O + dir, G.document.baseURI).href; } catch (e) { return dir; } }
 
   var DEF = {
-    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#757575", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
+    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#6b6b6b", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
     dark: { bg: "#171717", inset: "#2c2c2c", fg: "#e0e0e0", subtle: "#9e9e9e", border: "#424242", accent: "#0077c8", new: "#68a0d9", learn: "#d96868", review: "#68d98a" }
   };
   var MAP = { bg: "--bg", inset: "--canvas-inset", fg: "--fg", subtle: "--fg-subtle", border: "--border", accent: "--accent-color", new: "--new-count-bubble-bg", learn: "--learn-count-bubble-bg", review: "--review-count-bubble-bg" };
@@ -24,7 +24,7 @@
 
   // The user's Onigiri settings (from Anki when linked) or Onigiri's defaults.
   // Answer-button colours of the Things reviewer, per mode.
-  var EASE_DEF = { light: { again: "#c95a4b", hard: "#c69142", good: "#4a8f6b", easy: "#3f7fb2" }, dark: { again: "#e07466", hard: "#d4a35d", good: "#79b69b", easy: "#6fa9d8" } };
+  var EASE_DEF = { light: { again: "#a63a2b", hard: "#82590f", good: "#2a6646", easy: "#285e8e" }, dark: { again: "#ee8577", hard: "#d4a35d", good: "#79b69b", easy: "#6fa9d8" } };
   var FONTS = {
     poppins: '"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
