@@ -306,6 +306,14 @@
       ti.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (opts.onEnter) opts.onEnter(); } });
       if (opts.focus !== false) setTimeout(function () { try { ti.focus(); } catch (e) {} }, 30);
     }
+    // {{hint:}} links whose handler was cleaned away (card scripts off)
+    Array.prototype.slice.call(root.querySelectorAll("a.hint")).forEach(function (a) {
+      if (a.hasAttribute("onclick")) return;
+      a.addEventListener("click", function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var next = a.nextElementSibling; a.style.display = "none"; if (next) next.style.display = "block";
+      });
+    });
     Array.prototype.slice.call(root.querySelectorAll(".osr-tts")).forEach(function (b) {
       b.onclick = function (e) { e.stopPropagation(); if (G.speechSynthesis) G.speechSynthesis.cancel(); speak(b.dataset.text, b.dataset.lang, b.dataset.speed); };
     });

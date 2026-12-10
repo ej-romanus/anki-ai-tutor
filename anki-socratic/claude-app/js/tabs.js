@@ -951,7 +951,7 @@
   }
   function fieldsHtml(m, values, pins) {
     return m.fields.map(function (name, i) {
-      return '<div class="osr-fieldrow"><div class="osr-fieldname"><span id="fl' + i + '">' + esc(name) + "</span>" + (pins ? '<button type="button" class="osr-pin' + (pins[i] ? " on" : "") + '" data-pin="' + i + '" title="Keep this field’s text for the next note" aria-pressed="' + !!pins[i] + '">&#128204;</button>' : "") + '</div><div class="osr-fld" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fl' + i + '" data-i="' + i + '">' + (values && values[i] || "") + "</div></div>";
+      return '<div class="osr-fieldrow"><div class="osr-fieldname"><span id="fl' + i + '">' + esc(name) + "</span>" + (pins ? '<button type="button" class="osr-pin' + (pins[i] ? " on" : "") + '" data-pin="' + i + '" title="Keep this field’s text for the next note" aria-pressed="' + !!pins[i] + '">&#128204;</button>' : "") + '</div><div class="osr-fld" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fl' + i + '" data-i="' + i + '">' + K.sanitize(values && values[i] || "") + "</div></div>";
     }).join("");
   }
   function fieldHtml(f) {
@@ -1934,7 +1934,7 @@
       '<section class="osr-card-panel"><h3>Studying</h3>' +
       '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
       '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
-      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts !== false ? " checked" : "") + "> Run the scripts in your note types, as Anki does (turn off for a shared deck you don’t trust)</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts !== false ? " checked" : "") + "> Let note types run their own code, as Anki does. A card template’s scripts then run inside this app, with your collection and Claude in reach: turn this off for a shared deck you don’t trust. When it’s off, cards keep their look but nothing in them runs.</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
       '<div class="osr-row"><label class="osr-field"><span>Voice language</span><input type="text" data-x="readLang" value="' + esc(s.readLang || "") + '" placeholder="e.g. en-GB (empty: the device’s)"></label><label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="readRate" value="' + (s.readRate || 1) + '"></label></div>' +
       '<p class="dim small">Answer timer, auto advance, audio and display order are per preset, in each deck’s options. While studying, Shift+A turns auto advance on.</p>' +
