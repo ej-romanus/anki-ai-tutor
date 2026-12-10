@@ -10,10 +10,16 @@
 @font-face { font-family: "Poppins"; src: url("../oni/fonts/poppins/Poppins-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
 
 html, body { min-height: 100%; }
+/* Text colours for links and destructive actions: the accent and the red
+   are too dark to read on the dark panels, so dark mode lightens them. */
+:root { --osr-link: color-mix(in srgb, var(--rf-accent) 62%, #fff); --osr-danger: #f0768f; }
+@media (prefers-color-scheme: light) { :root:not([data-rf-theme="dark"]) { --osr-link: var(--rf-accent); --osr-danger: #c8435f; } }
+:root[data-rf-theme="light"] { --osr-link: var(--rf-accent); --osr-danger: #c8435f; }
+:root[data-rf-theme="dark"] { --osr-link: color-mix(in srgb, var(--rf-accent) 62%, #fff); --osr-danger: #f0768f; }
 body { font-family: var(--rf-sans); }
 .dim { color: var(--rf-ink-dim); }
 .small { font-size: 12px; }
-.err { color: #c8435f; }
+.err { color: var(--osr-danger); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 kbd { font: 500 10.5px/1 var(--rf-sans); padding: 2px 5px; border-radius: 5px; border: 1px solid var(--rf-line-2); color: var(--rf-ink-dim); margin-left: 6px; }
 
@@ -38,10 +44,10 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-btn.primary { background: var(--rf-accent); border-color: var(--rf-accent); color: #fff; }
 .osr-btn.primary:hover { filter: brightness(1.06); }
 .osr-btn.primary kbd { color: rgba(255,255,255,.8); border-color: rgba(255,255,255,.35); }
-.osr-btn.danger { color: #c8435f; }
+.osr-btn.danger { color: var(--osr-danger); }
 .osr-btn.primary.danger { background: #c8435f; border-color: #c8435f; color: #fff; }
 .osr-btn:disabled { opacity: .55; cursor: default; }
-.osr-link { background: none; border: 0; padding: 0; color: var(--rf-accent); font: inherit; cursor: pointer; }
+.osr-link { background: none; border: 0; padding: 0; color: var(--osr-link); font: inherit; cursor: pointer; }
 .osr-icon-btn { background: none; border: 0; width: 32px; height: 32px; border-radius: 8px; color: var(--rf-ink-dim); cursor: pointer; display: inline-grid; place-items: center; font-size: 18px; }
 .osr-icon-btn:hover { background: var(--rf-row-hover); color: var(--rf-ink); }
 .osr-icon-btn svg { width: 18px; height: 18px; }
@@ -54,7 +60,8 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 
 .osr-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
 .osr-row > .osr-field { flex: 1 1 200px; }
-.osr-row > .osr-field.narrow { flex: 0 0 110px; }
+.osr-row > .osr-field.narrow { flex: 0 0 160px; }
+.osr-field.narrow > span { white-space: nowrap; }
 .osr-field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
 .osr-field.off { display: none; }
 .osr-field > span { font: 500 12px/1.2 var(--rf-sans); color: var(--rf-ink-dim); }
@@ -65,7 +72,7 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-field textarea, .osr-card-panel > textarea { resize: vertical; }
 .osr-field input:focus, .osr-field select:focus, .osr-field textarea:focus, .osr-search:focus, .osr-fld:focus, .osr-card-panel > textarea:focus { outline: 2px solid color-mix(in srgb, var(--rf-accent) 55%, transparent); outline-offset: 0; border-color: var(--rf-accent); }
 .osr-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; cursor: pointer; }
-.osr-check input { accent-color: var(--rf-accent); width: 16px; height: 16px; }
+.osr-check input { accent-color: var(--rf-accent); width: 16px; height: 16px; flex: none; }
 .osr-choices { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 14px; }
 .osr-choices label { display: flex; gap: 8px; align-items: center; font-size: 14px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
 .osr-choices label:hover { background: var(--rf-row-hover); }
@@ -148,6 +155,14 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-table td { padding: 8px 10px; border-bottom: 1px solid var(--rf-line); vertical-align: top; }
 .osr-table.compact td, .osr-table.compact th { padding: 6px 8px; position: static; }
 .osr-cards td.q { max-width: min(300px, 26vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Fixed columns: the question and deck get real room, the rest share
+   what is left and end in an ellipsis instead of being cut mid-word. */
+.osr-cards { table-layout: fixed; min-width: 640px; }
+.osr-cards th:nth-child(2) { width: 34%; }
+.osr-cards th:nth-child(3) { width: 20%; }
+.osr-cards td.q { max-width: none; }
+.osr-cards td, .osr-cards th { overflow: hidden; text-overflow: ellipsis; }
+.osr-tablewrap .osr-pad { padding: 16px 18px; }
 .osr-cards td:not(.q) { white-space: nowrap; color: var(--rf-ink-dim); }
 .osr-cards td.ck, .osr-cards th.ck { width: 28px; padding-right: 0; }
 .osr-cards tbody tr { cursor: pointer; }
@@ -216,7 +231,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-menu { position: fixed; z-index: 9100; min-width: 220px; padding: 6px; background: var(--rf-panel); border: 1px solid var(--rf-line-2); border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.2); }
 .osr-menu button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 16px; padding: 7px 10px; border: 0; background: none; border-radius: 7px; font: 13.5px var(--rf-sans); color: var(--rf-ink); cursor: pointer; text-align: left; }
 .osr-menu button:hover, .osr-menu button:focus { background: var(--rf-row-hover); outline: none; }
-.osr-menu button.danger { color: #c8435f; }
+.osr-menu button.danger { color: var(--osr-danger); }
 .osr-menu hr { border: 0; border-top: 1px solid var(--rf-line); margin: 5px 4px; }
 .osr-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 9200; max-width: min(560px, calc(100vw - 40px)); background: var(--rf-ink); color: var(--rf-panel); padding: 10px 16px; border-radius: 10px; font: 500 13.5px/1.4 var(--rf-sans); transition: opacity .18s, transform .18s; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
 .osr-toast.on { opacity: 1; transform: translate(-50%, 0); }
@@ -304,6 +319,14 @@ body.osr-tutoring { overflow: hidden; }
 .osr-img-missing { outline: 1px dashed var(--rf-line-2); }
 .osr-sound { border: 1px solid var(--rf-line-2); background: var(--rf-panel); color: var(--rf-ink); border-radius: 50%; width: 34px; height: 34px; cursor: pointer; font-size: 13px; vertical-align: middle; }
 
+/* Below ~1180px three columns leave the card list a sliver: the filters
+   move above the list and editor instead. */
+@media (max-width: 1180px) {
+  .osr-browse.with-side { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); }
+  .osr-browse.with-side > * { min-width: 0; }
+  .osr-browse.with-side .osr-bulk { grid-column: 1 / -1; order: -1; }
+  .osr-browse.with-side .osr-bside { grid-row: auto; grid-column: 1 / -1; max-height: 220px; }
+}
 @media (max-width: 860px) {
   main.osr-tab { padding: 18px 16px 48px; }
   .osr-browse, .osr-browse.with-side { grid-template-columns: minmax(0, 1fr); }
@@ -352,7 +375,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .ba-rv-ease-key::before { font: 600 15px/1 var(--rf-sans); color: var(--ba-key); }
   .ba-rv-ease-1::before { content: "Again"; } .ba-rv-ease-2::before { content: "Hard"; }
   .ba-rv-ease-3::before { content: "Good"; } .ba-rv-ease-4::before { content: "Easy"; }
-  .ba-rv-ease-key .ba-rv-ease-int { font-size: 12px; opacity: 0.85; }
+  .ba-rv-ease-key .ba-rv-ease-int { font-size: 12px; }
   .ba-rv-ease { gap: 8px !important; padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)) !important; max-width: 640px !important; }
   .ba-rv-ease[hidden] + .osr-show {
     display: block; grid-row: 3; margin: 0 auto; width: calc(100% - 24px); max-width: 640px; box-sizing: border-box;
@@ -444,12 +467,17 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .osr-field select, .osr-field input, .osr-field textarea { width: 100%; box-sizing: border-box; }
   .osr-card-panel { padding: 14px !important; }
   .osr-tablewrap { overflow-x: auto; }
-  .osr-cards td:nth-child(n+6), .osr-cards th:nth-child(n+6) { display: none; }
-  .osr-cards td.q { max-width: 52vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* phones: the question only (plus the checkbox and column picker) */
+  .osr-cards { min-width: 0; }
+  .osr-cards td:nth-child(n+3):not(:last-child), .osr-cards th:nth-child(n+3):not(:last-child) { display: none; }
+  .osr-cards th:nth-child(2) { width: auto; }
+  .osr-cards td.q { max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .osr-actions { flex-wrap: wrap; }
   .osr-actions .osr-btn { flex: 1 1 auto; }
   /* dialogs become sheets */
   .osr-modal { align-items: flex-end !important; }
+  /* a sheet sits flush on the bottom edge, full width */
+  .osr-modal:not(.osr-center), .osr-modal-out:not(.osr-center) { padding: 0; }
   .osr-dialog, .osr-dialog.wide { width: 100% !important; max-width: none !important; max-height: 88vh; overflow: auto; border-radius: 16px 16px 0 0 !important; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important; box-sizing: border-box; }
   .osr-menu { max-width: calc(100vw - 16px); }
   .osr-toast { left: 12px !important; right: 12px !important; transform: none !important; bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
@@ -512,7 +540,7 @@ math.osr-math[display="block"] { margin: .5em auto; }
 
 /* --- reviewer extras -------------------------------------------------- */
 .osr-timer { font: 500 12px/1 var(--rf-sans); font-variant-numeric: tabular-nums; color: var(--rf-ink-faint); margin-right: 6px; }
-.osr-timer.over { color: #c8435f; }
+.osr-timer.over { color: var(--osr-danger); }
 body.osr-passfail .ba-rv-ease-2, body.osr-passfail .ba-rv-ease-4 { display: none !important; }
 body.osr-auto .ba-rv-counts::after { content: "AUTO"; font: 700 9px/1 var(--rf-sans); letter-spacing: .08em; color: var(--rf-accent); border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px; margin-left: 6px; }
 .osr-est { margin-top: 4px; color: var(--rf-ink-faint); }
@@ -724,11 +752,11 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
 .osr-look-row { padding: 5px 0; border-bottom: 1px solid var(--rf-line); font-size: 14px; }
 .osr-look-row:last-of-type { border-bottom: 0; }
 .osr-look-colors .osr-sub { margin: 16px 0 4px; }
-.osr-sw { position: relative; display: block; width: 52px; height: 30px; cursor: pointer; }
-.osr-sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
-.osr-sw span { display: block; width: 100%; height: 100%; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.35); pointer-events: none; }
-.osr-sw.set span { box-shadow: inset 0 0 0 1px rgba(127,127,127,.35), 0 0 0 2px var(--rf-panel), 0 0 0 3px var(--rf-accent); }
-.osr-sw:focus-within span { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
+.osr-csw { position: relative; display: block; width: 52px; height: 30px; cursor: pointer; }
+.osr-csw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.osr-csw span { display: block; width: 100%; height: 100%; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.35); pointer-events: none; }
+.osr-csw.set span { box-shadow: inset 0 0 0 1px rgba(127,127,127,.35), 0 0 0 2px var(--rf-panel), 0 0 0 3px var(--rf-accent); }
+.osr-csw:focus-within span { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
 .osr-sw-reset { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--rf-ink-dim); font-size: 15px; cursor: pointer; }
 .osr-sw-reset:hover { background: var(--rf-row-hover); color: var(--rf-ink); }
 .osr-wall { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
@@ -748,7 +776,7 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
   .osr-prof-bar { width: 100%; }
   .osr-prof-colors { justify-content: center; }
   .osr-look-head, .osr-look-row { grid-template-columns: minmax(0, 1fr) 46px 46px 28px; gap: 8px; }
-  .osr-sw { width: 46px; height: 34px; }
+  .osr-csw { width: 46px; height: 34px; }
 }
 :root[data-rf-background="image"] .osr-todaycard { background: color-mix(in srgb, var(--rf-panel) var(--rf-widgets-opacity, 100%), transparent); -webkit-backdrop-filter: blur(var(--rf-widgets-blur, 0px)); backdrop-filter: blur(var(--rf-widgets-blur, 0px)); }
 .osr-look-colors .osr-sub > span { display: block; font-weight: 400; margin-top: 2px; }
@@ -759,3 +787,45 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
 .osr-leech td.num { white-space: nowrap; width: 1%; }
 .osr-stats > .osr-late { animation: osr-rise .32s cubic-bezier(.2,.8,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .osr-stats > .osr-late { animation-name: osr-fade; animation-duration: .12s; } }
+
+/* ---------- dialogs over a card: the app's type, not the card's.
+   The reviewer sets a system font and a large card size on its body;
+   a dialog opened there (tutor set-up, custom study) keeps the look it
+   has everywhere else. */
+body.card .osr-modal { font: 16px/1.45 var(--osr-ui-font, "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif); }
+
+/* ---------- touch screens: 44px hit areas, no keyboard hints */
+@media (hover: none), (pointer: coarse) {
+  /* Each small control keeps its look; an invisible layer around it
+     takes the tap. */
+  .ba-rv-back, .ba-rv-icon-btn, .osr-tt-send, .ad-list-gear, .ba-side-tasks-add-btn, .osr-icon-btn { position: relative; }
+  .ba-rv-back::after, .ba-rv-icon-btn::after, .osr-tt-send::after, .ad-list-gear::after, .ba-side-tasks-add-btn::after, .osr-icon-btn::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+  .osr-sidebar-note .osr-link { display: inline-block; padding: 12px 6px; margin: -12px -6px; }
+  /* the deck name truncates itself; the header's left side must not clip
+     the back button's hit area */
+  .ba-rv-head-left { overflow: visible !important; }
+  /* Keyboard shortcuts mean nothing without a keyboard. */
+  .ba-cmdk-hint, .ba-cmdk-foot, .ba-cmdk-meta .ba-cmdk-kbd, .osr-more kbd, .osr-more .om-k, .osr-tt-kbd { display: none !important; }
+}
+
+/* ---------- small alignments */
+/* A button beside a labelled field lines up with the field, not its label
+   (deck options' Preset…, the card editor's Options…). */
+.osr-row > .osr-field:not([style]) + .osr-btn { margin-bottom: 12px; min-height: 40px; }
+/* Profile: twelve figures in even rows. */
+.osr-prof-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1100px) { .osr-prof-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .osr-prof-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* The deck menu's Delete reads as destructive at rest, not only on hover. */
+.ad-menu .ad-menu-item.ad-menu-danger, .ad-menu .ad-menu-item.ad-menu-danger .ad-menu-icon { color: var(--osr-danger); }
+@media (max-width: 700px) {
+  /* deck names get two lines before they are cut */
+  .ad-list-name { white-space: normal; }
+  .ad-list-name-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  /* the tab bar's New deck label sits on the same line as the others */
+  .ba-side-actions-grid .ba-side-newdeck-icons { width: 18px; height: 18px; }
+  .ba-side-actions-grid .ba-side-newdeck-swap { flex: none; height: 16px; line-height: 14px; }
+  .ba-side-actions-grid .ba-side-newdeck-label { line-height: 14px; }
+}

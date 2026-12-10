@@ -78,7 +78,7 @@
         +   window.onigiriTemplate('<span class="ba-cg-empty-h">No reviews on this deck today.</span>')
         +   (other > 0
               ? ' ' + escapeHTML(window.onigiriText('You did {n} reviews on other decks.').replace('{n}', fmtN(other)))
-              : window.onigiriText(' Pick something below to start.'))
+              : (d.otherDecks && d.otherDecks.length ? window.onigiriText(' Pick something below to start.') : ''))
         + '</div>';
     }
     return ''

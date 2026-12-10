@@ -277,7 +277,7 @@
       '</div>' +
 
       '<div class="osr-actions left" style="margin-bottom:10px;">' +
-        '<button type="button" class="osr-btn primary" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
+        '<button type="button" class="osr-btn" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
       '</div>' +
 
       '<div data-x="mcpPanel" ' + (method === "ankimcp" ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
@@ -632,9 +632,9 @@
                 ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF Ready on bridge</span>'
                 : '<span class="dim" style="font-size:11.5px;margin-left:6px;">Not detected on bridge</span>')
             : "";
-          return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;">' +
-            '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="margin-top:3px;">' +
-            '<span style="flex:1;"><b>' + esc(p.label) + '</b>' + badge + '<div class="dim small">' + esc(p.cliHint) + '</div></span>' +
+          return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;font-size:14px;line-height:20px;">' +
+            '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--rf-accent);">' +
+            '<span style="flex:1;min-width:0;"><b style="font-size:14.5px;font-weight:600;">' + esc(p.label) + '</b>' + badge + '<div class="dim small">' + esc(p.cliHint) + '</div></span>' +
           '</label>';
         }).join("");
 
@@ -823,7 +823,7 @@
                 : 'Runs without API keys via Socratic Bridge on Mac or Windows (download above and double-click Start Socratic Review).') +
             '</div>' +
           '</div>' +
-          '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;opacity:.42;pointer-events:none;" aria-disabled="true">' +
+          '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;" aria-disabled="true">' +
             ai.PROVIDERS.map(function (p) {
               return '<button type="button" class="osr-btn" style="flex:1 1 90px;white-space:normal;" disabled>' + esc(p.label) + ' <span class="dim small">(Not set up)</span></button>';
             }).join("") +
