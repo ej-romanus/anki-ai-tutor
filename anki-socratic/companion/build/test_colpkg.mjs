@@ -2,29 +2,59 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import { execFileSync } from "child_process";
+import esbuild from "esbuild";
 import * as fflate from "fflate";
 import * as fzstd from "fzstd";
-import os from "os";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
 
-// OSR_TEST_COLPKG: a real Anki .colpkg backup to round-trip. Outputs go to build/out/test.
+// Round-trips .colpkg files through OSRColpkg and checks the results with real Anki.
+//   OSR_APP_DIR      built app (default build/out/app: run build.mjs first)
+//   OSR_ANKI_PY      a Python that can `import anki` (default python3; pip install anki)
+//   OSR_ANKI_PYTHONPATH  extra PYTHONPATH for that Python, e.g. Anki.app's app_packages
+//   OSR_TEST_COLPKG  a real Anki .colpkg backup to round-trip; if unset, one is made with Anki
+// Outputs go to build/out/test.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRATCH = path.join(HERE, "out", "test");
 fs.mkdirSync(SCRATCH, { recursive: true });
-import { OSRColpkg } from "./src/colpkg.js";
+const ANKI_PY = process.env.OSR_ANKI_PY || "python3";
+const ankiEnv = () => {
+  const env = { ...process.env };
+  if (process.env.OSR_ANKI_PYTHONPATH) {
+    env.PYTHONPATH = [process.env.OSR_ANKI_PYTHONPATH, env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+  }
+  return env;
+};
+const runPy = (script) => execFileSync(ANKI_PY, ["-c", script], { env: ankiEnv(), encoding: "utf8" });
 
-// Load OSRCore, OSRApkg, OSRSync from the unzipped app.bundle.js in a lightweight VM context
+// colpkg.js can't be imported by Node directly (zstd-wasm's web module imports
+// "./zstd" without an extension), so bundle it the way build.mjs does, as ESM.
+const colpkgTestBundle = path.join(SCRATCH, "colpkg.test.mjs");
+await esbuild.build({
+  entryPoints: [path.join(HERE, "src/colpkg.js")],
+  outfile: colpkgTestBundle,
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: ["es2020"],
+  external: ["fs", "path", "crypto", "url", "module"],
+  define: { "process.env.NODE_ENV": '"production"' },
+  logLevel: "error",
+});
+
+// Load OSRCore, OSRApkg, OSRSync from the built app.bundle.js: everything up to
+// the end of OSRSync's file, before the app's DOM boot code.
 const bundlePath = path.join(process.env.OSR_APP_DIR || path.join(HERE, "out", "app"), "js/app.bundle.js");
+if (!fs.existsSync(bundlePath)) throw new Error("No " + bundlePath + ": run build.mjs first, or set OSR_APP_DIR");
 const bundleSrc = fs.readFileSync(bundlePath, "utf8");
-
-// Extract up through OSRSync (before OSR app DOM boot) and patch uid() to Anki-style ms IDs!
-const syncEnd = bundleSrc.indexOf("Q.OSRSync=ke}(window)");
-if (syncEnd < 0) throw new Error("Couldn't find OSRSync end");
-let headSrc = bundleSrc.slice(0, syncEnd + "Q.OSRSync=ke}(window)".length);
-// Verify the exact uid() string in OSRCore
-const oldUid = "function x(){var n=ae.now()*1e3+Math.floor(Math.random()*100);return n<=M&&(n=M+1),M=n,n}";
-if (!headSrc.includes(oldUid)) throw new Error("Couldn't find uid() in app.bundle.js");
-headSrc = headSrc.replace(oldUid, "function x(){var n=ae.now();return n<=M&&(n=M+1),M=n,n}");
+const syncEndRe = /\.OSRSync=\w+\}\)?\(window\);?/g;
+const syncEnds = [...bundleSrc.matchAll(syncEndRe)];
+if (syncEnds.length !== 1) throw new Error("Couldn't find the end of OSRSync in app.bundle.js (" + syncEnds.length + " matches)");
+let headSrc = bundleSrc.slice(0, syncEnds[0].index + syncEnds[0][0].length);
+// build.mjs patches uid() to Anki-style millisecond IDs; patch it here too if this bundle wasn't.
+const usUid = /function (\w+)\(\)\{var (\w+)=(\w+)\.now\(\)\*1e3\+Math\.floor\(Math\.random\(\)\*100\);return \2<=(\w+)&&\(\2=\4\+1\),\4=\2,\2\}/;
+const msUid = /function (\w+)\(\)\{var (\w+)=(\w+)\.now\(\);return \2<=(\w+)&&\(\2=\4\+1\),\4=\2,\2\}/;
+if (usUid.test(headSrc)) headSrc = headSrc.replace(usUid, "function $1(){var $2=$3.now();return $2<=$4&&($2=$4+1),$4=$2,$2}");
+else if (!msUid.test(headSrc)) throw new Error("Couldn't find uid() in app.bundle.js");
 
 globalThis.window = globalThis;
 globalThis.OSR_NO_AUTOSYNC = true;
@@ -33,12 +63,50 @@ globalThis.document = { documentElement: { dataset: {}, classList: { add() {}, r
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 
 vm.runInThisContext(headSrc);
+const { OSRColpkg } = await import(pathToFileURL(colpkgTestBundle).href);
 
-const sqliteWasm = fs.readFileSync("node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm");
-const zstdWasm = fs.readFileSync("node_modules/@bokuweb/zstd-wasm/dist/web/zstd.wasm");
+const sqliteWasm = fs.readFileSync(path.join(HERE, "node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm"));
+const zstdWasm = fs.readFileSync(path.join(HERE, "node_modules/@bokuweb/zstd-wasm/dist/web/zstd.wasm"));
 
-function verifyWithRealAnki(colpkgPath, checksPy, directOpen = false) {
-  const ankiPy = "/Applications/Anki.app/Contents/Frameworks/Python.framework/Versions/3.13/bin/python3";
+// Without OSR_TEST_COLPKG, make a v18 backup with Anki: 1200 notes in a few
+// decks, with some reviews, so the round trip has real data to work on.
+function makeFixtureColpkg() {
+  const out = path.join(SCRATCH, "fixture.colpkg");
+  runPy(`
+import os, tempfile
+from anki.collection import Collection
+with tempfile.TemporaryDirectory() as td:
+    col = Collection(os.path.join(td, "collection.anki2"))
+    basic = col.models.by_name("Basic")
+    for i in range(1200):
+        n = col.new_note(basic)
+        n["Front"] = f"Question {i}"
+        n["Back"] = f"Answer {i}"
+        did = col.decks.id(f"Fixture::Deck {i % 3}")
+        col.add_note(n, did)
+    col.decks.select(col.decks.id("Fixture"))
+    for _ in range(20):
+        card = col.sched.getCard()
+        if not card:
+            break
+        card.start_timer()
+        col.sched.answerCard(card, 3)
+    # Anki hands out ids ahead of the clock when adding in bulk; the app's
+    # uid() starts from Date.now(), so wait until the clock is past them.
+    import time
+    top = max(col.db.scalar("SELECT max(id) FROM notes"), col.db.scalar("SELECT max(id) FROM cards"))
+    while time.time() * 1000 <= top + 50:
+        time.sleep(0.05)
+    time.sleep(1.1)  # and into a later second than any of them
+    col.export_collection_package(${JSON.stringify(out)}, include_media=True, legacy=False)
+`);
+  return out;
+}
+
+// allowFixes: the file holds hand-made "Anki" edits (a card in a filtered
+// deck that isn't one, reviews without Anki's card data), which Anki's check
+// tidies; the checks that follow still run on what the app wrote.
+function verifyWithRealAnki(colpkgPath, checksPy, directOpen = false, allowFixes = false) {
   const script = `
 import os, tempfile, sqlite3, zipfile
 from anki.collection import Collection, ImportAnkiPackageRequest, ImportAnkiPackageOptions
@@ -52,40 +120,32 @@ with tempfile.TemporaryDirectory() as td:
     ))
     msg, ok = col.fix_integrity()
     print("FIX_INTEGRITY (import):", ok, repr(msg))
-    assert ok, f"Anki fix_integrity (import) failed: {msg}"
+    assert ok or ${allowFixes ? "True" : "False"}, f"Anki fix_integrity (import) failed: {msg}"
     ${checksPy}
     col.close()
 `;
-  const out = execFileSync(ankiPy, ["-c", script], {
-    env: { ...process.env, PYTHONPATH: "/Applications/Anki.app/Contents/Resources/app_packages" },
-    encoding: "utf8",
-  });
-  console.log(out.trim());
+  console.log(runPy(script).trim());
   if (directOpen) {
     // Also test opening the raw decompressed SQLite DB directly in Anki (what .colpkg replace-collection does!)
     const z = fflate.unzipSync(new Uint8Array(fs.readFileSync(colpkgPath)));
     const raw = fzstd.decompress(z["collection.anki21b"]);
     const tmpDb = path.join(SCRATCH, "direct_open.anki2");
     fs.writeFileSync(tmpDb, raw);
-    const out2 = execFileSync(ankiPy, ["-c", `
+    console.log(runPy(`
 from anki.collection import Collection
 col = Collection(${JSON.stringify(tmpDb)})
 msg, ok = col.fix_integrity()
 print("FIX_INTEGRITY (direct colpkg replace):", ok, repr(msg))
 assert ok, f"Direct open fix_integrity failed: {msg}"
 col.close()
-`], {
-      env: { ...process.env, PYTHONPATH: "/Applications/Anki.app/Contents/Resources/app_packages" },
-      encoding: "utf8",
-    });
-    console.log(out2.trim());
+`).trim());
     fs.unlinkSync(tmpDb);
   }
 }
 
 async function runTests() {
   console.log("=== TEST 1: Real v18 .colpkg open + review + new Socratic card + new preset + media ===");
-  const srcColpkg = fs.readFileSync(process.env.OSR_TEST_COLPKG);
+  const srcColpkg = fs.readFileSync(process.env.OSR_TEST_COLPKG || makeFixtureColpkg());
 
   // Create fresh Socratic Review app col with example deck
   const col = new OSRCore.Col();
@@ -226,6 +286,7 @@ async function runTests() {
     assert col.db.scalar("SELECT count(*) FROM revlog") == 1, "Expected 1 review"
     print("ALL V11 REAL-ANKI ASSERTIONS PASSED!")
   `);
+  console.log("\nALL COLPKG TESTS PASSED");
 }
 
 runTests().catch((err) => {
