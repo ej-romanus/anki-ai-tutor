@@ -262,6 +262,88 @@ async function runTests() {
     print("ALL V18 REAL-ANKI ASSERTIONS PASSED!")
   `, true);
 
+  console.log("\n=== TEST 3: changes made in Anki after the last pull ===");
+  // Edit the synced file the way Anki would have, after the app's last pull,
+  // then sync again with local changes to the same notes and cards.
+  const later = Number(col.d.sync.last) + 60;
+  const h = await OSRColpkg.open(res2.bytes, { sqliteWasm, zstdWasm });
+  const q1 = (sql, bind) => h.db.selectObject(sql, bind || []);
+  const run = (sql, bind) => h.db.exec({ sql, bind: bind || [] });
+  const used = new Set([editNote.id, delNote.id, firstCard.nid, newNote.id]);
+  const pickNote = (pred) => {
+    const n = col.d.notes.find((x) => x.anki && !used.has(x.id) && pred(x));
+    if (!n) throw new Error("No note left for TEST 3");
+    used.add(n.id);
+    return n;
+  };
+  const firstCardOf = (n) => col.cardsOf[n.id][0];
+
+  // C4: Anki edited a note after the pull; the app edits it too and reorders
+  // its note type's fields again. Anki's edit must win (a note_edit conflict),
+  // the reorder must not hide it.
+  const zNote = pickNote((n) => n.mid === editNote.mid);
+  const zAnkiFlds = zNote.f.slice();
+  zAnkiFlds[0] = zAnkiFlds[0] + " [anki]";
+  run("UPDATE notes SET flds = ?, mod = ? WHERE id = ?", [zAnkiFlds.join("\x1f"), later, zNote.anki]);
+  const zModel = col.d.models[zNote.mid]; // the pull replaced the model object
+  zModel.fields = [zModel.fields[1], zModel.fields[0], ...zModel.fields.slice(2)];
+  zModel.fieldOrds = [1, 0, ...zModel.fields.slice(2).map((_, i) => i + 2)];
+  zModel.mdirty = 1;
+  zNote.f = [zNote.f[1], zNote.f[0] + " [app]", ...zNote.f.slice(2)];
+  zNote.fdirty = 1;
+  zNote.mod = OSRCore.nowS();
+
+  // C5: Anki reviewed a card after the pull; the app only flagged it (no
+  // review). Anki's schedule must win (a schedule conflict).
+  const yCard = firstCardOf(pickNote(() => true));
+  run("INSERT INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type) VALUES (?, ?, -1, 3, 77, 0, 2500, 4000, 0)", [later * 1000, yCard.anki]);
+  run("UPDATE cards SET type = 2, queue = 2, ivl = 77, due = due + 77, mod = ? WHERE id = ?", [later, yCard.anki]);
+  yCard.flags = 2;
+  yCard.dirty = 1;
+
+  // C6: cards Anki has in a filtered deck (odid = home deck, due = filtered
+  // position, odue = real due). gCard is untouched by the app: the pull must
+  // show its home deck and real due, matching hCard, a plain review card due
+  // the same day. fCard is also reviewed in the app: the push must send it home.
+  const gCard = firstCardOf(pickNote(() => true));
+  const hCard = firstCardOf(pickNote((n) => firstCardOf(n).did === gCard.did));
+  const fCard = firstCardOf(pickNote((n) => firstCardOf(n).did === gCard.did));
+  const homeDid = gCard.anki ? q1("SELECT did FROM cards WHERE id = ?", [gCard.anki]).did : null;
+  const realDue = 4000; // any day number, the same for g and h
+  run("UPDATE cards SET type = 2, queue = 2, ivl = 10, due = ?, mod = ? WHERE id = ?", [realDue, later, hCard.anki]);
+  run("UPDATE cards SET type = 2, queue = 2, ivl = 10, did = 1, odid = ?, due = -100000, odue = ?, mod = ? WHERE id = ?", [homeDid, realDue, later, gCard.anki]);
+  run("UPDATE cards SET type = 2, queue = 2, ivl = 10, did = 1, odid = ?, due = -100001, odue = ?, mod = ? WHERE id = ?", [homeDid, realDue, later, fCard.anki]);
+  col.answer(fCard, 3, 3000);
+
+  // C10: a learning card with 1 step done today and 2 still to go (left = 1002)
+  const lCard = firstCardOf(pickNote(() => true));
+  run("UPDATE cards SET type = 1, queue = 1, ivl = 0, due = ?, left = 1002, mod = ? WHERE id = ?", [later, later, lCard.anki]);
+
+  const edited = await OSRColpkg.save(h);
+  h.close();
+  const res3 = await OSRColpkg.syncFile(fakeApp, edited, { fileName: "backup.colpkg", sqliteWasm, zstdWasm });
+  console.log("Third sync summary:", res3.summary);
+  const conflicts3 = res3.summary.conflicts;
+  const check = (ok, msg) => { if (!ok) throw new Error(msg); console.log("ok -", msg); };
+  check(conflicts3.some((x) => x.kind === "note_edit" && x.nid === zNote.anki), "C4: Anki's later note edit is a conflict despite the field reorder");
+  check(conflicts3.some((x) => x.kind === "schedule" && x.cid === yCard.anki), "C5: Anki's later review of a card the app only flagged is a schedule conflict");
+  check(!conflicts3.some((x) => x.cid === fCard.anki), "C5: no conflict for a card Anki changed but never reviewed after the app did");
+  check(gCard.did === hCard.did && gCard.due === hCard.due, "C6: a filtered card pulls with its home deck and real due (" + gCard.due + " vs " + hCard.due + ")");
+  const lSteps = (col.cconf(lCard).learnSteps || []).length;
+  check(lCard.left === Math.max(0, Math.min(lSteps - 1, lSteps - 2)), "C10: left 1002 pulls as 2 steps to go (local left " + lCard.left + ", " + lSteps + " steps)");
+
+  const out3 = path.join(SCRATCH, "test_out_v18_conflicts.colpkg");
+  fs.writeFileSync(out3, res3.bytes);
+  verifyWithRealAnki(out3, `
+    z = col.get_note(${zNote.anki})
+    assert any("[anki]" in f for f in z.fields) and not any("[app]" in f for f in z.fields), f"C4: Anki's edit lost: {z.fields!r}"
+    y = col.get_card(${yCard.anki})
+    assert y.ivl == 77 and y.flags != 2, f"C5: Anki's schedule overwritten: ivl={y.ivl} flags={y.flags}"
+    f = col.get_card(${fCard.anki})
+    assert f.odid == 0 and f.odue == 0 and col.decks.name(f.did) == ${JSON.stringify(col.deck[gCard.did].name)}, f"C6: filtered card not sent home: deck={col.decks.name(f.did)!r} odid={f.odid} odue={f.odue}"
+    print("ALL TEST 3 REAL-ANKI ASSERTIONS PASSED!")
+  `, false, true);
+
   console.log("\n=== TEST 2: Legacy v11 .colpkg round-trip + real Anki checkdb ===");
   // Build a legacy v11 colpkg using OSRApkg!
   const legCol = new OSRCore.Col();
