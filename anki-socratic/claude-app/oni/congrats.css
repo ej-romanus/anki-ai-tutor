@@ -293,6 +293,20 @@ body.ba-with-side {
   color: var(--rf-ink);
   font-weight: 600;
 }
+.ba-cg-clear a {
+  color: var(--rf-ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--rf-line-2);
+  transition: color 160ms ease, border-color 160ms ease;
+}
+.ba-cg-clear a:hover {
+  border-bottom-color: currentColor;
+}
+.ba-cg-clear a:focus-visible {
+  outline: 2px solid var(--rf-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 
 /* ---------------- Foot: custom study link ---------------------------- */
 .ba-cg-foot {

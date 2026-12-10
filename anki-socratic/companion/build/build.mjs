@@ -30,19 +30,16 @@ for (const [name, data] of Object.entries(entries)) {
 const appBundlePath = path.join(APP_DIR, "js/app.bundle.js");
 let appBundle = fs.readFileSync(appBundlePath, "utf8");
 // The minifier's short names change whenever any app script changes, so the
-// patches below match the code's shape (\w+ for each name), not its names,
+// patches below match the code's shape ([\w$]+ for each name: esbuild names can use $), not its names,
 // and each must match exactly once.
 function patchOnce(src, re, to, what) {
   const n = (src.match(new RegExp(re.source, "g")) || []).length;
   if (n !== 1) throw new Error("Could not locate " + what + " in js/app.bundle.js (" + n + " matches)");
   return src.replace(re, to);
 }
-appBundle = patchOnce(
-  appBundle,
-  /function (\w+)\(\)\{var (\w+)=(\w+)\.now\(\)\*1e3\+Math\.floor\(Math\.random\(\)\*100\);return \2<=(\w+)&&\(\2=\4\+1\),\4=\2,\2\}/,
-  "function $1(){var $2=$3.now();return $2<=$4&&($2=$4+1),$4=$2,$2}",
-  "OSRCore.uid()"
-);
+// core.js's clock carries msIds: false; uid() then gives Anki's plain
+// millisecond ids (still kept above every id the collection holds).
+appBundle = patchOnce(appBundle, /\bmsIds:!1\b/, "msIds:!0", "OSRCore.uid()'s msIds switch");
 fs.writeFileSync(appBundlePath, appBundle);
 console.log("Patched OSRCore.uid() to Anki-style ms IDs.");
 
@@ -412,13 +409,22 @@ console.log("Updated reviewer card background CSS in oni/reviewer.css.");
 // 5. Update index.html to load js/colpkg.bundle.js and update build tag
 const indexPath = path.join(APP_DIR, "index.html");
 let indexHtml = fs.readFileSync(indexPath, "utf8");
-indexHtml = indexHtml.replace(
+function htmlPatchOnce(src, from, to, what) {
+  const n = typeof from === "string" ? src.split(from).length - 1 : (src.match(new RegExp(from.source, "g")) || []).length;
+  if (n !== 1) throw new Error("Could not locate " + what + " in index.html (" + n + " matches)");
+  return src.replace(from, to);
+}
+indexHtml = htmlPatchOnce(
+  indexHtml,
   /window\.OSR_BUILD\s*=\s*"[^"]+"/,
-  'window.OSR_BUILD = "2026-12-10T18:00"'
+  'window.OSR_BUILD = "2026-12-10T18:00"',
+  "window.OSR_BUILD"
 );
-indexHtml = indexHtml.replace(
+indexHtml = htmlPatchOnce(
+  indexHtml,
   '<script src="js/app.bundle.js"></script>\n<script>OSR.boot();</script>',
-  '<script src="js/app.bundle.js"></script>\n<script src="js/colpkg.bundle.js"></script>\n<script>if(window.OSRInstallSyncAdapters)OSRInstallSyncAdapters();if(window.OSRAI)OSRAI.install();OSR.boot();</script>'
+  '<script src="js/app.bundle.js"></script>\n<script src="js/colpkg.bundle.js"></script>\n<script>if(window.OSRInstallSyncAdapters)OSRInstallSyncAdapters();if(window.OSRAI)OSRAI.install();OSR.boot();</script>',
+  "the app.bundle.js + OSR.boot() script tags"
 );
 fs.writeFileSync(indexPath, indexHtml);
 console.log("Updated index.html.");
@@ -473,25 +479,33 @@ for (const [rel, u8] of Object.entries(allFiles)) {
 }
 
 // Inline b/*.js and rewrite icon SVG URLs to data URLs!
+let faTotal = 0, dkTotal = 0;
 for (const rel of Object.keys(allFiles).filter((f) => /^b\/.*\.js$/.test(f))) {
   let code = fs.readFileSync(path.join(APP_DIR, rel), "utf8");
   // Replace dynamic fa-icon URL builder (backtick template literal, any minified var names)
-  const faRe = /`" style="--ba-side-icon-url:url\('`\+(\w+)\+"\/fa-"\+(\w+)\+`\.svg'\)"/g;
+  const faRe = /`" style="--ba-side-icon-url:url\('`\+([\w$]+)\+"\/fa-"\+([\w$]+)\+`\.svg'\)"/g;
   const faHits = (code.match(faRe) || []).length;
   code = code.replace(
     faRe,
     '`" style="--ba-side-icon-url:url(\'`+(window.__OSR_SVGS__&&window.__OSR_SVGS__["oni/icons/fa-"+$2+".svg"]||($1+"/fa-"+$2+".svg"))+`\')"'
   );
   // Replace dynamic deck-icon URL builder (any minified var names)
-  const dkRe = /(window\.__baDeckIconBase\|\|"",(\w+)=[^;]+;(\w+)=)(\w+)\+"\/"\+\2/g;
+  const dkRe = /(window\.__baDeckIconBase\|\|"",([\w$]+)=[^;]+;([\w$]+)=)([\w$]+)\+"\/"\+\2/g;
   const dkHits = (code.match(dkRe) || []).length;
   code = code.replace(
     dkRe,
     '$1(window.__OSR_SVGS__&&window.__OSR_SVGS__["oni/deck-icons/"+$2])||($4+"/"+$2)'
   );
-  console.log("Inlined SVGs in", rel, "-> fa:", faHits, "deck:", dkHits);
+  faTotal += faHits;
+  dkTotal += dkHits;
   assetJs[rel] = code;
 }
+// Each icon URL builder lives in at least one page script; if neither regex
+// matched anywhere the single-file HTML would show broken icons, so stop here.
+if (!faTotal || !dkTotal) {
+  throw new Error("Could not locate the icon URL builders in b/*.js (fa-icon matches: " + faTotal + ", deck-icon matches: " + dkTotal + ")");
+}
+console.log("Inlined SVG icon URLs: fa-icon builders", faTotal, "deck-icon builders", dkTotal);
 
 // Patch appBundle for single-file inline mode:
 // In OSRView.show, replace stylesheet <link> with inline <style> from __OSR_CSS__,
@@ -501,7 +515,7 @@ let singleAppBundle = appBundle;
 // Check exact patterns in OSRView (at end of app.bundle.js)
 singleAppBundle = patchOnce(
   singleAppBundle,
-  /function (\w+)\((\w+),(\w+)\)\{var (\w+)=\2\.createElement\("link"\);return \4\.rel="stylesheet",\4\.href=\3,\4\}/,
+  /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{var ([\w$]+)=\2\.createElement\("link"\);return \4\.rel="stylesheet",\4\.href=\3,\4\}/,
   'function $1($2,$3){if(window.__OSR_CSS__&&window.__OSR_CSS__[$3]!=null){var st=$2.createElement("style");st.textContent=window.__OSR_CSS__[$3];return st}var $4=$2.createElement("link");return $4.rel="stylesheet",$4.href=$3,$4}',
   "the stylesheet helper"
 );
@@ -509,7 +523,7 @@ singleAppBundle = patchOnce(
 // Also in OSRView.show, because inline <style> has no onload event, fire onload immediately for <style>!
 singleAppBundle = patchOnce(
   singleAppBundle,
-  /(\w+)&&\((\w+)\.onload=\2\.onerror=function\(\)\{--(\w+)===0&&(\w+)\(\)\}\),(\w+)\.head\.appendChild\(\2\)/,
+  /([\w$]+)&&\(([\w$]+)\.onload=\2\.onerror=function\(\)\{--([\w$]+)===0&&([\w$]+)\(\)\}\),([\w$]+)\.head\.appendChild\(\2\)/,
   '$1&&($2.tagName==="STYLE"?--$3===0&&setTimeout($4,0):$2.onload=$2.onerror=function(){--$3===0&&$4()}),$5.head.appendChild($2)',
   "the CSS load hook"
 );
@@ -517,7 +531,7 @@ singleAppBundle = patchOnce(
 // Replace script loader in OSRView W() so inline __OSR_JS__ scripts execute synchronously with sourceURL!
 singleAppBundle = patchOnce(
   singleAppBundle,
-  /(\w+)\.forEach\(function\((\w+)\)\{var (\w+)=(\w+)\.createElement\("script"\);\3\.src=\2,\3\.async=!1,\3\.onload=\3\.onerror=function\(\)\{--(\w+)===0&&(\w+)\(\)\},\4\.body\.appendChild\(\3\)\}\)/,
+  /([\w$]+)\.forEach\(function\(([\w$]+)\)\{var ([\w$]+)=([\w$]+)\.createElement\("script"\);\3\.src=\2,\3\.async=!1,\3\.onload=\3\.onerror=function\(\)\{--([\w$]+)===0&&([\w$]+)\(\)\},\4\.body\.appendChild\(\3\)\}\)/,
   '$1.forEach(function($2){var $3=$4.createElement("script");if(window.__OSR_JS__&&window.__OSR_JS__[$2]!=null){$3.textContent=window.__OSR_JS__[$2]+String.fromCharCode(10)+"//# sourceURL=https://osr.local/"+$2;$4.body.appendChild($3);--$5===0&&setTimeout($6,0)}else{$3.src=$2,$3.async=!1,$3.onload=$3.onerror=function(){--$5===0&&$6()},$4.body.appendChild($3)}})',
   "the script loader"
 );

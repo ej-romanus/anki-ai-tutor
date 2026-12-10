@@ -90,8 +90,14 @@
     var ai = host.OSRAI;
     var st = app.settings();
     if (ai && ai.getSelection) {
+      // Say which provider answers, and say so when none is set up yet.
+      if (ai.isAISetup && !ai.isAISetup(st)) return "AI not set up";
+      if (st.aiPhoneHandoffOnly && ai.getEnabledProviders && !ai.getEnabledProviders(st).length) return "Copy & Paste mode";
       var sel = ai.getSelection(st);
-      return sel.model.label + (app.lastModel && app.lastModel.indexOf("fallback") >= 0 ? " · fallback" : "");
+      var pm = (ai.PROVIDERS || []).find(function (x) { return x.id === sel.provider; });
+      var label = sel.model.label;
+      if (pm && label.toLowerCase().indexOf(pm.label.toLowerCase()) !== 0) label = pm.label + " · " + label;
+      return label + (app.lastModel && app.lastModel.indexOf("fallback") >= 0 ? " · fallback" : "");
     }
     return app.lastModel || "AI Tutor";
   }
@@ -993,7 +999,9 @@
         focusInput();
       },
       function (err) {
-        if (err && err.name === "AbortError") return;
+        // only a cancel of this request (a newer one, or rating) is silent;
+        // any other failure must clear the spinner and show the error
+        if (err && err.name === "AbortError" && ac && ac.signal.aborted) return;
         if (tt.reqSeq !== reqId || tt.cur !== cur || !app.review || !app.review.card || app.review.card.id !== cid) return;
         tt.abortCtrl = null;
         cur.busy = false;

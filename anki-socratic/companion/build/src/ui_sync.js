@@ -171,28 +171,66 @@
       fileInput.value = "";
     };
 
+    // The app's changes count as sent, and Anki's side is merged in, only
+    // once the updated file has been saved (res.commit).
+    function commitResult(res) {
+      var failed = null;
+      try { res.commit(); } catch (err) { failed = err; }
+      res.committed = true;
+      if (host.OSRStore) host.OSRStore.saveAll(app.col);
+      save();
+      renderSummary(res);
+      statusEl.textContent = failed
+        ? "Your changes are in the file, but reading Anki\u2019s side back failed: " + ((failed && failed.message) || failed)
+        : res.needsSave ? "Saved. Import it in Anki to finish." : "Merged cleanly.";
+      if (app.page === "home" || app.page === "browse") app.changed();
+      else if (tabs.refreshSettings) tabs.refreshSettings();
+    }
+
     dlBtn.onclick = function () {
-      if (!lastResult) return;
-      downloadBinary(lastResult.filename, lastResult.bytes);
+      var res = lastResult;
+      if (!res) return;
+      Promise.resolve(downloadBinary(res.filename, res.bytes)).then(function (ok) {
+        if (ok && !res.committed && res === lastResult) commitResult(res);
+      });
     };
+
+    // Asked when the chosen file is older than the last one made here (D4)
+    function confirmOlder(info) {
+      return new Promise(function (resolve) {
+        var when = info.lastAt ? new Date(info.lastAt).toLocaleString() : "";
+        statusEl.innerHTML =
+          '<div role="alert"><b>This file is older than the last one Socratic Review made</b>' +
+          (info.lastName ? ' (<b>' + esc(info.lastName) + '</b>' + (when ? ", " + esc(when) : "") + ')' : "") +
+          '. Syncing it would bring back an older state of Anki. Import the newer file in Anki and export again, or continue anyway.</div>' +
+          '<div class="osr-actions left" style="margin-top:8px;">' +
+            '<button type="button" class="osr-btn" data-x="olderNo">Cancel</button>' +
+            '<button type="button" class="osr-btn primary danger" data-x="olderYes">Use this file anyway</button>' +
+          '</div>';
+        $('[data-x="olderNo"]', statusEl).onclick = function () { resolve(false); };
+        $('[data-x="olderYes"]', statusEl).onclick = function () { statusEl.textContent = "Merging\u2026"; resolve(true); };
+      });
+    }
 
     function renderSummary(res) {
       var s = res.summary;
       var lines = [];
       lines.push("<li><b>New notes sent to file:</b> " + s.notesNew.toLocaleString() + "</li>");
+      if (s.notesKnown) lines.push("<li><b>Notes already in the file:</b> " + s.notesKnown.toLocaleString() + " (not added twice)</li>");
       lines.push("<li><b>Edited notes sent:</b> " + s.notesEdit.toLocaleString() + "</li>");
       lines.push("<li><b>Reviews merged:</b> " + s.reviews.toLocaleString() + "</li>");
       if (s.cardsUpdated) lines.push("<li><b>Cards updated:</b> " + s.cardsUpdated.toLocaleString() + "</li>");
       if (s.mediaAdded) lines.push("<li><b>Images/media added:</b> " + s.mediaAdded.toLocaleString() + "</li>");
       if (s.deleted) lines.push("<li><b>Deletions synced:</b> " + s.deleted.toLocaleString() + "</li>");
-      lines.push("<li><b>Pulled from Anki:</b> " + s.pulledNotes.toLocaleString() + " new " + (s.pulledNotes === 1 ? "note" : "notes") + ", " + s.pulledReviews.toLocaleString() + " " + (s.pulledReviews === 1 ? "review" : "reviews") + "</li>");
+      if (res.committed) lines.push("<li><b>Pulled from Anki:</b> " + s.pulledNotes.toLocaleString() + " new " + (s.pulledNotes === 1 ? "note" : "notes") + ", " + s.pulledReviews.toLocaleString() + " " + (s.pulledReviews === 1 ? "review" : "reviews") + "</li>");
+      else lines.push("<li><b>Anki\u2019s changes:</b> merged in here once you download the file</li>");
       if (s.conflicts && s.conflicts.length) {
         lines.push("<li><b>Conflicts:</b> " + s.conflicts.length + " (kept Anki\u2019s schedule; both review logs preserved)</li>");
       }
       lines.push("<li><b>Collection total:</b> " + s.totalNotes.toLocaleString() + " notes, " + s.totalCards.toLocaleString() + " cards (" + esc(s.format) + ")</li>");
 
       summaryEl.innerHTML =
-        '<div style="font-weight:600;margin-bottom:6px;">Sync complete &mdash; ready for Anki</div>' +
+        '<div style="font-weight:600;margin-bottom:6px;">' + (res.committed ? "Sync complete &mdash; ready for Anki" : "File ready &mdash; download it to finish") + '</div>' +
         '<ul style="margin:6px 0 8px 18px;padding:0;line-height:1.55;">' + lines.join("") + '</ul>' +
         '<p class="dim small" style="margin:0;">Import <b>' + esc(res.filename) + '</b> in Anki (<b>File &rarr; Import</b>, then sync to AnkiWeb).' +
         (isIOS ? ' On iPhone, if Safari saves it as <b>.zip</b>, rename it to <b>.colpkg</b> in Files and open in AnkiMobile.' : '') +
@@ -211,6 +249,7 @@
       inFlight = true;
       statusEl.textContent = "Reading " + file.name + "\u2026";
       summaryEl.hidden = true;
+      lastResult = null; // a file built before but never saved: nothing of it was applied
       dlBtn.hidden = true;
       pickBtn.disabled = true;
 
@@ -218,26 +257,25 @@
         return host.OSRColpkg.syncFile(app, new Uint8Array(ab), {
           fileName: file.name,
           cacheMedia: cacheMediaDataUrl,
+          confirmOlder: confirmOlder,
           progress: function (msg) { statusEl.textContent = msg; },
         });
       }).then(function (res) {
         inFlight = false;
         lastResult = res;
         pickBtn.disabled = false;
-        statusEl.textContent = "Merged cleanly. Click Download updated .colpkg below.";
-        if (host.OSRStore) host.OSRStore.saveAll(app.col);
-        save();
-        renderSummary(res);
-        // Refresh current view in background if home/settings/browse
-        if (app.page === "home" || app.page === "browse") {
-          app.changed();
-        } else if (tabs.refreshSettings) {
-          tabs.refreshSettings();
+        if (!res.needsSave) {
+          // nothing of the app's to send: take Anki's side in now
+          commitResult(res);
+          return;
         }
+        renderSummary(res);
+        statusEl.textContent = "Download the updated .colpkg below. Your changes count as sent once it\u2019s saved; until then they stay waiting here.";
       }).catch(function (err) {
         inFlight = false;
         pickBtn.disabled = false;
-        statusEl.textContent = "Couldn't sync that file: " + ((err && err.message) || err);
+        statusEl.textContent = err && err.code === "cancelled" ? "Cancelled. Nothing was changed."
+          : "Couldn't sync that file: " + ((err && err.message) || err);
       });
     }
 
@@ -277,14 +315,14 @@
       '</div>' +
 
       '<div class="osr-actions left" style="margin-bottom:10px;">' +
-        '<button type="button" class="osr-btn primary" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
+        '<button type="button" class="osr-btn" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
       '</div>' +
 
       '<div data-x="mcpPanel" ' + (method === "ankimcp" ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
         '<label class="osr-field"><span>Claude MCP connector name</span>' +
           '<input type="text" data-x="ankiMcpServer" value="' + esc(mcpName) + '" placeholder="AnkiMCP">' +
         '</label>' +
-        '<p class="dim small" style="margin:6px 0 0;">Uses the <b>AnkiMCP</b> add-on (code <b>124672614</b>) tunnel <code>https://tunnel.ankimcp.ai/mcp</code> added under Claude Plugins &rarr; Add custom connector. Sync sends new/edited notes via AnkiMCP and triggers AnkiWeb sync.</p>' +
+        '<p class="dim small" style="margin:6px 0 0;">Uses the <b>AnkiMCP</b> add-on (code <b>124672614</b>) tunnel <code>https://tunnel.ankimcp.ai/mcp</code> added under Claude Plugins &rarr; Add custom connector. Sync sends new/edited notes via AnkiMCP and triggers AnkiWeb sync; reviews and other changes wait for the Anki add-on, AnkiConnect or a .colpkg sync.</p>' +
       '</div>' +
 
       '<div data-x="acPanel" ' + (method === "ankiconnect" || (!host.claude && method === "auto") ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
@@ -295,7 +333,7 @@
           '<button type="button" class="osr-btn" data-x="acTest">Test AnkiConnect</button>' +
           '<button type="button" class="osr-btn" data-x="acPull">Pull decks from AnkiConnect</button>' +
         '</div>' +
-        '<p class="dim small" style="margin:6px 0 0;">Requires Anki Desktop running with <b>AnkiConnect</b> (code <b>2055492159</b>) and <code>"file://"</code> or <code>"*"</code> in <code>webCorsOriginList</code>. Clicking Sync pushes notes/media and triggers AnkiWeb sync.</p>' +
+        '<p class="dim small" style="margin:6px 0 0;">Requires Anki Desktop running with <b>AnkiConnect</b> (code <b>2055492159</b>) and <code>"file://"</code> or <code>"*"</code> in <code>webCorsOriginList</code>. Clicking Sync sends notes, media, reviews, review schedules, flags, deck moves, suspensions and deletions, then triggers AnkiWeb sync. Learning steps, deck renames, presets and note type edits wait for the Anki add-on or a .colpkg sync.</p>' +
       '</div>';
 
     var decksDiv = $('[data-x="decks"]', section);
@@ -367,6 +405,8 @@
               sum.notesNew + " new, " +
               sum.notesEdit + " edited, " +
               sum.pulledNotes + " pulled" +
+              (sum.reviews ? ", " + sum.reviews + " reviews sent" : "") +
+              (sum.unsent && host.OSRSyncUnsentNote ? " \xB7 " + host.OSRSyncUnsentNote(sum.unsent, "AnkiConnect") : "") +
               (sum.ankiweb ? " \xB7 " + sum.ankiweb : "") + "."
           );
           app.go("home");
@@ -632,9 +672,9 @@
                 ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF Ready on bridge</span>'
                 : '<span class="dim" style="font-size:11.5px;margin-left:6px;">Not detected on bridge</span>')
             : "";
-          return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;">' +
-            '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="margin-top:3px;">' +
-            '<span style="flex:1;"><b>' + esc(p.label) + '</b>' + badge + '<div class="dim small">' + esc(p.cliHint) + '</div></span>' +
+          return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;font-size:14px;line-height:20px;">' +
+            '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--rf-accent);">' +
+            '<span style="flex:1;min-width:0;"><b style="font-size:14.5px;font-weight:600;">' + esc(p.label) + '</b>' + badge + '<div class="dim small">' + esc(p.cliHint) + '</div></span>' +
           '</label>';
         }).join("");
 
@@ -842,7 +882,7 @@
                 : 'Runs without API keys via Socratic Bridge on Mac or Windows (download above and double-click Start Socratic Review).') +
             '</div>' +
           '</div>' +
-          '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;opacity:.42;pointer-events:none;" aria-disabled="true">' +
+          '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;" aria-disabled="true">' +
             ai.PROVIDERS.map(function (p) {
               return '<button type="button" class="osr-btn" style="flex:1 1 90px;white-space:normal;" disabled>' + esc(p.label) + ' <span class="dim small">(Not set up)</span></button>';
             }).join("") +

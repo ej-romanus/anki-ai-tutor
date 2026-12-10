@@ -87,9 +87,15 @@
       [["setTimeout", "clearTimeout"], ["setInterval", "clearInterval"], ["requestAnimationFrame", "cancelAnimationFrame"]].forEach(function (pair) {
         var start = W[pair[0]], stop = W[pair[1]];
         if (!start || !stop) return;
-        W[pair[0]] = function () {
-          var id = start.apply(W, arguments);
-          if (live && fromPage()) live.timers.push([stop, id]);
+        W[pair[0]] = function (fn) {
+          var L = live && fromPage() ? live : null, args = arguments, rec = null;
+          // a one-off timer leaves the list once it has fired
+          if (L && pair[0] !== "setInterval" && typeof fn === "function") {
+            args = [].slice.call(arguments);
+            args[0] = function () { var i = L.timers.indexOf(rec); if (i >= 0) L.timers.splice(i, 1); return fn.apply(this, arguments); };
+          }
+          var id = start.apply(W, args);
+          if (L) L.timers.push(rec = [stop, id]);
           return id;
         };
       });

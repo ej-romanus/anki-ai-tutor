@@ -248,18 +248,13 @@
   // returns the title plain — we highlight client-side so it always tracks
   // the current input even when the server response races ahead.
   function highlight(text, q) {
-    var s = escapeHtml(text);
-    if (!q) return s;
-    var tokens = String(q).trim().split(/\s+/).filter(Boolean);
+    // match on the plain text and escape each piece, so a token never
+    // lands inside an entity or an earlier <em>
+    var tokens = String(q || "").trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return escapeHtml(text);
     tokens.sort(function (a, b) { return b.length - a.length; });
-    for (var i = 0; i < tokens.length; i++) {
-      var t = tokens[i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (!t) continue;
-      try {
-        s = s.replace(new RegExp("(" + t + ")", "ig"), "<em>$1</em>");
-      } catch (e) {}
-    }
-    return s;
+    var re = new RegExp("(" + tokens.map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")", "ig");
+    return String(text || "").split(re).map(function (p, i) { return i % 2 ? "<em>" + escapeHtml(p) + "</em>" : escapeHtml(p); }).join("");
   }
 
   function renderResults(payload) {

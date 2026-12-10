@@ -216,7 +216,7 @@
             '<label class="osr-prof-custom" title="Your own colour"><input type="color" data-x="avc" value="' + hex(p.color || AV_COLORS[0]) + '"></label>' +
             (O.image("avatar") ? '<button type="button" class="osr-link" data-x="nophoto">Remove photo</button>' : "") + "</div>" +
         "</div></section>" +
-      '<section class="osr-card-panel"><h3>Your study life</h3><div class="osr-tiles">' +
+      '<section class="osr-card-panel"><h3>Your study life</h3><div class="osr-tiles osr-prof-tiles">' +
         tile(L.since ? new Date(L.since).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—", "studying since") +
         tile(L.reviews, "reviews in all") + tile(fmtHrs(L.ms), "time studying") + tile(L.learnt, "cards learnt") + tile(L.mature, "mature cards") +
         tile(L.cur, "day streak") + tile(L.best, "best streak") + tile(L.days, "days studied") +
@@ -256,7 +256,7 @@
     var s = settings(), L = look(), b = base(), cur = mode();
     var swatch = function (key, m) {
       var v = getVal(key, m), d = defaultOf(key, m, b);
-      return '<label class="osr-sw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
+      return '<label class="osr-csw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
     };
     var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">↺</button>'; };
     var html =
@@ -313,7 +313,7 @@
       $('[data-x="warn"]', body).textContent = msgs.length ? "Hard to read in " + m + " mode: " + msgs.join(" and ") + ". Try a darker or lighter text colour." : "";
     }
     warn();
-    $$(".osr-sw input", body).forEach(function (inp) {
+    $$(".osr-csw input", body).forEach(function (inp) {
       inp.oninput = function () { setVal(inp.dataset.k, inp.dataset.m, inp.value); inp.nextElementSibling.style.background = inp.value; inp.parentNode.classList.add("set"); changed(true); };
       inp.onchange = function () { setVal(inp.dataset.k, inp.dataset.m, inp.value); delete L.preset; changed(); warn(); remount(); };
     });

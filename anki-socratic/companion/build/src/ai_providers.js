@@ -173,8 +173,16 @@ function fetchWithTimeout(url, init, timeoutMs, externalSignal, authOpts) {
     if (externalSignal.aborted) ac.abort();
     else externalSignal.addEventListener("abort", onExt, { once: true });
   }
-  const timer = timeoutMs ? setTimeout(() => ac.abort(), timeoutMs) : null;
-  return bridgeFetch(url, Object.assign({}, init || {}, { signal: ac.signal }), authOpts).finally(() => {
+  let timedOut = false;
+  const timer = timeoutMs ? setTimeout(() => { timedOut = true; ac.abort(); }, timeoutMs) : null;
+  return bridgeFetch(url, Object.assign({}, init || {}, { signal: ac.signal }), authOpts).catch((err) => {
+    // Our own timeout is not the caller cancelling: report it as an error of
+    // its own, not an AbortError, which callers take as "the user stopped it".
+    if (timedOut && !(externalSignal && externalSignal.aborted)) {
+      throw { code: "timeout", message: "No answer within " + Math.round(timeoutMs / 1000) + " seconds. Try again." };
+    }
+    throw err;
+  }).finally(() => {
     if (timer) clearTimeout(timer);
     if (externalSignal) externalSignal.removeEventListener("abort", onExt);
   });
@@ -305,6 +313,8 @@ export function installAIProviders() {
       },
       (err) => {
         if (err && err.name === "AbortError") throw err;
+        // the bridge was reached but the AI took too long: an error, not "unreachable"
+        if (err && err.code === "timeout") throw err;
         const isNetworkErr = !err || !err.code || err.code !== "bridge_error";
         if (isNetworkErr && !(opts.signal && opts.signal.aborted) && app.win && app.win.OSRTabs && app.win.OSRTabs.aiHandoffDialog) {
           return app.win.OSRTabs.aiHandoffDialog(

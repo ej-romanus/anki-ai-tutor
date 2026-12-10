@@ -15,7 +15,7 @@
   function assetUrl(dir) { try { return new URL(O + dir, G.document.baseURI).href; } catch (e) { return dir; } }
 
   var DEF = {
-    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#757575", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
+    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#6b6b6b", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
     dark: { bg: "#171717", inset: "#2c2c2c", fg: "#e0e0e0", subtle: "#9e9e9e", border: "#424242", accent: "#0077c8", new: "#68a0d9", learn: "#d96868", review: "#68d98a" }
   };
   var MAP = { bg: "--bg", inset: "--canvas-inset", fg: "--fg", subtle: "--fg-subtle", border: "--border", accent: "--accent-color", new: "--new-count-bubble-bg", learn: "--learn-count-bubble-bg", review: "--review-count-bubble-bg" };
@@ -24,7 +24,7 @@
 
   // The user's Onigiri settings (from Anki when linked) or Onigiri's defaults.
   // Answer-button colours of the Things reviewer, per mode.
-  var EASE_DEF = { light: { again: "#c95a4b", hard: "#c69142", good: "#4a8f6b", easy: "#3f7fb2" }, dark: { again: "#e07466", hard: "#d4a35d", good: "#79b69b", easy: "#6fa9d8" } };
+  var EASE_DEF = { light: { again: "#a63a2b", hard: "#82590f", good: "#2a6646", easy: "#285e8e" }, dark: { again: "#ee8577", hard: "#d4a35d", good: "#79b69b", easy: "#6fa9d8" } };
   var FONTS = {
     poppins: '"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
@@ -131,7 +131,7 @@
     var eDark = ez("dark"), eLight = ez("light"), extra = "";
     if (eDark) extra += ':root,:root[data-rf-theme="dark"],:root.night-mode{' + eDark + "}" + '@media (prefers-color-scheme:dark){:root:not([data-rf-theme="light"]){' + eDark + "}}";
     if (eLight) extra += ':root[data-rf-theme="light"]{' + eLight + "}" + '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + eLight + "}}";
-    if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important}";
+    if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important;--osr-ui-font:" + FONTS[c.font] + "}";
     return "html:not(.osr-ready) body{opacity:0}html.osr-ready body{transition:opacity .2s ease-out}" + extra +
       ":root,.night-mode,body{--rf-accent:" + accent + ";" + decl.join("") + "}" +
       ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
@@ -233,7 +233,9 @@
     if (!pts.length) pts = [[L, B], [R, B]];
     var line = pts.map(function (p, i) { return (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ");
     var area = line + " L" + pts[pts.length - 1][0].toFixed(1) + "," + B.toFixed(1) + " L" + pts[0][0].toFixed(1) + "," + B.toFixed(1) + " Z";
-    function sd(idx) { var d = dateOf(idx, t); return MONTHS[d.getMonth()] + " " + d.getDate(); }
+    // A year back starts in the same month it ends: the first label says
+    // which year, the last one says "Today".
+    function sd(idx) { var d = dateOf(idx, t); return idx === t ? "Today" : MONTHS[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== dateOf(t, t).getFullYear() ? ", " + d.getFullYear() : ""); }
     return '<section class="ba-review-chart" aria-label="Weekly review counts over the last ' + days + ' days">' +
       '<div class="ba-analytics-head"><span>Weekly reviews</span><strong>' + total.toLocaleString() + "<small> total</small></strong></div>" +
       '<svg class="ba-review-chart-svg" viewBox="0 0 640 150" preserveAspectRatio="none" aria-hidden="true">' +
@@ -265,8 +267,8 @@
       '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'edit\')" title="Edit card (E)" aria-label="Edit card">' + EDIT_SVG + "</button>" +
       '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'more\')" title="More options (M)" aria-label="More options">' + MORE_SVG + "</button></div></header>";
   }
-  var EASE = '<div class="ba-rv-ease" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
-    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" onclick="pycmd(\'ease' + e + '\')" data-ease="' + e + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
+  var EASE = '<div class="ba-rv-ease" role="group" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
+    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" onclick="pycmd(\'ease' + e + '\')" data-ease="' + e + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
   }).join("") + "</div>";
 
   // ------------------------------------------------------------ specs

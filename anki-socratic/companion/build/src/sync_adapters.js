@@ -89,6 +89,191 @@ function collectMediaNames(changes) {
   return Array.from(names);
 }
 
+
+// Record a note Anki just added, at once rather than after the whole loop,
+// as applyPush would (the note and its cards get their Anki ids and the note
+// is no longer new). If a later note fails, a retry then won't add this one
+// again.
+function recordAddedNote(col, n, nid, cardMap) {
+  const note = col.note[n.id];
+  if (!note || !nid) return;
+  note.anki = nid;
+  delete note.dirty;
+  delete note.fdirty;
+  (col.cardsOf[note.id] || []).forEach((c) => {
+    const a = cardMap && cardMap[String(c.id)];
+    if (a) c.anki = a;
+  });
+  col.dirty.notes[note.k || 0] = 1;
+}
+
+// Keep what was recorded when a push stops part way, then rethrow.
+function saveAndRethrow(col, err) {
+  try { if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col); } catch {}
+  throw err;
+}
+
+const clampInt = (v, lo, hi, dflt) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt;
+};
+
+// AnkiConnect replies true / [true] when a card write worked; false or
+// [[false, message]] when it didn't.
+const cardWriteOk = (r) => r === true || r == null || (Array.isArray(r) && r[0] === true);
+
+// Send the app's card changes through AnkiConnect, as far as its actions
+// allow, mirroring the add-on's push (addon/sync.py):
+//   reviews        insertReviews (history only; ids already in Anki skipped)
+//   review states  setDueDate + setSpecificValueOfCard ivl/reps/lapses
+//   reset to new   forgetCards
+//   flags          setSpecificValueOfCard flags
+//   deck moves     changeDeck
+//   suspensions    suspend / unsuspend
+// Not sendable: learning and relearning steps (their due time and steps
+// left), and FSRS memory state (Anki works it out again from the history).
+// A card whose schedule can't be sent goes back with keepDirty, so it keeps
+// waiting here; its reviews that did reach Anki are marked sent.
+// Like the add-on, when Anki reviewed a card after the last pull and after
+// the app's first review of it, Anki's schedule is kept (a conflict).
+export async function pushCardsAnkiConnect(col, cards, ctx) {
+  const { invoke, lastPull, ankiNameOf, notePushRes } = ctx;
+  const progress = ctx.progress || (() => {});
+  const out = { sent: [], unsent: 0, reviews: 0, updated: 0, conflicts: [] };
+  if (!cards.length) return out;
+  progress("Sending card changes to Anki…");
+
+  // Anki's id for each card; new cards of notes Anki has are found by note and ord
+  const byNote = {};
+  const entries = [];
+  for (const c of cards) {
+    const lc = col.card[c.id];
+    if (!lc) continue; // deleted here since: nothing left to send
+    let aid = Number(c.anki || lc.anki || 0);
+    if (!aid) {
+      const ln = col.note[lc.nid];
+      const nid = Number(c.nid || (ln && ln.anki) || 0);
+      if (nid) {
+        if (!byNote[nid]) {
+          try {
+            const cids = await invoke("findCards", { query: "nid:" + nid });
+            byNote[nid] = cids && cids.length ? await invoke("cardsInfo", { cards: cids }) : [];
+          } catch { byNote[nid] = []; }
+        }
+        const hit = byNote[nid].find((ci) => Number(ci.ord) === Number(lc.ord));
+        if (hit) { aid = Number(hit.cardId); notePushRes.cardIds[String(c.id)] = aid; }
+      }
+    }
+    if (!aid) { out.unsent++; continue; }
+    entries.push({ c, lc, aid, ok: true, revOk: true, scheduled: false });
+  }
+
+  // Anki's view of each card: its state and its review history
+  const info = {}, hist = {};
+  for (let i = 0; i < entries.length; i += 200) {
+    const ids = entries.slice(i, i + 200).map((e) => e.aid);
+    const infos = await invoke("cardsInfo", { cards: ids });
+    (infos || []).forEach((ci) => { if (ci && ci.cardId) info[Number(ci.cardId)] = ci; });
+    try {
+      const h = await invoke("getReviewsOfCards", { cards: ids });
+      Object.keys(h || {}).forEach((k) => { hist[Number(k)] = h[k] || []; });
+    } catch {}
+  }
+
+  // 1. reviews
+  const rows = [];
+  for (const e of entries) {
+    if (!info[e.aid]) { e.ok = false; e.revOk = false; continue; } // gone from Anki
+    const have = new Set((hist[e.aid] || []).map((r) => Number(r.id)));
+    e.lastAnki = Math.max(0, ...(hist[e.aid] || []).map((r) => Number(r.id) || 0));
+    e.rows = (e.c.reviews || []).filter((r) => !have.has(Number(r.id))).map((r) => [
+      Number(r.id), e.aid, -1, clampInt(r.ease, 1, 4, 3), clampInt(r.ivl, -2147483648, 2147483647, 0),
+      clampInt(r.lastIvl, -2147483648, 2147483647, 0), 0, clampInt(r.time, 0, 60000, 0), clampInt(r.type, 0, 4, 0),
+    ]);
+    rows.push(...e.rows);
+  }
+  if (rows.length) {
+    progress("Sending reviews to Anki…");
+    try {
+      await invoke("insertReviews", { reviews: rows });
+    } catch {
+      // one bad card shouldn't hold back the rest
+      for (const e of entries) {
+        if (!e.rows || !e.rows.length) continue;
+        try { await invoke("insertReviews", { reviews: e.rows }); } catch { e.revOk = false; e.ok = false; }
+      }
+    }
+    entries.forEach((e) => { if (e.revOk && e.rows) out.reviews += e.rows.length; });
+  }
+
+  // 2. what each card needs
+  const forget = [], dueGroups = {}, meta = [], flags = [], moves = {}, sus = [], unsus = [];
+  for (const e of entries) {
+    if (!e.ok) continue;
+    const { c, lc, aid } = e;
+    const ci = info[aid];
+    const local = c.reviews || [];
+    const firstLocal = local.length ? Math.min(...local.map((r) => Number(r.id))) : 0;
+    const changedInAnki = lastPull && (Number(ci.mod || 0) > lastPull || e.lastAnki > lastPull * 1000);
+    if (changedInAnki && !c.new && e.lastAnki > firstLocal) {
+      out.conflicts.push({ card: aid, kept: "anki" });
+      e.conflict = true;
+      continue;
+    }
+    const st = c.state || {};
+    if ("reps" in st) {
+      // the app's whole schedule for this card
+      if (st.type === 0) {
+        if (Number(ci.type) !== 0) forget.push(e);
+      } else if (st.type === 2 && "dueDays" in st) {
+        const days = String(Math.max(0, Math.round(st.dueDays)));
+        (dueGroups[days] = dueGroups[days] || []).push(e);
+        meta.push(e);
+        e.scheduled = true;
+      } else e.partial = true; // learning steps: AnkiConnect can't set them
+    }
+    if ((c.flags || 0) !== Number(ci.flags || 0)) flags.push(e);
+    const home = col.deck[lc.odid || lc.did];
+    if (home && !home.dyn) {
+      const name = ankiNameOf(home);
+      if (name && String(ci.deckName || "").toLowerCase() !== name.toLowerCase()) (moves[name] = moves[name] || []).push(e);
+    }
+    if (st.queue === -1 && (Number(ci.queue) !== -1 || e.scheduled)) sus.push(e);
+    else if (st.queue != null && st.queue !== -1 && Number(ci.queue) === -1) unsus.push(e);
+  }
+  const fail = (list) => list.forEach((e) => { e.ok = false; });
+  const each = async (list, fn) => { for (const e of list) { try { if (!cardWriteOk(await fn(e))) e.ok = false; } catch { e.ok = false; } } };
+
+  if (forget.length) { try { await invoke("forgetCards", { cards: forget.map((e) => e.aid) }); } catch { fail(forget); } }
+  for (const days of Object.keys(dueGroups)) {
+    try { await invoke("setDueDate", { cards: dueGroups[days].map((e) => e.aid), days }); } catch { fail(dueGroups[days]); }
+  }
+  await each(meta.filter((e) => e.ok), (e) => invoke("setSpecificValueOfCard", {
+    card: e.aid, keys: ["ivl", "reps", "lapses"],
+    newValues: [Math.max(1, e.c.state.ivl || 1), e.c.state.reps || 0, e.c.state.lapses || 0], warning_check: true,
+  }));
+  await each(flags, (e) => invoke("setSpecificValueOfCard", { card: e.aid, keys: ["flags"], newValues: [clampInt(e.c.flags, 0, 7, 0)] }));
+  for (const name of Object.keys(moves)) {
+    try { await invoke("changeDeck", { cards: moves[name].map((e) => e.aid), deck: name }); } catch { fail(moves[name]); }
+  }
+  // last, so a new due date can't undo a suspension
+  if (sus.length) { try { await invoke("suspend", { cards: sus.map((e) => e.aid) }); } catch { fail(sus); } }
+  if (unsus.length) { try { await invoke("unsuspend", { cards: unsus.map((e) => e.aid) }); } catch { fail(unsus); } }
+
+  for (const e of entries) {
+    if (!e.revOk) { out.unsent++; continue; } // nothing of it reached Anki for sure: send it all again
+    const reviews = (e.c.reviews || []).map((r) => ({ id: r.id }));
+    if (!e.ok || e.partial) {
+      out.unsent++;
+      out.sent.push({ id: e.c.id, reviews, keepDirty: true });
+    } else {
+      out.sent.push({ id: e.c.id, reviews });
+      if (!e.conflict) out.updated++;
+    }
+  }
+  return out;
+}
+
 export const OSRAnkiConnect = {
   DEFAULT_URL: DEFAULT_ANKICONNECT_URL,
   invoke: ankiConnectInvoke,
@@ -132,32 +317,75 @@ export const OSRAnkiConnect = {
       deleted: 0,
       cardsUpdated: 0,
       pulledNotes: 0,
+      reviews: 0,
+      conflicts: [],
+      unsent: 0,
       ankiweb: "",
       droppedExample,
     };
 
-    // 1. Ensure decks exist
-    const existingDecks = await ankiConnectInvoke(url, "deckNamesAndIds");
+    // Only what Anki took is marked as sent (applyPush below); everything else
+    // stays waiting here, for the Anki add-on or a .colpkg sync to carry.
+    const sent = { decks: [], notesNew: [], notesEdit: [], cards: [], notesDelete: [], decksDelete: [], cardsDelete: [], modelsDelete: [], media: [] };
+    let unsent = 0;
+    const lastPull = Number((S.sync && S.sync.last) || 0);
+    const invoke = (action, params) => ankiConnectInvoke(url, action, params);
+
+    // 1. Decks: made here, or moved to another preset. AnkiConnect can't
+    // rename a deck or set its description.
+    const existingDecks = await invoke("deckNamesAndIds");
     const deckIdByLower = Object.create(null);
+    const ankiDeckName = Object.create(null);
     Object.keys(existingDecks || {}).forEach((name) => {
       deckIdByLower[name.toLowerCase()] = Number(existingDecks[name]);
+      ankiDeckName[Number(existingDecks[name])] = name;
     });
+    // A deck's name in Anki: its old name there while a rename waits here.
+    const ankiNameOf = (dk) => (dk && dk.anki && ankiDeckName[dk.anki]) || (dk && dk.name) || "Default";
+    const ankiPresetId = (ref) => {
+      const cf = (S.dconf || []).find((x) => x.anki === ref || x.id === ref);
+      if (cf && cf.anki) return Number(cf.anki);
+      return ref === 1 ? 1 : 0;
+    };
 
     const deckMap = {};
     for (const d of changes.decks || []) {
-      const low = String(d.name || "").toLowerCase();
-      let did = deckIdByLower[low];
-      if (!did) {
-        progress("Creating deck " + d.name + "…");
-        did = Number(await ankiConnectInvoke(url, "createDeck", { deck: d.name }));
-        deckIdByLower[low] = did;
-        summary.decksCreated++;
+      let ok = true;
+      let did = d.anki && ankiDeckName[d.anki] != null ? Number(d.anki) : 0;
+      if (did) {
+        if (ankiDeckName[did] !== d.name) ok = false;
+      } else {
+        const low = String(d.name || "").toLowerCase();
+        did = deckIdByLower[low];
+        if (!did) {
+          progress("Creating deck " + d.name + "…");
+          did = Number(await invoke("createDeck", { deck: d.name }));
+          deckIdByLower[low] = did;
+          summary.decksCreated++;
+        }
+        ankiDeckName[did] = d.name;
       }
       deckMap[String(d.id)] = did;
+      if (d.conf != null) {
+        const conf = ankiPresetId(d.conf);
+        if (!conf) ok = false; // a preset Anki doesn't have yet
+        else {
+          try {
+            if ((await invoke("setDeckConfigId", { decks: [ankiDeckName[did]], configId: conf })) === false) ok = false;
+          } catch { ok = false; }
+        }
+      }
+      if (d.desc != null) ok = false;
+      if (ok) sent.decks.push(d);
+      else {
+        unsent++;
+        const dk = col.deck[d.id];
+        if (dk && did) dk.anki = did; // made in Anki: found by id from now on
+      }
     }
 
     // 2. Ensure models exist for new notes
-    const existingModels = new Set(await ankiConnectInvoke(url, "modelNames"));
+    const existingModels = new Set(await invoke("modelNames"));
     const ensureModel = async (midKey, kind) => {
       const m =
         (midKey && S.models[midKey]) ||
@@ -167,7 +395,7 @@ export const OSRAnkiConnect = {
       const modelName = (m && m.name) || "Basic";
       if (!existingModels.has(modelName) && m) {
         progress("Creating note type " + modelName + "…");
-        await ankiConnectInvoke(url, "createModel", {
+        await invoke("createModel", {
           modelName,
           inOrderFields: m.fields || ["Front", "Back"],
           css: m.css || "",
@@ -190,7 +418,8 @@ export const OSRAnkiConnect = {
       for (const name of mediaList) {
         const b64 = await app.mediaData(name);
         if (!b64) continue;
-        await ankiConnectInvoke(url, "storeMediaFile", { filename: name, data: b64 });
+        await invoke("storeMediaFile", { filename: name, data: b64 });
+        sent.media.push(name);
         summary.mediaAdded++;
       }
     }
@@ -198,62 +427,82 @@ export const OSRAnkiConnect = {
     // 4. Push new notes
     const notePushRes = { decks: deckMap, notes: {}, cardIds: {}, presets: {}, models: {} };
     const newNotes = changes.notesNew || [];
-    for (let i = 0; i < newNotes.length; i++) {
-      const n = newNotes[i];
-      if (i % 5 === 0) progress("Adding notes to Anki… (" + (i + 1) + "/" + newNotes.length + ")");
-      const localNote = col.note[n.id];
-      const localCard = (col.cardsOf[n.id] || [])[0];
-      const deckObj = localCard ? col.deck[localCard.odid || localCard.did] : col.deck[n.did];
-      const deckName = (deckObj && deckObj.name) || "Default";
-      if (!deckIdByLower[deckName.toLowerCase()]) {
-        const did = Number(await ankiConnectInvoke(url, "createDeck", { deck: deckName }));
-        deckIdByLower[deckName.toLowerCase()] = did;
-        if (deckObj) deckMap[String(deckObj.id)] = did;
+    try {
+      for (let i = 0; i < newNotes.length; i++) {
+        const n = newNotes[i];
+        if (i % 5 === 0) progress("Adding notes to Anki… (" + (i + 1) + "/" + newNotes.length + ")");
+        const localNote = col.note[n.id];
+        const localCard = (col.cardsOf[n.id] || [])[0];
+        const deckObj = localCard ? col.deck[localCard.odid || localCard.did] : col.deck[n.did];
+        const deckName = ankiNameOf(deckObj);
+        if (!deckIdByLower[deckName.toLowerCase()]) {
+          const did = Number(await invoke("createDeck", { deck: deckName }));
+          deckIdByLower[deckName.toLowerCase()] = did;
+          ankiDeckName[did] = deckName;
+          if (deckObj) deckMap[String(deckObj.id)] = did;
+        }
+        const { modelName, model } = await ensureModel(localNote ? localNote.mid : n.modelKey, n.kind);
+        const fields = modelFieldsMap(model, n.f);
+        const nid = Number(
+          await invoke("addNote", {
+            note: {
+              deckName,
+              modelName,
+              fields,
+              tags: n.tags || [],
+              options: { allowDuplicate: true },
+            },
+          })
+        );
+        // Look up created card IDs so future edits/moves map cleanly
+        const cardMap = {};
+        try {
+          const createdCids = await invoke("findCards", { query: "nid:" + nid });
+          const cInfo = createdCids && createdCids.length ? await invoke("cardsInfo", { cards: createdCids }) : [];
+          const byOrd = {};
+          (cInfo || []).forEach((ci) => { byOrd[ci.ord] = Number(ci.cardId); });
+          (n.cards || []).forEach((c) => {
+            if (byOrd[c.ord]) cardMap[String(c.id)] = byOrd[c.ord];
+          });
+        } catch {}
+        notePushRes.notes[String(n.id)] = { nid, cards: cardMap };
+        recordAddedNote(col, n, nid, cardMap);
+        summary.notesNew++;
       }
-      const { modelName, model } = await ensureModel(localNote ? localNote.mid : n.modelKey, n.kind);
-      const fields = modelFieldsMap(model, n.f);
-      const nid = Number(
-        await ankiConnectInvoke(url, "addNote", {
-          note: {
-            deckName,
-            modelName,
-            fields,
-            tags: n.tags || [],
-            options: { allowDuplicate: true },
-          },
-        })
-      );
-      // Look up created card IDs so future edits/moves map cleanly
-      const cardMap = {};
-      try {
-        const createdCids = await ankiConnectInvoke(url, "findCards", { query: "nid:" + nid });
-        const cInfo = createdCids && createdCids.length
-          ? await ankiConnectInvoke(url, "cardsInfo", { cards: createdCids })
-          : [];
-        const byOrd = {};
-        (cInfo || []).forEach((ci) => { byOrd[ci.ord] = Number(ci.cardId); });
-        (n.cards || []).forEach((c) => {
-          if (byOrd[c.ord]) cardMap[String(c.id)] = byOrd[c.ord];
-        });
-      } catch {}
-      notePushRes.notes[String(n.id)] = { nid, cards: cardMap };
-      summary.notesNew++;
+    } catch (err) {
+      saveAndRethrow(col, err);
     }
 
-    // 5. Push edited notes
+    try {
+    // 5. Push edited notes (Anki's edit since the last pull wins, as with the add-on)
     const editedNotes = changes.notesEdit || [];
+    const ankiNoteMod = {};
+    if (lastPull && editedNotes.length) {
+      for (let i = 0; i < editedNotes.length; i += 200) {
+        try {
+          const infos = await invoke("notesInfo", { notes: editedNotes.slice(i, i + 200).map((x) => Number(x.anki)) });
+          (infos || []).forEach((ni) => { if (ni && ni.noteId) ankiNoteMod[ni.noteId] = Number(ni.mod || 0); });
+        } catch {}
+      }
+    }
     for (let i = 0; i < editedNotes.length; i++) {
       const ne = editedNotes[i];
       if (i % 5 === 0) progress("Updating edited notes… (" + (i + 1) + "/" + editedNotes.length + ")");
       const localNote = S.notes.find((x) => x.anki === ne.anki);
       const model = localNote && S.models[localNote.mid];
-      if (!model) continue;
+      if (!model) { unsent++; continue; }
+      const am = ankiNoteMod[Number(ne.anki)] || 0;
+      if (lastPull && am > lastPull && am > Number(ne.mod || 0)) {
+        summary.conflicts.push({ note: Number(ne.anki), kept: "anki" });
+        sent.notesEdit.push(ne); // settled: the pull brings Anki's version
+        continue;
+      }
       const fields = modelFieldsMap(model, ne.f);
-      await ankiConnectInvoke(url, "updateNoteFields", {
+      await invoke("updateNoteFields", {
         note: { id: Number(ne.anki), fields },
       });
       try {
-        await ankiConnectInvoke(url, "updateNoteTags", {
+        await invoke("updateNoteTags", {
           note: Number(ne.anki),
           tags: ne.tags || [],
         });
@@ -261,50 +510,57 @@ export const OSRAnkiConnect = {
         // Older AnkiConnect fallback: add tags if updateNoteTags isn't available
         if (ne.tags && ne.tags.length) {
           try {
-            await ankiConnectInvoke(url, "addTags", { notes: [Number(ne.anki)], tags: ne.tags.join(" ") });
+            await invoke("addTags", { notes: [Number(ne.anki)], tags: ne.tags.join(" ") });
           } catch {}
         }
       }
+      sent.notesEdit.push(ne);
       summary.notesEdit++;
     }
 
-    // 6. Push card suspend/unsuspend & deck moves for existing Anki cards
-    const toSuspend = [], toUnsuspend = [];
-    for (const c of changes.cards || []) {
-      if (!c.anki) continue;
-      if (c.state && c.state.queue === -1) toSuspend.push(Number(c.anki));
-      else if (c.state && c.state.queue >= 0) {
-        const lc = col.card[c.id];
-        if (lc && lc.wasSuspended) toUnsuspend.push(Number(c.anki));
-      }
-      summary.cardsUpdated++;
-    }
-    if (toSuspend.length) {
-      try { await ankiConnectInvoke(url, "suspend", { cards: toSuspend }); } catch {}
-    }
-    if (toUnsuspend.length) {
-      try { await ankiConnectInvoke(url, "unsuspend", { cards: toUnsuspend }); } catch {}
-    }
+    // 6. Cards: reviews, schedules, flags, deck moves, suspensions
+    const cardRes = await pushCardsAnkiConnect(col, changes.cards || [], {
+      invoke, progress, lastPull, ankiNameOf, notePushRes,
+    });
+    sent.cards = cardRes.sent;
+    unsent += cardRes.unsent;
+    summary.reviews += cardRes.reviews;
+    summary.cardsUpdated += cardRes.updated;
+    summary.conflicts.push(...cardRes.conflicts);
 
-    // 7. Push deletions
+    // 7. Deletions: notes and decks. AnkiConnect can't delete single cards or note types.
     if (changes.notesDelete && changes.notesDelete.length) {
       progress("Removing deleted notes…");
-      await ankiConnectInvoke(url, "deleteNotes", { notes: changes.notesDelete.map(Number) });
+      await invoke("deleteNotes", { notes: changes.notesDelete.map(Number) });
+      sent.notesDelete = changes.notesDelete.slice();
       summary.deleted += changes.notesDelete.length;
     }
+    if (changes.decksDelete && changes.decksDelete.length) {
+      const names = changes.decksDelete.map((id) => ankiDeckName[Number(id)]).filter((x) => x && x !== "Default");
+      try {
+        if (names.length) await invoke("deleteDecks", { decks: names, cardsToo: true });
+        sent.decksDelete = changes.decksDelete.slice(); // the rest are gone from Anki already
+        summary.deleted += names.length;
+      } catch { unsent += changes.decksDelete.length; }
+    }
+    unsent += (changes.cardsDelete || []).length + (changes.modelsDelete || []).length +
+      (changes.presets || []).length + (changes.retype || []).length +
+      (changes.models || []).filter((m) => S.models[m.key] && S.models[m.key].mdirty).length;
+    } catch (err) {
+      saveAndRethrow(col, err);
+    }
 
-    // Apply pushed state cleanly in Socratic Review
-    app.sync.applyPush(changes, notePushRes);
-    S.sync.deletedNotes = [];
-    S.sync.deletedDecks = [];
-    S.sync.deletedCards = [];
-    S.sync.deletedModels = [];
-    S.sync.mediaPending = [];
+    // Mark as sent only what Anki took
+    app.sync.applyPush(sent, notePushRes);
+    summary.unsent = unsent;
     col.touch();
 
     // 8. Optional pull from AnkiConnect if requested
     if (opts.pull) {
+      // "last" means "Anki's state is known up to here": only a pull moves it
+      const pullStarted = Math.floor(Date.now() / 1e3) - 2;
       summary.pulledNotes = await this.pullNotes(app, url, progress);
+      S.sync.last = pullStarted;
     }
 
     // 9. Trigger AnkiWeb sync via AnkiConnect!
@@ -318,7 +574,6 @@ export const OSRAnkiConnect = {
       }
     }
 
-    S.sync.last = Math.floor(Date.now() / 1e3) - 2;
     S.sync.lastAt = Date.now();
     col.reindex();
     if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
@@ -540,38 +795,44 @@ export const OSRAnkiMCP = {
 
     // 1. Add new notes via AnkiMCP add_note
     const newNotes = changes.notesNew || [];
-    for (let i = 0; i < newNotes.length; i++) {
-      const n = newNotes[i];
-      if (i % 3 === 0) progress("Sending new notes via AnkiMCP… (" + (i + 1) + "/" + newNotes.length + ")");
-      const localNote = col.note[n.id];
-      const localCard = (col.cardsOf[n.id] || [])[0];
-      const deckObj = localCard ? col.deck[localCard.odid || localCard.did] : col.deck[n.did];
-      const deckName = (deckObj && deckObj.name) || "Default";
-      const model =
-        (localNote && S.models[localNote.mid]) ||
-        (n.kind && OSRCore && OSRCore.NOTETYPES && OSRCore.NOTETYPES[n.kind]) ||
-        (OSRCore && OSRCore.NOTETYPES && OSRCore.NOTETYPES.basic);
-      const modelName = (model && model.name) || "Basic";
-      const fields = modelFieldsMap(model, n.f);
+    try {
+      for (let i = 0; i < newNotes.length; i++) {
+        const n = newNotes[i];
+        if (i % 3 === 0) progress("Sending new notes via AnkiMCP… (" + (i + 1) + "/" + newNotes.length + ")");
+        const localNote = col.note[n.id];
+        const localCard = (col.cardsOf[n.id] || [])[0];
+        const deckObj = localCard ? col.deck[localCard.odid || localCard.did] : col.deck[n.did];
+        const deckName = (deckObj && deckObj.name) || "Default";
+        const model =
+          (localNote && S.models[localNote.mid]) ||
+          (n.kind && OSRCore && OSRCore.NOTETYPES && OSRCore.NOTETYPES[n.kind]) ||
+          (OSRCore && OSRCore.NOTETYPES && OSRCore.NOTETYPES.basic);
+        const modelName = (model && model.name) || "Basic";
+        const fields = modelFieldsMap(model, n.f);
 
-      const res = await this.call(mcp, serverName, "add_note", {
-        deck: deckName,
-        deck_name: deckName,
-        model: modelName,
-        model_name: modelName,
-        fields,
-        tags: n.tags || [],
-      });
-      const nid = Number((res && (res.note_id || res.noteId || res.id)) || 0);
-      if (nid) {
-        notePushRes.notes[String(n.id)] = { nid, cards: {} };
+        const res = await this.call(mcp, serverName, "add_note", {
+          deck: deckName,
+          deck_name: deckName,
+          model: modelName,
+          model_name: modelName,
+          fields,
+          tags: n.tags || [],
+        });
+        const nid = Number((res && (res.note_id || res.noteId || res.id)) || 0);
+        if (nid) {
+          notePushRes.notes[String(n.id)] = { nid, cards: {} };
+          recordAddedNote(col, n, nid, {});
+        }
+        summary.notesNew++;
+        summary.pushed++;
       }
-      summary.notesNew++;
-      summary.pushed++;
+    } catch (err) {
+      saveAndRethrow(col, err);
     }
 
     // 2. Update edited notes via AnkiMCP update_note_fields
     const editedNotes = changes.notesEdit || [];
+    const sentEdits = [];
     for (let i = 0; i < editedNotes.length; i++) {
       const ne = editedNotes[i];
       if (i % 3 === 0) progress("Updating edited notes via AnkiMCP… (" + (i + 1) + "/" + editedNotes.length + ")");
@@ -579,20 +840,30 @@ export const OSRAnkiMCP = {
       const model = localNote && S.models[localNote.mid];
       if (!model) continue;
       const fields = modelFieldsMap(model, ne.f);
-      await this.call(mcp, serverName, "update_note_fields", {
-        note_id: Number(ne.anki),
-        noteId: Number(ne.anki),
-        fields,
-      });
+      try {
+        await this.call(mcp, serverName, "update_note_fields", {
+          note_id: Number(ne.anki),
+          noteId: Number(ne.anki),
+          fields,
+        });
+      } catch (err) {
+        saveAndRethrow(col, err);
+      }
+      sentEdits.push(ne);
       summary.notesEdit++;
       summary.pushed++;
     }
 
-    app.sync.applyPush(changes, notePushRes);
-    S.sync.deletedNotes = [];
-    S.sync.deletedDecks = [];
-    S.sync.deletedCards = [];
-    S.sync.deletedModels = [];
+    // AnkiMCP's tools add and edit notes only: reviews, schedules, card and
+    // deck changes and deletions stay waiting here for the Anki add-on or a
+    // .colpkg sync. Only the notes Anki took are marked as sent.
+    const notesNewLeft = newNotes.filter((n) => !notePushRes.notes[String(n.id)]).length;
+    summary.unsent = notesNewLeft + (editedNotes.length - sentEdits.length) + (changes.cards || []).length +
+      (changes.decks || []).length + (changes.presets || []).length + (changes.retype || []).length +
+      (changes.models || []).filter((m) => S.models[m.key] && S.models[m.key].mdirty).length +
+      (changes.notesDelete || []).length + (changes.decksDelete || []).length + (changes.cardsDelete || []).length +
+      (changes.modelsDelete || []).length;
+    app.sync.applyPush({ notesNew: [], notesEdit: sentEdits, cards: [] }, notePushRes);
     col.touch();
 
     // 3. Trigger AnkiWeb sync via AnkiMCP sync (supports async job_id polling!)
@@ -611,12 +882,20 @@ export const OSRAnkiMCP = {
       }
     }
 
-    S.sync.last = Math.floor(Date.now() / 1e3) - 2;
+    // No pull here, so "last" (Anki's state known up to) stays where it was
     S.sync.lastAt = Date.now();
     if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
     return summary;
   },
 };
+
+// What the sync report says about changes a method couldn't send; they stay
+// waiting here (and in the pending count) until a sync that can carry them.
+export function unsentNote(n, via) {
+  if (!n) return "";
+  return n.toLocaleString() + " change" + (n === 1 ? "" : "s") + " couldn\u2019t be sent via " + via +
+    " \u2014 use the Anki add-on or .colpkg sync";
+}
 
 // ---- Patch OSRSync.prototype to seamlessly support host:anki, AnkiMCP, AND AnkiConnect ----
 export function installSyncAdapters() {
@@ -755,8 +1034,10 @@ export function installSyncAdapters() {
     opts = opts || {};
     const mode = this.mode();
 
-    // If user chose .colpkg file sync, open the .colpkg sync dialog directly!
-    if (mode === "colpkg" || (!opts.quiet && self.state !== "on" && self.backend === "colpkg")) {
+    // .colpkg sync needs the user to pick a file: open its dialog, but never
+    // for a quiet (automatic, e.g. start-up) sync, which has nothing to do here.
+    if (mode === "colpkg" && opts.quiet) return Promise.resolve(null);
+    if (!opts.quiet && (mode === "colpkg" || (self.state !== "on" && self.backend === "colpkg"))) {
       if (self.app && self.app.win && self.app.win.OSRTabs && self.app.win.OSRTabs.colpkgSyncDialog) {
         self.app.win.OSRTabs.colpkgSyncDialog();
         return Promise.resolve(null);
@@ -782,7 +1063,10 @@ export function installSyncAdapters() {
           (sum) => {
             finishBusy();
             return {
-              push: { pushed: sum.notesNew + sum.notesEdit, reviews: 0, conflicts: [], notesNew: sum.notesNew, notesEdit: sum.notesEdit },
+              push: {
+                pushed: sum.notesNew + sum.notesEdit + sum.cardsUpdated, reviews: sum.reviews, conflicts: sum.conflicts,
+                notesNew: sum.notesNew, notesEdit: sum.notesEdit, unsent: sum.unsent, unsentNote: unsentNote(sum.unsent, "AnkiConnect"),
+              },
               ankiweb: sum.ankiweb,
               droppedExample: sum.droppedExample,
             };
@@ -801,7 +1085,10 @@ export function installSyncAdapters() {
           (sum) => {
             finishBusy();
             return {
-              push: { pushed: sum.pushed, reviews: 0, conflicts: [], notesNew: sum.notesNew, notesEdit: sum.notesEdit },
+              push: {
+                pushed: sum.pushed, reviews: 0, conflicts: [], notesNew: sum.notesNew, notesEdit: sum.notesEdit,
+                unsent: sum.unsent, unsentNote: unsentNote(sum.unsent, "AnkiMCP"),
+              },
               ankiweb: sum.ankiweb,
             };
           },
@@ -841,3 +1128,4 @@ export function installSyncAdapters() {
 globalThis.OSRAnkiConnect = OSRAnkiConnect;
 globalThis.OSRAnkiMCP = OSRAnkiMCP;
 globalThis.OSRInstallSyncAdapters = installSyncAdapters;
+globalThis.OSRSyncUnsentNote = unsentNote;
