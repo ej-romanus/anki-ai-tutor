@@ -40,7 +40,8 @@
   }
   function scriptsFor(host, spec) {
     var bundle = host.bundle && host.bundle(spec.page);
-    return bundle ? [bundle] : ["oni/localization.js"].concat(spec.js);
+    // a page's bundle is one file, or several to load in order (shared ones first)
+    return bundle ? [].concat(bundle) : ["oni/localization.js"].concat(spec.js);
   }
   function styleEl(D, text, id) { var st = D.createElement("style"); st.textContent = text; if (id) st.id = id; return st; }
   function linkEl(D, href) { var l = D.createElement("link"); l.rel = "stylesheet"; l.href = href; return l; }
@@ -155,7 +156,7 @@
       var pre = function (href, as) { var l = D.createElement("link"); l.rel = "preload"; l.href = href; l.as = as; if (as === "font") l.crossOrigin = "anonymous"; D.head.appendChild(l); };
       warm.css.forEach(function (h) { pre(h, "style"); });
       var wb = host.bundle && host.bundle(warm.page);
-      (wb ? [wb] : warm.js).forEach(function (h) { pre(h, "script"); });
+      (wb ? [].concat(wb) : warm.js).forEach(function (h) { pre(h, "script"); });
       (warm.fonts || []).forEach(function (h) { pre(h, "font"); });
     }
     host.whenSpec(W, build);
