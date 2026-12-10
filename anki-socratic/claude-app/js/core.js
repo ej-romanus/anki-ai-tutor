@@ -505,9 +505,10 @@
   function render(m, tmpl, note, ord, ctx) {
     var fmap = {};
     m.fields.forEach(function (n, i) { fmap[n] = note.f[i] || ""; });
-    fmap.Tags = (note.tags || []).join(" ");
-    fmap.Deck = ctx.deck || ""; fmap.Subdeck = (ctx.deck || "").split("::").pop();
-    fmap.Type = m.name; fmap.Card = (m.tmpls[ord] || m.tmpls[0]).name;
+    // names and tags are text, not HTML (as {{text:}} gives them)
+    fmap.Tags = esc((note.tags || []).join(" "));
+    fmap.Deck = esc(ctx.deck || ""); fmap.Subdeck = esc((ctx.deck || "").split("::").pop());
+    fmap.Type = esc(m.name); fmap.Card = esc((m.tmpls[ord] || m.tmpls[0]).name);
     fmap.CardFlag = ctx.flag ? "flag" + ctx.flag : "";
     if (ctx.front != null) fmap.FrontSide = String(ctx.front).replace(/<input[^>]*id="typeans"[^>]*>/, "");
     function has(name) {
@@ -553,14 +554,116 @@
     });
     return tmpl;
   }
-  // keep: a template's scripts and handlers stay, for the reviewer to run
-  // as Anki does
+  // ------------------------------------------------------------ cleaning
+  // Card and field HTML comes from synced and imported decks, and runs in
+  // this app's own origin: unless the user lets note types run their code,
+  // it goes through a parse with a strict allowlist. The browser parses it
+  // (inertly, in a <template>), so entities and odd spellings are decoded
+  // before any check, then only known tags, attributes and URL schemes are
+  // written back out.
+  var SAFE_TAGS = ("a abbr address article aside audio b bdi bdo big blockquote br button canvas caption center cite code col colgroup " +
+    "dd del details dfn div dl dt em figcaption figure font footer h1 h2 h3 h4 h5 h6 header hr i img input ins kbd label li main mark nav " +
+    "ol p pre q rb rp rt rtc ruby s samp section small source span strike strong style sub summary sup table tbody td tfoot th thead " +
+    "time tr track tt u ul var video wbr").split(" ");
+  // dropped with everything inside them
+  var DROP_TAGS = ("script noscript template iframe frame frameset object embed applet param base basefont link meta title head " +
+    "svg math xmp plaintext noembed noframes textarea select option optgroup datalist output portal slot dialog").split(" ");
+  var SAFE_ATTRS = ("class id style title alt dir lang width height align valign colspan rowspan span start reversed type open " +
+    "border cellpadding cellspacing bgcolor nowrap color face size controls loop muted preload poster src href target role hidden " +
+    "placeholder autocomplete autocapitalize autocorrect spellcheck label kind srclang datetime").split(" ");
+  var URL_ATTRS = { src: 1, href: 1, poster: 1 };
+  function urlScheme(v) {
+    var t = String(v).replace(/[\u0000-\u0020\u007f-\u00a0\u1680\u2000-\u200f\u2028\u2029\u202f\u205f\u3000\ufeff]+/g, "").toLowerCase();
+    var m = /^([a-z][a-z0-9+.\-]*):/.exec(t);
+    return { scheme: m ? m[1] : "", t: t };
+  }
+  // A link or media URL: http(s), blob:, data: media for media, or a
+  // relative name (Anki's media files). Checked on the parsed value, so
+  // entities and spaces can't hide a javascript: scheme.
+  function safeUrl(v, attr) {
+    var u = urlScheme(v), s = u.scheme;
+    if (!s || s === "http" || s === "https" || s === "blob") return true;
+    if (s === "mailto" || s === "tel") return attr === "href";
+    if (s === "data") return attr !== "href" && /^data:(image|audio|video)\//.test(u.t);
+    return false;
+  }
+  function cssUrlOk(u) { var s = urlScheme(u.replace(/^\s*["']?|["']?\s*$/g, "")).scheme; return !s || /^(https?|data|blob)$/.test(s); }
+  // CSS that could run code or pull in other sheets: expression(),
+  // script URLs, behaviors and bindings, @import. Escapes and comments are
+  // undone before the check; what can't be fixed in place is dropped whole.
+  function cssDecoded(css) {
+    return String(css).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\\([0-9a-f]{1,6})\s?/gi, function (a, h) { var n = parseInt(h, 16); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ""; }).replace(/\\([\s\S])/g, "$1");
+  }
+  function cssBad(css) {
+    var d = cssDecoded(css), bad = false;
+    if (/expression\s*\(|@import|behavior\s*:|-moz-binding|<\/style|(java|vb|live)script\s*:/i.test(d)) return true;
+    d.replace(/url\s*\(([^)]*)\)/gi, function (a, u) { if (!cssUrlOk(u)) bad = true; });
+    return bad;
+  }
+  function cleanCss(css) {
+    css = String(css);
+    if (!cssBad(css)) return css;
+    var out = css.replace(/@import[^;]*;?/gi, "").replace(/expression\s*\(/gi, "(").replace(/(behavior|-moz-binding)\s*:/gi, "x-$1:")
+      .replace(/url\s*\(([^)]*)\)/gi, function (a, u) { return cssUrlOk(u) ? a : "none"; });
+    return cssBad(out) ? "" : out;
+  }
+  function cleanAttr(el, tag, a) {
+    var name = a.name.toLowerCase(), v = a.value;
+    if (/^on/.test(name)) return false;
+    if (/^data-[a-z0-9_.\-]+$/.test(name) || /^aria-[a-z]+$/.test(name)) return true;
+    if (SAFE_ATTRS.indexOf(name) < 0) return false;
+    if (URL_ATTRS[name]) return (name !== "href" || tag === "a") && safeUrl(v, name);
+    if (name === "style") { var c = cleanCss(v); if (c !== v) { if (c) el.setAttribute("style", c); return !!c; } return true; }
+    if (name === "target") return /^_(blank|self)$/i.test(v);
+    return true;
+  }
+  function scrub(node) {
+    var kids = Array.prototype.slice.call(node.childNodes);
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      if (k.nodeType === 3) continue;
+      if (k.nodeType !== 1) { node.removeChild(k); continue; }
+      var tag = k.localName;
+      if (k.namespaceURI !== "http://www.w3.org/1999/xhtml" || DROP_TAGS.indexOf(tag) >= 0 || (tag === "input" && (k.getAttribute("type") || "text").toLowerCase() !== "text")) { node.removeChild(k); continue; }
+      if (SAFE_TAGS.indexOf(tag) < 0) {
+        // unknown or unsafe wrapper (form, custom elements, o:p, ...): keep what's inside
+        scrub(k);
+        while (k.firstChild) node.insertBefore(k.firstChild, k);
+        node.removeChild(k);
+        continue;
+      }
+      Array.prototype.slice.call(k.attributes).forEach(function (a) { if (!cleanAttr(k, tag, a)) k.removeAttribute(a.name); });
+      if (tag === "button") k.setAttribute("type", "button");
+      if (tag === "a" && k.hasAttribute("target")) k.setAttribute("rel", "noopener noreferrer");
+      if (tag === "style") {
+        var css = cleanCss(k.textContent);
+        while (k.firstChild) k.removeChild(k.firstChild);
+        if (css) k.appendChild(k.ownerDocument.createTextNode(css));
+        continue;
+      }
+      scrub(k);
+    }
+  }
+  var tplDoc = null;
+  function sanitize(html) {
+    html = String(html == null ? "" : html);
+    if (html.indexOf("<") < 0) return html;
+    var doc = G.document;
+    if (!doc || !doc.createElement) return esc(stripHtml(html));
+    // an inert document: nothing in it loads or runs while it's cleaned
+    if (!tplDoc) tplDoc = doc.implementation.createHTMLDocument("");
+    var t = tplDoc.createElement("template");
+    t.innerHTML = html;
+    scrub(t.content);
+    return t.innerHTML;
+  }
+  // keep: the user lets note types run their scripts and handlers, as Anki does
   function clean(html, keep) {
     if (keep) return String(html);
-    return String(html).replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, function (m) {
-      return /onclick="this\.style\.display='none'/.test(m) ? m : "";
-    }).replace(/javascript:/gi, "");
+    return sanitize(html);
   }
+  // HTML as text only: what's read aloud or shown in a list
+  function textOnly(h) { return String(h).replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ""); }
   P.tmplFor = function (c, note) { var m = this.d.models[(note || this.note[c.nid]).mid]; return m.cloze ? m.tmpls[0] : (m.tmpls[c.ord] || m.tmpls[0]); };
   // opts.typed: what was typed into a {{type:}} box on the front.
   P.renderCard = function (c, opts) {
@@ -570,10 +673,15 @@
     var q = render(m, t.q, note, c.ord, Object.assign({ answer: false }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, typed: opts.typed }, base));
     var css = "<style>" + BASE_CSS + (m.css || "") + "</style>";
-    var plain = function (h) { return stripHtml(clean(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
+    var plain = function (h) { return stripHtml(textOnly(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
     var qt = plain(q), at = plain(a.replace(q, ""));
     q = steps(q, false); a = steps(a, true);
-    return { q: css + clean(q, opts.scripts), a: css + clean(a, opts.scripts), qText: qt, aText: at };
+    // cleaned when read: lists and sorting only want the text
+    var out = { qText: qt, aText: at }, memo = {};
+    [["q", q], ["a", a]].forEach(function (p) {
+      Object.defineProperty(out, p[0], { enumerable: true, configurable: true, get: function () { return p[0] in memo ? memo[p[0]] : (memo[p[0]] = css + clean(p[1], opts.scripts)); } });
+    });
+    return out;
   };
 
   // The answer side with each field in a span Onigiri's inline editor can edit.
@@ -1087,5 +1195,5 @@
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,
-    typeCompare: typeCompare, clean: clean, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
+    typeCompare: typeCompare, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
 })(typeof window !== "undefined" ? window : globalThis);
