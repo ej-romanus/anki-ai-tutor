@@ -476,6 +476,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .osr-actions .osr-btn { flex: 1 1 auto; }
   /* dialogs become sheets */
   .osr-modal { align-items: flex-end !important; }
+  /* a sheet sits flush on the bottom edge, full width */
+  .osr-modal:not(.osr-center), .osr-modal-out:not(.osr-center) { padding: 0; }
   .osr-dialog, .osr-dialog.wide { width: 100% !important; max-width: none !important; max-height: 88vh; overflow: auto; border-radius: 16px 16px 0 0 !important; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important; box-sizing: border-box; }
   .osr-menu { max-width: calc(100vw - 16px); }
   .osr-toast { left: 12px !important; right: 12px !important; transform: none !important; bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
@@ -785,3 +787,19 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
 .osr-leech td.num { white-space: nowrap; width: 1%; }
 .osr-stats > .osr-late { animation: osr-rise .32s cubic-bezier(.2,.8,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .osr-stats > .osr-late { animation-name: osr-fade; animation-duration: .12s; } }
+
+/* ---------- touch screens: 44px hit areas, no keyboard hints */
+@media (hover: none), (pointer: coarse) {
+  /* Each small control keeps its look; an invisible layer around it
+     takes the tap. */
+  .ba-rv-back, .ba-rv-icon-btn, .osr-tt-send, .ad-list-gear, .ba-side-tasks-add-btn, .osr-icon-btn { position: relative; }
+  .ba-rv-back::after, .ba-rv-icon-btn::after, .osr-tt-send::after, .ad-list-gear::after, .ba-side-tasks-add-btn::after, .osr-icon-btn::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+  .osr-sidebar-note .osr-link { display: inline-block; padding: 12px 6px; margin: -12px -6px; }
+  /* the deck name truncates itself; the header's left side must not clip
+     the back button's hit area */
+  .ba-rv-head-left { overflow: visible !important; }
+  /* Keyboard shortcuts mean nothing without a keyboard. */
+  .ba-cmdk-hint, .ba-cmdk-foot, .ba-cmdk-meta .ba-cmdk-kbd, .osr-more kbd, .osr-more .om-k, .osr-tt-kbd { display: none !important; }
+}
