@@ -28,6 +28,7 @@
     changed: function () { clearTimeout(this._ch); var self = this; this._ch = setTimeout(function () { self.refreshChrome(); }, 60); }
   };
   G.OSR = app;
+  G.OSRHostWin = G; // screens reach the app through this, framed or not
   app.K = K; app.esc = esc; app.MODELS = MODELS;
 
   // ------------------------------------------------------------ boot
@@ -76,7 +77,8 @@
   }
 
   app.boot = function () {
-    warmFrame();
+    app.inline = framesBlocked();
+    if (!app.inline) warmFrame();
     // say what it's waiting for if the account is slow to answer
     setTimeout(function () { var m = document.getElementById("bootmsg"), bt = document.getElementById("boot"); if (m && bt && !bt.hidden && /^Opening/.test(m.textContent)) m.textContent = "Getting your collection from your Claude account…"; }, 3500);
     Store.S.onStatus = function () { app.changed(); };
@@ -90,7 +92,7 @@
     }).then(function (r) {
       loaded = r;
       if (r.mode === "db" && r.data && typeof r.data === "object") {
-        var was = app.win;
+        var was = app.mounts || 0;
         setCol(new K.Col(r.data)); app.go("home");
         if (late) toastSoon("Your collection has loaded from your Claude account.", was);
         return;
@@ -124,10 +126,10 @@
     });
   };
   // A toast lives in the page, so wait for the page that's opening.
-  // Pass the page being replaced, if any, so the toast isn't shown on it.
-  function toastSoon(msg, old) {
+  // Pass app.mounts to wait for the screen after the one showing now.
+  function toastSoon(msg, after) {
     var tries = 0;
-    (function show() { var w = app.win; if (w && w !== old && w.OSRTabs && w.document.readyState === "complete") app.toast(msg); else if (tries++ < 50) setTimeout(show, 100); })();
+    (function show() { var w = app.win; if (w && (after == null || app.mounts > after) && w.OSRTabs && w.document.readyState === "complete") app.toast(msg); else if (tries++ < 50) setTimeout(show, 100); })();
   }
   // Changes a sync run elsewhere left in the account (cloud/README.md).
   function applyInbox(map) {
@@ -199,6 +201,17 @@
     f.src = "view.html";
     host.appendChild(f);
   }
+  // Some Claude viewers run the app with an opaque origin (a sandbox without
+  // same-origin): its frames can't reach it, so screens open in its own page.
+  function framesBlocked() {
+    if (G.OSR_INLINE) return true;
+    try { if (G.origin === "null") return true; } catch (e) {}
+    var f = document.createElement("iframe"), blocked;
+    f.style.display = "none"; document.body.appendChild(f);
+    try { blocked = !f.contentWindow || !f.contentWindow.document; } catch (e) { blocked = true; }
+    f.remove();
+    return blocked;
+  }
   app.warmAssets = function () { return Pg.warm; };
   // the published build's one-file scripts for each kind of page (build.mjs)
   app.bundle = function (page) { return (G.OSRBundles || {})[page] || null; };
@@ -208,26 +221,28 @@
   };
   // Two frames, so a new screen is built out of sight and shown when ready.
   function swap(spec) {
+    if (app.inline) return G.OSRView.show(spec, app);
     if (app.warmFrame) {
       var f = app.warmFrame, wt = app.specWaiter;
       app.warmFrame = null; app.pendingSpec = spec; app.pendingFrame = f;
       if (wt && wt.win.frameElement === f) { app.specWaiter = null; wt.cb(spec); }
       return;
     }
-    var host = document.getElementById("views");
     var next = document.createElement("iframe");
     next.className = "view"; next.title = "Socratic Review";
     next.setAttribute("aria-hidden", "true");
     app.pendingSpec = spec; app.pendingFrame = next;
     next.src = "view.html";
-    host.appendChild(next);
+    document.getElementById("views").appendChild(next);
   }
   app.spec = function (win) { return win.frameElement === app.pendingFrame ? app.pendingSpec : app.pendingSpec; };
   app.mounted = function (w, page, args) {
     var frame = w.frameElement;
-    Array.prototype.slice.call(document.querySelectorAll("#views iframe")).forEach(function (f) { if (f !== frame) f.remove(); });
-    frame.removeAttribute("aria-hidden"); frame.classList.add("on");
-    app.win = w;
+    if (frame) {
+      Array.prototype.slice.call(document.querySelectorAll("#views iframe")).forEach(function (f) { if (f !== frame) f.remove(); });
+      frame.removeAttribute("aria-hidden"); frame.classList.add("on");
+    }
+    app.win = w; app.mounts = (app.mounts || 0) + 1;
     document.getElementById("boot").hidden = true;
     try { w.focus(); } catch (e) {}
     if (w.OSRTabs) w.OSRTabs.mount(page, args || {});

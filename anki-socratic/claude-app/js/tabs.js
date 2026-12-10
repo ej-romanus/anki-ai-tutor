@@ -3,7 +3,7 @@
    tutor, More menu, dialogs and keyboard shortcuts. Runs inside a view. */
 (function (W) {
   "use strict";
-  var O = W.parent.OSR; if (!O) return;
+  var O = (W.OSRHostWin || W.parent).OSR; if (!O) return;
   var K = O.K, esc = K.esc, D = W.document;
   var col = function () { return O.col; };
   var T = {};
@@ -89,7 +89,7 @@
   // Save a file through the artifact's downloads capability; text that
   // can't be saved is offered to copy instead.
   function saveFile(name, data, onDone) {
-    var use = W.parent.claudeUse ? W.parent.claudeUse("downloads") : Promise.resolve(null);
+    var use = (W.OSRHostWin || W.parent).claudeUse ? (W.OSRHostWin || W.parent).claudeUse("downloads") : Promise.resolve(null);
     return use.then(function (dl) {
       if (!dl) throw { code: "unavailable" };
       return dl.save({ filename: name, data: data }).then(function () { T.toast("Saved " + name + "."); if (onDone) onDone(true); });
@@ -509,7 +509,7 @@
     var nids = {}; c.d.cards.forEach(function (x) { if (!ids || ids[x.odid || x.did]) nids[x.nid] = 1; });
     var notes = c.d.notes.filter(function (n) { return nids[n.id] && !n.example; });
     var fresh = notes.filter(function (n) { return !n.anki; }).length, fromAnki = notes.length - fresh;
-    var A = W.parent.OSRApkg;
+    var A = (W.OSRHostWin || W.parent).OSRApkg;
     var d = modal("<h2>Export “" + esc(dk.name) + "”</h2><p>" + plural(notes.length, "note") + (fromAnki ? " (" + plural(fresh, "new note") + " made here, " + fromAnki + " from Anki)" : "") + '.</p><div class="osr-choices">' +
       (A ? '<label><input type="radio" name="ex" value="apkg" checked> Anki deck package (.apkg) for AnkiMobile, AnkiDroid or Anki</label>' : "") +
       '<div class="osr-sub" data-x="apkgopts">' +

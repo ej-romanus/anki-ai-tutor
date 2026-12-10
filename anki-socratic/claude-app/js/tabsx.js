@@ -4,7 +4,7 @@
    the full deck options page with the FSRS optimizer and helper tools. */
 (function (W) {
   "use strict";
-  var O = W.parent.OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
+  var O = (W.OSRHostWin || W.parent).OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, closeModal = H.closeModal, ask = H.ask, menu = H.menu, save = H.save, TABS = H.TABS;
   var col = function () { return O.col; };
