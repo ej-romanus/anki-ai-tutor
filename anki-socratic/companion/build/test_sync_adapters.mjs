@@ -1,0 +1,221 @@
+import fs from "fs";
+import path from "path";
+import vm from "vm";
+import esbuild from "esbuild";
+import { fileURLToPath, pathToFileURL } from "url";
+
+// AnkiConnect sync against a mock AnkiConnect: only what Anki took is marked
+// as sent; reviews, schedules, flags, deck moves, suspensions and deletions go
+// through AnkiConnect's actions; the rest stays waiting.
+//   OSR_APP_DIR  built app (default build/out/app: run build.mjs first)
+//   run: NODE_PATH=node_modules node test_sync_adapters.mjs
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SCRATCH = path.join(HERE, "out", "test");
+fs.mkdirSync(SCRATCH, { recursive: true });
+
+const bundlePath = path.join(process.env.OSR_APP_DIR || path.join(HERE, "out", "app"), "js/app.bundle.js");
+if (!fs.existsSync(bundlePath)) throw new Error("No " + bundlePath + ": run build.mjs first, or set OSR_APP_DIR");
+const bundleSrc = fs.readFileSync(bundlePath, "utf8");
+const syncEnds = [...bundleSrc.matchAll(/\.OSRSync=\w+\}\)?\(window\);?/g)];
+if (syncEnds.length !== 1) throw new Error("Couldn't find the end of OSRSync in app.bundle.js");
+globalThis.window = globalThis;
+globalThis.OSR_NO_AUTOSYNC = true;
+globalThis.document = { documentElement: { dataset: {}, classList: { add() {}, remove() {} } }, addEventListener() {} };
+globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
+vm.runInThisContext(bundleSrc.slice(0, syncEnds[0].index + syncEnds[0][0].length));
+delete globalThis.OSRStore; // no saving in this test
+
+const adaptersBundle = path.join(SCRATCH, "sync_adapters.test.mjs");
+await esbuild.build({
+  entryPoints: [path.join(HERE, "src/sync_adapters.js")],
+  outfile: adaptersBundle, bundle: true, format: "esm", platform: "browser", target: ["es2020"], logLevel: "error",
+});
+const { OSRAnkiConnect, unsentNote } = await import(pathToFileURL(adaptersBundle).href);
+
+// ---- a small AnkiConnect ----
+function mockAnki() {
+  const A = { decks: { Default: 1 }, notes: {}, cards: {}, revlog: {}, calls: [], fail: {}, nextId: 1600000000000 };
+  const card = (id) => A.cards[id];
+  const handlers = {
+    version: () => 6,
+    deckNamesAndIds: () => ({ ...A.decks }),
+    createDeck: ({ deck }) => (A.decks[deck] = A.decks[deck] || ++A.nextId),
+    setDeckConfigId: () => true,
+    modelNames: () => ["Basic"],
+    createModel: () => ({}),
+    storeMediaFile: ({ filename }) => filename,
+    addNote: ({ note }) => {
+      const nid = ++A.nextId, cid = ++A.nextId;
+      A.notes[nid] = { noteId: nid, mod: 1, fields: note.fields };
+      A.cards[cid] = { cardId: cid, note: nid, ord: 0, deckName: note.deckName, type: 0, queue: 0, due: 1, interval: 0, reps: 0, lapses: 0, flags: 0, mod: 1 };
+      return nid;
+    },
+    findCards: ({ query }) => Object.values(A.cards).filter((c) => "nid:" + c.note === query).map((c) => c.cardId),
+    cardsInfo: ({ cards }) => cards.map((id) => (card(id) ? { ...card(id) } : {})),
+    notesInfo: ({ notes }) => notes.map((id) => A.notes[id] || {}),
+    updateNoteFields: () => null,
+    updateNoteTags: () => null,
+    getReviewsOfCards: ({ cards }) => Object.fromEntries(cards.map((id) => [String(id), (A.revlog[id] || []).map((r) => ({ id: r[0] }))])),
+    insertReviews: ({ reviews }) => {
+      for (const r of reviews) if (Object.values(A.revlog).some((l) => l.some((x) => x[0] === r[0]))) throw new Error("review id " + r[0] + " exists");
+      for (const r of reviews) (A.revlog[r[1]] = A.revlog[r[1]] || []).push(r);
+      return null;
+    },
+    forgetCards: ({ cards }) => { cards.forEach((id) => Object.assign(card(id), { type: 0, queue: 0, interval: 0 })); return null; },
+    setDueDate: ({ cards, days }) => { cards.forEach((id) => Object.assign(card(id), { type: 2, queue: 2, due: 1000 + Number(days) })); return true; },
+    setSpecificValueOfCard: ({ card: id, keys, newValues, warning_check }) => {
+      if (keys.some((k) => ["ivl", "reps", "lapses"].includes(k)) && !warning_check) return false;
+      keys.forEach((k, i) => { card(id)[k === "ivl" ? "interval" : k] = newValues[i]; });
+      return [true];
+    },
+    changeDeck: ({ cards, deck }) => { handlers.createDeck({ deck }); cards.forEach((id) => { card(id).deckName = deck; }); return null; },
+    suspend: ({ cards }) => { cards.forEach((id) => { card(id).queue = -1; }); return true; },
+    unsuspend: ({ cards }) => { cards.forEach((id) => { card(id).queue = card(id).type; }); return true; },
+    deleteNotes: ({ notes }) => { notes.forEach((n) => { delete A.notes[n]; }); return null; },
+    deleteDecks: ({ decks, cardsToo }) => { if (!cardsToo) throw new Error("cardsToo"); decks.forEach((d) => { delete A.decks[d]; }); return null; },
+    sync: () => null,
+  };
+  globalThis.fetch = async (url, init) => {
+    const { action, params } = JSON.parse(init.body);
+    A.calls.push({ action, params });
+    let result = null, error = null;
+    try {
+      if (A.fail[action]) throw new Error(A.fail[action]);
+      if (!handlers[action]) throw new Error("unsupported action");
+      result = handlers[action](params || {});
+    } catch (e) { error = e.message; }
+    return { ok: true, status: 200, json: async () => ({ result, error }) };
+  };
+  return A;
+}
+
+let passed = 0;
+const check = (ok, msg) => { if (!ok) throw new Error(msg); passed++; console.log("ok -", msg); };
+
+// A collection as if pulled from Anki: two decks, eight notes with one card each.
+function setup(A) {
+  const col = new OSRCore.Col();
+  col.d.settings = { syncDecks: [] };
+  const app = { col, changed() {}, mediaData: async () => null };
+  app.sync = new OSRSync(app);
+  const dA = col.deckId("Deck A", true), dB = col.deckId("Deck B", true), dC = col.deckId("Deck C", true);
+  [dA, dB, dC].forEach((id) => {
+    const dk = col.deck[id]; dk.anki = ++A.nextId; A.decks[dk.name] = dk.anki; delete dk.dirty;
+  });
+  const cards = [];
+  for (let i = 0; i < 8; i++) {
+    const n = col.addNote("basic", ["Q" + i, "A" + i], dA);
+    n.anki = ++A.nextId; delete n.dirty; delete n.fdirty;
+    const c = col.cardsOf[n.id][0];
+    c.anki = ++A.nextId; delete c.dirty;
+    A.notes[n.anki] = { noteId: n.anki, mod: 1 };
+    A.cards[c.anki] = { cardId: c.anki, note: n.anki, ord: 0, deckName: "Deck A", type: 0, queue: 0, due: i, interval: 0, reps: 0, lapses: 0, flags: 0, mod: 1 };
+    cards.push(c);
+  }
+  col.d.sync.last = 0; col.d.sync.deletedNotes = []; col.d.sync.deletedDecks = [];
+  col.reindex();
+  return { col, app, cards, dA, dB, dC };
+}
+const localRevs = (col, c) => col.d.revlog.filter((r) => r.cid === c.id && r.local).length;
+
+async function main() {
+  console.log("=== AnkiConnect: what can be sent is sent; the rest stays waiting ===");
+  {
+    const A = mockAnki();
+    const { col, app, cards, dB, dC } = setup(A);
+    const [rev, learn, flag, move, sus, del] = cards;
+    col.answer(rev, 4, 3000);  // new -> review (Easy)
+    col.answer(learn, 3, 3000); // new -> learning: its steps can't be sent
+    flag.flags = 3; flag.dirty = 1;
+    move.did = dB; move.dirty = 1;
+    sus.queue = -1; sus.dirty = 1;
+    const delAnki = col.note[del.nid].anki;
+    col.deleteNote(del.nid);
+    const renamed = col.deck[dC]; renamed.name = "Deck C renamed"; renamed.dirty = 1;
+    col.reindex();
+    const newNote = col.addNote("basic", ["New Q", "New A"], col.deckByName["deck a"].id);
+    const before = app.sync.countPending();
+
+    const sum = await OSRAnkiConnect.pushAndSync(app, { url: "http://localhost:8765", ankiweb: false });
+    const callsOf = (a) => A.calls.filter((c) => c.action === a);
+
+    check(sum.reviews === 2, "both cards' reviews go in with insertReviews (" + sum.reviews + ")");
+    check(localRevs(col, rev) === 0 && localRevs(col, learn) === 0, "sent reviews are no longer waiting");
+    const ar = A.cards[rev.anki];
+    check(ar.type === 2 && ar.interval === rev.ivl && ar.reps === rev.reps, "a review card's schedule goes with setDueDate + setSpecificValueOfCard (ivl " + ar.interval + ")");
+    check(!rev.dirty, "the review card is clean");
+    check(learn.dirty && learn.manual, "a learning card stays waiting, with its whole state for next time");
+    check(A.cards[flag.anki].flags === 3 && !flag.dirty, "flags go with setSpecificValueOfCard");
+    check(A.cards[move.anki].deckName === "Deck B" && !move.dirty, "a deck move goes with changeDeck");
+    check(A.cards[sus.anki].queue === -1 && !sus.dirty, "a suspension goes with suspend");
+    check(callsOf("deleteNotes").length === 1 && !A.notes[delAnki] && col.d.sync.deletedNotes.length === 0, "a deleted note is deleted in Anki and no longer waiting");
+    check(newNote.anki && col.cardsOf[newNote.id][0].anki, "a new note is added with its card mapped");
+    check(renamed.dirty && A.decks["Deck C"] && !A.decks["Deck C renamed"], "a deck rename can't go through AnkiConnect: it stays waiting, no new deck is made");
+    check(sum.unsent === 2, "unsent: the learning card and the rename (" + sum.unsent + ")");
+    check(app.sync.countPending() === 2, "two changes still pending (was " + before + ")");
+    check(/2 changes couldn.t be sent via AnkiConnect/.test(unsentNote(sum.unsent, "AnkiConnect")), "the report says what wasn't sent");
+
+    // the next sync sends nothing twice
+    const n0 = A.calls.length;
+    const sum2 = await OSRAnkiConnect.pushAndSync(app, { url: "http://localhost:8765", ankiweb: false });
+    const again = A.calls.slice(n0).map((c) => c.action);
+    check(sum2.reviews === 0 && !again.includes("insertReviews") && !again.includes("addNote") && !again.includes("deleteNotes"), "a second sync sends nothing twice");
+    check(sum2.unsent === 2, "and the two unsendable changes are still waiting");
+  }
+
+  console.log("\n=== AnkiConnect without insertReviews: reviews stay waiting ===");
+  {
+    const A = mockAnki();
+    A.fail.insertReviews = "unsupported action";
+    const { col, app, cards } = setup(A);
+    const [rev, flag] = cards;
+    col.answer(rev, 4, 3000);
+    flag.flags = 1; flag.dirty = 1;
+    const sum = await OSRAnkiConnect.pushAndSync(app, { url: "http://localhost:8765", ankiweb: false });
+    check(localRevs(col, rev) === 1 && rev.dirty, "the reviewed card and its review stay waiting");
+    check(A.cards[rev.anki].type === 0, "its schedule isn't sent without its review");
+    check(!flag.dirty && A.cards[flag.anki].flags === 1, "other cards still go");
+    check(sum.unsent === 1, "one change unsent (" + sum.unsent + ")");
+  }
+
+  console.log("\n=== AnkiConnect: Anki reviewed the card after the last pull (a conflict, as the add-on) ===");
+  {
+    const A = mockAnki();
+    const { col, app, cards } = setup(A);
+    const [c] = cards;
+    col.d.sync.last = Math.floor(Date.now() / 1000) - 3600;
+    col.answer(c, 4, 3000);
+    const later = Date.now() + 5000;
+    A.revlog[c.anki] = [[later, c.anki, -1, 3, 30, 0, 2500, 4000, 1]];
+    Object.assign(A.cards[c.anki], { type: 2, queue: 2, interval: 30, mod: Math.floor(later / 1000) });
+    const sum = await OSRAnkiConnect.pushAndSync(app, { url: "http://localhost:8765", ankiweb: false });
+    check(sum.conflicts.some((x) => x.card === c.anki), "a conflict is reported");
+    check(A.cards[c.anki].interval === 30 && A.revlog[c.anki].length === 2, "Anki's schedule is kept; both reviews are in Anki");
+    check(!c.dirty && localRevs(col, c) === 0, "the card is settled here");
+  }
+
+  console.log("\n=== The app's own sync: applyPush clears only what a batch carried ===");
+  {
+    const A = mockAnki();
+    const { col, app, cards } = setup(A);
+    const [c1, c2] = cards;
+    col.answer(c1, 4, 3000);
+    col.answer(c2, 4, 3000);
+    col.d.sync.deletedNotes = [111, 222];
+    const ch = app.sync.changes();
+    const one = ch.cards.filter((x) => x.id === c1.id);
+    // a review made while the batch was on its way
+    col.answer(c1, 3, 2000);
+    app.sync.applyPush({ notesNew: [], notesEdit: [], cards: one, notesDelete: [111] }, { notes: {}, decks: {} });
+    check(localRevs(col, c1) === 1, "a review made after the batch was built stays waiting");
+    check(localRevs(col, c2) === 1 && c2.dirty, "a card not in the batch stays waiting");
+    check(col.d.sync.deletedNotes.length === 1 && col.d.sync.deletedNotes[0] === 222, "only the deletions sent are cleared");
+  }
+
+  console.log("\n" + passed + " checks passed");
+}
+
+main().catch((err) => {
+  console.error("TEST FAILED:", err);
+  process.exit(1);
+});

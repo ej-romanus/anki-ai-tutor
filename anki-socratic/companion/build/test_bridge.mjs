@@ -150,6 +150,23 @@ test("allowed AnkiConnect actions pass through, rebuilt", async () => {
   assert.deepEqual(ankiSeen[0], { action: "deckNames", version: 6, params: {} });
   const m = await req("POST", "/api/ankiconnect", { body: { action: "storeMediaFile", params: { filename: "a.png", data: "AAAA" } }, headers: { "X-OSR-Token": token } });
   assert.equal(m.status, 200);
+  // the card sync's actions
+  const cardSync = [
+    { action: "insertReviews", params: { reviews: [[1700000000000, 1, -1, 3, 4, -60, 0, 5000, 0]] } },
+    { action: "getReviewsOfCards", params: { cards: [1] } },
+    { action: "setDueDate", params: { cards: [1], days: "12" } },
+    { action: "setSpecificValueOfCard", params: { card: 1, keys: ["ivl", "reps", "lapses"], newValues: [3, 4, 0], warning_check: true } },
+    { action: "setSpecificValueOfCard", params: { card: 1, keys: ["flags"], newValues: [2] } },
+    { action: "forgetCards", params: { cards: [1] } },
+    { action: "changeDeck", params: { cards: [1], deck: "A::B" } },
+    { action: "deleteDecks", params: { decks: ["Old"], cardsToo: true } },
+    { action: "setDeckConfigId", params: { decks: ["A"], configId: 1 } },
+    { action: "notesInfo", params: { notes: [1] } },
+  ];
+  for (const b of cardSync) {
+    const r2 = await req("POST", "/api/ankiconnect", { body: b, headers: { "X-OSR-Token": token } });
+    assert.equal(r2.status, 200, JSON.stringify(b));
+  }
 });
 
 test("dangerous AnkiConnect actions and params are refused", async () => {
@@ -167,6 +184,10 @@ test("dangerous AnkiConnect actions and params are refused", async () => {
     { action: "storeMediaFile", params: { filename: "../../evil.py", data: "AA" } },
     { action: "addNote", params: { note: { deckName: "D", modelName: "Basic", fields: {}, picture: [{ path: "/etc/passwd", filename: "x", fields: ["Front"] }] } } },
     { action: "deckNames", params: [] },
+    { action: "setSpecificValueOfCard", params: { card: 1, keys: ["custom_data"], newValues: ["{}"] } },
+    { action: "setSpecificValueOfCard", params: { card: 1, keys: ["due"], newValues: [5] } },
+    { action: "setDueDate", params: { cards: [1], days: "3-7; drop" } },
+    { action: "insertReviews", params: { reviews: "x" } },
   ];
   for (const b of bad) {
     const r = await req("POST", "/api/ankiconnect", { body: b, headers: { "X-OSR-Token": token } });

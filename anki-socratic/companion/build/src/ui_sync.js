@@ -284,7 +284,7 @@
         '<label class="osr-field"><span>Claude MCP connector name</span>' +
           '<input type="text" data-x="ankiMcpServer" value="' + esc(mcpName) + '" placeholder="AnkiMCP">' +
         '</label>' +
-        '<p class="dim small" style="margin:6px 0 0;">Uses the <b>AnkiMCP</b> add-on (code <b>124672614</b>) tunnel <code>https://tunnel.ankimcp.ai/mcp</code> added under Claude Plugins &rarr; Add custom connector. Sync sends new/edited notes via AnkiMCP and triggers AnkiWeb sync.</p>' +
+        '<p class="dim small" style="margin:6px 0 0;">Uses the <b>AnkiMCP</b> add-on (code <b>124672614</b>) tunnel <code>https://tunnel.ankimcp.ai/mcp</code> added under Claude Plugins &rarr; Add custom connector. Sync sends new/edited notes via AnkiMCP and triggers AnkiWeb sync; reviews and other changes wait for the Anki add-on, AnkiConnect or a .colpkg sync.</p>' +
       '</div>' +
 
       '<div data-x="acPanel" ' + (method === "ankiconnect" || (!host.claude && method === "auto") ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
@@ -295,7 +295,7 @@
           '<button type="button" class="osr-btn" data-x="acTest">Test AnkiConnect</button>' +
           '<button type="button" class="osr-btn" data-x="acPull">Pull decks from AnkiConnect</button>' +
         '</div>' +
-        '<p class="dim small" style="margin:6px 0 0;">Requires Anki Desktop running with <b>AnkiConnect</b> (code <b>2055492159</b>) and <code>"file://"</code> or <code>"*"</code> in <code>webCorsOriginList</code>. Clicking Sync pushes notes/media and triggers AnkiWeb sync.</p>' +
+        '<p class="dim small" style="margin:6px 0 0;">Requires Anki Desktop running with <b>AnkiConnect</b> (code <b>2055492159</b>) and <code>"file://"</code> or <code>"*"</code> in <code>webCorsOriginList</code>. Clicking Sync sends notes, media, reviews, review schedules, flags, deck moves, suspensions and deletions, then triggers AnkiWeb sync. Learning steps, deck renames, presets and note type edits wait for the Anki add-on or a .colpkg sync.</p>' +
       '</div>';
 
     var decksDiv = $('[data-x="decks"]', section);
@@ -367,6 +367,8 @@
               sum.notesNew + " new, " +
               sum.notesEdit + " edited, " +
               sum.pulledNotes + " pulled" +
+              (sum.reviews ? ", " + sum.reviews + " reviews sent" : "") +
+              (sum.unsent && host.OSRSyncUnsentNote ? " \xB7 " + host.OSRSyncUnsentNote(sum.unsent, "AnkiConnect") : "") +
               (sum.ankiweb ? " \xB7 " + sum.ankiweb : "") + "."
           );
           app.go("home");

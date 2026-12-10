@@ -677,6 +677,17 @@ const ANKI_ACTIONS = {
   suspend: () => true,
   unsuspend: () => true,
   deleteNotes: () => true,
+  // card sync: reviews, schedules, flags, deck moves (sync_adapters.js pushCardsAnkiConnect)
+  getReviewsOfCards: () => true,
+  insertReviews: (p) => Array.isArray(p.reviews),
+  forgetCards: () => true,
+  setDueDate: (p) => Array.isArray(p.cards) && typeof p.days === "string" && /^\d{1,5}!?$/.test(p.days),
+  // card schedule fields and flags only: no custom_data, no due positions
+  setSpecificValueOfCard: (p) =>
+    Array.isArray(p.keys) && p.keys.length > 0 && p.keys.every((k) => ["flags", "ivl", "reps", "lapses"].includes(k)),
+  changeDeck: (p) => Array.isArray(p.cards) && typeof p.deck === "string",
+  deleteDecks: (p) => Array.isArray(p.decks) && p.decks.every((d) => typeof d === "string"),
+  setDeckConfigId: (p) => Array.isArray(p.decks) && Number.isInteger(p.configId),
   // Data only: AnkiConnect's "path" would copy any local file into Anki, and "url" makes Anki fetch for you.
   storeMediaFile: (p) =>
     typeof p.filename === "string" &&
