@@ -1,0 +1,1142 @@
+// UI wiring for:
+//   1. Whole-collection .colpkg two-way sync modal dialog (OSRTabs.colpkgSyncDialog)
+//   2. Settings -> Anki sync method picker (File .colpkg, AnkiMCP connector, AnkiConnect localhost:8765, Auto)
+//   3. Cross-environment binary download helper (claudeUse("downloads") + standard browser Blob fallback)
+
+(function (win) {
+  "use strict";
+  var host = win.OSRHostWin || win.parent;
+  var app = host && host.OSR;
+  var tabs = win.OSRTabs;
+  if (!app || !tabs || !tabs._) return;
+
+  var K = app.K;
+  var esc = K.esc;
+  var doc = win.document;
+  var _ = tabs._;
+  var $ = _.$;
+  var plural = _.plural;
+  var modal = _.modal;
+  var closeModal = _.closeModal;
+  var save = _.save;
+
+  // Binary download helper: uses claudeUse("downloads") inside Claude, falls back to Blob <a download> in local browsers
+  function downloadBinary(filename, bytes) {
+    var u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    var claudeUse = host && host.claudeUse;
+    var tryBrowserDownload = function () {
+      try {
+        var blob = new Blob([u8], { type: "application/octet-stream" });
+        var url = URL.createObjectURL(blob);
+        var a = doc.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.style.display = "none";
+        doc.body.appendChild(a);
+        a.click();
+        setTimeout(function () {
+          a.remove();
+          URL.revokeObjectURL(url);
+        }, 1500);
+        tabs.toast("Downloaded " + filename + ".");
+        return true;
+      } catch (err) {
+        tabs.toast("Couldn't download " + filename + ": " + ((err && err.message) || err), "error");
+        return false;
+      }
+    };
+
+    if (claudeUse && host.claude) {
+      return claudeUse("downloads")
+        .then(function (dl) {
+          if (!dl) return tryBrowserDownload();
+          return dl.save({ filename: filename, data: u8 }).then(
+            function () { tabs.toast("Saved " + filename + "."); return true; },
+            function () { return tryBrowserDownload(); }
+          );
+        })
+        .catch(tryBrowserDownload);
+    }
+    return Promise.resolve(tryBrowserDownload());
+  }
+
+  // Helper to cache media pulled from a .colpkg into Socratic Review's IndexedDB ("osr-media")
+  var _mediaDbPromise = null;
+  function getMediaDb() {
+    if (_mediaDbPromise) return _mediaDbPromise;
+    _mediaDbPromise = new Promise(function (resolve, reject) {
+      try {
+        var req = host.indexedDB.open("osr-media", 1);
+        req.onupgradeneeded = function () {
+          if (!req.result.objectStoreNames.contains("m")) req.result.createObjectStore("m");
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { _mediaDbPromise = null; reject(req.error); };
+      } catch (e) {
+        _mediaDbPromise = null;
+        reject(e);
+      }
+    });
+    return _mediaDbPromise;
+  }
+
+  function cacheMediaDataUrl(name, dataUrl) {
+    return getMediaDb().then(function (db) {
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction("m", "readwrite");
+          tx.objectStore("m").put(dataUrl, name);
+          tx.oncomplete = tx.onerror = function () { resolve(); };
+        } catch {
+          resolve();
+        }
+      });
+    }).catch(function () {});
+  }
+
+  function bindModalDismiss(box, onDismiss) {
+    var backdrop = box && box.parentNode;
+    var onDown = function (ev) {
+      if (ev.target === backdrop) onDismiss();
+    };
+    var onKey = function (ev) {
+      if (ev.key === "Escape") onDismiss();
+    };
+    if (backdrop) backdrop.addEventListener("mousedown", onDown, true);
+    doc.addEventListener("keydown", onKey, true);
+    return function cleanup() {
+      if (backdrop) backdrop.removeEventListener("mousedown", onDown, true);
+      doc.removeEventListener("keydown", onKey, true);
+    };
+  }
+
+  // ---- Two-way .colpkg Sync Dialog ----
+  tabs.colpkgSyncDialog = function (preloadedFile) {
+    var col = app.col;
+    var pending = app.sync && app.sync.pendingCount ? app.sync.pendingCount() : 0;
+    var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+
+    var html =
+      '<h2>Sync with an Anki file (.colpkg)</h2>' +
+      '<p class="dim small">Export your whole collection from Anki (<b>File &rarr; Export &rarr; Anki Collection Package (.colpkg)</b>, or pick an Anki backup). Socratic Review merges in your reviews, new cards, edits, presets and images, pulls Anki\u2019s changes, and gives you an updated <b>.colpkg</b> to import back into Anki.</p>' +
+      (pending
+        ? '<p class="small"><b>' + esc(plural(pending, "local change")) + '</b> waiting to merge into Anki.</p>'
+        : '<p class="dim small">No local changes waiting; opening a <b>.colpkg</b> will pull your latest Anki collection here.</p>') +
+      '<div data-x="dropzone" style="border:2px dashed rgba(127,127,127,.4);border-radius:12px;padding:22px 16px;text-align:center;margin:12px 0;cursor:pointer;">' +
+        '<div style="font-weight:600;margin-bottom:6px;">Choose or drop an Anki .colpkg file</div>' +
+        '<div class="dim small">Supports modern Anki 2.1.50+ (.anki21b) and older .colpkg backups</div>' +
+        '<input type="file" data-x="file" accept=".colpkg,.apkg" style="display:none">' +
+      '</div>' +
+      '<div data-x="status" class="small" style="min-height:22px;margin:8px 0;"></div>' +
+      '<div data-x="summary" hidden style="border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:12px 14px;margin:10px 0;"></div>' +
+      '<div class="osr-actions">' +
+        '<button type="button" class="osr-btn" data-x="close">Close</button>' +
+        '<button type="button" class="osr-btn primary" data-x="pick">Choose .colpkg\u2026</button>' +
+        '<button type="button" class="osr-btn primary" data-x="download" hidden>Download updated .colpkg</button>' +
+      '</div>';
+
+    var box = modal(html, { wide: true });
+    var dropzone = $('[data-x="dropzone"]', box);
+    var fileInput = $('[data-x="file"]', box);
+    var statusEl = $('[data-x="status"]', box);
+    var summaryEl = $('[data-x="summary"]', box);
+    var pickBtn = $('[data-x="pick"]', box);
+    var dlBtn = $('[data-x="download"]', box);
+    var closeBtn = $('[data-x="close"]', box);
+
+    var lastResult = null;
+    var inFlight = false;
+    closeBtn.onclick = function () { lastResult = null; closeModal(); };
+    pickBtn.onclick = function () { if (!inFlight) fileInput.click(); };
+    dropzone.onclick = function () { if (!inFlight) fileInput.click(); };
+
+    dropzone.ondragover = function (ev) {
+      ev.preventDefault();
+      if (!inFlight) dropzone.style.borderColor = "var(--rf-accent, #0077c8)";
+    };
+    dropzone.ondragleave = function () {
+      dropzone.style.borderColor = "var(--rf-line-2, rgba(127,127,127,.4))";
+    };
+    dropzone.ondrop = function (ev) {
+      ev.preventDefault();
+      dropzone.style.borderColor = "var(--rf-line-2, rgba(127,127,127,.4))";
+      if (inFlight) return;
+      var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (f) handleFile(f);
+    };
+    fileInput.onchange = function () {
+      if (inFlight) return;
+      var f = fileInput.files && fileInput.files[0];
+      if (f) handleFile(f);
+      fileInput.value = "";
+    };
+
+    dlBtn.onclick = function () {
+      if (!lastResult) return;
+      downloadBinary(lastResult.filename, lastResult.bytes);
+    };
+
+    function renderSummary(res) {
+      var s = res.summary;
+      var lines = [];
+      lines.push("<li><b>New notes sent to file:</b> " + s.notesNew.toLocaleString() + "</li>");
+      lines.push("<li><b>Edited notes sent:</b> " + s.notesEdit.toLocaleString() + "</li>");
+      lines.push("<li><b>Reviews merged:</b> " + s.reviews.toLocaleString() + "</li>");
+      if (s.cardsUpdated) lines.push("<li><b>Cards updated:</b> " + s.cardsUpdated.toLocaleString() + "</li>");
+      if (s.mediaAdded) lines.push("<li><b>Images/media added:</b> " + s.mediaAdded.toLocaleString() + "</li>");
+      if (s.deleted) lines.push("<li><b>Deletions synced:</b> " + s.deleted.toLocaleString() + "</li>");
+      lines.push("<li><b>Pulled from Anki:</b> " + s.pulledNotes.toLocaleString() + " new " + (s.pulledNotes === 1 ? "note" : "notes") + ", " + s.pulledReviews.toLocaleString() + " " + (s.pulledReviews === 1 ? "review" : "reviews") + "</li>");
+      if (s.conflicts && s.conflicts.length) {
+        lines.push("<li><b>Conflicts:</b> " + s.conflicts.length + " (kept Anki\u2019s schedule; both review logs preserved)</li>");
+      }
+      lines.push("<li><b>Collection total:</b> " + s.totalNotes.toLocaleString() + " notes, " + s.totalCards.toLocaleString() + " cards (" + esc(s.format) + ")</li>");
+
+      summaryEl.innerHTML =
+        '<div style="font-weight:600;margin-bottom:6px;">Sync complete &mdash; ready for Anki</div>' +
+        '<ul style="margin:6px 0 8px 18px;padding:0;line-height:1.55;">' + lines.join("") + '</ul>' +
+        '<p class="dim small" style="margin:0;">Import <b>' + esc(res.filename) + '</b> in Anki (<b>File &rarr; Import</b>, then sync to AnkiWeb).' +
+        (isIOS ? ' On iPhone, if Safari saves it as <b>.zip</b>, rename it to <b>.colpkg</b> in Files and open in AnkiMobile.' : '') +
+        '</p>';
+      summaryEl.hidden = false;
+      dlBtn.hidden = false;
+      pickBtn.textContent = "Choose another .colpkg\u2026";
+    }
+
+    function handleFile(file) {
+      if (inFlight) return;
+      if (!host.OSRColpkg) {
+        statusEl.textContent = "The .colpkg sync engine isn't loaded.";
+        return;
+      }
+      inFlight = true;
+      statusEl.textContent = "Reading " + file.name + "\u2026";
+      summaryEl.hidden = true;
+      dlBtn.hidden = true;
+      pickBtn.disabled = true;
+
+      file.arrayBuffer().then(function (ab) {
+        return host.OSRColpkg.syncFile(app, new Uint8Array(ab), {
+          fileName: file.name,
+          cacheMedia: cacheMediaDataUrl,
+          progress: function (msg) { statusEl.textContent = msg; },
+        });
+      }).then(function (res) {
+        inFlight = false;
+        lastResult = res;
+        pickBtn.disabled = false;
+        statusEl.textContent = "Merged cleanly. Click Download updated .colpkg below.";
+        if (host.OSRStore) host.OSRStore.saveAll(app.col);
+        save();
+        renderSummary(res);
+        // Refresh current view in background if home/settings/browse
+        if (app.page === "home" || app.page === "browse") {
+          app.changed();
+        } else if (tabs.refreshSettings) {
+          tabs.refreshSettings();
+        }
+      }).catch(function (err) {
+        inFlight = false;
+        pickBtn.disabled = false;
+        statusEl.textContent = "Couldn't sync that file: " + ((err && err.message) || err);
+      });
+    }
+
+    if (preloadedFile) handleFile(preloadedFile);
+  };
+
+  // ---- Enhance Settings -> Anki panel with File (.colpkg), AnkiMCP (Method 1), and AnkiConnect (Method 2) ----
+  function enhanceSettingsAnkiPanel() {
+    var syncBox = $('main.osr-tab [data-x="sync"]');
+    if (!syncBox) return;
+    var section = syncBox.closest("section.osr-card-panel");
+    if (!section || section.dataset.osrSyncEnhanced) return;
+    section.dataset.osrSyncEnhanced = "1";
+
+    var col = app.col;
+    var st = app.settings();
+    var method = st.syncMethod || "auto";
+    var acUrl = st.ankiConnectUrl || "http://localhost:8765";
+    var mcpName = st.ankiMcpServer || "AnkiMCP";
+
+    var wrap = doc.createElement("div");
+    wrap.className = "osr-sync-methods";
+    wrap.style.marginTop = "12px";
+    wrap.style.paddingTop = "12px";
+    wrap.style.borderTop = "1px solid rgba(127,127,127,.2)";
+
+    wrap.innerHTML =
+      '<div class="osr-row" style="margin-bottom:10px;">' +
+        '<label class="osr-field"><span>Sync method</span>' +
+          '<select data-x="syncMethod">' +
+            '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (AnkiMCP in Claude / AnkiConnect locally)</option>' +
+            '<option value="colpkg"' + (method === "colpkg" ? " selected" : "") + '>Anki collection file (.colpkg) \u2014 no server</option>' +
+            '<option value="ankimcp"' + (method === "ankimcp" ? " selected" : "") + '>Method 1: AnkiMCP connector (Claude)</option>' +
+            '<option value="ankiconnect"' + (method === "ankiconnect" ? " selected" : "") + '>Method 2: AnkiConnect (localhost:8765)</option>' +
+          '</select>' +
+        '</label>' +
+      '</div>' +
+
+      '<div class="osr-actions left" style="margin-bottom:10px;">' +
+        '<button type="button" class="osr-btn primary" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
+      '</div>' +
+
+      '<div data-x="mcpPanel" ' + (method === "ankimcp" ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
+        '<label class="osr-field"><span>Claude MCP connector name</span>' +
+          '<input type="text" data-x="ankiMcpServer" value="' + esc(mcpName) + '" placeholder="AnkiMCP">' +
+        '</label>' +
+        '<p class="dim small" style="margin:6px 0 0;">Uses the <b>AnkiMCP</b> add-on (code <b>124672614</b>) tunnel <code>https://tunnel.ankimcp.ai/mcp</code> added under Claude Plugins &rarr; Add custom connector. Sync sends new/edited notes via AnkiMCP and triggers AnkiWeb sync.</p>' +
+      '</div>' +
+
+      '<div data-x="acPanel" ' + (method === "ankiconnect" || (!host.claude && method === "auto") ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
+        '<label class="osr-field"><span>AnkiConnect URL</span>' +
+          '<input type="text" data-x="ankiConnectUrl" value="' + esc(acUrl) + '" placeholder="http://localhost:8765">' +
+        '</label>' +
+        '<div class="osr-actions left" style="margin-top:8px;">' +
+          '<button type="button" class="osr-btn" data-x="acTest">Test AnkiConnect</button>' +
+          '<button type="button" class="osr-btn" data-x="acPull">Pull decks from AnkiConnect</button>' +
+        '</div>' +
+        '<p class="dim small" style="margin:6px 0 0;">Requires Anki Desktop running with <b>AnkiConnect</b> (code <b>2055492159</b>) and <code>"file://"</code> or <code>"*"</code> in <code>webCorsOriginList</code>. Clicking Sync pushes notes/media and triggers AnkiWeb sync.</p>' +
+      '</div>';
+
+    var decksDiv = $('[data-x="decks"]', section);
+    if (decksDiv) section.insertBefore(wrap, decksDiv);
+    else section.appendChild(wrap);
+
+    var sel = $('[data-x="syncMethod"]', wrap);
+    var mcpPanel = $('[data-x="mcpPanel"]', wrap);
+    var acPanel = $('[data-x="acPanel"]', wrap);
+    var mcpInput = $('[data-x="ankiMcpServer"]', wrap);
+    var acInput = $('[data-x="ankiConnectUrl"]', wrap);
+
+    sel.onchange = function () {
+      st.syncMethod = sel.value;
+      col.touch();
+      save();
+      mcpPanel.hidden = sel.value !== "ankimcp";
+      acPanel.hidden = !(sel.value === "ankiconnect" || (!host.claude && sel.value === "auto"));
+      if (app.sync) {
+        app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); });
+      }
+    };
+
+    mcpInput.onchange = function () {
+      st.ankiMcpServer = mcpInput.value.trim() || "AnkiMCP";
+      col.touch();
+      save();
+    };
+    acInput.onchange = function () {
+      st.ankiConnectUrl = acInput.value.trim() || "http://localhost:8765";
+      col.touch();
+      save();
+    };
+
+    $('[data-x="colpkgSync"]', wrap).onclick = function () {
+      tabs.colpkgSyncDialog();
+    };
+
+    $('[data-x="acTest"]', wrap).onclick = function () {
+      if (!host.OSRAnkiConnect) return;
+      tabs.toast("Checking AnkiConnect\u2026", "progress");
+      host.OSRAnkiConnect.check(acInput.value.trim() || "http://localhost:8765").then(
+        function (info) {
+          tabs.toast("AnkiConnect v" + info.version + " connected (" + info.deckCount + " decks).");
+          st.syncMethod = "ankiconnect";
+          sel.value = "ankiconnect";
+          col.touch();
+          save();
+          if (app.sync) app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); });
+        },
+        function (err) {
+          tabs.toast((err && err.message) || "Couldn't reach AnkiConnect.", "error");
+        }
+      );
+    };
+
+    $('[data-x="acPull"]', wrap).onclick = function () {
+      if (!host.OSRAnkiConnect) return;
+      tabs.toast("Pulling decks from AnkiConnect\u2026", "progress");
+      host.OSRAnkiConnect.pushAndSync(app, {
+        url: acInput.value.trim() || "http://localhost:8765",
+        pull: true,
+        ankiweb: !!st.ankiweb,
+        progress: function (m) { tabs.toast(m, "progress"); },
+      }).then(
+        function (sum) {
+          tabs.toast(
+            "AnkiConnect synced: " +
+              sum.notesNew + " new, " +
+              sum.notesEdit + " edited, " +
+              sum.pulledNotes + " pulled" +
+              (sum.ankiweb ? " \xB7 " + sum.ankiweb : "") + "."
+          );
+          app.go("home");
+        },
+        function (err) {
+          tabs.toast((err && err.message) || "AnkiConnect sync failed.", "error");
+        }
+      );
+    };
+  }
+
+  // ---- Fix sidebar donut ring: cleanly separated arc segments (no overlapping circles!) ----
+  var DONUT_KEYS = ["new", "learning", "relearning", "young", "mature"];
+
+  function layoutDonutArcs(counts) {
+    var ring = $(".ba-side [data-donut-ring]");
+    if (!ring || !counts) return;
+    var active = [];
+    var total = 0;
+    DONUT_KEYS.forEach(function (k) {
+      var v = Number(counts[k] || 0);
+      total += v;
+      if (v > 0) active.push({ key: k, val: v });
+    });
+
+    // Clear inactive segments
+    DONUT_KEYS.forEach(function (k) {
+      var seg = ring.querySelector('[data-donut-segment="' + k + '"]');
+      if (seg && !(Number(counts[k] || 0) > 0)) {
+        seg.style.strokeDasharray = "0 100";
+        seg.style.strokeDashoffset = "0";
+        seg.style.opacity = "0";
+      }
+    });
+    if (!active.length || !total) return;
+
+    // Single active category -> full clean ring with no gap
+    if (active.length === 1) {
+      var only = ring.querySelector('[data-donut-segment="' + active[0].key + '"]');
+      if (only) {
+        only.style.strokeDasharray = "100 0";
+        only.style.strokeDashoffset = "0";
+        only.style.opacity = "1";
+      }
+      return;
+    }
+
+    // Multiple active categories: continuous flush ring (no gaps, flat butt caps so tiny segments are true arc bars, not circles)
+    var minArc = 0.8;
+    var arcs = active.map(function (a) { return (a.val / total) * 100; });
+
+    // Ensure tiny non-zero slices stay faintly visible without distorting larger slices
+    var deficit = 0;
+    var surplus = 0;
+    for (var i = 0; i < arcs.length; i++) {
+      if (arcs[i] < minArc) {
+        deficit += minArc - arcs[i];
+        arcs[i] = minArc;
+      } else {
+        surplus += arcs[i] - minArc;
+      }
+    }
+    if (deficit > 0 && surplus > 0) {
+      var scale = Math.max(0, (surplus - deficit) / surplus);
+      for (var j = 0; j < arcs.length; j++) {
+        if (arcs[j] > minArc) {
+          arcs[j] = minArc + (arcs[j] - minArc) * scale;
+        }
+      }
+    }
+
+    var cursor = 0;
+    for (var idx = 0; idx < active.length; idx++) {
+      var segEl = ring.querySelector('[data-donut-segment="' + active[idx].key + '"]');
+      var len = arcs[idx];
+      if (segEl) {
+        segEl.style.strokeDasharray = len.toFixed(3) + " " + (100 - len).toFixed(3);
+        segEl.style.strokeDashoffset = (-cursor).toFixed(3);
+        segEl.style.opacity = "1";
+      }
+      cursor += len;
+    }
+  }
+
+  var _donutHookInstalled = false;
+  function installDonutFixHook() {
+    _donutHookInstalled = true;
+    if (win.__baSetDonut && !win.__baSetDonut.__osrArcFix) {
+      var origSetDonut = win.__baSetDonut;
+      var wrapped = function (counts) {
+        try { origSetDonut(counts); } catch {}
+        layoutDonutArcs(counts);
+      };
+      wrapped.__osrArcFix = true;
+      win.__baSetDonut = wrapped;
+    }
+    if ($(".ba-side [data-donut-ring]") && app && app.col && app.col.stateCounts) {
+      layoutDonutArcs(app.col.stateCounts());
+    }
+  }
+
+  // ---- Phone / Offline Zero-API Handoff Modal (Copy prompt -> Claude / ChatGPT / Gemini -> Paste reply) ----
+  tabs.aiHandoffDialog = function (promptText, note) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var cleanupDismiss = null;
+      var finish = function (ok, val) {
+        if (settled) return;
+        settled = true;
+        if (cleanupDismiss) cleanupDismiss();
+        closeModal();
+        if (ok) resolve(val);
+        else reject(val);
+      };
+
+      var html =
+        '<h2>Ask Claude, ChatGPT or Gemini (No API)</h2>' +
+        '<p class="dim small">' +
+          esc(note || "Works on your phone or anywhere without an API key or server: copy the prompt, paste it into your preferred AI app, then paste the reply back here.") +
+        '</p>' +
+        '<div class="osr-actions left" style="margin:8px 0 10px;flex-wrap:wrap;gap:6px;">' +
+          '<button type="button" class="osr-btn primary" data-x="copy">1. Copy prompt</button>' +
+          '<a class="osr-btn" href="https://claude.ai/new" target="_blank" rel="noopener" style="text-decoration:none;">Open Claude</a>' +
+          '<a class="osr-btn" href="https://chatgpt.com/" target="_blank" rel="noopener" style="text-decoration:none;">Open ChatGPT</a>' +
+          '<a class="osr-btn" href="https://gemini.google.com/app" target="_blank" rel="noopener" style="text-decoration:none;">Open Gemini</a>' +
+        '</div>' +
+        '<details style="margin:6px 0 10px;">' +
+          '<summary class="dim small" style="cursor:pointer;">Preview prompt (' + promptText.length.toLocaleString() + ' chars)</summary>' +
+          '<textarea class="osr-copy" readonly rows="5" data-x="prompt" style="margin-top:6px;"></textarea>' +
+        '</details>' +
+        '<label class="osr-field"><span>2. Paste the AI\u2019s reply here</span>' +
+          '<textarea class="osr-copy" rows="6" data-x="reply" placeholder=\'Paste the reply (JSON or plain text) from Claude, ChatGPT, or Gemini…\'></textarea>' +
+        '</label>' +
+        '<div class="osr-actions" style="margin-top:10px;">' +
+          '<button type="button" class="osr-btn" data-x="cancel">Cancel</button>' +
+          '<button type="button" class="osr-btn primary" data-x="submit">Use reply</button>' +
+        '</div>';
+
+      var box = modal(html, { wide: true });
+      cleanupDismiss = bindModalDismiss(box, function () { finish(false, { message: "Cancelled." }); });
+      $('[data-x="prompt"]', box).value = promptText;
+      var replyEl = $('[data-x="reply"]', box);
+      var copyBtn = $('[data-x="copy"]', box);
+
+      copyBtn.onclick = function () {
+        var doneCopy = function (ok) {
+          copyBtn.textContent = ok ? "Copied! Now open your AI app" : "Select & copy from Preview";
+          tabs.toast(ok ? "Prompt copied to clipboard." : "Open Preview prompt above to copy.", ok ? "" : "error");
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(promptText).then(function () { doneCopy(true); }, function () { doneCopy(false); });
+        } else {
+          try {
+            var ta = doc.createElement("textarea");
+            ta.value = promptText;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            doc.body.appendChild(ta);
+            ta.select();
+            var ok = doc.execCommand("copy");
+            ta.remove();
+            doneCopy(ok);
+          } catch {
+            doneCopy(false);
+          }
+        }
+      };
+
+      $('[data-x="cancel"]', box).onclick = function () {
+        finish(false, { message: "Cancelled." });
+      };
+      $('[data-x="submit"]', box).onclick = function () {
+        var val = replyEl.value.trim();
+        if (!val) {
+          tabs.toast("Paste the AI reply first.", "error");
+          replyEl.focus();
+          return;
+        }
+        finish(true, val);
+      };
+    });
+  };
+
+  // ---- Download Socratic Bridge bundle (.zip containing socratic-bridge.mjs + Mac .command + Windows .bat + README) ----
+  function downloadSocraticBridge() {
+    var files = host.__OSR_BRIDGE_FILES__;
+    if (!files || !files["socratic-bridge.mjs"]) {
+      tabs.toast("Bridge files aren't embedded in this build.", "error");
+      return;
+    }
+    var TE = new TextEncoder();
+    if (host.OSRApkg && host.OSRApkg.zip) {
+      var entries = Object.keys(files).map(function (name) {
+        return { name: "Socratic-Bridge/" + name, data: TE.encode(files[name]) };
+      });
+      var zipBytes = host.OSRApkg.zip(entries);
+      downloadBinary("Socratic-Bridge.zip", zipBytes);
+    } else {
+      downloadBinary("socratic-bridge.mjs", TE.encode(files["socratic-bridge.mjs"]));
+    }
+  }
+
+  // ---- Interactive AI Setup Modal (triggered from Tutor on a flashcard, or when clicking a greyed-out provider / Edit setup) ----
+  tabs.aiSetupDialog = function (opts) {
+    opts = opts || {};
+    var ai = host.OSRAI;
+    var col = app.col;
+    var st = app.settings();
+
+    return new Promise(function (resolve) {
+      var settled = false;
+      var cleanupDismiss = null;
+      var finish = function (val) {
+        if (settled) return;
+        settled = true;
+        if (cleanupDismiss) cleanupDismiss();
+        closeModal();
+        resolve(val);
+      };
+
+      var currentEnabled = ai.getEnabledProviders(st);
+      var selected = {};
+      currentEnabled.forEach(function (p) { selected[p] = true; });
+      if (opts.precheck) selected[opts.precheck] = true;
+      var bridgeHealth = null;
+
+      var html =
+        '<h2>' + (opts.fromTutor ? 'Set up Socratic Tutor AI' : 'Set up AI Providers') + '</h2>' +
+        '<p class="dim small" style="margin:0 0 12px;">' +
+          (opts.fromTutor
+            ? 'Choose which AI provider(s) you want to use for tutoring — or open Settings to configure it there. Providers you leave unchecked stay greyed out.'
+            : 'Choose only the AI providers you want to use. Any provider you leave unchecked will be greyed out in Settings.') +
+        '</p>' +
+        '<div data-x="provList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>' +
+        '<div style="border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;">' +
+          '<div style="font-weight:600;font-size:13px;margin-bottom:4px;">Socratic Bridge (Mac &amp; Windows &mdash; No API key)</div>' +
+          '<p class="dim small" style="margin:0 0 8px;">Runs your signed-in Claude, Gemini, or ChatGPT CLI in the background on your computer (and over Wi-Fi / Tailscale for iPhone).</p>' +
+          '<div data-x="bridgeStat" class="small" style="margin-bottom:8px;">Checking Socratic Bridge\u2026</div>' +
+          '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;">' +
+            '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>' +
+            '<button type="button" class="osr-btn" data-x="recheck">Check connection</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="dim small" style="margin-bottom:10px;">' +
+          '<a href="#" data-x="phoneOnly" style="color:inherit;">On iPhone without a computer? Use Copy &amp; Paste mode instead</a>' +
+        '</div>' +
+        '<div class="osr-actions" style="flex-wrap:wrap;gap:6px;">' +
+          '<button type="button" class="osr-btn" data-x="cancel">Cancel</button>' +
+          (opts.fromTutor ? '<button type="button" class="osr-btn" data-x="goSettings">Go to Settings</button>' : '') +
+          '<button type="button" class="osr-btn primary" data-x="save">' + (opts.fromTutor ? 'Enable &amp; start tutor' : 'Save AI setup') + '</button>' +
+        '</div>';
+
+      var box = modal(html, { wide: true });
+      cleanupDismiss = bindModalDismiss(box, function () { finish(false); });
+      var listEl = $('[data-x="provList"]', box);
+      var statEl = $('[data-x="bridgeStat"]', box);
+
+      function renderProviders() {
+        listEl.innerHTML = ai.PROVIDERS.map(function (p) {
+          var detected = bridgeHealth && bridgeHealth.providers && bridgeHealth.providers[p.id];
+          var badge = bridgeHealth
+            ? (detected
+                ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF Ready on bridge</span>'
+                : '<span class="dim" style="font-size:11.5px;margin-left:6px;">Not detected on bridge</span>')
+            : "";
+          return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;">' +
+            '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="margin-top:3px;">' +
+            '<span style="flex:1;"><b>' + esc(p.label) + '</b>' + badge + '<div class="dim small">' + esc(p.cliHint) + '</div></span>' +
+          '</label>';
+        }).join("");
+
+        [].slice.call(listEl.querySelectorAll("[data-pcheck]")).forEach(function (cb) {
+          cb.onchange = function () {
+            selected[cb.getAttribute("data-pcheck")] = cb.checked;
+          };
+        });
+      }
+
+      function checkBridge() {
+        statEl.textContent = "Checking Socratic Bridge\u2026";
+        ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(
+          function (h) {
+            bridgeHealth = h;
+            var ready = ai.PROVIDERS.filter(function (p) { return h.providers && h.providers[p.id]; }).map(function (p) { return p.label; });
+            statEl.innerHTML = '<span style="color:var(--osr-g3, #237a4b);font-weight:600;">\u25CF Connected</span> \xB7 ' +
+              esc(ready.length ? ready.join(", ") + " detected" : "bridge running (sign into a CLI)") +
+              (h.lanUrl ? '<div class="dim small">iPhone Wi-Fi URL: <code>' + esc(h.lanUrl) + '</code></div>' : '');
+            renderProviders();
+          },
+          function () {
+            bridgeHealth = null;
+            statEl.innerHTML = '<span style="opacity:.8;">Not running yet.</span> Download <b>Socratic-Bridge.zip</b>, unzip it, and double-click <b>Start Socratic Review.command</b> (Mac) or <b>Start Socratic Review.bat</b> (Windows).';
+            renderProviders();
+          }
+        );
+      }
+
+      renderProviders();
+      checkBridge();
+
+      $('[data-x="dlBridge"]', box).onclick = downloadSocraticBridge;
+      $('[data-x="recheck"]', box).onclick = checkBridge;
+      $('[data-x="cancel"]', box).onclick = function () { finish(false); };
+
+      var goSetBtn = $('[data-x="goSettings"]', box);
+      if (goSetBtn) {
+        goSetBtn.onclick = function () {
+          finish(false);
+          app.go("settings", {});
+        };
+      }
+
+      $('[data-x="phoneOnly"]', box).onclick = function (ev) {
+        ev.preventDefault();
+        st.aiSetupDone = true;
+        st.aiPhoneHandoffOnly = true;
+        st.aiEnabledProviders = [];
+        col.touch();
+        save();
+        tabs.toast("Copy & Paste phone mode enabled.");
+        finish(true);
+      };
+
+      $('[data-x="save"]', box).onclick = function () {
+        var chosen = ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!selected[id]; });
+        if (!chosen.length) {
+          tabs.toast("Tick at least one AI provider (Claude, Gemini, or ChatGPT).", "error");
+          return;
+        }
+        st.aiSetupDone = true;
+        st.aiPhoneHandoffOnly = false;
+        st.aiEnabledProviders = chosen;
+        if (chosen.indexOf(st.aiProvider) < 0) {
+          st.aiProvider = chosen[0];
+          st.aiModelId = ai.getProviderModels(st.aiProvider, st)[0].id;
+        }
+        col.touch();
+        save();
+        tabs.toast("AI enabled: " + chosen.map(function (id) {
+          var pm = ai.PROVIDERS.find(function (x) { return x.id === id; });
+          return pm ? pm.label : id;
+        }).join(", ") + ".");
+        finish(true);
+      };
+    });
+  };
+
+  // ---- Clean Settings -> AI panel: first-time setup prompt, greyed-out unconfigured providers, Bridge download ----
+  function enhanceSettingsAIPanel() {
+    var ai = host.OSRAI;
+    if (!ai) return;
+    var modelsBox = $('main.osr-tab .osr-models');
+    if (!modelsBox) return;
+    var section = modelsBox.closest("section.osr-card-panel");
+    if (!section || section.dataset.osrAiEnhanced) return;
+    section.dataset.osrAiEnhanced = "1";
+
+    var col = app.col;
+    var st = app.settings();
+
+    var h3 = $("h3", section);
+    if (h3) h3.textContent = "AI Model";
+
+    modelsBox.style.display = "none";
+    var oldIntro = modelsBox.previousElementSibling;
+    if (oldIntro && oldIntro.tagName === "P") oldIntro.style.display = "none";
+    var oldEffort = $('[data-x="effortf"]', section);
+    if (oldEffort) oldEffort.style.display = "none";
+
+    var wrap = doc.createElement("div");
+    wrap.className = "osr-ai-clean";
+    wrap.style.margin = "8px 0 12px";
+
+    // Add "Auto-rate cards in Tutor" toggle right below "Open the tutor on every card"
+    var tutorAutoInput = $('[data-x="tutorAuto"]', section);
+    var tutorAutoLabel = tutorAutoInput && tutorAutoInput.closest("label.osr-check");
+    if (tutorAutoLabel && !$('[data-x="tutorAutoRate"]', section)) {
+      var autoRateLbl = doc.createElement("label");
+      autoRateLbl.className = "osr-check";
+      autoRateLbl.innerHTML =
+        '<input type="checkbox" data-x="tutorAutoRate"' + (st.tutorAutoRate ? " checked" : "") + '> ' +
+        'Auto-rate cards in Tutor (AI picks Again / Hard / Good / Easy and moves straight to the next question)';
+      tutorAutoLabel.insertAdjacentElement("afterend", autoRateLbl);
+      var autoRateCb = $('[data-x="tutorAutoRate"]', autoRateLbl);
+      if (autoRateCb) {
+        autoRateCb.onchange = function () {
+          st.tutorAutoRate = !!autoRateCb.checked;
+          col.touch();
+          save();
+        };
+      }
+    }
+
+    var bridgeHealthCache = null;
+    var draftSel = {};
+
+    function updateHealthBadgesInPlace() {
+      if (!wrap.isConnected) return;
+      var enabled = ai.getEnabledProviders(st);
+      var statusEl = $('[data-x="aiStatus"]', wrap);
+      if (statusEl) {
+        if (bridgeHealthCache) {
+          var readyNames = enabled.filter(function (id) { return bridgeHealthCache.providers && bridgeHealthCache.providers[id]; }).map(function (id) {
+            var pm = ai.PROVIDERS.find(function (x) { return x.id === id; });
+            return pm ? pm.label : id;
+          });
+          statusEl.textContent = "Socratic Bridge connected (zero API)" + (readyNames.length ? " \xB7 " + readyNames.join(", ") + " ready" : "");
+        } else if (!st.aiPhoneHandoffOnly) {
+          statusEl.textContent = "Socratic Bridge not detected on " + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + ".";
+        }
+      }
+      var setupNote = $('[data-x="setupBridgeNote"]', wrap);
+      if (setupNote) {
+        setupNote.textContent = bridgeHealthCache
+          ? "Socratic Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone."
+          : "Runs without API keys via Socratic Bridge on Mac or Windows (download above and double-click Start Socratic Review).";
+      }
+      [].slice.call(wrap.querySelectorAll("[data-ready-dot]")).forEach(function (dot) {
+        var pid = dot.getAttribute("data-ready-dot");
+        dot.style.display = (bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[pid]) ? "inline-block" : "none";
+      });
+    }
+
+    function renderUI() {
+      var isSetup = ai.isAISetup(st);
+      var enabled = ai.getEnabledProviders(st);
+      var sel = ai.getSelection(st);
+      var models = ai.getProviderModels(sel.provider, st);
+      var provMeta = ai.PROVIDERS.find(function (p) { return p.id === sel.provider; }) || ai.PROVIDERS[0];
+
+      // First-time setup card shown when AI hasn't been configured yet!
+      if (!isSetup) {
+        wrap.innerHTML =
+          '<div style="border:1px solid color-mix(in srgb,var(--rf-accent, #0077c8) 42%, transparent);background:color-mix(in srgb,var(--rf-accent, #0077c8) 7%, transparent);border-radius:12px;padding:14px 16px;margin-bottom:12px;">' +
+            '<div style="font-weight:700;font-size:15px;margin-bottom:4px;">Set up AI tutoring &amp; card making</div>' +
+            '<p class="dim small" style="margin:0 0 10px;">Choose which AI providers you want to enable (Claude, Gemini, and/or ChatGPT). Any provider you don\u2019t set up stays greyed out.</p>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">' +
+              ai.PROVIDERS.map(function (p) {
+                var detected = bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[p.id];
+                return '<label style="display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid var(--rf-line-2, rgba(127,127,127,.3));border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">' +
+                  '<input type="checkbox" data-setup-p="' + esc(p.id) + '"' + (draftSel[p.id] ? " checked" : "") + '>' +
+                  esc(p.label) +
+                  '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';color:var(--osr-g3, #237a4b);font-size:10px;">\u25CF</span>' +
+                '</label>';
+              }).join("") +
+            '</div>' +
+            '<div class="osr-actions left" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+              '<button type="button" class="osr-btn primary" data-x="finishSetup">Enable selected AI</button>' +
+              '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>' +
+            '</div>' +
+            '<div data-x="setupBridgeNote" class="dim small">' +
+              (bridgeHealthCache
+                ? 'Socratic Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone.'
+                : 'Runs without API keys via Socratic Bridge on Mac or Windows (download above and double-click Start Socratic Review).') +
+            '</div>' +
+          '</div>' +
+          '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;opacity:.42;pointer-events:none;" aria-disabled="true">' +
+            ai.PROVIDERS.map(function (p) {
+              return '<button type="button" class="osr-btn" style="flex:1 1 90px;white-space:normal;" disabled>' + esc(p.label) + ' <span class="dim small">(Not set up)</span></button>';
+            }).join("") +
+          '</div>';
+
+        [].slice.call(wrap.querySelectorAll("[data-setup-p]")).forEach(function (cb) {
+          cb.onchange = function () { draftSel[cb.getAttribute("data-setup-p")] = cb.checked; };
+        });
+        $('[data-x="dlBridge"]', wrap).onclick = downloadSocraticBridge;
+        $('[data-x="finishSetup"]', wrap).onclick = function () {
+          var chosen = ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; });
+          if (!chosen.length) {
+            tabs.toast("Tick at least one AI provider (Claude, Gemini, or ChatGPT) first.", "error");
+            return;
+          }
+          st.aiSetupDone = true;
+          st.aiPhoneHandoffOnly = false;
+          st.aiEnabledProviders = chosen;
+          st.aiProvider = chosen[0];
+          st.aiModelId = ai.getProviderModels(st.aiProvider, st)[0].id;
+          col.touch();
+          save();
+          tabs.toast("AI set up for " + chosen.map(function (id) {
+            var pm = ai.PROVIDERS.find(function (x) { return x.id === id; });
+            return pm ? pm.label : id;
+          }).join(", ") + ".");
+          renderUI();
+        };
+        return;
+      }
+
+      // Configured state: enabled providers are active, unconfigured ones are visibly greyed out!
+      var tabHtml =
+        '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;" role="tablist" aria-label="AI Provider">' +
+        ai.PROVIDERS.map(function (p) {
+          var isEnabled = ai.isInClaudeHost() ? (p.id === "claude" || enabled.indexOf(p.id) >= 0) : enabled.indexOf(p.id) >= 0;
+          var on = isEnabled && p.id === sel.provider;
+          var detected = isEnabled && bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[p.id];
+          var readyDot = '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';width:6px;height:6px;border-radius:99px;background:var(--osr-g3, #237a4b);margin-right:6px;vertical-align:middle;"></span>';
+          if (!isEnabled) {
+            return '<button type="button" role="tab" aria-selected="false" aria-disabled="true" data-prov-disabled="' + esc(p.id) + '" class="osr-btn" style="flex:1 1 88px;opacity:.38;filter:grayscale(1);" title="' + esc(p.label) + ' is not set up \u2014 click to set it up">' + esc(p.label) + '</button>';
+          }
+          return '<button type="button" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-prov="' + esc(p.id) + '" class="osr-btn' + (on ? " primary" : "") + '" style="flex:1 1 88px;">' + readyDot + esc(p.label) + '</button>';
+        }).join("") +
+        '</div>';
+
+      var cardsHtml = st.aiPhoneHandoffOnly && !enabled.length
+        ? '<p class="dim small" style="margin:0 0 10px;">Using <b>Copy &amp; Paste phone mode</b> (no bridge needed). Click <b>Edit AI setup</b> below to enable Claude, Gemini, or ChatGPT via Socratic Bridge.</p>'
+        : '<div class="osr-models" role="radiogroup" aria-label="' + esc(provMeta.label) + ' models">' +
+          models.map(function (m) {
+            var on = m.id === sel.model.id;
+            return '<label class="osr-model' + (on ? " on" : "") + '">' +
+              '<input type="radio" name="osrAiModel" value="' + esc(m.id) + '"' + (on ? " checked" : "") + '>' +
+              '<b>' + esc(m.label) + '</b>' +
+              (m.sub ? '<span class="dim small">' + esc(m.sub) + '</span>' : '') +
+              '</label>';
+          }).join("") +
+          '</div>';
+
+      var effortHtml = st.aiPhoneHandoffOnly && !enabled.length
+        ? ''
+        : '<div class="osr-row" style="margin:10px 0 8px;align-items:flex-end;gap:10px;">' +
+            '<label class="osr-field" style="flex:1;margin-bottom:0;"><span>' + esc(provMeta.effortLabel) + '</span>' +
+              '<select data-x="aiEffort">' +
+                sel.efforts.map(function (ef) {
+                  return '<option value="' + esc(ef) + '"' + (sel.effort === ef ? " selected" : "") + '>' + esc(ai.EFFORT_LABELS[ef] || ef) + '</option>';
+                }).join("") +
+              '</select>' +
+            '</label>' +
+            '<button type="button" class="osr-btn" data-x="aiTest">Test</button>' +
+          '</div>';
+
+      var statusText = "";
+      if (bridgeHealthCache) {
+        var readyNames = enabled.filter(function (id) { return bridgeHealthCache.providers && bridgeHealthCache.providers[id]; }).map(function (id) {
+          var pm = ai.PROVIDERS.find(function (x) { return x.id === id; });
+          return pm ? pm.label : id;
+        });
+        statusText = 'Socratic Bridge connected (zero API)' + (readyNames.length ? ' \xB7 ' + readyNames.join(", ") + " ready" : "");
+      } else if (!st.aiPhoneHandoffOnly) {
+        statusText = 'Socratic Bridge not detected on ' + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + '.';
+      }
+
+      var footerHtml =
+        '<div data-x="aiStatus" class="dim small" style="margin:4px 0 8px;">' + esc(statusText) + '</div>' +
+        '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;margin:6px 0 8px;">' +
+          '<button type="button" class="osr-btn" data-x="editSetup">Edit AI setup\u2026</button>' +
+          '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>' +
+        '</div>' +
+        '<details style="margin-top:4px;">' +
+          '<summary class="dim small" style="cursor:pointer;">Phone / remote address &amp; custom models</summary>' +
+          '<div style="padding:10px 12px;margin-top:8px;border:1px solid rgba(127,127,127,.22);border-radius:10px;display:flex;flex-direction:column;gap:8px;">' +
+            '<label class="osr-field"><span>Companion address (Mac / Windows / Tailscale)</span>' +
+              '<input type="text" data-x="aiBridgeUrl" value="' + esc(st.aiBridgeUrl || ai.defaultBridgeUrl()) + '" placeholder="http://127.0.0.1:18765">' +
+            '</label>' +
+            (bridgeHealthCache && (bridgeHealthCache.lanUrl || bridgeHealthCache.tailscaleUrl)
+              ? '<div class="dim small">' +
+                  (bridgeHealthCache.lanUrl ? 'iPhone (same Wi-Fi): <code>' + esc(bridgeHealthCache.lanUrl) + '</code>' : '') +
+                  (bridgeHealthCache.tailscaleUrl ? '<br>iPhone (anywhere via Tailscale): <code>' + esc(bridgeHealthCache.tailscaleUrl) + '</code>' : '') +
+                '</div>'
+              : '') +
+            '<div style="border-top:1px solid rgba(127,127,127,.18);padding-top:8px;margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;">' +
+              '<label class="osr-field" style="flex:1;min-width:140px;"><span>Add custom ' + esc(provMeta.label) + ' model ID</span>' +
+                '<input type="text" data-x="customModelId" placeholder="e.g. ' + (sel.provider === "chatgpt" ? "gpt-5.4-mini" : sel.provider === "gemini" ? "gemini-2.5-pro" : "claude-sonnet-5-5") + '">' +
+              '</label>' +
+              '<button type="button" class="osr-btn" data-x="addCustomModel" style="margin-bottom:2px;">Add</button>' +
+            '</div>' +
+            ((st.customModels || []).filter(function (cm) { return cm.provider === sel.provider; }).length
+              ? '<div class="dim small">' +
+                  (st.customModels || []).filter(function (cm) { return cm.provider === sel.provider; }).map(function (cm) {
+                    return '<span style="display:inline-flex;align-items:center;gap:4px;margin-right:8px;">' + esc(cm.label) + ' <button type="button" data-del-cm="' + esc(cm.id) + '" style="border:0;background:none;color:inherit;cursor:pointer;font-weight:700;">&times;</button></span>';
+                  }).join("") +
+                '</div>'
+              : '') +
+          '</div>' +
+        '</details>';
+
+      wrap.innerHTML = tabHtml + cardsHtml + effortHtml + footerHtml;
+
+      // Wire active provider tabs
+      [].slice.call(wrap.querySelectorAll("[data-prov]")).forEach(function (btn) {
+        btn.onclick = function () {
+          st.aiProvider = btn.getAttribute("data-prov");
+          var list = ai.getProviderModels(st.aiProvider, st);
+          st.aiModelId = list[0].id;
+          col.touch();
+          save();
+          renderUI();
+        };
+      });
+
+      // Clicking a greyed-out provider prompts to add/set it up
+      [].slice.call(wrap.querySelectorAll("[data-prov-disabled]")).forEach(function (btn) {
+        btn.onclick = function () {
+          var pid = btn.getAttribute("data-prov-disabled");
+          tabs.aiSetupDialog({ precheck: pid }).then(function (ok) {
+            if (ok) renderUI();
+          });
+        };
+      });
+
+      // Wire Edit AI setup & Download Bridge
+      var editBtn = $('[data-x="editSetup"]', wrap);
+      if (editBtn) {
+        editBtn.onclick = function () {
+          tabs.aiSetupDialog({}).then(function (ok) {
+            if (ok) renderUI();
+          });
+        };
+      }
+      var dlBtn = $('[data-x="dlBridge"]', wrap);
+      if (dlBtn) dlBtn.onclick = downloadSocraticBridge;
+
+      // Wire model radios
+      [].slice.call(wrap.querySelectorAll('input[name="osrAiModel"]')).forEach(function (inp) {
+        inp.onchange = function () {
+          st.aiProvider = sel.provider;
+          st.aiModelId = inp.value;
+          col.touch();
+          save();
+          renderUI();
+        };
+      });
+
+      // Wire effort selector
+      var effSel = $('[data-x="aiEffort"]', wrap);
+      if (effSel) {
+        effSel.onchange = function () {
+          st.effort = effSel.value;
+          col.touch();
+          save();
+        };
+      }
+
+      // Wire bridge URL
+      var urlInp = $('[data-x="aiBridgeUrl"]', wrap);
+      if (urlInp) {
+        urlInp.onchange = function () {
+          st.aiBridgeUrl = urlInp.value.trim() || ai.defaultBridgeUrl();
+          col.touch();
+          save();
+          probeHealth();
+        };
+      }
+
+      // Wire Test button
+      var testBtn = $('[data-x="aiTest"]', wrap);
+      var statusEl = $('[data-x="aiStatus"]', wrap);
+      if (testBtn) {
+        testBtn.onclick = function () {
+          var cur = ai.getSelection(st);
+          testBtn.disabled = true;
+          statusEl.textContent = "Testing " + cur.model.label + " (" + (ai.EFFORT_LABELS[cur.effort] || cur.effort) + " effort)\u2026";
+          app.ask('Reply with JSON only: {"message": "Ready (' + cur.model.label + ', ' + cur.effort + ')", "done": false, "grade": null, "missed": null, "summary": null}', "quick").then(
+            function (res) {
+              if (!wrap.isConnected) return;
+              testBtn.disabled = false;
+              statusEl.textContent = (app.lastModel || cur.model.label) + ": " + String((res && res.message) || "OK");
+              tabs.toast(cur.model.label + " is ready!");
+            },
+            function (err) {
+              if (!wrap.isConnected) return;
+              testBtn.disabled = false;
+              statusEl.textContent = "Failed: " + ((err && err.message) || err);
+              tabs.toast((err && err.message) || "Test failed.", "error");
+            }
+          );
+        };
+      }
+
+      // Wire Add custom model
+      var addBtn = $('[data-x="addCustomModel"]', wrap);
+      if (addBtn) {
+        addBtn.onclick = function () {
+          var mid = $('[data-x="customModelId"]', wrap).value.trim();
+          if (!mid) return;
+          st.customModels = (st.customModels || []).filter(function (x) { return !(x.provider === sel.provider && x.id === mid); });
+          st.customModels.push({ id: mid, provider: sel.provider, label: mid, sub: "Custom", efforts: ["low", "medium", "high"] });
+          st.aiProvider = sel.provider;
+          st.aiModelId = mid;
+          col.touch();
+          save();
+          renderUI();
+        };
+      }
+
+      // Wire Delete custom model
+      [].slice.call(wrap.querySelectorAll("[data-del-cm]")).forEach(function (btn) {
+        btn.onclick = function () {
+          var delId = btn.getAttribute("data-del-cm");
+          st.customModels = (st.customModels || []).filter(function (x) { return !(x.provider === sel.provider && x.id === delId); });
+          if (st.aiModelId === delId) st.aiModelId = ai.getProviderModels(sel.provider, st)[0].id;
+          col.touch();
+          save();
+          renderUI();
+        };
+      });
+    }
+
+    function probeHealth() {
+      ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(
+        function (h) { bridgeHealthCache = h; updateHealthBadgesInPlace(); },
+        function () { bridgeHealthCache = null; updateHealthBadgesInPlace(); }
+      );
+    }
+
+    renderUI();
+    modelsBox.parentNode.insertBefore(wrap, modelsBox.nextSibling);
+    probeHealth();
+  }
+
+  // Wrap OSRTabs.mount and OSRTabs.refreshSettings so the enhanced Settings panels always mount cleanly
+  var origMount = tabs.mount;
+  tabs.mount = function (page, args) {
+    var r = origMount.apply(this, arguments);
+    installDonutFixHook();
+    if (page === "settings") {
+      enhanceSettingsAIPanel();
+      enhanceSettingsAnkiPanel();
+    }
+    return r;
+  };
+  var origRefresh = tabs.refreshSettings;
+  if (origRefresh) {
+    tabs.refreshSettings = function () {
+      var r = origRefresh.apply(this, arguments);
+      enhanceSettingsAnkiPanel();
+      return r;
+    };
+  }
+  setTimeout(function () { if (!_donutHookInstalled) installDonutFixHook(); }, 0);
+
+  // Also enhance OSR.runSync toast wording so new/edited notes pushed via AnkiConnect/AnkiMCP show up clearly!
+  if (!app.__syncToastEnhanced) {
+    app.__syncToastEnhanced = true;
+    var origRunSync = app.runSync;
+    var localPlural = function (n, w) { return n.toLocaleString() + " " + w + (n === 1 ? "" : "s"); };
+    app.runSync = function (opts) {
+      opts = opts || {};
+      var sync = app.sync;
+      if (!sync) return;
+      if (sync.mode && sync.mode() === "colpkg" && !opts.quiet) {
+        var curTabs = app.win && app.win.OSRTabs;
+        if (curTabs && curTabs.colpkgSyncDialog) curTabs.colpkgSyncDialog();
+        return;
+      }
+      if (sync.backend === "ankiconnect" || sync.backend === "ankimcp" || (sync.mode && (sync.mode() === "ankiconnect" || sync.mode() === "ankimcp"))) {
+        var w = app.win;
+        w && w.__baSetSync && w.__baSetSync("active");
+        sync.run({
+          ankiweb: opts.ankiweb !== false,
+          progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); },
+        }).then(
+          function (res) {
+            if (!res) return;
+            var p = res.push || {};
+            var parts = [];
+            if (p.notesNew) parts.push(localPlural(p.notesNew, "new note") + " sent");
+            if (p.notesEdit) parts.push(localPlural(p.notesEdit, "edited note") + " sent");
+            if (p.reviews) parts.push(localPlural(p.reviews, "review") + " sent");
+            if (res.ankiweb) parts.push(res.ankiweb);
+            if (!opts.quiet || parts.length) app.toast(parts.length ? parts.join(" \xB7 ") : "Up to date with Anki.");
+            app.win && app.win.__baSetSyncResult && app.win.__baSetSyncResult(parts.length ? "ok" : "noop");
+            if (app.page === "home" || app.page === "settings" || app.page === "browse") app.go(app.page, app.args);
+          },
+          function (err) {
+            if (!opts.quiet) app.toast((err && err.message) || "Sync didn't finish.", "error");
+            app.win && app.win.__baSetSyncResult && app.win.__baSetSyncResult("error");
+          }
+        );
+        return;
+      }
+      return origRunSync.call(this, opts);
+    };
+  }
+})(window);

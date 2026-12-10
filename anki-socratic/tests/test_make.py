@@ -93,7 +93,7 @@ def test_source_store():
         assert store.remove(1, pdf["id"]) and not store.remove(1, pdf["id"])
         assert not os.path.exists(os.path.join(tmp, "src", "1", pdf["file"]))
         assert store.list(2) == [] and len(store.for_decks([1, 2])) == 5
-        assert set(SRC.public(t)) == {"id", "deck_id", "name", "kind", "size", "chars", "url", "added"}
+        assert set(SRC.public(t)) == {"id", "deck_id", "name", "kind", "size", "chars", "url", "added", "media"}
 
 
 def test_add_cards_and_mutations():
@@ -323,3 +323,152 @@ if __name__ == "__main__":
     test_grade_payload_and_mutations()
     test_phone_make_route()
     print("all tests passed")
+
+
+def test_recordings_are_transcribed():
+    from addon import transcribe as T
+    from addon.maker import MakeService
+
+    class FakeTranscriber:
+        def __init__(self, problem="", download=False):
+            self._problem, self.calls, self.download = problem, [], download
+
+        def problem(self):
+            return self._problem
+
+        def needs_download(self):
+            return self.download
+
+        def download_size_mb(self):
+            return 148
+
+        def transcribe(self, path, terms, stage, label="", allow_download=False):
+            if self.download and not allow_download:
+                raise T.TranscribeError(T.NEED_DOWNLOAD)
+            self.calls.append((os.path.splitext(path)[1], open(path, "rb").read(), label, list(terms)))
+            stage(f"Transcribing {label}… 50%")
+            if label.startswith("silent"):
+                raise T.TranscribeError(f"No speech was heard in {label}.")
+            return "Enzymes have an active sight. The substrait binds there."
+
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        store = SRC.SourceStore(os.path.join(tmp, "src"))
+        fake = FakeTranscriber()
+        picked: list = []
+        svc = MakeService(lambda: col, store, run_now, lambda: (None, ""), pick_files=lambda done: picked.append(done),
+                          transcriber=fake, deck_terms=lambda d: ["substrate", "enzymes"])
+        # an upload (the phone, or a dropped file) becomes a job
+        r = svc.handle("add_file", {"deck_id": did, "name": "Lecture 3.m4a", "data": base64.b64encode(b"audio").decode()})
+        job = svc.handle("job", {"id": r["job"]})
+        assert job["status"] == "done", job
+        [src] = job["result"]["sources"]
+        assert src["name"] == "Lecture 3.m4a" and src["kind"] == "text" and src["media"] == "audio"
+        # the deck's spelling is put back
+        assert store.read(store.list(did)[0]).decode() == "Enzymes have an active sight. The substrate binds there."
+        assert fake.calls[0][:3] == (".m4a", b"audio", "Lecture 3.m4a")
+
+        # the desktop picker: plain files at once, recordings in the background
+        with open(os.path.join(tmp, "notes.txt"), "w") as f:
+            f.write("Q10 is about 2.")
+        for name in ("class.mov", "silent.wav"):
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(b"x")
+        jid = svc.handle("pick_files", {"deck_id": did})["job"]
+        picked[0]([os.path.join(tmp, n) for n in ("notes.txt", "class.mov", "silent.wav")])
+        out = svc.handle("job", {"id": jid})
+        assert out["status"] == "done"
+        assert [s.get("media") for s in out["result"]["sources"]] == ["audio", None, "video"]
+        assert out["result"]["errors"] == ["No speech was heard in silent.wav."]
+
+        # where transcription can't run, say why and add nothing
+        off = MakeService(lambda: col, store, run_now, lambda: (None, ""), transcriber=FakeTranscriber("Needs a Mac."))
+        assert off.handle("add_file", {"deck_id": did, "name": "a.mp3", "data": "eA=="}) == {"error": "Needs a Mac."}
+        assert "transcribed first" in str(_raises(lambda: store.add_file(did, "a.mp3", b"x")))
+
+        # Windows: speech recognition is downloaded once, and only with the user's yes
+        asked: list = []
+        win = FakeTranscriber(download=True)
+        def make(answer):
+            picks: list = []
+            svc = MakeService(lambda: col, store, run_now, lambda: (None, ""), pick_files=lambda done: picks.append(done),
+                              transcriber=win, confirm_download=lambda q: asked.append(q) or answer)
+            return svc, picks
+        svc, picks = make(False)
+        assert svc.handle("add_file", {"deck_id": did, "name": "a.mp3", "data": "eA=="}) == {"error": T.NEED_DOWNLOAD}
+        jid = svc.handle("pick_files", {"deck_id": did})["job"]
+        picks[0]([os.path.join(tmp, "notes.txt"), os.path.join(tmp, "class.mov")])
+        out = svc.handle("job", {"id": jid})
+        before = len(out["result"]["sources"])
+        assert "148 MB" in asked[0] and out["result"]["sources"][-1]["name"] == "notes.txt"
+        assert out["result"]["errors"] == ["Recordings weren't added: speech recognition wasn't downloaded."]
+        svc, picks = make(True)
+        jid = svc.handle("pick_files", {"deck_id": did})["job"]
+        picks[0]([os.path.join(tmp, "class.mov")])
+        after = svc.handle("job", {"id": jid})["result"]["sources"]
+        assert len(after) == before + 1 and after[-1]["media"] == "video" and len(asked) == 2
+        col.close()
+
+
+def _raises(fn):
+    try:
+        fn()
+    except Exception as e:
+        return e
+    raise AssertionError("expected an error")
+
+
+def test_transcript_spelling():
+    from addon import transcribe as T
+
+    terms = T.vocabulary(["Protein synthesis happens on ribosomes in the cytoplasm.",
+                          "Mitochondria: the Krebs cycle; glycolysis in the cytoplasm", "Purkinje fibres"])
+    assert terms[0] == "cytoplasm" and "Purkinje" in terms and "synthesis" in terms
+    english = frozenset({"happens", "carry", "aerobic", "respiration", "matrix", "fibres", "mitochondrion"})
+    said = "Mittachondria carry out aerobic respiration, glycolisis in the sitopasm. Proteins and a ribosome. Perkinje fibres. The mitochondrion."
+    assert T.correct(said, terms, english) == (
+        "Mitochondria carry out aerobic respiration, glycolysis in the cytoplasm. Proteins and a ribosome. Purkinje fibres. The mitochondrion.")
+    assert T.correct("anything", [], english) == "anything"
+    assert T.media_kind("A.MP4") == "video" and T.media_kind("a.m4a") == "audio" and T.media_kind("a.pdf") is None
+
+
+def test_socratic_card_exam_fields_and_upgrade():
+    """Generated cards carry the spec point, the command word (inferred when
+    missing) and the marking points; an older Socratic Card gains the fields
+    and the new layout; the tutor sees the steps as marking points, not on
+    the front."""
+    import tempfile
+    from anki.collection import Collection
+    from addon import cards as K
+    from addon import session as S
+    with tempfile.TemporaryDirectory() as tmp:
+        col = Collection(os.path.join(tmp, "c.anki2"))
+        # an older version of the note type
+        mm = col.models
+        m = mm.new(K.NOTETYPE)
+        for name in K.FIELDS[:7]:
+            mm.add_field(m, mm.new_field(name))
+        t = mm.new_template("Recall")
+        t["qfmt"], t["afmt"] = K.OLD_QFMT[0], K.OLD_AFMT[0]
+        mm.add_template(m, t)
+        m["css"] = K.OLD_CSS[0]
+        mm.add_dict(m)
+        did = col.decks.id("Biology::Biological membranes")
+        nids = K.add_cards(col, did, [
+            {"front": "How do organic solvents affect membranes?", "answer": "They dissolve the bilayer.",
+             "spec_point": "(c) (i) factors affecting membrane permeability",
+             "mark_points": ["1. solvent dissolves lipids", "bilayer loses structure", "gaps form", "more permeable"]},
+            {"front": "State the role of cholesterol.", "answer": "Regulates fluidity.", "command_word": "null"}])
+        nt = mm.by_name(K.NOTETYPE)
+        assert [f["name"] for f in nt["flds"]] == K.FIELDS
+        assert nt["tmpls"][0]["qfmt"] == K.QFMT and nt["css"] == K.CSS
+        a, b = col.get_note(nids[0]), col.get_note(nids[1])
+        assert a["Command"] == "Explain" and b["Command"] == "State"
+        assert a["Steps"] == "solvent dissolves lipids<br>bilayer loses structure<br>gaps form<br>more permeable"
+        card = a.cards()[0]
+        q = card.question()
+        assert "Biological membranes" in q and "sc-cmd" in q and "(c) (i)" in q and "sc-steps" in q
+        snap = S.snapshot_card(col, card, "new")
+        assert snap.front == "How do organic solvents affect membranes?"
+        assert "Marking points (4):" in snap.back and "4. more permeable" in snap.back and "Command word: Explain" in snap.back
+        col.close()

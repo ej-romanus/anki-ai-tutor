@@ -1,0 +1,402 @@
+/* Socratic Review — the profile (name, photo, level, milestones) and the
+   Appearance page: Onigiri-style colours for every part of the Things UI,
+   in light and dark, a wallpaper with surface effects, and type. Runs in
+   each screen after tabs.js and tabsx.js. */
+(function (W) {
+  "use strict";
+  var O = (W.OSRHostWin || W.parent).OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
+  var K = O.K, esc = K.esc, D = W.document, H = T._, Pg = W.OSRPages || (W.OSRHostWin || W.parent).OSRPages;
+  var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, ask = H.ask, save = H.save, TABS = H.TABS;
+  var col = function () { return O.col; };
+  H.TITLES.profile = "Profile";
+  H.TITLES.appearance = "Appearance";
+
+  function settings() { return O.settings(); }
+  function look() { var s = settings(); return s.look || (s.look = {}); }
+  function profile() { var s = settings(); return s.profile || (s.profile = {}); }
+  function changed(live) { if (!live) { col().touch(); save(); } O.applyLook(); }
+
+  // ------------------------------------------------------------ colours
+  function hex(v) {
+    v = String(v || "").trim();
+    var m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(v);
+    if (m) return ("#" + m[1] + m[1] + m[2] + m[2] + m[3] + m[3]).toLowerCase();
+    if (/^#[0-9a-f]{6}/i.test(v)) return v.slice(0, 7).toLowerCase();
+    m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(v);
+    if (m) return "#" + [m[1], m[2], m[3]].map(function (x) { var h = Math.max(0, Math.min(255, +x)).toString(16); return h.length < 2 ? "0" + h : h; }).join("");
+    return "#000000";
+  }
+  function lum(h) {
+    h = hex(h); var c = [1, 3, 5].map(function (i) { var x = parseInt(h.substr(i, 2), 16) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+
+  // What each element shows when the user hasn't chosen a colour: Onigiri's
+  // colours from Anki, or the Things defaults.
+  function base() {
+    var s = settings();
+    return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "");
+  }
+  function defaultOf(key, mode, b) {
+    var L = look(), m = mode;
+    if (m && Pg.MAP[key]) return hex(b[m][Pg.MAP[key]] || Pg.DEF[m][key]);
+    if (m && key === "sidebar") return hex(((L[m] || {}).bg) || b[m]["--bg"] || Pg.DEF[m].bg);
+    if (m && Pg.EASE_DEF[m][key]) return Pg.EASE_DEF[m][key];
+    var acc = hex(b.light["--accent-color"] || Pg.DEF.light.accent);
+    if ((L.light || {}).accent) acc = hex(L.light.accent);
+    if (key === "heatmap") return hex(b.heatmapColor || acc);
+    if (key === "weekly") return hex(b.weekly || acc);
+    if (key === "progress") return hex(b.progress || acc);
+    if (key.indexOf("active.") === 0) return hex(b.active[key.slice(7)] || acc);
+    return "#888888";
+  }
+  function getVal(key, mode) {
+    var L = look();
+    if (key.indexOf("active.") === 0) return (L.active || {})[key.slice(7)] || "";
+    if (!mode) return L[key] || "";
+    return (L[mode] || {})[key] || "";
+  }
+  function setVal(key, mode, v) {
+    var L = look();
+    if (key.indexOf("active.") === 0) { L.active = L.active || {}; if (v) L.active[key.slice(7)] = v; else delete L.active[key.slice(7)]; return; }
+    if (!mode) { if (v) L[key] = v; else delete L[key]; return; }
+    L[mode] = L[mode] || {};
+    if (v) L[mode][key] = v; else delete L[mode][key];
+  }
+
+  var PAIRS = [
+    ["Accent", "Buttons, links, the current deck and highlights", [["accent", "Accent"]]],
+    ["Backgrounds", "", [["bg", "Main background"], ["inset", "Panels and cards"], ["sidebar", "Sidebar"]]],
+    ["Text and lines", "", [["fg", "Text"], ["subtle", "Secondary text"], ["border", "Borders and dividers"]]],
+    ["Deck counts", "The numbers beside each deck", [["new", "New"], ["learn", "Learning"], ["review", "To review"]]],
+    ["Answer buttons", "Again, Hard, Good and Easy, and their flash when you answer", [["again", "Again"], ["hard", "Hard"], ["good", "Good"], ["easy", "Easy"]]]
+  ];
+  var SINGLES = [
+    ["Charts", "The same in light and dark", [["heatmap", "Review heatmap"], ["weekly", "Weekly reviews chart"], ["progress", "Progress bars"]]],
+    ["Active cards", "The sidebar's ring of card states", [["active.new", "New"], ["active.learning", "Learning"], ["active.relearning", "Relearning"], ["active.young", "Young"], ["active.mature", "Mature"]]]
+  ];
+  var PRESETS = [
+    { id: "", name: "Onigiri", light: {}, dark: {} },
+    { id: "ocean", name: "Ocean", light: { accent: "#1e78c8", bg: "#eaf1f7", inset: "#ffffff", sidebar: "#e0eaf3" }, dark: { accent: "#4ea5ff", bg: "#0e1620", inset: "#17222e", sidebar: "#0a1119" } },
+    { id: "forest", name: "Forest", light: { accent: "#2e7d4f", bg: "#ecf2ec", inset: "#ffffff", sidebar: "#e1ebe2" }, dark: { accent: "#5fbf86", bg: "#0f1712", inset: "#17241c", sidebar: "#0b120e" } },
+    { id: "sakura", name: "Sakura", light: { accent: "#c94f79", bg: "#f7eef1", inset: "#ffffff", sidebar: "#f0e2e7" }, dark: { accent: "#ee8bab", bg: "#1b1215", inset: "#281b20", sidebar: "#150e11" } },
+    { id: "sunset", name: "Sunset", light: { accent: "#d06a1f", bg: "#f6efe7", inset: "#fffaf4", sidebar: "#efe3d5" }, dark: { accent: "#f29a52", bg: "#1a1410", inset: "#271e17", sidebar: "#140f0b" } },
+    { id: "lavender", name: "Lavender", light: { accent: "#6c4fd0", bg: "#f0eef8", inset: "#ffffff", sidebar: "#e6e2f3" }, dark: { accent: "#a68bf2", bg: "#14121b", inset: "#201c2b", sidebar: "#100e16" } },
+    { id: "mono", name: "Graphite", light: { accent: "#2f2f2f", bg: "#f1f1f1", inset: "#ffffff", sidebar: "#e8e8e8" }, dark: { accent: "#e6e6e6", bg: "#111111", inset: "#1c1c1c", sidebar: "#0c0c0c" } },
+    { id: "midnight", name: "Midnight", light: { accent: "#3d6bff", bg: "#eef0f6", inset: "#ffffff" }, dark: { accent: "#6c8cff", bg: "#000000", inset: "#121214", sidebar: "#000000", border: "#2a2a2e" } }
+  ];
+  function mode() { var t = O.theme(); return t || (W.matchMedia && W.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); }
+
+  // ------------------------------------------------------------ pictures
+  function shrink(file, max, quality, limit) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var q = quality, m = max, out;
+        do {
+          var sc = Math.min(1, m / Math.max(img.width, img.height)), c = D.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL("image/jpeg", q); q -= 0.1; m = Math.round(m * 0.85);
+        } while (out.length > limit && q > 0.35);
+        URL.revokeObjectURL(url); res(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("That picture couldn't be read.")); };
+      img.src = url;
+    });
+  }
+  // A square crop from the middle, for the profile photo.
+  function square(file, size) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(img.width, img.height), c = D.createElement("canvas"); c.width = c.height = size;
+        c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+        URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.86));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("That picture couldn't be read.")); };
+      img.src = url;
+    });
+  }
+  function pickFile(accept, fn) {
+    var inp = D.createElement("input"); inp.type = "file"; inp.accept = accept; inp.style.display = "none";
+    inp.onchange = function () { var f = inp.files && inp.files[0]; inp.remove(); if (f) fn(f); };
+    D.body.appendChild(inp); inp.click();
+  }
+
+  // ------------------------------------------------------------ profile numbers
+  // Levels grow with reviews: level n needs 25·n·(n−1) reviews in all.
+  function levelOf(n) {
+    var lv = 1; while (25 * (lv + 1) * lv <= n) lv++;
+    var lo = 25 * lv * (lv - 1), hi = 25 * (lv + 1) * lv;
+    return { lv: lv, into: n - lo, need: hi - lo, left: hi - n, pct: (n - lo) / (hi - lo) };
+  }
+  function life(C) {
+    var rv = C.d.revlog, h = T.habit(C), ms = 0, hours = [], early = 0, late = 0, firstAt = rv.length ? rv[0].id : 0, deckN = {};
+    for (var i = 0; i < 24; i++) hours.push(0);
+    rv.forEach(function (r) {
+      ms += Math.min(r.time || 0, 60000);
+      var d = new Date(r.id), hr = d.getHours(); hours[hr]++;
+      if (hr >= 4 && hr < 8) early++; if (hr >= 23 || hr < 3) late++;
+      var c = C.card[r.cid]; if (c) { var top = ((C.deck[c.odid || c.did] || {}).name || "").split("::")[0]; deckN[top] = (deckN[top] || 0) + 1; }
+    });
+    var learnt = 0, mature = 0;
+    C.d.cards.forEach(function (c) { if (c.type !== 0) learnt++; if (c.type === 2 && c.ivl >= 21) mature++; });
+    var best = -1; hours.forEach(function (n, hr) { if (best < 0 || n > hours[best]) best = hr; });
+    var fav = Object.keys(deckN).sort(function (a, b) { return deckN[b] - deckN[a]; })[0] || "";
+    var studyDays = Object.keys(h.by).filter(function (k) { return h.by[k] > 0; }).length;
+    return { reviews: rv.length, ms: ms, hours: hours, bestHour: rv.length ? best : -1, early: early, late: late, since: firstAt, learnt: learnt, mature: mature,
+      fav: fav, favN: deckN[fav] || 0, days: studyDays, cur: h.cur, best: h.best, tutored: (C.d.tutorLog || []).length, cards: C.d.cards.length };
+  }
+  function milestones(L) {
+    var hrs = L.ms / 3600000;
+    return [
+      ["First steps", "Answer your first card", L.reviews, 1],
+      ["Century", "100 reviews", L.reviews, 100],
+      ["Thousand", "1,000 reviews", L.reviews, 1000],
+      ["Ten thousand", "10,000 reviews", L.reviews, 10000],
+      ["On a roll", "A 7-day streak", L.best, 7],
+      ["Habit formed", "A 30-day streak", L.best, 30],
+      ["Hundred days", "A 100-day streak", L.best, 100],
+      ["Taking root", "50 mature cards", L.mature, 50],
+      ["Deep roots", "500 mature cards", L.mature, 500],
+      ["Ten hours", "10 hours of study", Math.floor(hrs), 10],
+      ["In conversation", "25 cards with the tutor", L.tutored, 25],
+      ["Early bird", "50 reviews before 8 am", L.early, 50],
+      ["Night owl", "50 reviews after 11 pm", L.late, 50]
+    ];
+  }
+  function initials(name) {
+    var p = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!p.length) return "";
+    return (p[0].charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : "")).toUpperCase();
+  }
+  var AV_COLORS = ["#8cacb4", "#4f7cff", "#2e9d6a", "#d06a1f", "#c94f79", "#7a5cd6", "#c69142", "#5f6b7a"];
+  function avatar(size, pct) {
+    var p = profile(), photo = O.image("avatar"), ini = initials(p.name), r = 47, c = 2 * Math.PI * r;
+    var ring = pct == null ? "" : '<svg class="osr-av-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="' + r + '" class="bg"/><circle cx="50" cy="50" r="' + r + '" class="fg" stroke-dasharray="' + (c * Math.max(0.02, Math.min(1, pct))).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 50 50)"/></svg>';
+    var face = photo ? '<img src="' + esc(photo) + '" alt="">' : ini ? "<b>" + esc(ini) + "</b>" :
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
+    return '<span class="osr-av" style="--av-size:' + size + "px;--av:" + esc(p.color || AV_COLORS[0]) + '">' + ring + '<span class="osr-av-face">' + face + "</span></span>";
+  }
+
+  // ------------------------------------------------------------ sidebar chip
+  function chip() {
+    var side = $(".ba-side"); if (!side) return;
+    var C = col(), p = profile(), n = C.d.revlog.length, lv = levelOf(n), h = T.habit(C);
+    var b = $(".osr-prof", side);
+    if (!b) {
+      b = el('<button type="button" class="osr-prof" aria-label="Your profile"></button>');
+      side.insertBefore(b, side.firstChild);
+      b.onclick = function () { O.go("profile", {}); };
+    }
+    var sub = "Level " + lv.lv + (h.cur ? " · " + h.cur + "-day streak" : "");
+    var key = [p.name, p.color, O.image("avatar").length, lv.lv, Math.round(lv.pct * 50), h.cur].join("|");
+    if (b.dataset.k === key) return;
+    b.dataset.k = key;
+    b.innerHTML = avatar(40, lv.pct) + '<span class="osr-prof-t"><b>' + esc(p.name || "Your profile") + "</b><span>" + esc(sub) + '</span></span><svg class="osr-prof-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    b.classList.toggle("on", T.page === "profile");
+  }
+
+  // ------------------------------------------------------------ Profile page
+  TABS.profile = function (body) {
+    var C = col(), p = profile(), L = life(C), lv = levelOf(L.reviews);
+    function fmtHrs(ms) { var m = Math.round(ms / 60000); return m < 60 ? m + " min" : (m / 60).toFixed(m < 600 ? 1 : 0) + " h"; }
+    function hourName(h) { return h < 0 ? "—" : (h % 12 || 12) + (h < 12 ? " am" : " pm"); }
+    var ms = milestones(L), got = ms.filter(function (m) { return m[2] >= m[3]; }).length;
+    body.innerHTML =
+      '<section class="osr-card-panel osr-prof-hero">' +
+        '<button type="button" class="osr-prof-photo" data-x="photo" title="Change photo">' + avatar(112, lv.pct) + '<span class="osr-prof-cam">' + (O.image("avatar") ? "Change" : "Add photo") + "</span></button>" +
+        '<div class="osr-prof-id">' +
+          '<input class="osr-prof-name" data-x="name" maxlength="40" placeholder="Your name" value="' + esc(p.name || "") + '" aria-label="Your name">' +
+          '<input class="osr-prof-bio" data-x="bio" maxlength="90" placeholder="What you’re studying for (e.g. OCR A Biology, June)" value="' + esc(p.bio || "") + '" aria-label="What you’re studying for">' +
+          '<div class="osr-prof-lv"><b>Level ' + lv.lv + "</b><span>" + lv.left.toLocaleString() + " reviews to level " + (lv.lv + 1) + '</span></div><div class="osr-prof-bar"><i style="width:' + Math.round(lv.pct * 100) + '%"></i></div>' +
+          '<div class="osr-prof-colors" role="radiogroup" aria-label="Photo colour">' + AV_COLORS.map(function (c) { return '<button type="button" role="radio" aria-checked="' + ((p.color || AV_COLORS[0]) === c) + '" data-c="' + c + '" style="--c:' + c + '" title="' + c + '"></button>'; }).join("") +
+            '<label class="osr-prof-custom" title="Your own colour"><input type="color" data-x="avc" value="' + hex(p.color || AV_COLORS[0]) + '"></label>' +
+            (O.image("avatar") ? '<button type="button" class="osr-link" data-x="nophoto">Remove photo</button>' : "") + "</div>" +
+        "</div></section>" +
+      '<section class="osr-card-panel"><h3>Your study life</h3><div class="osr-tiles">' +
+        tile(L.since ? new Date(L.since).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—", "studying since") +
+        tile(L.reviews, "reviews in all") + tile(fmtHrs(L.ms), "time studying") + tile(L.learnt, "cards learnt") + tile(L.mature, "mature cards") +
+        tile(L.cur, "day streak") + tile(L.best, "best streak") + tile(L.days, "days studied") +
+        tile(L.days ? Math.round(L.reviews / L.days) : 0, "reviews a study day") + tile(hourName(L.bestHour), "your busiest hour") +
+        tile(L.fav ? esc(L.fav) : "—", "most-studied deck") + tile(L.tutored, "cards with the tutor") +
+      "</div></section>" +
+      '<section class="osr-card-panel"><h3>Milestones <span class="dim small">' + got + " of " + ms.length + '</span></h3><div class="osr-badges">' + ms.map(function (m) {
+        var done = m[2] >= m[3], pct = Math.min(1, m[2] / m[3]);
+        return '<div class="osr-badge' + (done ? " got" : "") + '"><span class="osr-badge-i" style="--p:' + Math.round(pct * 100) + '%">' + (done ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : Math.round(pct * 100) + "%") + '</span><span><b>' + esc(m[0]) + "</b><span>" + esc(m[1]) + (done ? "" : " · " + Math.max(0, m[2]).toLocaleString() + " of " + m[3].toLocaleString()) + "</span></span></div>";
+      }).join("") + "</div></section>" +
+      '<section class="osr-card-panel"><h3>Make it yours</h3><p class="dim small">Colours for every part of the app, in light and dark, a wallpaper behind your decks, and the type.</p><div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="look">Appearance…</button></div></section>';
+    function tile(v, l) { return '<div class="osr-tile"><b>' + (typeof v === "number" ? v.toLocaleString() : v) + "</b><span>" + l + "</span></div>"; }
+    function commit() { col().touch(); save(); chip(); }
+    var nm = $('[data-x="name"]', body), bio = $('[data-x="bio"]', body);
+    nm.onchange = function () { p.name = nm.value.trim().slice(0, 40); commit(); };
+    bio.onchange = function () { p.bio = bio.value.trim().slice(0, 90); commit(); };
+    nm.oninput = function () { p.name = nm.value.trim().slice(0, 40); refreshFace(); chip(); };
+    function refreshFace() { var ph = $('[data-x="photo"] .osr-av', body); if (ph) ph.outerHTML = avatar(112, lv.pct); }
+    $$(".osr-prof-colors [data-c]", body).forEach(function (b) {
+      b.onclick = function () { p.color = b.dataset.c; $$(".osr-prof-colors [data-c]", body).forEach(function (x) { x.setAttribute("aria-checked", String(x === b)); }); refreshFace(); commit(); };
+    });
+    var avc = $('[data-x="avc"]', body);
+    avc.oninput = function () { p.color = avc.value; refreshFace(); chip(); };
+    avc.onchange = function () { p.color = avc.value; $$(".osr-prof-colors [data-c]", body).forEach(function (x) { x.setAttribute("aria-checked", "false"); }); commit(); };
+    $('[data-x="photo"]', body).onclick = function () {
+      pickFile("image/*", function (f) {
+        square(f, 256).then(function (data) { O.setImage("avatar", data); T.mount("profile", {}); chip(); }, function (e) { T.toast(e.message, "error"); });
+      });
+    };
+    var np = $('[data-x="nophoto"]', body);
+    if (np) np.onclick = function () { O.setImage("avatar", ""); T.mount("profile", {}); chip(); };
+    $('[data-x="look"]', body).onclick = function () { O.go("appearance", {}); };
+  };
+
+  // ------------------------------------------------------------ Appearance page
+  TABS.appearance = function (body) {
+    var s = settings(), L = look(), b = base(), cur = mode();
+    var swatch = function (key, m) {
+      var v = getVal(key, m), d = defaultOf(key, m, b);
+      return '<label class="osr-sw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
+    };
+    var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">↺</button>'; };
+    var html =
+      '<section class="osr-card-panel"><h3>Theme</h3><div class="osr-seg osr-look-mode">' + [["system", "Match Claude"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<button type="button" data-theme="' + o[0] + '"' + ((s.theme || "system") === o[0] ? ' class="on"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="osr-presets">' + PRESETS.map(function (pr) {
+        var m = cur, P = pr[m] || {}, bg = P.bg || defaultOf("bg", m, b), ins = P.inset || defaultOf("inset", m, b), acc = P.accent || defaultOf("accent", m, b), sb = P.sidebar || bg;
+        var on = (L.preset || "") === pr.id;
+        return '<button type="button" class="osr-preset' + (on ? " on" : "") + '" data-p="' + pr.id + '"><span class="osr-preset-v" style="background:' + bg + '"><i style="background:' + sb + '"></i><em style="background:' + ins + '"><u style="background:' + acc + '"></u></em></span><span>' + pr.name + "</span></button>";
+      }).join("") + "</div>" +
+      '<p class="dim small">A starting point: it sets the accent and backgrounds below, which you can then change one by one.' + (s.onigiri && s.useOnigiri !== false ? " Onigiri uses the colours from your Anki." : "") + "</p></section>";
+    html += '<section class="osr-card-panel osr-look-colors"><h3>Colours</h3><div class="osr-look-head"><span></span><span>Light</span><span>Dark</span><span></span></div>' +
+      PAIRS.map(function (g) {
+        return '<h4 class="osr-sub">' + g[0] + (g[1] ? ' <span class="dim small">' + g[1] + "</span>" : "") + "</h4>" + g[2].map(function (r) {
+          var any = getVal(r[0], "light") || getVal(r[0], "dark");
+          return '<div class="osr-look-row"><span>' + r[1] + "</span>" + swatch(r[0], "light") + swatch(r[0], "dark") + (any ? reset(r[0], "both") : "<span></span>") + "</div>";
+        }).join("");
+      }).join("") +
+      SINGLES.map(function (g) {
+        return '<h4 class="osr-sub">' + g[0] + ' <span class="dim small">' + g[1] + "</span></h4>" + g[2].map(function (r) {
+          return '<div class="osr-look-row single"><span>' + r[1] + "</span>" + swatch(r[0], "") + "<span></span>" + (getVal(r[0], "") ? reset(r[0], "") : "<span></span>") + "</div>";
+        }).join("");
+      }).join("") +
+      '<p class="dim small" data-x="warn"></p></section>';
+    var img = O.image("wallpaper"), sf = L.surfaces || {};
+    var slider = function (s2, k, lab, min, max, def, unit) {
+      var v = (sf[s2] || {})[k]; v = v == null ? def : v;
+      return '<label class="osr-range"><span>' + lab + '</span><input type="range" min="' + min + '" max="' + max + '" value="' + v + '" data-s="' + s2 + '" data-sk="' + k + '"' + (img ? "" : " disabled") + '><output>' + v + unit + "</output></label>";
+    };
+    html += '<section class="osr-card-panel"><h3>Wallpaper</h3><div class="osr-wall">' +
+      '<div class="osr-wall-pic"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : "") + ">" + (img ? "" : "<span>No picture</span>") + "</div>" +
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="wall">' + (img ? "Change picture…" : "Choose a picture…") + "</button>" + (img ? '<button type="button" class="osr-btn" data-x="nowall">Remove</button>' : "") + "</div></div>" +
+      '<p class="dim small">Shows behind your decks, as in Onigiri. The sidebar, the deck list and the widgets can let it show through.</p>' +
+      '<div class="osr-ranges">' +
+        slider("sidebar", "opacity", "Sidebar opacity", 20, 100, 100, "%") + slider("sidebar", "blur", "Sidebar blur", 0, 30, 0, "px") +
+        slider("decks", "opacity", "Deck list opacity", 20, 100, 100, "%") + slider("decks", "blur", "Deck list blur", 0, 30, 0, "px") +
+        slider("widgets", "opacity", "Widgets opacity", 20, 100, 100, "%") + slider("widgets", "blur", "Widgets blur", 0, 30, 0, "px") +
+      "</div></section>";
+    var opt = function (k, list, curV) { return '<select data-o="' + k + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (String(curV || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
+    var bc = Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "");
+    html += '<section class="osr-card-panel"><h3>Type and cards</h3><div class="osr-row">' +
+      '<label class="osr-field"><span>Font</span>' + opt("font", [["", "Poppins (Onigiri)"], ["system", "System"], ["rounded", "Rounded"], ["serif", "Serif"], ["mono", "Monospace"]], L.font) + "</label>" +
+      '<label class="osr-field"><span>Card width</span>' + opt("cardWidth", [["", "Onigiri’s (" + bc.cardWidth + ")"], ["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"], ["full", "Full width"]], L.cardWidth) + "</label>" +
+      '<label class="osr-field"><span>Card text</span>' + opt("fontSize", [["", "Onigiri’s (" + bc.fontSize + ")"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"], ["x-large", "Extra large"]], L.fontSize) + "</label>" +
+      "</div></section>" +
+      '<section class="osr-card-panel"><h3>Share or start again</h3><p class="dim small">Copy your theme to use it on another account, or paste one in.</p><div class="osr-actions left">' +
+      '<button type="button" class="osr-btn" data-x="copy">Copy theme</button><button type="button" class="osr-btn" data-x="paste">Paste a theme…</button><button type="button" class="osr-btn danger" data-x="resetall">Reset everything</button></div></section>';
+    body.innerHTML = html;
+
+    function warn() {
+      var m = mode(), msgs = [];
+      var fg = getVal("fg", m) || defaultOf("fg", m, b), bg = getVal("bg", m) || defaultOf("bg", m, b), ins = getVal("inset", m) || defaultOf("inset", m, b);
+      if (contrast(fg, bg) < 4.5) msgs.push("text on the main background");
+      if (contrast(fg, ins) < 4.5) msgs.push("text on panels");
+      $('[data-x="warn"]', body).textContent = msgs.length ? "Hard to read in " + m + " mode: " + msgs.join(" and ") + ". Try a darker or lighter text colour." : "";
+    }
+    warn();
+    $$(".osr-sw input", body).forEach(function (inp) {
+      inp.oninput = function () { setVal(inp.dataset.k, inp.dataset.m, inp.value); inp.nextElementSibling.style.background = inp.value; inp.parentNode.classList.add("set"); changed(true); };
+      inp.onchange = function () { setVal(inp.dataset.k, inp.dataset.m, inp.value); delete L.preset; changed(); warn(); remount(); };
+    });
+    $$("[data-r]", body).forEach(function (bt) {
+      bt.onclick = function () {
+        if (bt.dataset.m === "both") { setVal(bt.dataset.r, "light", ""); setVal(bt.dataset.r, "dark", ""); } else setVal(bt.dataset.r, "", "");
+        changed(); remount();
+      };
+    });
+    $$("[data-theme]", body).forEach(function (bt) {
+      bt.onclick = function () { s.theme = bt.dataset.theme; col().touch(); save(); O.applyLook(); remount(); };
+    });
+    $$("[data-p]", body).forEach(function (bt) {
+      bt.onclick = function () {
+        var pr = PRESETS.filter(function (x) { return x.id === bt.dataset.p; })[0]; if (!pr) return;
+        ["light", "dark"].forEach(function (m) {
+          var cur2 = L[m] || {};
+          ["accent", "bg", "inset", "sidebar", "border"].forEach(function (k) { delete cur2[k]; });
+          for (var k in pr[m]) cur2[k] = pr[m][k];
+          L[m] = cur2;
+        });
+        if (pr.id) L.preset = pr.id; else delete L.preset;
+        changed(); remount();
+      };
+    });
+    $$(".osr-range input", body).forEach(function (r) {
+      r.oninput = function () {
+        var sfx = L.surfaces = L.surfaces || {}, g = sfx[r.dataset.s] = sfx[r.dataset.s] || {};
+        g[r.dataset.sk] = +r.value; r.nextElementSibling.textContent = r.value + (r.dataset.sk === "blur" ? "px" : "%");
+        changed(true);
+      };
+      r.onchange = function () { changed(); };
+    });
+    $$("[data-o]", body).forEach(function (sl) {
+      sl.onchange = function () { if (sl.value) L[sl.dataset.o] = sl.value; else delete L[sl.dataset.o]; changed(); };
+    });
+    $('[data-x="wall"]', body).onclick = function () {
+      pickFile("image/*", function (f) {
+        T.toast("Getting the picture ready…");
+        shrink(f, 1920, 0.8, 400000).then(function (data) {
+          O.setImage("wallpaper", data);
+          var sfx = L.surfaces = L.surfaces || {};
+          // first picture: let it show through a little, as Onigiri does
+          if (!sfx.sidebar && !sfx.decks && !sfx.widgets) { sfx.sidebar = { opacity: 78, blur: 14 }; sfx.decks = { opacity: 86, blur: 10 }; sfx.widgets = { opacity: 86, blur: 10 }; }
+          changed(); remount(); T.toast("Wallpaper set. It shows on your deck list.");
+        }, function (e) { T.toast(e.message, "error"); });
+      });
+    };
+    var nw = $('[data-x="nowall"]', body);
+    if (nw) nw.onclick = function () { O.setImage("wallpaper", ""); changed(); remount(); };
+    $('[data-x="copy"]', body).onclick = function () {
+      var t = JSON.stringify({ kind: "osr-theme", v: 1, look: (function () { var c = JSON.parse(JSON.stringify(L)); return c; })() });
+      if (H.copyText) H.copyText("theme.json", t);
+      else if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { T.toast("Theme copied."); });
+    };
+    $('[data-x="paste"]', body).onclick = function () {
+      ask("Paste a theme", "Paste the text from Copy theme.", "", "Use this theme", function (v) {
+        try {
+          var j = JSON.parse(v); if (!j || j.kind !== "osr-theme" || typeof j.look !== "object") throw new Error("That isn't a theme from this app.");
+          s.look = j.look; changed(); remount(); T.toast("Theme applied.");
+        } catch (e) { T.toast(e.message && /theme/.test(e.message) ? e.message : "That isn't a theme from this app.", "error"); }
+      });
+    };
+    $('[data-x="resetall"]', body).onclick = function () {
+      s.look = {}; O.setImage("wallpaper", ""); changed(); remount(); T.toast("Back to Onigiri's look.");
+    };
+    function remount() {
+      var y = (D.scrollingElement || D.documentElement).scrollTop, main = $("main.osr-tab");
+      var sy = main ? main.scrollTop : 0;
+      T.mount("appearance", {});
+      (D.scrollingElement || D.documentElement).scrollTop = y; if (main) main.scrollTop = sy;
+    }
+  };
+  H.copyText = H.copyText || T.copyText;
+
+  // ------------------------------------------------------------ hooks
+  var mount = T.mount, refresh = T.refresh;
+  T.mount = function (page, args) {
+    mount(page, args);
+    if ((page === "profile" || page === "appearance") && W.__baSetActive) W.__baSetActive("none");
+    chip();
+  };
+  T.refresh = function () { refresh(); chip(); };
+  T.chip = chip;
+  T.levelOf = levelOf;
+})(window);

@@ -7,6 +7,8 @@
   const RATINGS = ["again", "hard", "good", "easy"];
   let busy = false;
   let mode = "web", sourceCount = 0;
+  let micState = "idle";
+  const PLACEHOLDER = "Type your answer…";
   const MODE_NOTES = {
     card: "Only what's on the card.",
     sources: "The card, plus your sources for this deck.",
@@ -81,10 +83,19 @@
   });
 
   function typeset(el) {
-    if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([el]).catch(() => {});
+    if (!(window.MathJax && MathJax.typesetPromise)) return;
+    // Equations change the height once drawn: follow if the student is at the bottom.
+    MathJax.typesetPromise([el]).then(() => { if (pinned) scrollDown(); }).catch(() => {});
   }
 
-  function scrollDown() { const log = $("log"); log.scrollTop = log.scrollHeight; }
+  // pinned: the student is at the bottom of the conversation. Late growth
+  // (images, equations) follows it then, and leaves them be if they scrolled up.
+  let pinned = true;
+  function scrollDown() { const log = $("log"); log.scrollTop = log.scrollHeight; pinned = true; }
+  $("log").addEventListener("scroll", () => {
+    const log = $("log");
+    pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  }, { passive: true });
 
   function append(el) {
     $("thread").insertBefore(el, $("typing"));
@@ -152,7 +163,7 @@
       el.className = "figure";
       el.innerHTML = figures(items);
       append(el);
-      el.querySelectorAll("img").forEach((img) => img.addEventListener("load", scrollDown));
+      el.querySelectorAll("img").forEach((img) => img.addEventListener("load", () => { if (pinned) scrollDown(); }));
     },
 
     addGrade(g) {
@@ -255,6 +266,30 @@
       tutor.cmd("send", text);
     },
 
+    // Speaking an answer (desktop): the window records and transcribes; the
+    // text lands in the box to check before sending.
+    enableMic() { $("mic").hidden = false; document.body.classList.add("has-mic"); },
+
+    micState(state) {
+      micState = state;
+      const b = $("mic"), box = $("input");
+      b.dataset.state = state;
+      b.disabled = state === "working";
+      const label = { idle: "Speak your answer", recording: "Stop and transcribe", working: "Transcribing…" }[state] || "";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      box.placeholder = state === "recording" ? "Listening… click the mic again when you've finished."
+        : state === "working" ? "Transcribing…" : PLACEHOLDER;
+    },
+
+    dictated(text) {
+      const box = $("input");
+      box.value = box.value.trim() ? box.value.replace(/\s*$/, " ") + text : text;
+      autosize();
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    },
+
     // Clear the page for another session (the phone reuses it).
     reset() {
       Array.from($("thread").children).forEach((el) => { if (el.id !== "typing") el.remove(); });
@@ -288,10 +323,12 @@
       // On a phone, Return makes a new line; the Send button sends.
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !window.tutorTransport) { e.preventDefault(); tutor.send(); }
     });
+    $("mic").addEventListener("click", () => { if (micState !== "working") tutor.cmd("mic"); });
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       const z = document.querySelector(".zoom");
       if (z) z.remove();
+      else if (micState === "recording") tutor.cmd("mic");  // stop listening, don't end the session
       else if (!window.tutorTransport) tutor.cmd("end");
     });
     if (!window.tutorTransport) tutor.cmd("ready");

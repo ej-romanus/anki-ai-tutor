@@ -25,12 +25,13 @@ from typing import Any, Callable, Optional
 from aqt import gui_hooks, mw
 from aqt.deckbrowser import DeckBrowser
 from aqt.qt import QAction, QApplication, QFileDialog, QInputDialog, QLineEdit, QMenu, Qt
-from aqt.utils import showWarning, tooltip
+from aqt.utils import askUser, showWarning, tooltip
 
-from . import generator, prompt
+from . import generator, prompt, transcribe
 from .claude import ClaudeClient
 from .claude_code import ClaudeCodeRunner, find_claude
 from .controller import Controller
+from .osinfo import CLAUDE_INSTALL, COMPUTER, TERMINAL
 from .maker import MakeService
 from .phone import PhoneServer, deck_tree
 from .session import NotesStore, Settings
@@ -114,7 +115,7 @@ def api_key(interactive: bool) -> str:
 
 NO_CLAUDE_CODE = (
     "Socratic Review is set to use Claude Code, but the `claude` command wasn't found.\n\n"
-    "Install it from Terminal:\n    curl -fsSL https://claude.ai/install.sh | bash\n"
+    f"Install it from {TERMINAL}:\n    {CLAUDE_INSTALL}\n"
     "then run `claude` once to sign in with your Claude account.\n\n"
     "If it is installed somewhere unusual, set claude_path in the add-on config."
 )
@@ -135,7 +136,7 @@ def engine(interactive: bool = True) -> tuple[Optional[dict[str, str]], str]:
             return None, NO_CLAUDE_CODE
     key = api_key(interactive)
     if not key:
-        return None, "Socratic Review needs Claude Code or a Claude API key on your Mac."
+        return None, f"Socratic Review needs Claude Code or a Claude API key on your {COMPUTER}."
     return {"kind": "api", "api_key": key}, ""
 
 
@@ -181,7 +182,7 @@ def open_session(deck_id: int) -> None:
         return
     from .window import show_window
 
-    show_window(ctrl, command)
+    show_window(ctrl, command, terms=lambda: ctrl.vocabulary() + deck_terms(ctrl.deck_id))
 
 
 def command(ctrl: Controller, name: str, arg: Any) -> Optional[str]:
@@ -225,12 +226,38 @@ def _session_ended(ctrl: Controller, how: str) -> None:
             sync_to_ankiweb()
 
 
+def _onigiri_for_app() -> Any:
+    """The Onigiri settings the app needs to look like the user's Anki."""
+    from . import theme
+
+    data = theme.onigiri_settings(mw.addonManager.addonsFolder(), mw.pm.name)
+    if not isinstance(data, dict):
+        return None
+    keep = ("colors", "things_theme", "onigiriThemeMode", "onigiri_ui_theme", "userName")
+    return {k: data[k] for k in keep if k in data}
+
+
+def _bridge_sync() -> str:
+    """The claude.ai app's Sync button: the same sync as after a phone session."""
+    if _pending_sync[0]:
+        return "Already sending to AnkiWeb…"
+    sync_to_ankiweb()
+    return _sync_note
+
+
+def _refresh_main_window() -> None:
+    if mw.state == "deckBrowser":
+        mw.deckBrowser.refresh()
+    elif mw.state == "overview":
+        mw.overview.refresh()
+
+
 def sync_to_ankiweb() -> None:
     """Sync the collection the way the Sync button does, so grades given on
     the phone reach AnkiWeb (and other devices) straight away."""
     global _sync_note
     if not mw.pm.sync_auth():
-        _sync_note = "Not sent to AnkiWeb: Anki on your Mac isn't logged in to AnkiWeb."
+        _sync_note = f"Not sent to AnkiWeb: Anki on your {COMPUTER} isn't logged in to AnkiWeb."
         return
     _sync_note = "Sending to AnkiWeb…"
     _pending_sync[0] = True
@@ -251,7 +278,7 @@ def _on_sync_finished() -> None:
         if status.required == status.NO_CHANGES:
             _sync_note = "Sent to AnkiWeb at " + time.strftime("%H:%M") + "."
         else:
-            _sync_note = "The AnkiWeb sync didn't finish. Check Anki on your Mac."
+            _sync_note = f"The AnkiWeb sync didn't finish. Check Anki on your {COMPUTER}."
 
     get_sync_status(mw, checked)
 
@@ -298,6 +325,34 @@ def _cards_added(deck_id: int, n: int) -> None:
         mw.overview.refresh()
 
 
+_terms_cache: dict[int, tuple[float, list[str]]] = {}
+
+
+def deck_terms(deck_id: int) -> list[str]:
+    """The longer words in a deck's notes (and its subdecks'), so transcripts
+    spell the subject's terms the way the cards do. Main thread."""
+    import html as htmlmod
+    import re
+
+    from anki.utils import ids2str
+
+    hit = _terms_cache.get(deck_id)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    if mw.col is None:
+        return []
+    try:
+        dids = mw.col.decks.deck_and_child_ids(deck_id)
+        nids = mw.col.find_notes(f"did:{','.join(str(d) for d in dids)}")[:5000]
+        fields = mw.col.db.list(f"select flds from notes where id in {ids2str(nids)}") if nids else []
+    except Exception:
+        return []
+    texts = (htmlmod.unescape(re.sub(r"<[^>]+>|\x1f|\[sound:[^]]*\]", " ", f)) for f in fields)
+    terms = transcribe.vocabulary(texts)
+    _terms_cache[deck_id] = (time.time(), terms)
+    return terms
+
+
 def _pick_files(done: Callable[[list[str]], None]) -> None:
     def ask() -> None:
         from .make_window import _open as win
@@ -309,6 +364,21 @@ def _pick_files(done: Callable[[list[str]], None]) -> None:
     mw.progress.single_shot(0, ask)
 
 
+def _confirm_download(question: str) -> bool:
+    from .make_window import _open as win
+
+    return askUser(question, parent=win or mw)
+
+
+def _speech_model() -> None:
+    """Windows: the whisper model in the config (base.en, or the larger small.en)."""
+    model = str(config().get("whisper_model") or "base.en")
+    if model in transcribe.WHISPER_MODELS:
+        transcribe.shared().model = model
+
+
+_speech_model()
+
 MAKER = MakeService(
     col=lambda: mw.col,
     store=SOURCES,
@@ -318,6 +388,9 @@ MAKER = MakeService(
     on_cards_added=_cards_added,
     pick_files=_pick_files,
     web_default=lambda: answer_mode() == "web",
+    transcriber=transcribe.shared(),
+    deck_terms=deck_terms,
+    confirm_download=_confirm_download,
 )
 
 
@@ -357,7 +430,7 @@ class PhoneBackend:
 
         mw.taskman.run_on_main(run)
         if not done.wait(timeout):
-            raise TimeoutError("Anki on your Mac is busy. Try again in a moment.")
+            raise TimeoutError(f"Anki on your {COMPUTER} is busy. Try again in a moment.")
         if "error" in box:
             raise box["error"]
         return box["value"]
@@ -370,7 +443,7 @@ class PhoneBackend:
     def decks(self) -> dict[str, Any]:
         def read() -> dict[str, Any]:
             if mw.col is None:
-                return {"error": "Anki on your Mac has no profile open."}
+                return {"error": f"Anki on your {COMPUTER} has no profile open."}
             session = None
             if current is not None and not current.ended:
                 session = {"id": current.id, "deck_id": current.deck_id, "deck": current.deck_name}
@@ -389,6 +462,18 @@ class PhoneBackend:
 
     def make(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         return self._on_main(lambda: make_api(name, args), timeout=60.0)
+
+    def bridge(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        from . import bridge
+
+        def run() -> dict[str, Any]:
+            result = bridge.handle(mw.col, name, args, sync=_bridge_sync, sync_note=lambda: _sync_note,
+                                   onigiri=_onigiri_for_app)
+            if name in ("answer_card", "add_cards", "push") and "error" not in result:
+                _refresh_main_window()
+            return result
+
+        return self._on_main(run)
 
     def media_path(self, name: str) -> Optional[str]:
         base = os.path.basename(name)

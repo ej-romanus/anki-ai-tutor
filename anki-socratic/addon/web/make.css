@@ -41,6 +41,7 @@ body.make-page { overflow: auto; background: var(--side) !important; }
 .kind.k-pdf { color: var(--again); background: color-mix(in srgb, var(--again) 12%, transparent); }
 .kind.k-data { color: var(--hard); background: color-mix(in srgb, var(--hard) 14%, transparent); }
 .kind.k-image { color: var(--new); background: color-mix(in srgb, var(--new) 13%, transparent); }
+.kind.k-audio, .kind.k-video { color: var(--good); background: color-mix(in srgb, var(--good) 13%, transparent); }
 .kind.k-text { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 .mk-add { display: grid; gap: 10px; padding-top: 4px; }

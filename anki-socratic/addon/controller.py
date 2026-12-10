@@ -19,6 +19,7 @@ from typing import Any, Callable, Optional
 
 from . import cards as deck_cards
 from . import prompt
+from . import transcribe
 from .claude import ClaudeClient, ClaudeError
 from .claude_code import ClaudeCodeRunner
 from .session import ClaudeCodeSession, GradeEvent, NotesStore, Settings, TurnResult, TutorSession
@@ -63,6 +64,12 @@ class Controller:
     @property
     def deck_name(self) -> str:
         return self.session.deck_name
+
+    def vocabulary(self) -> list[str]:
+        """The words on this session's cards, so a spoken answer is spelled
+        the way the cards spell it."""
+        snaps = list(self.session.snaps.values())
+        return transcribe.vocabulary([self.deck_name] + [f"{s.front}\n{s.back}" for s in snaps], limit=800)
 
     # -- events --------------------------------------------------------------
 

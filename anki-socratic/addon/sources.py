@@ -23,11 +23,14 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 import urllib.request
 import zipfile
 from io import BytesIO
 from typing import Any, Optional
+
+from .transcribe import MEDIA_EXTS
 
 TEXT_EXTS = {".txt", ".md", ".markdown", ".rst", ".tex", ".html", ".htm", ".xml", ".rtf",
              ".py", ".js", ".ts", ".java", ".c", ".cpp", ".r", ".sql", ".srt", ".vtt"}
@@ -44,7 +47,8 @@ BUDGET_TEXT_CHARS = 600_000
 BUDGET_BINARY_BYTES = 24_000_000
 
 PDF_MARK = "\0pdf"
-ACCEPT = sorted(TEXT_EXTS | DATA_EXTS | set(IMAGE_EXTS) | OFFICE_EXTS | {".pdf"})
+# Audio and video (MEDIA_EXTS) are transcribed and kept as their transcript.
+ACCEPT = sorted(TEXT_EXTS | DATA_EXTS | set(IMAGE_EXTS) | OFFICE_EXTS | MEDIA_EXTS | {".pdf"})
 
 
 class SourceError(Exception):
@@ -61,7 +65,9 @@ def kind_for(name: str) -> str:
         return "data"
     if ext in TEXT_EXTS or ext in OFFICE_EXTS:
         return "text"
-    raise SourceError(f"{name}: this kind of file isn't supported. Use PDF, Word, PowerPoint, text, CSV/JSON or an image.")
+    if ext in MEDIA_EXTS:
+        raise SourceError(f"{name} is a recording: it has to be transcribed first.")
+    raise SourceError(f"{name}: this kind of file isn't supported. Use PDF, Word, PowerPoint, text, CSV/JSON, an image, audio or video.")
 
 
 # ---------------------------------------------------------------------------
@@ -183,6 +189,8 @@ def fetch_url(url: str, timeout: float = 20.0) -> tuple[str, str]:
 class SourceStore:
     def __init__(self, root: str) -> None:
         self.root = root
+        # url fetches and transcriptions finish on background threads
+        self._lock = threading.RLock()
 
     def _dir(self, deck_id: int) -> str:
         return os.path.join(self.root, str(int(deck_id)))
@@ -213,8 +221,8 @@ class SourceStore:
             f.write(payload)
         entry = {"id": sid, "name": name[:160], "kind": kind, "file": file, "size": len(payload),
                  "added": int(time.time()), **extra}
-        items = self.list(deck_id) + [entry]
-        self._save(deck_id, items)
+        with self._lock:
+            self._save(deck_id, self.list(deck_id) + [entry])
         return dict(entry, deck_id=int(deck_id))
 
     def add_text(self, deck_id: int, title: str, text: str, kind: str = "text", **extra: Any) -> dict[str, Any]:
@@ -262,17 +270,18 @@ class SourceStore:
         return self.add_text(deck_id, title, text, kind="text", url=url)
 
     def remove(self, deck_id: int, source_id: str) -> bool:
-        items = self.list(deck_id)
-        keep = [i for i in items if i.get("id") != source_id]
-        if len(keep) == len(items):
-            return False
+        with self._lock:
+            items = self.list(deck_id)
+            keep = [i for i in items if i.get("id") != source_id]
+            if len(keep) == len(items):
+                return False
+            self._save(deck_id, keep)
         for i in items:
             if i.get("id") == source_id:
                 try:
                     os.remove(os.path.join(self._dir(deck_id), os.path.basename(i["file"])))
                 except OSError:
                     pass
-        self._save(deck_id, keep)
         return True
 
     def get(self, deck_id: int, source_id: str) -> Optional[dict[str, Any]]:
@@ -330,7 +339,7 @@ class SourceStore:
 
 def public(entry: dict[str, Any]) -> dict[str, Any]:
     """What a view needs to list a source."""
-    return {k: entry.get(k) for k in ("id", "deck_id", "name", "kind", "size", "chars", "url", "added")}
+    return {k: entry.get(k) for k in ("id", "deck_id", "name", "kind", "size", "chars", "url", "added", "media")}
 
 
 def related_decks(col: Any, deck_id: int) -> list[int]:

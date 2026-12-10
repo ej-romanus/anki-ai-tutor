@@ -63,7 +63,9 @@ body {
 button { font-family: inherit; }
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 
-.app { display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+/* minmax(0, 1fr): the row stays the window's height and the conversation
+   scrolls inside it, instead of the row growing with the text. */
+.app { display: grid; grid-template-columns: 280px 1fr; grid-template-rows: minmax(0, 1fr); height: 100vh; }
 
 /* -- Sidebar: Things-style, a quiet grey column of small-caps sections -- */
 .side {
@@ -124,8 +126,8 @@ button { font-family: inherit; }
 .btn.primary:disabled, .btn.primary:disabled:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 /* -- Conversation -- */
-.main { display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
-.log { flex: 1; overflow-y: auto; padding: 40px 0 24px; scroll-behavior: smooth; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 40px 0 24px; }
 .col { max-width: 760px; margin: 0 auto; padding: 0 36px; }
 
 .msg { margin: 0 0 22px; animation: in .2s ease-out; }
@@ -182,6 +184,7 @@ textarea {
   flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--text);
   font: inherit; max-height: 180px; min-height: 24px; padding: 5px 0;
 }
+.box textarea:focus-visible { outline: none; }  /* the box's border shows focus */
 textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
 .send {
   border: 0; border-radius: var(--r-sm); background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600;
@@ -189,6 +192,31 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
 }
 .send:hover { background: color-mix(in srgb, var(--accent) 86%, #000); }
 .send:disabled { opacity: .35; cursor: default; background: var(--accent); }
+/* The mic (desktop): idle, listening (red, pulsing), transcribing (spinner) */
+.mic {
+  flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; padding: 0; cursor: pointer;
+  display: grid; place-items: center; background: transparent; color: var(--muted);
+  transition: background .15s, color .15s;
+}
+.mic:hover { background: var(--hover); color: var(--accent); }
+.mic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; grid-area: 1 / 1; }
+.mic .i-stop { fill: currentColor; stroke: none; width: 15px; height: 15px; }
+.mic .i-stop, .mic .i-wait, .mic[data-state="recording"] .i-mic, .mic[data-state="working"] .i-mic { display: none; }
+.mic[data-state="recording"] { background: var(--again); color: #fff; animation: listening 1.6s ease-out infinite; }
+.mic[data-state="recording"] .i-stop { display: block; }
+.mic[data-state="working"] { cursor: default; background: transparent; }
+.mic[data-state="working"] .i-wait {
+  display: block; grid-area: 1 / 1; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent);
+  animation: spin .8s linear infinite;
+}
+@keyframes listening {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--again) 45%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.mic-hint { display: none; }
+.has-mic .mic-hint { display: inline; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 8px; display: flex; justify-content: space-between; padding: 0 4px; }
 
 /* -- Diagrams -- */

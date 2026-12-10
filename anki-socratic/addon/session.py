@@ -149,6 +149,17 @@ class CardSnapshot:
 # Fields of the app's own note type (cards.py), labelled for the tutor.
 _LABELLED_FIELDS = [("Answer", "Answer"), ("Elaboration", "Elaboration"), ("Visual", "Visual"),
                     ("Mnemonic", "Memory aid"), ("Hook", "Hook"), ("Source", "Source")]
+_STEP_SPLIT = re.compile(r"<br\s*/?>|</div>|</p>|</li>|\n", re.I)
+
+
+def _steps(value: str) -> list[str]:
+    """A Socratic Card's marking points, one per line or list item."""
+    out = []
+    for part in _STEP_SPLIT.split(value or ""):
+        text = re.sub(r"^\s*(\d+[.)]|[-*\u2022])\s*", "", html_to_text(part)).strip()
+        if text:
+            out.append(text)
+    return out
 
 
 def snapshot_card(col: Collection, card: Card, status: str) -> CardSnapshot:
@@ -161,9 +172,17 @@ def snapshot_card(col: Collection, card: Card, status: str) -> CardSnapshot:
     note = card.note()
     back = html_to_text(back_html)
     names = set(note.keys())
+    front = html_to_text(q_html)
     if {"Answer", "Elaboration"} <= names:  # made by this app: label the parts
-        parts = [f"{label}: {html_to_text(note[f])}" for f, label in _LABELLED_FIELDS if f in names and note[f].strip()]
+        head = [f"{label}: {html_to_text(note[f])}" for f, label in (("Spec", "Spec point"), ("Command", "Command word"))
+                if f in names and note[f].strip()]
+        parts = head + [f"{label}: {html_to_text(note[f])}" for f, label in _LABELLED_FIELDS if f in names and note[f].strip()]
+        steps = _steps(note["Steps"]) if "Steps" in names else []
+        if steps:
+            parts.append(f"Marking points ({len(steps)}):\n" + "\n".join(f"{i}. {p}" for i, p in enumerate(steps, 1)))
         back = "\n".join(parts) or back
+        # the question alone: the folded steps on the front are the answer key
+        front = html_to_text(note["Front"]) or front
     stability = None
     try:
         if card.memory_state is not None:
@@ -173,7 +192,7 @@ def snapshot_card(col: Collection, card: Card, status: str) -> CardSnapshot:
     return CardSnapshot(
         cid=card.id,
         status=status,
-        front=html_to_text(q_html),
+        front=front,
         back=back,
         front_images=front_images,
         back_images=[n for n in image_names(back_html) if n not in front_images],

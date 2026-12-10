@@ -109,6 +109,9 @@ Every card MUST contain:
 - `interleave_cluster`: Shared tag for high-similarity/confusable concepts that should be interleaved together.
 - `difficulty_est`: `1` (easy) to `5` (high cognitive complexity / high interference risk).
 - `source_ref`: Exact traceable location/citation per Stage 0.
+- `command_word`: The exam command word the front asks with (`State`, `Describe`, `Explain`, `Compare`, `Evaluate`, `Calculate`, `Suggest`, …); phrase the front so it fits the word.
+- `spec_point`: The specification point or syllabus heading the card tests, copied from the source when it gives one (e.g. `(c) (i) factors affecting membrane structure and permeability`); otherwise `null`.
+- `mark_points`: For answers worth several marks (causal chains, multi-step explanations, comparisons), the separate marking points as a list of 2–6 short items in order; otherwise `[]`.
 - `confidence_flag`: `GROUNDED` | `EXTERNAL_ENRICHMENT` | `VERIFY`.
 
 ## 3.3 Hard Negative Constraints (ABSOLUTE BANS)

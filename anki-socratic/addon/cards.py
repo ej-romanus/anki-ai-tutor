@@ -12,9 +12,35 @@ import re
 from typing import Any
 
 NOTETYPE = "Socratic Card"
-FIELDS = ["Front", "Answer", "Elaboration", "Visual", "Mnemonic", "Hook", "Source"]
+FIELDS = ["Front", "Answer", "Elaboration", "Visual", "Mnemonic", "Hook", "Source", "Spec", "Command", "Steps"]
 
-QFMT = """<div class="sc-front">{{Front}}</div>"""
+# The front shows the topic (the card's deck) and spec point, the command
+# word as a badge, the question, and the marking points folded away as
+# "▸ N steps"; the back opens them. The script numbers the steps and counts
+# them in Anki; the Claude app does the same itself. Keep these in step with
+# NOTETYPES.socratic in claude-app/js/core.js.
+QFMT = r"""<div class="sc-head"><div class="sc-crumb"><b>{{Subdeck}}</b>{{#Spec}}<span class="sc-spec"> › {{Spec}}</span>{{/Spec}}</div>{{#Command}}<span class="sc-cmd" data-cmd="{{text:Command}}">{{Command}}</span>{{/Command}}</div>
+<div class="sc-front">{{Front}}</div>
+{{#Steps}}<details class="sc-steps"><summary>Steps</summary><section class="sc-steps-body">{{Steps}}</section></details>{{/Steps}}
+<script>
+(function () {
+  document.querySelectorAll("details.sc-steps").forEach(function (d) {
+    var b = d.querySelector(".sc-steps-body");
+    if (!b || b.getAttribute("data-n")) return;
+    var items = b.querySelectorAll("li");
+    if (!items.length) {
+      var parts = b.innerHTML.split(/<br\s*\/?>|<\/div>|<\/p>|\n/i).map(function (x) {
+        return x.replace(/<\/?(div|p)[^>]*>/gi, "").replace(/^\s*(\d+[.)]|[-*\u2022])\s*/, "").trim();
+      }).filter(function (x) { return x.replace(/<[^>]+>/g, "").trim(); });
+      b.innerHTML = "<ol>" + parts.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ol>";
+      items = b.querySelectorAll("li");
+    }
+    b.setAttribute("data-n", items.length);
+    d.querySelector("summary").textContent = items.length + (items.length === 1 ? " step" : " steps");
+    if (document.getElementById("answer")) d.open = true;
+  });
+})();
+</script>"""
 AFMT = """{{FrontSide}}
 <hr id=answer>
 <div class="sc-answer">{{Answer}}</div>
@@ -22,15 +48,88 @@ AFMT = """{{FrontSide}}
 {{#Visual}}<pre class="sc-visual">{{Visual}}</pre>{{/Visual}}
 {{#Mnemonic}}<div class="sc-extra"><b>Memory aid:</b> {{Mnemonic}}</div>{{/Mnemonic}}
 {{#Hook}}<div class="sc-extra"><b>Your example:</b> {{Hook}}</div>{{/Hook}}
-{{#Source}}<div class="sc-source">{{Source}}</div>{{/Source}}"""
+{{#Source}}<div class="sc-source">{{Source}}</div>{{/Source}}
+<script>document.querySelectorAll("details.sc-steps").forEach(function (d) { d.open = true; });</script>"""
 CSS = """.card { font-family: -apple-system, system-ui, sans-serif; font-size: 20px; line-height: 1.45;
   text-align: left; max-width: 42em; margin: 0 auto; padding: 0 12px; }
+.sc-head { margin-bottom: .8em; }
+.sc-crumb { font-size: 15px; line-height: 1.4; margin-bottom: .75em; }
+.sc-crumb b { font-weight: 700; opacity: .85; }
+.sc-spec { opacity: .6; }
+.sc-cmd { display: inline-block; padding: .3em .85em; border-radius: 999px; font-size: 15px; font-weight: 700;
+  letter-spacing: .01em; color: #fff; background: #2b7f7c; }
+.sc-cmd[data-cmd="State" i], .sc-cmd[data-cmd="Name" i], .sc-cmd[data-cmd="Define" i], .sc-cmd[data-cmd="Give" i],
+.sc-cmd[data-cmd="List" i], .sc-cmd[data-cmd="Identify" i], .sc-cmd[data-cmd="Label" i] { background: #3768b8; }
+.sc-cmd[data-cmd="Calculate" i], .sc-cmd[data-cmd="Suggest" i], .sc-cmd[data-cmd="Predict" i], .sc-cmd[data-cmd="Deduce" i],
+.sc-cmd[data-cmd="Determine" i], .sc-cmd[data-cmd="Estimate" i], .sc-cmd[data-cmd="Use" i], .sc-cmd[data-cmd="Sketch" i],
+.sc-cmd[data-cmd="Draw" i], .sc-cmd[data-cmd="Plot" i] { background: #a5620f; }
+.sc-cmd[data-cmd="Evaluate" i], .sc-cmd[data-cmd="Discuss" i], .sc-cmd[data-cmd="Compare" i], .sc-cmd[data-cmd="Contrast" i],
+.sc-cmd[data-cmd="Assess" i], .sc-cmd[data-cmd="Justify" i], .sc-cmd[data-cmd="Analyse" i], .sc-cmd[data-cmd="Analyze" i] { background: #7a4bb0; }
+.sc-front { font-size: 1.3em; font-weight: 700; line-height: 1.3; }
+.sc-steps { margin-top: .9em; }
+.sc-steps summary { cursor: pointer; list-style: none; font-size: 17px; font-weight: 600; font-style: italic; opacity: .6; }
+.sc-steps summary::-webkit-details-marker { display: none; }
+.sc-steps summary::before { content: "\\25B8\\00a0"; font-style: normal; }
+.sc-steps[open] summary::before { content: "\\25BE\\00a0"; }
+.sc-steps ol { margin: .45em 0 0; padding-left: 1.4em; }
+.sc-steps li { margin: .2em 0; }
 .sc-answer { font-weight: 600; }
 .sc-elab { margin-top: .6em; font-style: italic; opacity: .85; }
 .sc-visual { font-size: 14px; background: rgba(127,127,127,.12); padding: 8px; border-radius: 6px; overflow-x: auto; }
 .sc-extra { margin-top: .6em; font-size: 16px; }
 .sc-source { margin-top: .8em; font-size: 13px; opacity: .6; }
 """
+# Templates of earlier versions: replaced on upgrade unless edited by hand.
+OLD_QFMT = ["""<div class="sc-front">{{Front}}</div>"""]
+OLD_AFMT = ["""{{FrontSide}}
+<hr id=answer>
+<div class="sc-answer">{{Answer}}</div>
+{{#Elaboration}}<div class="sc-elab">{{Elaboration}}</div>{{/Elaboration}}
+{{#Visual}}<pre class="sc-visual">{{Visual}}</pre>{{/Visual}}
+{{#Mnemonic}}<div class="sc-extra"><b>Memory aid:</b> {{Mnemonic}}</div>{{/Mnemonic}}
+{{#Hook}}<div class="sc-extra"><b>Your example:</b> {{Hook}}</div>{{/Hook}}
+{{#Source}}<div class="sc-source">{{Source}}</div>{{/Source}}"""]
+OLD_CSS = [""".card { font-family: -apple-system, system-ui, sans-serif; font-size: 20px; line-height: 1.45;
+  text-align: left; max-width: 42em; margin: 0 auto; padding: 0 12px; }
+.sc-answer { font-weight: 600; }
+.sc-elab { margin-top: .6em; font-style: italic; opacity: .85; }
+.sc-visual { font-size: 14px; background: rgba(127,127,127,.12); padding: 8px; border-radius: 6px; overflow-x: auto; }
+.sc-extra { margin-top: .6em; font-size: 16px; }
+.sc-source { margin-top: .8em; font-size: 13px; opacity: .6; }
+"""]
+
+# Exam command words, and what a plain question word asks for.
+COMMAND_WORDS = ["Explain", "Describe", "State", "Suggest", "Compare", "Contrast", "Calculate", "Evaluate", "Discuss",
+                 "Define", "Outline", "Identify", "Name", "Give", "List", "Justify", "Analyse", "Analyze", "Interpret",
+                 "Predict", "Deduce", "Sketch", "Draw", "Determine", "Estimate", "Show", "Assess", "Distinguish",
+                 "Summarise", "Summarize", "Label", "Complete", "Plot", "Use", "Comment"]
+
+
+def command_word(front: Any) -> str:
+    """The command word a question asks with: its own first word when that
+    is one, "Explain" for how/why questions, "Define" for "what is meant by",
+    else nothing."""
+    text = re.sub(r"<[^>]+>", " ", str(front or "")).strip()
+    m = re.match(r"([A-Za-z]+)", text)
+    if not m:
+        return ""
+    first = m.group(1).capitalize()
+    if first in COMMAND_WORDS:
+        return first
+    low = text.lower()
+    if low.startswith("what is meant by") or low.startswith("what is the meaning of"):
+        return "Define"
+    if first in ("How", "Why"):
+        return "Explain"
+    return ""
+
+
+def steps_html(points: Any) -> str:
+    """Marking points as the Steps field: one per line."""
+    if isinstance(points, str):
+        points = [p for p in re.split(r"\n+", points)]
+    items = [str(p).strip() for p in (points or []) if str(p or "").strip() and str(p).strip().lower() not in ("null", "none")]
+    return "<br>".join(html.escape(re.sub(r"^\s*(\d+[.)]|[-*\u2022])\s*", "", p)) for p in items[:12])
 
 
 def ensure_notetype(col: Any) -> dict[str, Any]:
@@ -40,9 +139,20 @@ def ensure_notetype(col: Any) -> dict[str, Any]:
     if existing:
         names = [f["name"] for f in existing["flds"]]
         missing = [f for f in FIELDS if f not in names]
+        changed = False
         if missing:  # an older version, or edited by hand
             for name in missing:
                 mm.add_field(existing, mm.new_field(name))
+            changed = True
+        # templates and styling of an earlier version (not edited by hand) move up
+        t = existing["tmpls"][0] if existing["tmpls"] else None
+        if t is not None and t["qfmt"] in OLD_QFMT and t["afmt"] in OLD_AFMT:
+            t["qfmt"], t["afmt"] = QFMT, AFMT
+            changed = True
+        if existing.get("css") in OLD_CSS:
+            existing["css"] = CSS
+            changed = True
+        if changed:
             mm.update_dict(existing)
             existing = mm.by_name(NOTETYPE)
         return existing
@@ -104,6 +214,11 @@ def add_cards(col: Any, deck_id: int, cards: list[dict[str, Any]], extra_tags: l
         for field, key in (("Mnemonic", "mnemonic_mediator"), ("Hook", "learner_hook"), ("Source", "source_ref")):
             v = str(c.get(key) or "").strip()
             note[field] = _html(v) if v.lower() not in ("null", "none") else ""
+        spec = str(c.get("spec_point") or c.get("spec") or "").strip()
+        note["Spec"] = _html(spec) if spec.lower() not in ("null", "none") else ""
+        cmd = str(c.get("command_word") or c.get("command") or "").strip()
+        note["Command"] = html.escape(cmd if cmd and cmd.lower() not in ("null", "none") else command_word(front))
+        note["Steps"] = steps_html(c.get("mark_points") or c.get("steps"))
         note.tags = tags_for(c, extra_tags)
         col.add_note(note, deck_id)
         ids.append(note.id)

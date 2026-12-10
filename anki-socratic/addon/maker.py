@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import base64
 import binascii
+import os
 import secrets
+import tempfile
 from concurrent.futures import Future
 from typing import Any, Callable, Optional
 
@@ -18,6 +20,7 @@ from . import cards as deck_cards
 from . import generator
 from .claude import ClaudeError
 from .sources import SourceError, SourceStore, public
+from .transcribe import MAX_MEDIA_BYTES, NEED_DOWNLOAD, TranscribeError, Transcriber, correct, media_kind
 
 Background = Callable[[Callable[[], Any], Callable[[Future], None]], None]
 MAX_JOBS = 20
@@ -29,7 +32,10 @@ class MakeService:
                  on_sources_changed: Callable[[int], None] = lambda _d: None,
                  on_cards_added: Callable[[int, int], None] = lambda _d, _n: None,
                  pick_files: Optional[Callable[[Callable[[list[str]], None]], None]] = None,
-                 web_default: Callable[[], bool] = lambda: False) -> None:
+                 web_default: Callable[[], bool] = lambda: False,
+                 transcriber: Optional[Transcriber] = None,
+                 deck_terms: Callable[[int], list[str]] = lambda _d: [],
+                 confirm_download: Callable[[str], bool] = lambda _q: False) -> None:
         self.col = col
         self.store = store
         self.background = background
@@ -38,6 +44,9 @@ class MakeService:
         self.on_cards_added = on_cards_added
         self.pick_files = pick_files
         self.web_default = web_default
+        self.transcriber = transcriber
+        self.deck_terms = deck_terms  # the deck's own words, to spell transcripts right
+        self.confirm_download = confirm_download  # desktop: may whisper.cpp be downloaded (Windows)?
         self.jobs: dict[str, dict[str, Any]] = {}
 
     # -- dispatch --------------------------------------------------------------
@@ -50,7 +59,7 @@ class MakeService:
             return {"error": "Anki has no profile open."}
         try:
             return fn(args)
-        except (SourceError, ClaudeError) as e:
+        except (SourceError, ClaudeError, TranscribeError) as e:
             return {"error": str(e)}
         except (KeyError, TypeError, ValueError) as e:
             return {"error": f"Bad request: {e}"}
@@ -86,7 +95,7 @@ class MakeService:
                 value = fut.result()
                 job["result"] = done(value) if done else value
                 job["status"] = "done"
-            except (SourceError, ClaudeError) as e:
+            except (SourceError, ClaudeError, TranscribeError) as e:
                 job.update(status="error", error=str(e))
             except Exception as e:
                 job.update(status="error", error=f"Unexpected error: {e}")
@@ -134,12 +143,46 @@ class MakeService:
 
     def api_add_file(self, args: dict[str, Any]) -> dict[str, Any]:
         did = self._deck(args)
+        name = os.path.basename(str(args.get("name") or "file"))
         try:
             data = base64.b64decode(str(args.get("data") or ""), validate=True)
         except (binascii.Error, ValueError):
             raise SourceError("The file didn't upload properly. Try again.") from None
-        self.store.add_file(did, str(args.get("name") or "file"), data)
+        if media_kind(name):
+            self._can_transcribe()
+            if self._needs_download():  # an upload can't ask; the desktop can
+                raise TranscribeError(NEED_DOWNLOAD)
+            terms = self.deck_terms(did)
+
+            def task(stage: Callable[[str], None]) -> Any:
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = os.path.join(tmp, "upload" + os.path.splitext(name)[1].lower())
+                    with open(path, "wb") as f:
+                        f.write(data)
+                    return self._add_recording(did, path, name, terms, stage)
+
+            return {"job": self._job("source", task, lambda _entry: self._changed(did))}
+        self.store.add_file(did, name, data)
         return self._changed(did)
+
+    # -- recordings ---------------------------------------------------------------
+
+    def _can_transcribe(self) -> None:
+        problem = self.transcriber.problem() if self.transcriber else "Transcription isn't available here."
+        if problem:
+            raise TranscribeError(problem)
+
+    def _needs_download(self) -> bool:
+        return bool(getattr(self.transcriber, "needs_download", lambda: False)())
+
+    def _add_recording(self, did: int, path: str, name: str, terms: list[str],
+                       stage: Callable[[str], None], allow_download: bool = False) -> dict[str, Any]:
+        """Transcribe an audio or video file and keep the transcript. Background thread."""
+        assert self.transcriber is not None
+        if os.path.getsize(path) > MAX_MEDIA_BYTES:
+            raise SourceError(f"{name} is too large (the limit is {MAX_MEDIA_BYTES // 1_000_000_000} GB).")
+        text = correct(self.transcriber.transcribe(path, terms, stage, label=name, allow_download=allow_download), terms)
+        return self.store.add_text(did, name, text, kind="text", media=media_kind(name))
 
     def api_add_url(self, args: dict[str, Any]) -> dict[str, Any]:
         did = self._deck(args)
@@ -159,16 +202,58 @@ class MakeService:
         self.jobs[jid] = job
 
         def chosen(paths: list[str]) -> None:
-            errors = []
+            errors: list[str] = []
+            recordings = [p for p in paths if media_kind(p)]
             for path in paths:
+                if path in recordings:
+                    continue
                 try:
                     with open(path, "rb") as f:
                         data = f.read(self._max_read())
                     self.store.add_file(did, path, data)
                 except (OSError, SourceError) as e:
                     errors.append(str(e))
-            job["result"] = dict(self._changed(did), errors=errors)
-            job["status"] = "done"
+            allow_download = False
+            if recordings:
+                try:
+                    self._can_transcribe()
+                except TranscribeError as e:
+                    errors.append(str(e))
+                    recordings = []
+            if recordings and self._needs_download():
+                assert self.transcriber is not None
+                allow_download = self.confirm_download(
+                    "Transcribing recordings on Windows uses whisper.cpp, free speech recognition that runs "
+                    f"on this PC. Download it now (about {self.transcriber.download_size_mb()} MB, once)?")
+                if not allow_download:
+                    errors.append("Recordings weren't added: speech recognition wasn't downloaded.")
+                    recordings = []
+            if not recordings:
+                job["result"] = dict(self._changed(did), errors=errors)
+                job["status"] = "done"
+                return
+            # Lectures take a while: transcribe them in the background, one by one.
+            terms = self.deck_terms(did)
+
+            def stage(text: str) -> None:
+                job["stage"] = text
+
+            def transcribe_all() -> None:
+                for path in recordings:
+                    try:
+                        self._add_recording(did, path, os.path.basename(path), terms, stage, allow_download)
+                    except (OSError, SourceError, TranscribeError) as e:
+                        errors.append(str(e))
+
+            def finished(fut: Future) -> None:
+                try:
+                    fut.result()
+                except Exception as e:
+                    errors.append(f"Unexpected error: {e}")
+                job["result"] = dict(self._changed(did), errors=errors)
+                job["status"] = "done"
+
+            self.background(transcribe_all, finished)
 
         self.pick_files(chosen)
         return {"job": jid}

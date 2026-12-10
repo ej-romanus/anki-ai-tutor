@@ -34,4 +34,6 @@
 
 **phone_token**: the secret in the phone link. Made automatically; "New link" in the phone dialog replaces it.
 
-**sync_after_phone_session**: sync with AnkiWeb when you end a session on the phone, so the grades reach your other devices (default true). Needs Anki on the Mac to be logged in to AnkiWeb.
+**sync_after_phone_session**: sync with AnkiWeb when you end a session on the phone, so the grades reach your other devices (default true). Needs Anki on the computer to be logged in to AnkiWeb.
+
+**whisper_model**: Windows only. The speech recognition model used to transcribe spoken answers and recordings, downloaded the first time it's needed: `base.en` (default, about 150 MB, quick) or `small.en` (about 490 MB, more accurate, slower). On a Mac, the speech recognition built into macOS is used instead.

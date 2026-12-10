@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Socratic Review</title>
+<meta name="claude:search" content="Socratic Review: offline flashcards with FSRS scheduling, a Socratic Claude tutor, Anki sync and the Onigiri look">
+<meta name="description" content="Flashcards with a Socratic tutor: FSRS scheduling that works offline, syncing with Anki when your Mac is on, in Onigiri's look.">
+<style id="osr-host-css">
+  html, body { margin: 0; height: 100%; background: #eeeeee; color: #212121; font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { html:not([data-theme="light"]), html:not([data-theme="light"]) body { background: #171717; color: #e0e0e0; } }
+  html[data-theme="dark"], html[data-theme="dark"] body { background: #171717; color: #e0e0e0; }
+  #views { position: fixed; inset: 0; }
+  #views iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none; background: transparent; transition: opacity .22s cubic-bezier(.2,.8,.2,1); }
+  #views iframe.on { opacity: 1; pointer-events: auto; z-index: 1; }
+  #views iframe.off { opacity: 0; z-index: 0; transition: opacity .18s .05s; }
+  #views.instant iframe { transition: none; }
+  @media (prefers-reduced-motion: reduce) { #views iframe { transform: none; transition: opacity .15s; } }
+  /* boot */
+  #boot { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; }
+  #boot[hidden] { display: none; }
+  #boot.out { opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #boot .ring { width: 28px; height: 28px; margin: 0 auto 14px; border-radius: 50%; border: 3px solid rgba(127,127,127,.25); border-top-color: #0077c8; animation: spin .8s linear infinite; }
+  #bootmsg { font-size: 14px; opacity: .7; }
+  #bootdiag { max-width: min(92vw, 640px); max-height: 50vh; overflow: auto; margin: 18px auto 0; padding: 10px 12px; text-align: left; white-space: pre-wrap; word-break: break-word; font: 11px/1.45 ui-monospace, Menlo, monospace; opacity: .8; border: 1px solid rgba(127,127,127,.3); border-radius: 8px; }
+  #bootdiag[hidden] { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #boot .ring { animation: none; } }
+</style>
+</head>
+<body>
+<div id="views"></div>
+<div id="boot" role="status"><div><div class="ring"></div><div id="bootmsg">Opening your decks…</div><pre id="bootdiag" hidden></pre></div></div>
+<script>
+/* A record of start-up, shown and saved to the account if the app doesn't open (app.js). */
+window.OSR_BUILD = "source"; window.OSRTrace = [];
+window.osrTrace = function (m) { if (OSRTrace.length < 300) OSRTrace.push([Math.round(performance.now()), String(m).slice(0, 400)]); };
+addEventListener("error", function (e) { var t = e.target; osrTrace(t && t !== window && (t.src || t.href) ? "could not load " + (t.src || t.href).split("/").slice(-2).join("/") : "error: " + e.message + (e.filename ? " (" + e.filename.split("/").pop().split("?")[0] + ":" + e.lineno + ")" : "")); }, true);
+addEventListener("unhandledrejection", function (e) { var r = e.reason; osrTrace("rejected: " + (r && (r.message || r.code) || r)); });
+osrTrace("start " + OSR_BUILD + "; " + navigator.userAgent + "; origin " + self.origin);
+</script>
+<script src="js/core.js"></script>
+<script src="js/colx.js"></script>
+<script src="js/cardx.js"></script>
+<script src="js/pages.js"></script>
+<script src="js/store.js"></script>
+<script src="js/inbox.js"></script>
+<script src="js/apkg.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/app.js"></script>
+<script src="js/view.js"></script>
+<script>OSR.boot();</script>
+</body>
+</html>
