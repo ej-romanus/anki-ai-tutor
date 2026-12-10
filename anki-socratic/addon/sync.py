@@ -13,7 +13,9 @@ the Mac is back, the app calls these through the bridge:
   push        the app's offline work: reviews (written to the revlog
               with their real times, the card left as the app's FSRS
               scheduled it), new and edited notes, card changes, deck
-              changes and deletions
+              changes and deletions; presets, note types (fields and
+              templates matched by position), notes moved to another
+              note type, and images pasted into notes
 
 A card reviewed in Anki after the app's last pull keeps Anki's schedule:
 the app's reviews of it are still recorded, and it is reported back as a
@@ -62,6 +64,16 @@ def _config_dict(col: Any, conf: dict[str, Any]) -> dict[str, Any]:
         "buryNew": bool(new.get("bury", False)), "buryRev": bool(rev.get("bury", False)),
         "newOrder": "random" if _int(new.get("order"), 1) == 0 else "due",
         "w": [float(x) for x in w] if len(w) >= 17 else None,
+        # display order, audio, timer, auto advance and easy days
+        "newGather": _int(conf.get("newGatherPriority")), "newSort": _int(conf.get("newSortOrder")),
+        "reviewSort": _int(conf.get("reviewOrder")), "newMix": _int(conf.get("newMix")),
+        "interdayMix": _int(conf.get("interdayLearningMix")), "buryInterday": bool(conf.get("buryInterdayLearning", False)),
+        "autoplay": bool(conf.get("autoplay", True)), "replayQ": bool(conf.get("replayq", True)),
+        "showTimer": bool(conf.get("timer", 0)), "maxAnswerSecs": _int(conf.get("maxTaken"), 60),
+        "secsQ": float(conf.get("secondsToShowQuestion") or 0), "secsA": float(conf.get("secondsToShowAnswer") or 0),
+        "questionAction": _int(conf.get("questionAction")), "answerAction": _int(conf.get("answerAction")),
+        "waitAudio": bool(conf.get("waitForAudio", True)),
+        "easyDays": [float(x) for x in (conf.get("easyDaysPercentages") or [1.0] * 7)][:7],
     }
 
 
@@ -70,7 +82,7 @@ def _model_dict(m: dict[str, Any]) -> dict[str, Any]:
         "id": m["id"], "name": m["name"], "cloze": m.get("type") == 1,
         "fields": [f["name"] for f in m["flds"]],
         "tmpls": [{"name": t["name"], "q": t["qfmt"], "a": t["afmt"]} for t in m["tmpls"]],
-        "css": m.get("css", ""),
+        "css": m.get("css", ""), "sortf": _int(m.get("sortf")),
     }
 
 
@@ -104,7 +116,7 @@ def pull_meta(col: Any, args: dict[str, Any], onigiri: Any = None) -> dict[str, 
     for d in col.decks.all_names_and_ids(include_filtered=True):
         deck = col.decks.get(d.id)
         decks.append({"id": d.id, "name": d.name, "conf": deck.get("conf", 1) if not deck.get("dyn") else 1,
-                      "dyn": bool(deck.get("dyn")), "collapsed": bool(deck.get("collapsed"))})
+                      "dyn": bool(deck.get("dyn")), "collapsed": bool(deck.get("collapsed")), "desc": deck.get("desc", "")})
     where = f"where did in {_in(dids)}" if dids is not None else ""
     note_ids = col.db.list(f"select distinct nid from cards {where}")
     counts = {str(k): v for k, v in col.db.all(f"select {_days_ago_sql(col)} as d, count() from revlog group by d")}
@@ -162,7 +174,7 @@ def pull_notes(col: Any, args: dict[str, Any]) -> dict[str, Any]:
         for (cid, _nid, did, ord_, ctype, queue, due, ivl, factor, reps, lapses, left, flags, mod, odid, odue) in rows.get(nid, []):
             if odid:  # in a filtered deck: report its home deck and real due
                 did, due = odid, odue
-            card = {"id": cid, "did": did, "ord": ord_, "type": ctype, "queue": queue, "ivl": ivl,
+            card = {"id": cid, "did": did, "ord": ord_, "type": ctype, "queue": queue, "ivl": ivl, "factor": factor,
                     "reps": reps, "lapses": lapses, "left": left % 1000, "flags": flags, "mod": mod}
             if queue in (2, 3) or (queue in (-1, -2, -3) and ctype == 2):
                 card["dueDays"] = due - today
@@ -209,6 +221,159 @@ def media(col: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ push
 
+STOCK = {"basic": "Basic", "reversed": "Basic (and reversed card)", "optional": "Basic (optional reversed card)",
+         "typein": "Basic (type in the answer)", "cloze": "Cloze", "io": "Image Occlusion"}
+_made_models: dict[str, int] = {}  # the app's note types made in Anki during this run
+MEDIA_IN_MAX = 8_000_000
+
+
+def _apply_preset(conf: dict[str, Any], p: dict[str, Any]) -> None:
+    """The app's preset onto an Anki deck config dict."""
+    if p.get("name"):
+        conf["name"] = str(p["name"])[:200]
+    new, rev, lapse = conf.setdefault("new", {}), conf.setdefault("rev", {}), conf.setdefault("lapse", {})
+    if "newPerDay" in p:
+        new["perDay"] = max(0, _int(p["newPerDay"], 20))
+    if "revPerDay" in p:
+        rev["perDay"] = max(0, _int(p["revPerDay"], 200))
+    if isinstance(p.get("learnSteps"), list):
+        new["delays"] = [max(0.0, float(x)) for x in p["learnSteps"]][:20]
+    if isinstance(p.get("relearnSteps"), list):
+        lapse["delays"] = [max(0.0, float(x)) for x in p["relearnSteps"]][:20]
+    if p.get("retention"):
+        conf["desiredRetention"] = min(0.99, max(0.7, float(p["retention"])))
+    if "maxIvl" in p:
+        rev["maxIvl"] = max(1, _int(p["maxIvl"], 36500))
+    if "leechFails" in p:
+        lapse["leechFails"] = max(0, _int(p["leechFails"], 8))
+    if "leechAction" in p:
+        lapse["leechAction"] = 0 if p["leechAction"] == "suspend" else 1
+    for src, dst, part in (("buryNew", "bury", new), ("buryRev", "bury", rev)):
+        if src in p:
+            part[dst] = bool(p[src])
+    w = p.get("w")
+    if isinstance(w, list) and len(w) >= 19:
+        conf["fsrsParams6" if len(w) >= 21 else "fsrsParams5"] = [float(x) for x in w]
+    keys = {"newGather": "newGatherPriority", "newSort": "newSortOrder", "reviewSort": "reviewOrder", "newMix": "newMix",
+            "interdayMix": "interdayLearningMix", "questionAction": "questionAction", "answerAction": "answerAction",
+            "maxAnswerSecs": "maxTaken"}
+    for src, dst in keys.items():
+        if src in p:
+            conf[dst] = _int(p[src])
+    for src, dst in (("buryInterday", "buryInterdayLearning"), ("autoplay", "autoplay"), ("replayQ", "replayq"), ("waitAudio", "waitForAudio")):
+        if src in p:
+            conf[dst] = bool(p[src])
+    if "showTimer" in p:
+        conf["timer"] = 1 if p["showTimer"] else 0
+    for src, dst in (("secsQ", "secondsToShowQuestion"), ("secsA", "secondsToShowAnswer")):
+        if src in p:
+            conf[dst] = max(0.0, float(p[src] or 0))
+    if isinstance(p.get("easyDays"), list) and len(p["easyDays"]) == 7:
+        conf["easyDaysPercentages"] = [min(1.0, max(0.0, float(x))) for x in p["easyDays"]]
+
+
+def _push_presets(col: Any, presets: list[Any], out: dict[str, Any]) -> None:
+    for p in presets[:200]:
+        if not isinstance(p, dict):
+            continue
+        aid = _int(p.get("anki"))
+        conf = col.decks.get_config(aid) if aid else None
+        if not conf:
+            conf = col.decks.add_config(str(p.get("name") or "Preset"))
+        _apply_preset(conf, p)
+        col.decks.update_config(conf)
+        out["presets"][str(p.get("id"))] = conf["id"]
+
+
+def _push_models(col: Any, models: list[Any], out: dict[str, Any]) -> None:
+    """Note types made or changed in the app. Existing fields and templates
+    are matched by their original position, so notes keep their content."""
+    for mo in models[:50]:
+        if not isinstance(mo, dict) or not mo.get("fields") or not mo.get("tmpls"):
+            continue
+        aid = _int(mo.get("anki"))
+        m = col.models.get(aid) if aid else None
+        fresh = m is None
+        if fresh:
+            m = col.models.new(str(mo.get("name") or "Note type"))
+            m["type"] = 1 if mo.get("cloze") else 0
+            m["flds"], m["tmpls"] = [], []
+        old_f = {f["ord"]: f for f in m["flds"]}
+        flds = []
+        for f in mo["fields"]:
+            o = f.get("ord")
+            fd = old_f.get(_int(o)) if o is not None and not fresh else None
+            if fd is None:
+                fd = col.models.new_field(str(f.get("name") or "Field"))
+            fd["name"] = str(f.get("name") or fd["name"])
+            flds.append(fd)
+        old_t = {t["ord"]: t for t in m["tmpls"]}
+        tmpls = []
+        for t in (mo["tmpls"][:1] if mo.get("cloze") else mo["tmpls"]):
+            o = t.get("ord")
+            td = old_t.get(_int(o)) if o is not None and not fresh else None
+            if td is None:
+                td = col.models.new_template(str(t.get("name") or "Card"))
+            td["name"] = str(t.get("name") or td["name"])
+            td["qfmt"], td["afmt"] = str(t.get("q") or ""), str(t.get("a") or "")
+            tmpls.append(td)
+        m["flds"], m["tmpls"] = flds, tmpls
+        m["name"] = str(mo.get("name") or m["name"])
+        m["css"] = str(mo.get("css") or "")
+        m["sortf"] = max(0, min(len(flds) - 1, _int(mo.get("sortf"))))
+        if fresh:
+            mid = col.models.add_dict(m).id
+        else:
+            col.models.update_dict(m)
+            mid = m["id"]
+        out["models"][str(mo.get("key"))] = mid
+        _made_models[str(mo.get("key"))] = mid
+
+
+def _push_retype(col: Any, items: list[Any], out: dict[str, Any]) -> None:
+    for r in items[:100]:
+        if not isinstance(r, dict):
+            continue
+        old = _int(r.get("fromAnki"))
+        new = _int(r.get("toAnki")) or _int(out["models"].get(str(r.get("to")))) or _int(_made_models.get(str(r.get("to"))))
+        if not new and r.get("toKind"):
+            new = _model_for(col, {"kind": r.get("toKind")})["id"]
+        if not old or not new or not col.models.get(old) or not col.models.get(new):
+            continue
+        nids = [_int(x) for x in (r.get("notes") or [])]
+        nids = [n for n in nids if col.db.scalar("select 1 from notes where id = ? and mid = ?", n, old)]
+        if not nids:
+            continue
+        info = col.models.change_notetype_info(old_notetype_id=old, new_notetype_id=new)
+        req = info.input
+        req.note_ids.extend(nids)
+        nf = [_int(x, -1) for x in (r.get("fields") or [])]
+        if len(nf) == len(req.new_fields):
+            del req.new_fields[:]
+            req.new_fields.extend(nf)
+        nt = [_int(x, -1) for x in (r.get("tmpls") or [])]
+        if not req.is_cloze and len(nt) == len(req.new_templates):
+            del req.new_templates[:]
+            req.new_templates.extend(nt)
+        col.models.change_notetype_of_notes(req)
+        out["retyped"] += len(nids)
+
+
+def _push_media(col: Any, files: list[Any], out: dict[str, Any]) -> None:
+    for f in files[:20]:
+        if not isinstance(f, dict):
+            continue
+        name = os.path.basename(str(f.get("name") or ""))
+        if not name or name.startswith(".") or name != str(f.get("name")):
+            continue
+        try:
+            data = base64.b64decode(str(f.get("data") or ""), validate=True)
+        except Exception:
+            continue
+        if not data or len(data) > MEDIA_IN_MAX:
+            continue
+        out["media"][name] = col.media.write_data(name, data)
+
 def _model_for(col: Any, local: dict[str, Any]) -> dict[str, Any]:
     """The Anki note type for a note made in the app."""
     mid = local.get("ankiMid")
@@ -220,7 +385,12 @@ def _model_for(col: Any, local: dict[str, Any]) -> dict[str, Any]:
     if kind == "socratic":
         from .cards import ensure_notetype
         return ensure_notetype(col)
-    std = {"basic": "Basic", "reversed": "Basic (and reversed card)", "cloze": "Cloze"}.get(kind or "", "Basic")
+    key = local.get("modelKey")
+    if key and key in _made_models:
+        m = col.models.get(_made_models[key])
+        if m:
+            return m
+    std = STOCK.get(kind or "", "Basic")
     m = col.models.by_name(std)
     if m:
         return m
@@ -277,7 +447,20 @@ def _insert_revlog(col: Any, cid: int, r: dict[str, Any]) -> bool:
 def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
     since = _int(args.get("lastPull"))  # Unix seconds of the app's last pull
     out: dict[str, Any] = {"decks": {}, "notes": {}, "conflicts": [], "missing": [], "reviews": 0,
-                           "notesAdded": 0, "notesEdited": 0, "cardsChanged": 0, "deleted": 0}
+                           "notesAdded": 0, "notesEdited": 0, "cardsChanged": 0, "deleted": 0,
+                           "presets": {}, "models": {}, "media": {}, "retyped": 0}
+    _push_presets(col, list(args.get("presets") or []), out)
+    _push_models(col, list(args.get("models") or []), out)
+    _push_media(col, list(args.get("media") or []), out)
+
+    def preset_of(value: Any) -> int:
+        key = str(value)
+        if key in out["presets"]:
+            return int(out["presets"][key])
+        if key.startswith("a"):
+            key = key[1:]
+        cid = _int(key)
+        return cid if cid and col.decks.get_config(cid) else 0
 
     # decks: created or renamed in the app
     for d in (args.get("decks") or [])[:MAX_PUSH]:
@@ -291,7 +474,22 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
                 col.decks.rename(deck, name)
             out["decks"][str(d.get("id"))] = aid
         else:
-            out["decks"][str(d.get("id"))] = col.decks.id(name)
+            aid = col.decks.id(name)
+            out["decks"][str(d.get("id"))] = aid
+        deck = col.decks.get(aid)
+        changed = False
+        if d.get("conf") is not None and not deck.get("dyn"):
+            conf_id = preset_of(d["conf"])
+            if conf_id and deck.get("conf") != conf_id:
+                deck["conf"] = conf_id
+                changed = True
+        if isinstance(d.get("desc"), str) and deck.get("desc", "") != d["desc"]:
+            deck["desc"] = d["desc"]
+            changed = True
+        if changed:
+            col.decks.save(deck)
+
+    _push_retype(col, list(args.get("retype") or []), out)
 
     def deck_of(value: Any) -> int:
         key = str(value)
@@ -346,6 +544,21 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
     for c in (args.get("cards") or [])[:MAX_PUSH]:
         key = str(c.get("id"))
         cid = card_map.get(key) or _int(c.get("anki"))
+        if not cid and _int(c.get("nid")):
+            # a new card of a note Anki already has (a new template, a new
+            # cloze number, or a changed note type): Anki makes it, we map it
+            anid, aord = _int(c.get("nid")), _int(c.get("ord"))
+            if col.db.scalar("select 1 from notes where id = ?", anid):
+                cid = col.db.scalar("select id from cards where nid = ? and ord = ?", anid, aord)
+                if not cid:
+                    col.after_note_updates([anid], mark_modified=False, generate_cards=True)
+                    cid = col.db.scalar("select id from cards where nid = ? and ord = ?", anid, aord)
+                if cid:
+                    out.setdefault("cardIds", {})[key] = cid
+                    c = dict(c, new=True)
+        if not cid:
+            out["missing"].append(key)
+            continue
         try:
             card = col.get_card(cid)
         except Exception:
@@ -382,4 +595,20 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
         if did and did != 1 and col.decks.get(did, default=False):
             col.decks.remove([did])
             out["deleted"] += 1
+    cids = [_int(x) for x in (args.get("cardsDelete") or [])[:MAX_PUSH] if _int(x)]
+    cids = [c for c in cids if col.db.scalar("select 1 from cards where id = ?", c)]
+    if cids:
+        col.remove_cards_and_orphaned_notes(cids)
+        out["deleted"] += len(cids)
+    out["modelsKept"] = []
+    for mid in (args.get("modelsDelete") or [])[:50]:
+        mid = _int(mid)
+        m = col.models.get(mid) if mid else None
+        if not m:
+            continue
+        if col.models.use_count(m):  # Anki still has notes of this type the app didn't delete
+            out["modelsKept"].append(mid)
+            continue
+        col.models.remove(mid)
+        out["deleted"] += 1
     return out

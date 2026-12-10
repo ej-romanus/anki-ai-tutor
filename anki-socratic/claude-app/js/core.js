@@ -75,32 +75,65 @@
     var x = (seed >>> 0) || 1;
     return function () { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
   }
-  function fuzz(ivl, elapsed, max, seed) {
-    if (ivl < 2.5) return Math.max(1, Math.round(ivl));
+  function fuzzRange(ivl, elapsed, max) {
     var delta = 1, R = [[2.5, 7, 0.15], [7, 20, 0.1], [20, Infinity, 0.05]];
     for (var i = 0; i < 3; i++) delta += R[i][2] * Math.max(Math.min(ivl, R[i][1]) - R[i][0], 0);
     var lo = Math.max(2, Math.round(ivl - delta)), hi = Math.min(max, Math.round(ivl + delta));
     if (ivl > elapsed) lo = Math.max(lo, elapsed + 1);
-    lo = Math.min(lo, hi);
-    return Math.floor(rng(seed)() * (hi - lo + 1)) + lo;
+    return [Math.min(lo, hi), hi];
   }
+  function fuzz(ivl, elapsed, max, seed) {
+    if (ivl < 2.5) return Math.max(1, Math.round(ivl));
+    var r = fuzzRange(ivl, elapsed, max);
+    return Math.floor(rng(seed)() * (r[1] - r[0] + 1)) + r[0];
+  }
+  // A stable per-card, per-day number for "random" orders.
+  function hash(id, t) {
+    var x = ((id % 2147483647) ^ Math.imul(t | 0, 2654435761)) | 0;
+    x = Math.imul(x ^ (x >>> 16), 2246822507); x = Math.imul(x ^ (x >>> 13), 3266489909);
+    return (x ^ (x >>> 16)) >>> 0;
+  }
+  // Weekday of a study day, Monday = 0.
+  function weekday(day) { return (new Date(day * 864e5).getUTCDay() + 6) % 7; }
 
   // ---------------------------------------------------------------- model
   function uid() { return C.now() * 1000 + Math.floor(Math.random() * 1000); }
+  // When a note or card was made: Anki ids are milliseconds, the app's are
+  // milliseconds times a thousand.
+  function idMs(id) { return id > 1e14 ? Math.floor(id / 1000) : id; }
   var DEFAULT_CONF = {
     id: 1, name: "Default",
     newPerDay: 20, revPerDay: 200, learnSteps: [1, 10], relearnSteps: [10],
     retention: 0.9, maxIvl: 36500, leechFails: 8, leechAction: "tag",
-    buryNew: true, buryRev: true, newOrder: "due", w: null
+    buryNew: true, buryRev: true, buryInterday: false, newOrder: "due", w: null,
+    // display order (Anki's deck options)
+    newGather: "deck", newSort: "template", reviewSort: "day", newMix: "mix", interdayMix: "mix",
+    newIgnoreRevLimit: false, limitsFromTop: false,
+    // audio, timer and auto advance
+    autoplay: true, replayQ: true, showTimer: false, maxAnswerSecs: 60,
+    secsQ: 0, secsA: 0, questionAction: "answer", answerAction: "bury", waitAudio: true,
+    // easy days (Mon..Sun: 1 normal, 0.5 reduced, 0 minimum) and load balancing
+    easyDays: [1, 1, 1, 1, 1, 1, 1], loadBalance: true,
+    desc: ""
   };
+  var IO_Q = '{{#Header}}<div>{{Header}}</div>{{/Header}}\n<div style="display: none">{{cloze:Occlusion}}</div>\n<div id="err"></div>\n<div id="image-occlusion-container">\n    {{Image}}\n    <canvas id="image-occlusion-canvas"></canvas>\n</div>\n<script>\ntry {\n    anki.imageOcclusion.setup();\n} catch (exc) {\n    document.getElementById("err").innerHTML = `Error loading image occlusion. Is your Anki version up to date?<br><br>${exc}`;\n}\n</script>\n';
   var NOTETYPES = {
     basic: { name: "Basic", fields: ["Front", "Back"],
       tmpls: [{ name: "Card 1", q: "{{Front}}", a: "{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}" }] },
     reversed: { name: "Basic (and reversed card)", fields: ["Front", "Back"],
       tmpls: [{ name: "Card 1", q: "{{Front}}", a: "{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}" },
               { name: "Card 2", q: "{{Back}}", a: "{{FrontSide}}\n\n<hr id=answer>\n\n{{Front}}" }] },
+    optional: { name: "Basic (optional reversed card)", fields: ["Front", "Back", "Add Reverse"],
+      tmpls: [{ name: "Card 1", q: "{{Front}}", a: "{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}" },
+              { name: "Card 2", q: "{{#Add Reverse}}{{Back}}{{/Add Reverse}}", a: "{{FrontSide}}\n\n<hr id=answer>\n\n{{Front}}" }] },
+    typein: { name: "Basic (type in the answer)", fields: ["Front", "Back"],
+      tmpls: [{ name: "Card 1", q: "{{Front}}\n\n{{type:Back}}", a: "{{Front}}\n\n<hr id=answer>\n\n{{type:Back}}" }] },
     cloze: { name: "Cloze", cloze: true, fields: ["Text", "Back Extra"],
       tmpls: [{ name: "Cloze", q: "{{cloze:Text}}", a: "{{cloze:Text}}<br>\n{{Back Extra}}" }] },
+    io: { name: "Image Occlusion", cloze: true, io: true, fields: ["Occlusion", "Image", "Header", "Back Extra", "Comments"],
+      tmpls: [{ name: "Image Occlusion", q: IO_Q,
+        a: IO_Q + '\n<div><button id="toggle">Toggle Masks</button></div>\n{{#Back Extra}}<div>{{Back Extra}}</div>{{/Back Extra}}\n' }],
+      css: "#image-occlusion-canvas {\n    --inactive-shape-color: #ffeba2;\n    --active-shape-color: #ff8e8e;\n    --inactive-shape-border: 1px #212121;\n    --active-shape-border: 1px #212121;\n    --highlight-shape-color: #ff8e8e00;\n    --highlight-shape-border: 1px #ff8e8e;\n}\n\n.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n}\n" },
     socratic: { name: "Socratic Card", fields: ["Front", "Answer", "Elaboration"],
       tmpls: [{ name: "Card 1", q: "{{Front}}",
         a: "{{FrontSide}}\n\n<hr id=answer>\n\n<b>{{Answer}}</b>{{#Elaboration}}<div class=\"osr-elab\">{{Elaboration}}</div>{{/Elaboration}}" }] }
@@ -121,11 +154,15 @@
     this.d = data || emptyCol();
     var d = this.d;
     if (!d.models) d.models = {};
-    for (var k in NOTETYPES) if (!d.models[k]) d.models[k] = JSON.parse(JSON.stringify(NOTETYPES[k]));
+    for (var k in NOTETYPES) if (!d.models[k] && (d.hiddenStock || []).indexOf(k) < 0) d.models[k] = JSON.parse(JSON.stringify(NOTETYPES[k]));
     if (!d.dayCounts) d.dayCounts = {};
     if (!d.tasks) d.tasks = [];
     if (!d.sync) d.sync = { last: 0, deletedNotes: [], deletedDecks: [], conflicts: [] };
     if (!d.dconf || !d.dconf.length) d.dconf = [JSON.parse(JSON.stringify(DEFAULT_CONF))];
+    d.dconf.forEach(function (cf) {
+      for (var k in DEFAULT_CONF) if (cf[k] === undefined) cf[k] = JSON.parse(JSON.stringify(DEFAULT_CONF[k]));
+      if (cf.newOrder === "random") { cf.newGather = "randomCards"; cf.newOrder = "due"; }
+    });
     C.rollover = d.conf.rollover == null ? 4 : d.conf.rollover;
     this.reindex();
     this.undo = [];
@@ -134,7 +171,7 @@
   var P = Col.prototype;
 
   P.reindex = function () {
-    var d = this.d;
+    var d = this.d; this._dbd = null;
     this.deck = {}; this.deckByName = {}; this.note = {}; this.card = {}; this.cardsOf = {};
     for (var i = 0; i < d.decks.length; i++) { this.deck[d.decks[i].id] = d.decks[i]; this.deckByName[d.decks[i].name.toLowerCase()] = d.decks[i]; }
     for (i = 0; i < d.notes.length; i++) this.note[d.notes[i].id] = d.notes[i];
@@ -149,10 +186,14 @@
   };
   P.touch = function (note) { if (note) { note.dirty = 1; this.dirty.notes[note.k || 0] = 1; } this.dirty.meta = true; };
   P.confFor = function (did) {
-    var dk = this.deck[did]; var id = dk ? dk.conf : 1;
+    var dk = this.deck[did]; if (dk && dk.dyn) dk = null;
+    var id = dk ? dk.conf : 1;
     for (var i = 0; i < this.d.dconf.length; i++) if (this.d.dconf[i].id === id) return this.d.dconf[i];
     return this.d.dconf[0];
   };
+
+  // A card's preset: its home deck's, also while it sits in a filtered deck.
+  P.cconf = function (c) { return this.confFor(c.odid || c.did); };
 
   // ------------------------------------------------------------ decks
   P.decksSorted = function () {
@@ -209,13 +250,20 @@
     if (t && (t.id === did || t.name.toLowerCase().indexOf(dk.name.toLowerCase() + "::") === 0)) return;
     this.renameDeck(did, t ? t.name + "::" + leaf : leaf);
   };
+  // A filtered deck gives its cards back to their home decks.
+  P.emptyDyn = function (did) {
+    var self = this, n = 0;
+    this.d.cards.forEach(function (c) { if (c.did === did && c.odid) { self.returnHome(c); c.mod = nowS(); self.touch(self.note[c.nid]); n++; } });
+    this.touch(); return n;
+  };
   P.deleteDeck = function (did) {
     var self = this, ids = this.subtreeIds(did);
+    Object.keys(ids).forEach(function (k) { if (self.deck[k] && self.deck[k].dyn) { self.emptyDyn(+k); } });
     var nids = {};
-    this.d.cards.forEach(function (c) { if (ids[c.did]) nids[c.nid] = 1; });
+    this.d.cards.forEach(function (c) { if ((ids[c.did] && !self.deck[c.did].dyn) || ids[c.odid]) nids[c.nid] = 1; });
     Object.keys(nids).forEach(function (nid) { self.deleteNote(+nid, true); });
     this.d.decks = this.d.decks.filter(function (x) {
-      if (ids[x.id]) { if (x.anki) self.d.sync.deletedDecks.push(x.anki); return false; }
+      if (ids[x.id]) { if (x.anki && !x.dyn) self.d.sync.deletedDecks.push(x.anki); return false; }
       return true;
     });
     if (!this.d.decks.length) this.d.decks.push({ id: 1, name: "Default", conf: 1 });
@@ -242,16 +290,22 @@
     this.d.cards.push(c); this.card[c.id] = c; (this.cardsOf[note.id] = this.cardsOf[note.id] || []).push(c);
     return c;
   };
+  // Which cards a note makes, by Anki's rules: a cloze type makes one card
+  // per cloze number used in the fields its template runs {{cloze:}} on;
+  // any other type makes a card for each template whose front isn't empty.
   P.ords = function (note) {
     var m = this.d.models[note.mid];
     if (m.cloze) {
-      var set = {}, re = /\{\{c(\d+)::/g, x, txt = note.f.join(" ");
-      while ((x = re.exec(txt))) set[+x[1] - 1] = 1;
+      var set = {}, names = clozeFields(m);
+      m.fields.forEach(function (n, i) {
+        if (names.length && names.indexOf(n) < 0) return;
+        clozeOrds(note.f[i] || "").forEach(function (o) { set[o - 1] = 1; });
+      });
       return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
     }
     var out = [];
     for (var i = 0; i < m.tmpls.length; i++) {
-      var q = render(m, m.tmpls[i].q, note, i, {});
+      var q = render(m, m.tmpls[i].q, note, i, { probe: true });
       if (stripHtml(q).trim() || /<img/i.test(q)) out.push(i);
     }
     return out;
@@ -280,22 +334,124 @@
   // ------------------------------------------------------------ templates
   function stripHtml(s) { return String(s).replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'"); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  // ---- clozes, as Anki parses them: nested, several numbers ({{c1,2::…}}),
+  // hints, and image occlusion shapes.
+  function clozeFields(m) {
+    var out = [], re = /\{\{[^}]*?cloze:([^}:]+?)\s*\}\}/g, x;
+    m.tmpls.forEach(function (t) { re.lastIndex = 0; while ((x = re.exec(t.q))) if (out.indexOf(x[1].trim()) < 0) out.push(x[1].trim()); });
+    return out;
+  }
+  function clozeOrds(txt) {
+    var out = [], re = /\{\{c(\d+(?:,\d+)*)::/g, x;
+    while ((x = re.exec(String(txt)))) x[1].split(",").forEach(function (n) { n = +n; if (n > 0 && out.indexOf(n) < 0) out.push(n); });
+    return out;
+  }
+  function parseCloze(txt) {
+    var root = { kids: [] }, stack = [root], re = /\{\{c(\d+(?:,\d+)*)::|\}\}/g, x, last = 0;
+    txt = String(txt);
+    function text(t) { if (t) stack[stack.length - 1].kids.push(t); }
+    while ((x = re.exec(txt))) {
+      if (x[0] === "}}" && stack.length === 1) continue;
+      text(txt.slice(last, x.index)); last = re.lastIndex;
+      if (x[0] === "}}") {
+        var node = stack.pop(), lk = node.kids[node.kids.length - 1];
+        if (typeof lk === "string" && lk.indexOf("::") >= 0) {
+          var at = lk.indexOf("::");
+          node.hint = lk.slice(at + 2); node.kids[node.kids.length - 1] = lk.slice(0, at);
+        }
+        stack[stack.length - 1].kids.push(node);
+      } else {
+        var nd = { ords: x[1].split(",").map(Number), kids: [], open: x[0] };
+        stack.push(nd);
+      }
+    }
+    text(txt.slice(last));
+    while (stack.length > 1) { // unclosed: back to plain text
+      var un = stack.pop(), parent = stack[stack.length - 1];
+      parent.kids.push(un.open); un.kids.forEach(function (k) { parent.kids.push(k); });
+    }
+    return root.kids;
+  }
+  function ioShape(body) {
+    var parts = body.split(":"); if (parts[0] !== "image-occlusion") return null;
+    var sh = { shape: parts[1] || "rect" };
+    parts.slice(2).forEach(function (p) { var i = p.indexOf("="); if (i > 0) sh[p.slice(0, i)] = p.slice(i + 1); });
+    return sh;
+  }
+  function flat(nodes) { return nodes.map(function (k) { return typeof k === "string" ? k : flat(k.kids); }).join(""); }
   function cloze(txt, ord, answer) {
     var n = ord + 1;
-    return txt.replace(/\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g, function (m, k, body, hint) {
-      if (+k !== n) return body;
-      if (answer) return '<span class="cloze">' + body + "</span>";
-      return '<span class="cloze">[' + (hint ? hint : "...") + "]</span>";
-    });
+    function out(nodes) {
+      return nodes.map(function (x) {
+        if (typeof x === "string") return x;
+        var active = x.ords.indexOf(n) >= 0, body = flat(x.kids), io = ioShape(body);
+        if (io) {
+          var attrs = Object.keys(io).map(function (k) { return " data-" + k.replace(/[^a-z0-9-]/gi, "") + '="' + esc(io[k]) + '"'; }).join("");
+          return '<div class="' + (active ? (answer ? "cloze-highlight" : "cloze") : "cloze-inactive") + '" data-ordinal="' + x.ords.join(",") + '"' + attrs + "></div>";
+        }
+        if (!active) return '<span class="cloze-inactive" data-ordinal="' + x.ords.join(",") + '">' + out(x.kids) + "</span>";
+        if (answer) return '<span class="cloze" data-ordinal="' + n + '">' + out(x.kids) + "</span>";
+        return '<span class="cloze" data-cloze="' + esc(out(x.kids)) + '" data-ordinal="' + n + '">[' + (x.hint != null ? x.hint : "...") + "]</span>";
+      }).join("");
+    }
+    return out(parseCloze(txt));
   }
+  function clozeOnly(txt, ord) {
+    var n = ord + 1, got = [];
+    (function walk(nodes) {
+      nodes.forEach(function (x) {
+        if (typeof x === "string") return;
+        if (x.ords.indexOf(n) >= 0) got.push(flat(x.kids)); else walk(x.kids);
+      });
+    })(parseCloze(txt));
+    return got.join(", ");
+  }
+
+  // ---- typing the answer: Anki's comparison, character by character.
+  function normType(s, nc) {
+    s = stripHtml(String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<\/(div|p)>/gi, " ")).replace(/\s+/g, " ").trim();
+    if (s.normalize) s = s.normalize("NFC");
+    if (nc && s.normalize) s = s.normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC");
+    return s;
+  }
+  function typeCompare(given, expected, nc) {
+    var a = normType(given, nc), b = normType(expected, nc);
+    if (!a) return '<code id="typeans">' + esc(b) + "</code>";
+    if (a === b) return '<code id="typeans"><span class="typeGood">' + esc(b) + "</span></code>";
+    var A = Array.from(a.slice(0, 1500)), B = Array.from(b.slice(0, 1500)), n = A.length, m = B.length;
+    var L = []; for (var i = 0; i <= n; i++) { L.push(new Uint16Array(m + 1)); }
+    for (i = n - 1; i >= 0; i--) for (var j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    var ga = [], gb = []; i = 0; j = 0;
+    while (i < n && j < m) {
+      if (A[i] === B[j]) { ga.push([A[i], 1]); gb.push([B[j], 1]); i++; j++; }
+      else if (L[i + 1][j] >= L[i][j + 1]) { ga.push([A[i], 0]); i++; }
+      else { gb.push([B[j], 0]); j++; }
+    }
+    for (; i < n; i++) ga.push([A[i], 0]);
+    for (; j < m; j++) gb.push([B[j], 0]);
+    function spans(list, bad) {
+      var html = "", cur = null, buf = "";
+      list.forEach(function (p) { if (p[1] !== cur) { if (buf) html += '<span class="' + (cur ? "typeGood" : bad) + '">' + esc(buf) + "</span>"; buf = ""; cur = p[1]; } buf += p[0]; });
+      if (buf) html += '<span class="' + (cur ? "typeGood" : bad) + '">' + esc(buf) + "</span>";
+      return html;
+    }
+    return '<code id="typeans">' + spans(ga, "typeBad") + '<br><span id="typearrow">&darr;</span><br>' + spans(gb, "typeMissed") + "</code>";
+  }
+  var TYPE_INPUT = '<input type="text" id="typeans" class="osr-typeans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type the answer" placeholder="Type the answer">';
+
   function render(m, tmpl, note, ord, ctx) {
     var fmap = {};
     m.fields.forEach(function (n, i) { fmap[n] = note.f[i] || ""; });
     fmap.Tags = (note.tags || []).join(" ");
     fmap.Deck = ctx.deck || ""; fmap.Subdeck = (ctx.deck || "").split("::").pop();
     fmap.Type = m.name; fmap.Card = (m.tmpls[ord] || m.tmpls[0]).name;
-    if (ctx.front != null) fmap.FrontSide = ctx.front;
-    function has(name) { return stripHtml(fmap[name] || "").trim() !== "" || /<img/i.test(fmap[name] || ""); }
+    fmap.CardFlag = ctx.flag ? "flag" + ctx.flag : "";
+    if (ctx.front != null) fmap.FrontSide = String(ctx.front).replace(/<input[^>]*id="typeans"[^>]*>/, "");
+    function has(name) {
+      var v = fmap[name] || "";
+      if (m.cloze && ctx.ord != null && /\{\{c\d/.test(v) && clozeFields(m).indexOf(name) >= 0) return clozeOrds(v).indexOf(ord + 1) >= 0;
+      return stripHtml(v).trim() !== "" || /<img/i.test(v);
+    }
     // sections, innermost first
     var prev;
     do {
@@ -306,46 +462,59 @@
         return (kind === "#" ? on : !on) ? inner : "";
       });
     } while (tmpl !== prev);
-    return tmpl.replace(/\{\{([^}]+?)\}\}/g, function (all, expr) {
+    var typed = false;
+    tmpl = tmpl.replace(/\{\{([^}]+?)\}\}/g, function (all, expr) {
       expr = expr.trim();
-      var parts = expr.split(":"), name = parts.pop(), filters = parts;
+      var parts = expr.split(":"), name = parts.pop().trim(), filters = parts.map(function (f) { return f.trim(); });
       var v = fmap[name];
       if (v == null) return "";
+      if (filters[0] === "type") {
+        if (typed) return ""; typed = true;
+        if (ctx.probe) return "";
+        if (!ctx.answer) return TYPE_INPUT;
+        var nc = filters.indexOf("nc") >= 0, exp = filters.indexOf("cloze") >= 0 ? clozeOnly(v, ord) : v;
+        return typeCompare(ctx.typed, exp, nc);
+      }
       if (ctx.wrap && !filters.length && m.fields.indexOf(name) >= 0) return '<span data-ba-field="' + esc(name) + '">' + v + "</span>";
       for (var i = filters.length - 1; i >= 0; i--) {
-        var fl = filters[i].trim();
+        var fl = filters[i], arg = "", sp = fl.indexOf(" ");
+        if (sp > 0) { arg = fl.slice(sp + 1).trim(); fl = fl.slice(0, sp); }
         if (fl === "cloze") v = cloze(v, ord, ctx.answer);
+        else if (fl === "cloze-only") v = clozeOnly(v, ord);
         else if (fl === "text") v = esc(stripHtml(v));
-        else if (fl === "type") v = "";
+        else if (fl === "tts") v = "[anki:tts " + esc(arg) + "]" + esc(stripHtml(v)) + "[/anki:tts]";
         else if (fl === "hint") v = has(name) ? '<a class="hint" href="#" onclick="this.style.display=\'none\';this.nextSibling.style.display=\'block\';return false;">Show ' + esc(name) + '</a><div class="hint" style="display:none">' + v + "</div>" : "";
         else if (/^(furigana|kana|kanji)$/.test(fl)) v = v.replace(/ ?([^ >]+?)\[(.+?)\]/g, fl === "kanji" ? "$1" : fl === "kana" ? "$2" : "<ruby><rb>$1</rb><rt>$2</rt></ruby>");
       }
       return v;
     });
+    return tmpl;
   }
   function clean(html) {
     return String(html).replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, function (m) {
       return /onclick="this\.style\.display='none'/.test(m) ? m : "";
     }).replace(/javascript:/gi, "");
   }
-  P.renderCard = function (c) {
-    var note = this.note[c.nid], m = this.d.models[note.mid];
-    var t = m.cloze ? m.tmpls[0] : (m.tmpls[c.ord] || m.tmpls[0]);
-    var deck = (this.deck[c.did] || {}).name || "";
-    var q = render(m, t.q, note, c.ord, { deck: deck, answer: false });
-    var a = render(m, t.a, note, c.ord, { deck: deck, answer: true, front: q });
+  P.tmplFor = function (c, note) { var m = this.d.models[(note || this.note[c.nid]).mid]; return m.cloze ? m.tmpls[0] : (m.tmpls[c.ord] || m.tmpls[0]); };
+  // opts.typed: what was typed into a {{type:}} box on the front.
+  P.renderCard = function (c, opts) {
+    opts = opts || {};
+    var note = opts.note || this.note[c.nid], m = this.d.models[note.mid], t = this.tmplFor(c, note);
+    var deck = (this.deck[c.odid || c.did] || {}).name || "", base = { deck: deck, flag: c.flags, ord: c.ord };
+    var q = render(m, t.q, note, c.ord, Object.assign({ answer: false }, base));
+    var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, typed: opts.typed }, base));
     var css = "<style>" + BASE_CSS + (m.css || "") + "</style>";
-    return { q: css + clean(q), a: css + clean(a), qText: stripHtml(q).trim(), aText: stripHtml(a.replace(q, "")).trim() };
+    return { q: css + clean(q), a: css + clean(a), qText: stripHtml(q).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(), aText: stripHtml(a.replace(q, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim() };
   };
 
   // The answer side with each field in a span Onigiri's inline editor can edit.
-  P.renderCardEditable = function (c) {
-    var note = this.note[c.nid], m = this.d.models[note.mid];
-    var t = m.cloze ? m.tmpls[0] : (m.tmpls[c.ord] || m.tmpls[0]);
-    var deck = (this.deck[c.did] || {}).name || "";
-    var q = m.cloze ? render(m, t.q, note, c.ord, { deck: deck, answer: false }) : render(m, t.q, note, c.ord, { deck: deck, answer: false, wrap: true });
-    var a = render(m, t.a, note, c.ord, { deck: deck, answer: true, front: q, wrap: !m.cloze });
-    if (m.cloze) a = a.replace(/(<br>\s*)([\s\S]*)$/, function (all, br, rest) { return br + (rest.trim() ? rest : ""); });
+  P.renderCardEditable = function (c, opts) {
+    opts = opts || {};
+    var note = this.note[c.nid], m = this.d.models[note.mid], t = this.tmplFor(c);
+    var deck = (this.deck[c.odid || c.did] || {}).name || "", base = { deck: deck, flag: c.flags, ord: c.ord };
+    var q = m.cloze ? render(m, t.q, note, c.ord, Object.assign({ answer: false }, base)) : render(m, t.q, note, c.ord, Object.assign({ answer: false, wrap: true }, base));
+    var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, wrap: !m.cloze, typed: opts.typed }, base));
+    if (m.cloze && !m.io) a = a.replace(/(<br>\s*)([\s\S]*)$/, function (all, br, rest) { return br + (rest.trim() ? rest : ""); });
     return "<style>" + BASE_CSS + (m.css || "") + "</style>" + clean(a);
   };
 
@@ -380,8 +549,10 @@
         : (dk && dk.revToday != null && dk.revTodayDay === today() ? dk.revToday : cf.revPerDay);
       return (cache[key] = Math.max(0, lim - doneIn(did, kind)));
     }
+    var fromTop = this.confFor(root).limitsFromTop;
     Object.keys(ids).forEach(function (did) {
-      var dk = self.deck[did], path = dk.name.split("::"), rootDepth = self.deck[root].name.split("::").length;
+      var dk = self.deck[did], path = dk.name.split("::"), rootDepth = fromTop ? 1 : self.deck[root].name.split("::").length;
+      if (dk.dyn) { out[did] = { new: Infinity, rev: Infinity }; return; }
       var nl = Infinity, rl = Infinity;
       for (var i = rootDepth; i <= path.length; i++) {
         var anc = self.deckByName[path.slice(0, i).join("::").toLowerCase()];
@@ -400,59 +571,121 @@
     });
   };
   // Build the study queue for a deck (root) — the order Anki's v3 scheduler
-  // would show: due learning first, then reviews with new cards mixed in.
-  P.queue = function (root, opts) {
-    opts = opts || {};
-    var self = this, t = today(), now = nowS(), lim = this.limits(root), ids = this.subtreeIds(root);
-    var learn = [], dayLearn = [], rev = [], neu = [], ahead = [];
+  // would show, following the preset's display order: due learning first,
+  // then reviews and new cards gathered, sorted and mixed as set.
+  P.queue = function (root) {
+    var rd = this.deck[root];
+    if (rd && rd.dyn) return this.dynQueue(root);
+    var self = this, t = today(), now = nowS(), cf = this.confFor(root), lim = this.limits(root), ids = this.subtreeIds(root);
+    var learn = [], dayLearn = [], rev = [], neu = [];
     var cut = now + 20 * 60;
     this.d.cards.forEach(function (c) {
       if (!ids[c.did] || c.queue < 0 || isBuried(c, t)) return;
+      var dk = self.deck[c.did]; if (!dk || dk.dyn) return;
       if (c.queue === 1) { if (c.due <= cut) learn.push(c); }
       else if (c.queue === 3) { if (c.due <= t) dayLearn.push(c); }
       else if (c.queue === 2) { if (c.due <= t) rev.push(c); }
       else if (c.queue === 0) neu.push(c);
     });
     learn.sort(function (a, b) { return a.due - b.due; });
-    // reviews: per-deck limits, oldest first, deterministic shuffle within a day
-    rev.sort(function (a, b) { return a.due - b.due || ((a.id * 7 + t) % 97) - ((b.id * 7 + t) % 97); });
-    var used = {}, revOut = [];
+    function H(c) { return hash(c.id, t); }
+    function dn(c) { return self.deck[c.did].name; }
+    var Rc = {};
+    function R(c) { if (!(c.id in Rc)) Rc[c.id] = c.s ? fsrs(self.cconf(c).w).R(elapsedDays(c), c.s) : 0; return Rc[c.id]; }
+    var RS = {
+      day: function (a, b) { return a.due - b.due || H(a) - H(b); },
+      dayDeck: function (a, b) { return a.due - b.due || dn(a).localeCompare(dn(b)) || H(a) - H(b); },
+      deckDay: function (a, b) { return dn(a).localeCompare(dn(b)) || a.due - b.due || H(a) - H(b); },
+      ivlAsc: function (a, b) { return a.ivl - b.ivl || H(a) - H(b); },
+      ivlDesc: function (a, b) { return b.ivl - a.ivl || H(a) - H(b); },
+      easeAsc: function (a, b) { return (b.d || 5) - (a.d || 5) || H(a) - H(b); },
+      easeDesc: function (a, b) { return (a.d || 5) - (b.d || 5) || H(a) - H(b); },
+      rAsc: function (a, b) { return R(a) - R(b) || H(a) - H(b); },
+      rDesc: function (a, b) { return R(b) - R(a) || H(a) - H(b); },
+      overdue: function (a, b) { return R(a) - R(b) || H(a) - H(b); },
+      random: function (a, b) { return H(a) - H(b); },
+      added: function (a, b) { return a.nid - b.nid || a.ord - b.ord; },
+      addedDesc: function (a, b) { return b.nid - a.nid || a.ord - b.ord; }
+    };
+    var rs = RS[cf.reviewSort] || RS.day;
+    var revAll;
+    if (cf.interdayMix === "after") revAll = rev.sort(rs).concat(dayLearn.sort(RS.day));
+    else if (cf.interdayMix === "before") revAll = dayLearn.sort(RS.day).concat(rev.sort(rs));
+    else revAll = dayLearn.concat(rev).sort(rs);
+    var used = {}, revOut = [], rootDepth = cf.limitsFromTop ? 1 : this.deck[root].name.split("::").length;
+    function ancestors(c) {
+      var path = self.deck[c.did].name.split("::"), out = [];
+      for (var i = rootDepth; i <= path.length; i++) { var anc = self.deckByName[path.slice(0, i).join("::").toLowerCase()]; if (anc && lim[anc.id]) out.push(anc); }
+      return out;
+    }
     function take(list, kind, out) {
       list.forEach(function (c) {
-        var path = self.deck[c.did].name.split("::"), ok = true, rootDepth = self.deck[root].name.split("::").length;
-        for (var i = rootDepth; i <= path.length; i++) {
-          var anc = self.deckByName[path.slice(0, i).join("::").toLowerCase()];
-          if (!anc || !lim[anc.id]) continue;
-          var k = anc.id + kind; if ((used[k] || 0) >= lim[anc.id][kind]) { ok = false; break; }
+        var anc = ancestors(c);
+        for (var i = 0; i < anc.length; i++) {
+          var a = anc[i];
+          if ((used[a.id + kind] || 0) >= lim[a.id][kind]) return;
+          // new cards also count against the review limit unless the preset says not to
+          if (kind === "new" && !cf.newIgnoreRevLimit && (used[a.id + "rev"] || 0) + (used[a.id + "new"] || 0) >= lim[a.id].rev) return;
         }
-        if (!ok) return;
-        for (i = rootDepth; i <= path.length; i++) {
-          anc = self.deckByName[path.slice(0, i).join("::").toLowerCase()];
-          if (anc) used[anc.id + kind] = (used[anc.id + kind] || 0) + 1;
-        }
+        anc.forEach(function (a) { used[a.id + kind] = (used[a.id + kind] || 0) + 1; });
         out.push(c);
       });
     }
-    take(dayLearn.concat(rev), "rev", revOut);
-    var order = this.confFor(root).newOrder;
-    neu.sort(order === "random" ? function (a, b) { return ((a.id % 1009) * 31 + t) % 1009 - ((b.id % 1009) * 31 + t) % 1009; }
-      : function (a, b) { return self.deck[a.did].name.localeCompare(self.deck[b.did].name) || a.due - b.due || a.ord - b.ord; });
+    take(revAll, "rev", revOut);
+    var G = {
+      deck: function (a, b) { return dn(a).localeCompare(dn(b)) || a.due - b.due || a.ord - b.ord; },
+      deckRandom: function (a, b) { return dn(a).localeCompare(dn(b)) || hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
+      posAsc: function (a, b) { return a.due - b.due || a.ord - b.ord; },
+      posDesc: function (a, b) { return b.due - a.due || a.ord - b.ord; },
+      randomNotes: function (a, b) { return hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
+      randomCards: function (a, b) { return H(a) - H(b); }
+    };
+    neu.sort(G[cf.newGather] || G.deck);
     var newOut = []; take(neu, "new", newOut);
-    // learning cards due now vs. later today
+    var gi = {}; newOut.forEach(function (c, i) { gi[c.id] = i; });
+    var NS = {
+      template: function (a, b) { return a.ord - b.ord || gi[a.id] - gi[b.id]; },
+      templateRandom: function (a, b) { return a.ord - b.ord || H(a) - H(b); },
+      noteRandomTemplate: function (a, b) { return hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
+      random: function (a, b) { return H(a) - H(b); }
+    };
+    if (NS[cf.newSort]) newOut.sort(NS[cf.newSort]);
     var nowLearn = learn.filter(function (c) { return c.due <= now; });
     var laterLearn = learn.filter(function (c) { return c.due > now; });
-    // mix new evenly among reviews
-    var mixed = [], step = newOut.length ? Math.max(1, Math.floor((revOut.length + newOut.length) / newOut.length)) : 0;
-    var ri = 0, ni = 0;
-    while (ri < revOut.length || ni < newOut.length) {
-      if (ni < newOut.length && (ri >= revOut.length || (mixed.length + 1) % step === 0)) mixed.push(newOut[ni++]);
-      else mixed.push(revOut[ri++]);
+    var mixed;
+    if (cf.newMix === "after") mixed = revOut.concat(newOut);
+    else if (cf.newMix === "before") mixed = newOut.concat(revOut);
+    else {
+      mixed = [];
+      var step = newOut.length ? Math.max(1, Math.floor((revOut.length + newOut.length) / newOut.length)) : 0, ri = 0, ni = 0;
+      while (ri < revOut.length || ni < newOut.length) {
+        if (ni < newOut.length && (ri >= revOut.length || (mixed.length + 1) % step === 0)) mixed.push(newOut[ni++]);
+        else mixed.push(revOut[ri++]);
+      }
     }
     return {
       list: nowLearn.concat(mixed).concat(laterLearn),
-      counts: { new: newOut.length, learn: learn.length, review: revOut.length },
+      counts: { new: newOut.length, learn: learn.length + revOut.filter(function (c) { return c.queue === 3; }).length, review: revOut.filter(function (c) { return c.queue !== 3; }).length },
       laterLearn: laterLearn
     };
+  };
+  // A filtered deck: no limits, cards in the order the deck was built.
+  P.dynQueue = function (did) {
+    var now = nowS(), t = today(), learn = [], rest = [];
+    this.d.cards.forEach(function (c) {
+      if (c.did !== did || c.queue < 0 || isBuried(c, t)) return;
+      if (c.previewDue) { if (c.previewDue <= now + 1200) learn.push(c); return; }
+      if (c.queue === 1) { if (c.due <= now + 1200) learn.push(c); return; }
+      if (c.queue === 3 && c.due > t) return;
+      rest.push(c);
+    });
+    function due(c) { return c.previewDue || c.due; }
+    learn.sort(function (a, b) { return due(a) - due(b); });
+    rest.sort(function (a, b) { return (a.dynPos || 0) - (b.dynPos || 0); });
+    var nowL = learn.filter(function (c) { return due(c) <= now; }), later = learn.filter(function (c) { return due(c) > now; });
+    return { list: nowL.concat(rest).concat(later), laterLearn: later,
+      counts: { new: rest.filter(function (c) { return c.type === 0; }).length, learn: learn.length + rest.filter(function (c) { return c.queue === 3; }).length,
+        review: rest.filter(function (c) { return c.type !== 0 && c.queue !== 3; }).length } };
   };
   P.counts = function (root) { return this.queue(root).counts; };
   // Due counts for every deck at once, limits applied bottom-up (as the
@@ -461,14 +694,15 @@
     var self = this, t = today(), end = dayEndS(), raw = {}, done = this.revToday();
     this.d.decks.forEach(function (dk) { raw[dk.id] = { new: 0, learn: 0, review: 0, doneNew: done.newDone[dk.id] || 0, doneRev: done.revDone[dk.id] || 0 }; });
     this.d.cards.forEach(function (c) {
-      var r = raw[c.did]; if (!r || c.queue < 0 || isBuried(c, t)) return;
+      var r = raw[c.did]; if (!r || c.queue < 0 || isBuried(c, t) || c.odid) return;
       if (c.queue === 0) r.new++;
       else if (c.queue === 1) { if (c.due < end) r.learn++; }
       else if ((c.queue === 2 || c.queue === 3) && c.due <= t) { if (c.queue === 3) r.learn++; else r.review++; }
     });
     var sorted = this.decksSorted(), out = {};
     for (var i = sorted.length - 1; i >= 0; i--) {
-      var dk = sorted[i], r = raw[dk.id], kids = this.children(dk.id, false);
+      var dk = sorted[i], r = raw[dk.id], kids = this.children(dk.id, false).filter(function (k) { return !k.dyn; });
+      if (dk.dyn) { var dq = this.dynQueue(dk.id).counts; out[dk.id] = { new: dq.new, learn: dq.learn, review: dq.review, doneNew: 0, doneRev: 0 }; continue; }
       var n = r.new, l = r.learn, v = r.review, dn = r.doneNew, dr = r.doneRev;
       kids.forEach(function (k) { var o = out[k.id]; if (!o) return; n += o.new; l += o.learn; v += o.review; dn += o.doneNew; dr += o.doneRev; });
       var cf = this.confFor(dk.id);
@@ -482,7 +716,7 @@
     var q = this.queue(root), now = nowS();
     for (var i = 0; i < q.list.length; i++) {
       var c = q.list[i];
-      if (c.queue === 1 && c.due > now) {
+      if ((c.previewDue || (c.queue === 1 ? c.due : 0)) > now) {
         // learn-ahead: only when nothing else is waiting
         if (i === 0) return { card: c, counts: q.counts };
         continue;
@@ -508,7 +742,13 @@
   }
   // Every possible next state for a card, as Anki's describe_next_states.
   P.nextStates = function (c) {
-    var cf = this.confFor(c.did), F = fsrs(cf.w), now = nowS(), t = today();
+    var dk = this.deck[c.did];
+    if (dk && dk.dyn && dk.resched === false) {
+      var pv = {}, secs = [0, dk.previewAgain == null ? 60 : dk.previewAgain, dk.previewHard == null ? 600 : dk.previewHard, dk.previewGood || 0, 0];
+      for (var p = 1; p <= 4; p++) pv[p] = { preview: true, secs: secs[p], label: secs[p] ? fmtIvl(secs[p]) : "End" };
+      return pv;
+    }
+    var self = this, cf = this.cconf(c), F = fsrs(cf.w), now = nowS(), t = today();
     var el = elapsedDays(c), out = {};
     var steps = (c.type === 3 || c.type === 2) ? cf.relearnSteps : cf.learnSteps;
     var max = cf.maxIvl || 36500, seed = (c.id % 100000) * 31 + c.reps;
@@ -516,7 +756,7 @@
     function mem(g) { return memNow ? F.next(memNow, g, el) : F.init(g); }
     function grad(m, g, minIvl) {
       var iv = F.ivl(m.s, cf.retention, max);
-      iv = fuzz(Math.max(iv, minIvl || 1), el, max, seed + g);
+      iv = self.pickIvl(Math.max(iv, minIvl || 1), el, max, seed + g, cf);
       return { type: 2, queue: 2, due: t + iv, ivl: iv, left: 0, s: m.s, d: m.d, secs: iv * DAY };
     }
     function stepState(type, idx, m, delaySecs) {
@@ -557,8 +797,15 @@
     return out;
   };
   P.answer = function (c, ease, ms) {
-    var cf = this.confFor(c.did), st = this.nextStates(c)[ease], now = nowS();
+    var cf = this.cconf(c), st = this.nextStates(c)[ease], now = nowS();
     var before = JSON.parse(JSON.stringify(c));
+    if (st.preview) {
+      if (st.secs > 0) c.previewDue = now + st.secs; else this.returnHome(c);
+      c.mod = now; c.dirty = 1;
+      this.undo.push({ kind: "answer", before: before, rid: null, buried: [] });
+      this.touch(this.note[c.nid]);
+      return { revlog: null, leech: false };
+    }
     var rtype = c.type === 0 || c.type === 1 ? 0 : c.type === 2 ? 1 : 2;
     var lastIvl = c.type === 2 ? c.ivl : -(c.lastStep || 0);
     var prevReviews = (this.revByCard[c.id] || []).length;
@@ -576,7 +823,7 @@
     }
     var rid = C.now(); while (this._ridUsed(rid)) rid++;
     var r = { id: rid, cid: c.id, ease: ease, ivl: st.queue === 2 ? st.ivl : -st.secs, lastIvl: lastIvl,
-      time: Math.min(60000, Math.max(0, ms || 0)), type: rtype, s: c.s, d: c.d, local: 1,
+      time: Math.min((cf.maxAnswerSecs || 60) * 1000, Math.max(0, ms || 0)), type: rtype, s: c.s, d: c.d, local: 1,
       after: { type: c.type, queue: c.queue, due: c.due, ivl: c.ivl, left: c.left, reps: c.reps, lapses: c.lapses, s: c.s, d: c.d, lastReview: now } };
     if (rtype === 0 && prevReviews) r.notFirst = 1;
     this.d.revlog.push(r); (this.revByCard[c.id] = this.revByCard[c.id] || []).push(r);
@@ -584,11 +831,13 @@
     var self = this, buried = [];
     (this.cardsOf[c.nid] || []).forEach(function (sib) {
       if (sib.id === c.id) return;
-      if ((sib.queue === 0 && cf.buryNew) || (sib.queue === 2 && cf.buryRev && sib.due <= today())) {
+      if ((sib.queue === 0 && cf.buryNew) || (sib.queue === 2 && cf.buryRev && sib.due <= today()) || (sib.queue === 3 && cf.buryInterday && sib.due <= today())) {
         buried.push(JSON.parse(JSON.stringify(sib)));
         sib.queue = -3; sib.buriedDay = today(); sib.dirty = 1;
       }
     });
+    if (c.odid && c.queue === 2) this.returnHome(c);
+    this._dbd = null;
     this.undo.push({ kind: "answer", before: before, rid: rid, buried: buried });
     if (this.undo.length > 30) this.undo.shift();
     this.touch(this.note[c.nid]); this.dirty.revlog = true;
@@ -615,6 +864,33 @@
     return null;
   };
 
+  P.returnHome = function (c) {
+    if (c.odid) { c.did = this.deck[c.odid] ? c.odid : 1; }
+    delete c.odid; delete c.previewDue; delete c.dynPos; c.dirty = 1;
+  };
+  // Review cards due on each day, for load balancing.
+  P.dueByDay = function () {
+    if (this._dbd) return this._dbd;
+    var o = {}; this.d.cards.forEach(function (c) { if (c.queue === 2) o[c.due] = (o[c.due] || 0) + 1; });
+    return (this._dbd = o);
+  };
+  // The interval to use from the fuzz range: as Anki's load balancer, days
+  // with fewer reviews are likelier, and easy days are avoided.
+  P.pickIvl = function (ivl, elapsed, max, seed, cf) {
+    if (ivl < 2.5) return Math.max(1, Math.round(ivl));
+    var ed = cf.easyDays || [1, 1, 1, 1, 1, 1, 1], plain = ed.every(function (x) { return x >= 1; });
+    if (!cf.loadBalance && plain) return fuzz(ivl, elapsed, max, seed);
+    var r = fuzzRange(ivl, elapsed, max), t = today(), dbd = this.dueByDay(), ws = [], tot = 0;
+    for (var d = r[0]; d <= r[1]; d++) {
+      var e = ed[weekday(t + d)], w = cf.loadBalance ? Math.pow(1 / ((dbd[t + d] || 0) + 1), 2.15) : 1;
+      w *= e >= 1 ? 1 : e > 0 ? e : 0.0001;
+      ws.push(w); tot += w;
+    }
+    var x = rng(seed)() * tot;
+    for (var i = 0; i < ws.length; i++) { x -= ws[i]; if (x <= 0) return r[0] + i; }
+    return r[1];
+  };
+
   // ------------------------------------------------------------ card ops
   P.suspend = function (cids, on) {
     var self = this;
@@ -634,6 +910,7 @@
     var self = this, t = today();
     cids.forEach(function (id) { var c = self.card[id]; if (!c) return;
       c.type = 2; c.queue = 2; c.due = t + days; c.ivl = Math.max(1, days); c.mod = nowS(); c.dirty = 1; c.manual = 1; self.touch(self.note[c.nid]); });
+    this._dbd = null;
   };
   P.setDeck = function (cids, did) {
     var self = this;
@@ -681,10 +958,10 @@
         case "card": return /^\d+$/.test(v) ? c.ord === +v - 1 : true;
         case "rated": var days = +v.split(":")[0] || 1;
           return (self.revByCard[c.id] || []).some(function (r) { return dayKey(r.id) > t - days; });
-        case "added": var ad = +v || 1; return dayKey(Math.floor(c.id / 1000)) > t - ad;
+        case "added": var ad = +v || 1; return dayKey(idMs(c.id)) > t - ad;
         case "prop":
           var pm = /^(ivl|due|reps|lapses|ease|s|d|r)(<=|>=|!=|=|<|>)(-?[\d.]+)$/.exec(v); if (!pm) return false;
-          var val = pm[1] === "due" ? c.due - t : pm[1] === "r" ? (c.s ? fsrs(self.confFor(c.did).w).R(elapsedDays(c), c.s) : 0) : c[pm[1]] || 0, x = +pm[3];
+          var val = pm[1] === "due" ? c.due - t : pm[1] === "r" ? (c.s ? fsrs(self.cconf(c).w).R(elapsedDays(c), c.s) : 0) : c[pm[1]] || 0, x = +pm[3];
           return { "<": val < x, ">": val > x, "<=": val <= x, ">=": val >= x, "=": val === x, "!=": val !== x }[pm[2]];
         case "":
           var hay = stripHtml(note.f.join(" ")).toLowerCase();
@@ -724,10 +1001,12 @@
   };
   P.retrievability = function (c) {
     if (!c.s || c.type === 0) return null;
-    return fsrs(this.confFor(c.did).w).R(elapsedDays(c), c.s);
+    return fsrs(this.cconf(c).w).R(elapsedDays(c), c.s);
   };
 
-  G.OSRCore = { Col: Col, emptyCol: emptyCol, fsrs: fsrs, params: params, W6: W6, fuzz: fuzz,
+  G.OSRCore = { idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, params: params, W6: W6, fuzz: fuzz,
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
-    stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF };
+    stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
+    cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,
+    typeCompare: typeCompare, clean: clean, uid: uid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
 })(typeof window !== "undefined" ? window : globalThis);

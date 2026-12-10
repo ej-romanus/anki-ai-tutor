@@ -185,7 +185,7 @@
   // ------------------------------------------------------------ commands
   // "#settings" is reserved by the claude.ai viewer, so that page uses "#preferences".
   var HASH = { settings: "preferences" };
-  var NAV = { decks: "home", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import" };
+  var NAV = { decks: "home", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "notetypes" };
   app.cmd = function (cmd, w) {
     var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
@@ -196,6 +196,8 @@
       var did = app.col.deckId(name, true); app.col.d.conf.curDeck = did; app.save(); app.go("home"); return true;
     }
     if (cmd === "sync") { app.runSync({ ankiweb: true }); return true; }
+    if (cmd === "filtered") { if (w && w.OSRTabs && w.OSRTabs.filteredDialog) w.OSRTabs.filteredDialog(null); return true; }
+    if (cmd === "checkdb") { var rep = app.col.checkDatabase(); app.save(); app.toast(rep.length ? rep.join("; ") + "." : "Database checked: nothing needed fixing."); return true; }
     if ((m = /^donut-open:(\w+)$/.exec(cmd))) {
       var q = { new: "is:new", learning: "is:learn -is:review -is:suspended", relearning: "is:learn is:review -is:suspended", young: "-is:new -is:learn -is:suspended prop:ivl<21", mature: "-is:new -is:learn -is:suspended prop:ivl>=21" }[m[1]] || "";
       app.go("browse", { q: q }); return true;
@@ -211,7 +213,7 @@
       try { app.col.renameDeck(dk.id, parts.join("::")); app.save(); } catch (e) { app.toast(e.message); }
       app.go(app.page === "congrats" ? "home" : app.page, app.args); return true;
     }
-    if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
+    if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty|move):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
     if (cmd.indexOf("onigiri_ctx_change_icon:") === 0) { app.toast("Deck icons are set in Onigiri in Anki."); return true; }
     if ((m = /^cmdk-search:(\d+):(.*)$/.exec(cmd))) { app.cmdkSearch(+m[1], decodeURIComponent(m[2]), w); return true; }
     if ((m = /^cmdk-do:(.*)$/.exec(cmd))) { app.cmdkDo(m[1]); return true; }
@@ -234,7 +236,10 @@
   app.deckAction = function (action, did) {
     var w = app.win, dk = app.col.deck[did]; if (!dk) return;
     if (action === "rename") { if (w.__adStartDeckRename) w.__adStartDeckRename(did); return; }
-    if (action === "options") { app.go("options", { did: did }); return; }
+    if (action === "options") { if (dk.dyn && w.OSRTabs && w.OSRTabs.filteredDialog) w.OSRTabs.filteredDialog(did); else app.go("options", { did: did }); return; }
+    if (action === "rebuild" && dk.dyn) { var nb = app.col.rebuildDyn(did); app.save(); app.go("home"); app.toast(nb + " card" + (nb === 1 ? "" : "s") + " gathered."); return; }
+    if (action === "empty" && dk.dyn) { app.col.emptyDyn(did); app.col.touch(); app.save(); app.go("home"); app.toast("Filtered deck emptied."); return; }
+    if (action === "move") { if (w.OSRTabs && w.OSRTabs.moveDeck) w.OSRTabs.moveDeck(did); return; }
     if (action === "export") { if (w.OSRTabs) w.OSRTabs.exportDeck(did); return; }
     if (action === "delete") {
       var n = app.col.d.cards.filter(function (c) { return app.col.subtreeIds(did)[c.did]; }).length;
@@ -251,7 +256,8 @@
     var col = app.col, ql = q.toLowerCase().trim(), sections = [];
     var acts = [["decks", "Decks", "Go to your deck list", "home"], ["add", "Add cards", "Write a note or make cards with Claude", "add"], ["browse", "Browse", "Search and edit cards", "browse"],
       ["stats", "Statistics", "Reviews, forecast and retention", "stats"], ["sync", "Sync with Anki", "Send reviews, get Anki's changes", "sync"], ["settings", "Settings", "Model, appearance, Anki link", "settings"],
-      ["import", "Import", "Text, CSV or a backup", "import"], ["undo", "Undo", "Undo the last answer", "undo"]];
+      ["import", "Import", "Text, CSV or a backup", "import"], ["undo", "Undo", "Undo the last answer", "undo"],
+      ["filtered", "Create filtered deck", "Study cards from a search", "deck"], ["notetypes", "Note types", "Fields, card templates and styling", "settings"], ["checkdb", "Check database", "Find and fix problems", "settings"]];
     var items = acts.filter(function (a) { return !ql || (a[1] + " " + a[2]).toLowerCase().indexOf(ql) >= 0; }).slice(0, 6)
       .map(function (a) { return { do: "action:" + a[0], title: a[1], sub: a[2], icon: a[3], chip: "Action" }; });
     if (items.length) sections.push({ title: "Actions", items: items });
@@ -311,7 +317,7 @@
     setCol(col); Store.saveAll(col); app.go("home");
     app.toast(data ? "Backup restored." : "Everything was deleted. Anki still has its copy.");
   };
-  app.endReview = function () { if (app.review && app.review.tutor && app.review.tutor.abort) app.review.tutor.abort.abort(); app.review = null; };
+  app.endReview = function () { clearTimeout(auto.timer); clearInterval(auto.tick); app.stopAudio(); if (app.review && app.review.tutor && app.review.tutor.abort) app.review.tutor.abort.abort(); app.review = null; };
   function counts() { return app.col.counts(app.review.did); }
   app.progress = function () {
     var r = app.review, w = app.win, c = counts(), rem = c.new + c.learn + c.review;
@@ -329,24 +335,76 @@
     var nx = r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
     if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast("Custom session done."); } app.go("congrats", { did: did }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
-    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.html = app.col.renderCard(nx.card);
+    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.html = app.col.renderCard(nx.card); r.typed = null;
     var qa = w.document.getElementById("qa");
     qa.innerHTML = app.wrapFields(r.card, r.html.q, false);
-    app.media(qa);
-    w.document.body.className = "card card" + (r.card.ord + 1);
+    app.stopAudio();
+    r.qSounds = app.media(qa, { side: "q", onEnter: function () { app.showAnswer(); } });
+    r.qKeys = r.qSounds.map(soundKey);
+    var cf = app.col.cconf(r.card), played = Promise.resolve();
+    if (cf.autoplay !== false) played = app.playAll(r.qSounds); else if (!r.qSounds.length) readAloud(r.html.qText);
+    w.document.body.className = "card card" + (r.card.ord + 1) + (app.settings().passFail ? " osr-passfail" : "") + (auto.on ? " osr-auto" : "");
+    startTimer(); armAuto("q", played);
     var fl = w.document.getElementById("_flag"); if (fl) { fl.hidden = !r.card.flags; fl.dataset.flag = r.card.flags || 0; }
     var mk = w.document.getElementById("_mark"); if (mk) mk.hidden = (app.col.note[r.card.nid].tags.indexOf("marked") < 0);
     if (w.__baSetEase) w.__baSetEase({}, 3, false);
     app.progress();
     if (w.OSRTabs) w.OSRTabs.newCard(r.card);
   };
+  // Answer timer and auto advance (Anki's deck options: Timers, Auto Advance).
+  var auto = { on: false, timer: null, tick: null };
+  app.autoAdvance = function (on) {
+    auto.on = on == null ? !auto.on : !!on; clearTimeout(auto.timer);
+    var r = app.review, w = app.win;
+    if (w && w.document.body) w.document.body.classList.toggle("osr-auto", auto.on);
+    if (auto.on && r && r.card) {
+      var cf = app.col.cconf(r.card);
+      if (!(+cf.secsQ > 0) && !(+cf.secsA > 0)) app.toast("Set the seconds in this deck's options (Auto advance) first.");
+      armAuto(r.state === "answer" ? "a" : "q", Promise.resolve());
+    }
+    return auto.on;
+  };
+  function armAuto(side, played) {
+    clearTimeout(auto.timer);
+    var r = app.review; if (!auto.on || !r || !r.card) return;
+    var cf = app.col.cconf(r.card), secs = side === "q" ? +cf.secsQ : +cf.secsA; if (!(secs > 0)) return;
+    var card = r.card, want = side === "q" ? "question" : "answer";
+    (cf.waitAudio !== false ? played : Promise.resolve()).then(function () {
+      if (!auto.on || app.review !== r || r.card !== card || r.state !== want) return;
+      auto.timer = setTimeout(function () {
+        if (!auto.on || app.review !== r || r.card !== card || r.state !== want) return;
+        if (side === "q") { if (cf.questionAction === "reminder") app.toast("Time to show the answer."); else app.showAnswer(); return; }
+        var a = cf.answerAction;
+        if (a === "reminder") app.toast("Time to answer.");
+        else if (a === "bury") { app.col.bury([card.id]); app.save(); r.state = "question"; app.showQuestion(); }
+        else app.answer({ again: 1, hard: 2, good: 3 }[a] || 3);
+      }, secs * 1000);
+    });
+  }
+  function startTimer() {
+    clearInterval(auto.tick);
+    var w = app.win, r = app.review; if (!r || !w || !r.card) return;
+    var cf = app.col.cconf(r.card), t = w.document.getElementById("osr-timer");
+    if (!cf.showTimer) { if (t) t.hidden = true; return; }
+    if (!t) { var host = w.document.querySelector(".ba-rv-counts"); if (!host) return; t = w.document.createElement("span"); t.id = "osr-timer"; t.className = "osr-timer"; t.setAttribute("aria-label", "Time on this card"); host.parentNode.insertBefore(t, host); }
+    t.hidden = false;
+    var max = cf.maxAnswerSecs || 60;
+    function upd() { var sec = Math.min(max, Math.floor((Date.now() - r.shownAt) / 1000)); t.textContent = Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2); t.classList.toggle("over", sec >= max); }
+    upd(); auto.tick = setInterval(upd, 1000);
+  }
   app.wrapFields = function (card, html) { return html; };
   app.showAnswer = function () {
     var r = app.review, w = app.win; if (!r || !r.card || r.state === "answer") return;
     r.state = "answer";
-    var qa = w.document.getElementById("qa");
-    qa.innerHTML = app.col.renderCardEditable ? app.col.renderCardEditable(r.card) : r.html.a;
-    app.media(qa);
+    var qa = w.document.getElementById("qa"), ti = qa.querySelector("input#typeans");
+    if (ti) r.typed = ti.value;
+    qa.innerHTML = app.col.renderCardEditable(r.card, { typed: r.typed });
+    app.stopAudio();
+    var all = app.media(qa, { side: "a" }), qk = r.qKeys || [];
+    r.aSounds = all; r.aOnly = all.filter(function (b) { return qk.indexOf(soundKey(b)) < 0; });
+    var cf = app.col.cconf(r.card), played = Promise.resolve();
+    if (cf.autoplay !== false) played = app.playAll(r.aOnly); else if (!all.length) readAloud(app.col.renderCard(r.card, { typed: r.typed }).aText);
+    clearInterval(auto.tick); armAuto("a", played);
     var st = app.col.nextStates(r.card), lab = {};
     [1, 2, 3, 4].forEach(function (g) { lab[g] = st[g].label; });
     r.labels = lab;
@@ -356,6 +414,8 @@
   app.answer = function (ease) {
     var r = app.review, w = app.win; if (!r || !r.card) return;
     if (r.state !== "answer") { app.showAnswer(); return; }
+    if (app.settings().passFail && (ease === 2 || ease === 4)) ease = 3;
+    clearTimeout(auto.timer);
     if (w.__baEaseFx) { try { w.__baEaseFx(ease); } catch (e) {} }
     var card = r.card, res = app.col.answer(card, ease, Date.now() - r.shownAt);
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
@@ -377,7 +437,7 @@
     app.col.updateNote(note, f); note.fdirty = 1; app.save();
     r.html = app.col.renderCard(r.card);
     var st = r.state; r.state = "question";
-    if (st === "answer") app.showAnswer(); else { app.win.document.getElementById("qa").innerHTML = r.html.q; }
+    if (st === "answer") app.showAnswer(); else { var q = app.win.document.getElementById("qa"); q.innerHTML = r.html.q; app.media(q, { side: "q", onEnter: function () { app.showAnswer(); } }); }
     app.toast("Saved.");
   };
 
@@ -408,7 +468,72 @@
       }, function () { return null; });
     });
   }
-  app.media = function (root) {
+  // Sounds: [sound:…] and text-to-speech, played one after another.
+  var player = { token: 0, audio: null };
+  function soundKey(b) { return b.dataset.sound ? "s:" + b.dataset.sound : "t:" + (b.dataset.text || ""); }
+  app.stopAudio = function () {
+    player.token++;
+    if (player.audio) { try { player.audio.pause(); } catch (e) {} player.audio = null; }
+    if (G.speechSynthesis) try { G.speechSynthesis.cancel(); } catch (e) {}
+  };
+  function playOne(b) {
+    if (b.dataset.sound) return mediaGet(b.dataset.sound).then(function (u) {
+      if (!u) return null;
+      return new Promise(function (res) {
+        var a = new Audio(u); player.audio = a; a.onended = a.onerror = function () { res(); };
+        var p = a.play(); if (p && p.catch) p.catch(function () { res(); });
+      });
+    });
+    return G.OSRCardX ? G.OSRCardX.speak(b.dataset.text, b.dataset.lang, b.dataset.speed) : Promise.resolve();
+  }
+  app.playAll = function (list) {
+    app.stopAudio();
+    var tok = player.token;
+    return (list || []).reduce(function (p, b) { return p.then(function () { if (tok === player.token) return playOne(b); }); }, Promise.resolve());
+  };
+  app.replay = function () {
+    var r = app.review; if (!r) return;
+    var cf = app.col.cconf(r.card);
+    app.playAll(r.state === "answer" ? (cf.replayQ !== false ? r.aSounds : r.aOnly) : r.qSounds);
+  };
+  function readAloud(text) {
+    var s = app.settings(); if (!s.readAloud || !text || !G.OSRCardX) return;
+    G.OSRCardX.speak(text.replace(/\s+/g, " ").slice(0, 600), s.readLang || "", s.readRate || 1);
+  }
+  app.readAloud = readAloud;
+  // A pasted or dropped image: made smaller, kept in this browser, and sent
+  // to Anki's media folder on the next sync.
+  app.storeImage = function (blob) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(blob), img = new Image();
+      img.onload = function () {
+        var max = 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
+        var c = document.createElement("canvas"); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+        var x = c.getContext("2d"); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        var png = blob.type === "image/png" && sc === 1 && blob.size < 400000;
+        var data = png ? null : c.toDataURL("image/jpeg", 0.85);
+        var go = function (dataUrl) {
+          var b64 = dataUrl.split(",")[1] || "", h = 0;
+          for (var i = 0; i < b64.length; i += 7) h = (Math.imul(h, 31) + b64.charCodeAt(i)) | 0;
+          var name = "paste-" + (h >>> 0).toString(16) + b64.length.toString(16) + (png ? ".png" : ".jpg");
+          mediaCache[name] = dataUrl;
+          idb().then(function (db) { if (db) try { db.transaction("m", "readwrite").objectStore("m").put(dataUrl, name); } catch (e) {} });
+          var p = app.col.d.sync.mediaPending = app.col.d.sync.mediaPending || [];
+          if (p.indexOf(name) < 0) p.push(name);
+          app.col.touch(); app.save();
+          res({ name: name, url: dataUrl });
+        };
+        if (data) go(data); else { var fr = new FileReader(); fr.onload = function () { go(fr.result); }; fr.onerror = rej; fr.readAsDataURL(blob); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("That image couldn't be read.")); };
+      img.src = url;
+    });
+  };
+  app.mediaData = function (name) { return mediaGet(name).then(function (u) { return u ? u.split(",")[1] : null; }); };
+  app.mediaUrl = mediaGet;
+  app.media = function (root, opts) {
+    opts = opts || {};
+    if (G.OSRCardX) G.OSRCardX.enhance(root, opts);
     Array.prototype.slice.call(root.querySelectorAll("img")).forEach(function (img) {
       var src = img.getAttribute("src") || "";
       if (/^(data:|blob:)/.test(src)) return;
@@ -425,11 +550,15 @@
         var mm = /^\[sound:([^\]]+)\]$/.exec(p);
         if (!mm) { frag.appendChild(root.ownerDocument.createTextNode(p)); return; }
         var b = root.ownerDocument.createElement("button"); b.className = "osr-sound"; b.type = "button"; b.textContent = "▶"; b.title = "Play " + mm[1];
-        b.onclick = function (e) { e.stopPropagation(); mediaGet(mm[1]).then(function (u) { if (u) { try { new Audio(u).play(); } catch (x) {} } else app.toast("That sound is in Anki's media."); }); };
+        b.dataset.sound = mm[1];
+        b.onclick = function (e) { e.stopPropagation(); mediaGet(mm[1]).then(function (u) { if (u) app.playAll([b]); else app.toast("That sound is in Anki's media."); }); };
         frag.appendChild(b);
       });
       tn.parentNode.replaceChild(frag, tn);
     });
+    var tts = Array.prototype.slice.call(root.querySelectorAll(".osr-tts"));
+    tts.forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); app.playAll([b]); }; });
+    return Array.prototype.slice.call(root.querySelectorAll(".osr-sound"));
   };
 
   // ------------------------------------------------------------ Claude
@@ -503,7 +632,7 @@
 
   G.addEventListener("hashchange", function () {
     var h = location.hash.slice(1); if (h === "preferences") h = "settings";
-    if (h && h !== app.page && /^(add|browse|stats|settings|import)$/.test(h)) app.go(h, {});
+    if (h && h !== app.page && /^(add|browse|stats|settings|import|notetypes)$/.test(h)) app.go(h, {});
   });
   G.addEventListener("beforeunload", function () { if (app.col) Store.flush(app.col); });
   document.addEventListener("visibilitychange", function () { if (document.hidden && app.col && !app.col.d.sample) Store.flush(app.col); });

@@ -128,6 +128,12 @@
         tag.innerHTML = 'Example deck · <button type="button" class="osr-link">Link to Anki</button>';
         tag.querySelector("button").onclick = function () { O.go("settings", {}); };
       } else tag.textContent = txt;
+      if (T.page === "home" && col().timeEstimate) {
+        var tc = col().treeCounts(), tot = { new: 0, learn: 0, review: 0 };
+        col().d.decks.forEach(function (dk) { if (dk.name.indexOf("::") < 0 && tc[dk.id]) { tot.new += tc[dk.id].new; tot.learn += tc[dk.id].learn; tot.review += tc[dk.id].review; } });
+        var mins = col().timeEstimate(tot);
+        if (tot.new + tot.learn + tot.review) tag.appendChild(el('<div class="osr-est">About ' + (mins < 1 ? "a minute" : plural(mins, "minute")) + " of study left today</div>"));
+      }
     }
     if (T.page === "settings" && T.refreshSettings) T.refreshSettings();
   };
@@ -158,7 +164,7 @@
     if (typing(e) || $(".osr-modal") || D.body.classList.contains("ba-editing")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { O.undo(); e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) {
-      if (T.page === "review" && /^[1-4]$/.test(e.key) && (e.ctrlKey || e.metaKey)) { flagCard(+e.key); e.preventDefault(); }
+      if (T.page === "review" && /^[1-7]$/.test(e.key) && (e.ctrlKey || e.metaKey)) { flagCard(+e.key); e.preventDefault(); }
       if (T.page === "review" && e.key === "Delete") { deleteCard(); e.preventDefault(); }
       return;
     }
@@ -167,6 +173,7 @@
       var r = O.review; if (!r) return;
       if (k === " " || k === "Enter") { if (r.state === "question") O.showAnswer(); else O.answer(r.suggest || 3); e.preventDefault(); return; }
       if (/^[1-4]$/.test(k)) { if (r.state === "answer") O.answer(+k); e.preventDefault(); return; }
+      if (k === "A") { T.toast(O.autoAdvance() ? "Auto advance on." : "Auto advance off."); e.preventDefault(); return; }
       var acts = { e: function () { W.__baEnterEdit && W.__baEnterEdit(); }, m: function () { T.moreMenu(); }, t: function () { T.toggleTutor(); },
         z: O.undo, "-": buryCard, "=": buryNote, "@": suspendCard, "!": suspendNote, "*": markNote, i: cardInfo, u: O.undo, r: replay };
       if (acts[k.toLowerCase()] || acts[k]) { (acts[k] || acts[k.toLowerCase()])(); e.preventDefault(); }
@@ -204,7 +211,7 @@
       col().deleteNote(c.nid); next("Note deleted.");
     }, true);
   }
-  function replay() { var b = $("#qa .osr-sound"); if (b) b.click(); }
+  function replay() { if (O.replay) O.replay(); else { var b = $("#qa .osr-sound"); if (b) b.click(); } }
   function setDueDialog(ids, after) {
     ask("Set due date", "Days from today (0 = today; a range like 3-7 picks at random)", "0", "Set due", function (v) {
       var m = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(v); if (!m) return;
@@ -220,7 +227,7 @@
     var TYPES = ["Learn", "Review", "Relearn", "Filtered", "Manual"];
     modal("<h2>Card info</h2>" +
       '<dl class="osr-info">' +
-      "<dt>Added</dt><dd>" + fmtDate(n.id) + "</dd>" +
+      "<dt>Added</dt><dd>" + fmtDate(K.idMs(n.id)) + "</dd>" +
       "<dt>Due</dt><dd>" + esc(dueText(c)) + "</dd>" +
       "<dt>Interval</dt><dd>" + esc(ivlText(c)) + "</dd>" +
       "<dt>Stability</dt><dd>" + (c.s ? K.fmtIvl(c.s * 86400) : "—") + "</dd>" +
@@ -242,7 +249,7 @@
       { label: "Ask the tutor", key: "T", fn: function () { T.toggleTutor(true); } },
       { label: "Edit", key: "E", fn: function () { W.__baEnterEdit && W.__baEnterEdit(); } },
       { label: "Edit in Browse", fn: function () { O.cmd("edit-full", W); } },
-      "-", fl(1, "Red"), fl(2, "Orange"), fl(3, "Green"), fl(4, "Blue"),
+      "-", fl(1, "Red"), fl(2, "Orange"), fl(3, "Green"), fl(4, "Blue"), fl(5, "Pink"), fl(6, "Turquoise"), fl(7, "Purple"),
       { label: col().note[c.nid].tags.indexOf("marked") >= 0 ? "Unmark note" : "Mark note", key: "*", fn: markNote },
       "-",
       { label: "Bury card", key: "-", fn: buryCard }, { label: "Bury note", key: "=", fn: buryNote },
@@ -250,6 +257,8 @@
       { label: "Set due date", fn: function () { setDueDialog([c.id], function () { next("Due date set."); }); } },
       { label: "Forget card", fn: function () { col().forget([c.id]); next("Card reset to new."); } },
       { label: "Card info", key: "I", fn: function () { cardInfo(); } },
+      { label: "Replay audio", key: "R", fn: replay },
+      { label: (D.body.classList.contains("osr-auto") ? "Stop" : "Start") + " auto advance", key: "Shift+A", fn: function () { T.toast(O.autoAdvance() ? "Auto advance on." : "Auto advance off."); } },
       { label: "Undo", key: "Z", fn: O.undo },
       "-",
       { label: "Delete note", key: "Ctrl+Del", danger: true, fn: deleteCard }
@@ -411,76 +420,229 @@
     show(args.mode || "write");
     if (args.mode) $$("[data-m]", tools).forEach(function (x) { x.classList.toggle("on", x.dataset.m === args.mode); });
   };
+  var FMT = [["bold", "<b>B</b>", "Bold (Ctrl+B)"], ["italic", "<i>I</i>", "Italic (Ctrl+I)"], ["underline", "<u>U</u>", "Underline (Ctrl+U)"],
+    ["superscript", "x<sup>2</sup>", "Superscript (Ctrl+Shift+=)"], ["subscript", "x<sub>2</sub>", "Subscript (Ctrl+=)"],
+    ["color", '<span class="osr-fmt-col">A</span>', "Text colour (F7; F8 picks a colour)"], ["hilite", '<span class="osr-fmt-hl">ab</span>', "Highlight"],
+    ["insertUnorderedList", "&bull;&mdash;", "Bulleted list"], ["insertOrderedList", "1.&mdash;", "Numbered list"], ["removeFormat", "T<sub>x</sub>", "Clear formatting (Ctrl+R)"], "|",
+    ["cloze", "[&hellip;]", "Cloze, next number (Ctrl+Shift+C)"], ["cloze-same", "[&hellip;]<sup>=</sup>", "Cloze, same number (Ctrl+Shift+Alt+C)"],
+    ["math", "<i>&fnof;</i>", "Inline maths \\( \\) (Ctrl+M)"], ["mathblock", "<i>&Sigma;</i>", "Display maths \\[ \\] (Ctrl+Shift+M)"],
+    ["image", "&#9635;", "Add an image (you can paste or drop one too)"], ["html", "&lt;/&gt;", "Edit the HTML (Ctrl+Shift+X)"]];
   function editorToolbar() {
-    return '<div class="osr-fmt" role="toolbar" aria-label="Formatting"><button type="button" data-c="bold" title="Bold (Ctrl+B)"><b>B</b></button><button type="button" data-c="italic" title="Italic (Ctrl+I)"><i>I</i></button><button type="button" data-c="underline" title="Underline (Ctrl+U)"><u>U</u></button><button type="button" data-c="cloze" title="Cloze deletion (Ctrl+Shift+C)">[…]</button><button type="button" data-c="removeFormat" title="Clear formatting">⌫</button></div>';
+    return '<div class="osr-fmt" role="toolbar" aria-label="Formatting">' + FMT.map(function (b) {
+      return b === "|" ? '<span class="osr-fmt-sep"></span>' : '<button type="button" data-c="' + b[0] + '" title="' + b[2] + '" aria-label="' + b[2] + '">' + b[1] + "</button>";
+    }).join("") + '<input type="color" data-x="colpick" value="' + esc(O.settings().fmtColor || "#d33c3c") + '" aria-label="Text colour" hidden><input type="file" accept="image/*" data-x="imgpick" hidden></div>';
   }
+  // Images are stored by name (as Anki does); the editor shows them from
+  // this browser's media store and writes the bare names back.
+  function showImages(root) {
+    $$("img", root).forEach(function (img) {
+      var src = img.getAttribute("src") || ""; if (/^(data:|blob:)/.test(src) || img.dataset.name) return;
+      var name = decodeURIComponent(src.split("/").pop()); img.dataset.name = name;
+      O.mediaUrl(name).then(function (u) { if (u) img.src = u; else img.classList.add("osr-img-missing"); });
+    });
+  }
+  function insertImage(file, f) {
+    if (!file || !/^image\//.test(file.type)) return;
+    if (file.size > 20e6) { T.toast("That image is too big."); return; }
+    O.storeImage(file).then(function (r) {
+      if (f) f.focus();
+      D.execCommand("insertHTML", false, '<img src="' + esc(r.name) + '" data-name="' + esc(r.name) + '">');
+      var im = $$('img[data-name="' + r.name + '"]', f || D).pop(); if (im) im.src = r.url;
+    }, function (e) { T.toast(e.message || "That image couldn't be added.", "error"); });
+  }
+  // Listeners on a container that is redrawn in place are dropped and added
+  // again, so they never pile up.
+  function freshSignal(root) { if (root._edAbort) root._edAbort.abort(); root._edAbort = new AbortController(); return root._edAbort.signal; }
   function wireEditor(root) {
-    var last = null;
-    $$(".osr-fld", root).forEach(function (f) { f.addEventListener("focus", function () { last = f; }); });
+    var last = null, sig = freshSignal(root), on = function (t, fn) { root.addEventListener(t, fn, { signal: sig }); };
+    on("focusin", function (e) { if (e.target.classList && e.target.classList.contains("osr-fld")) last = e.target; });
+    showImages(root);
+    var colpick = $('[data-x="colpick"]', root), imgpick = $('[data-x="imgpick"]', root);
+    function wrap(a, b) {
+      if (!last) return; last.focus();
+      var txt = W.getSelection().toString();
+      D.execCommand("insertText", false, a + txt + b);
+    }
+    function doCmd(c) {
+      if (c === "cloze" || c === "cloze-same") return cloze(last, c === "cloze-same");
+      if (c === "math") return wrap("\\(", "\\)");
+      if (c === "mathblock") return wrap("\\[", "\\]");
+      if (c === "image") { if (imgpick) imgpick.click(); return; }
+      if (c === "html") return toggleHtml(last);
+      if (last) last.focus();
+      if (c === "color") return D.execCommand("foreColor", false, (colpick && colpick.value) || "#d33c3c");
+      if (c === "hilite") return D.execCommand("hiliteColor", false, "#fff3a3");
+      D.execCommand(c);
+    }
     $$(".osr-fmt [data-c]", root).forEach(function (b) {
       b.onmousedown = function (e) { e.preventDefault(); };
-      b.onclick = function () { if (b.dataset.c === "cloze") cloze(last); else D.execCommand(b.dataset.c); };
+      b.onclick = function () { doCmd(b.dataset.c); };
     });
-    root.addEventListener("keydown", function (e) {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "c") { e.preventDefault(); cloze(D.activeElement); }
-    });
-    root.addEventListener("paste", function (e) {
+    if (colpick) colpick.onchange = function () { O.settings().fmtColor = colpick.value; save(); doCmd("color"); };
+    if (imgpick) imgpick.onchange = function () { insertImage(imgpick.files[0], last); imgpick.value = ""; };
+    on("keydown", function (e) {
+      var k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
       if (!e.target.closest || !e.target.closest(".osr-fld")) return;
-      var html = e.clipboardData.getData("text/html"), txt = e.clipboardData.getData("text/plain");
+      last = e.target.closest(".osr-fld");
+      if (mod && e.shiftKey && (k === "c" || e.code === "KeyC")) { e.preventDefault(); cloze(last, e.altKey); return; }
+      if (mod && e.shiftKey && k === "x") { e.preventDefault(); toggleHtml(last); return; }
+      if (mod && k === "m") { e.preventDefault(); doCmd(e.shiftKey ? "mathblock" : "math"); return; }
+      if (mod && (k === "=" || k === "+")) { e.preventDefault(); D.execCommand(e.shiftKey ? "superscript" : "subscript"); return; }
+      if (mod && k === "r") { e.preventDefault(); D.execCommand("removeFormat"); return; }
+      if (e.key === "F7") { e.preventDefault(); doCmd("color"); return; }
+      if (e.key === "F8") { e.preventDefault(); if (colpick) colpick.click(); }
+    });
+    on("paste", function (e) {
+      if (!e.target.closest || !e.target.closest(".osr-fld")) return;
+      var files = Array.prototype.slice.call(e.clipboardData.files || []).filter(function (f) { return /^image\//.test(f.type); });
       e.preventDefault();
-      if (html) D.execCommand("insertHTML", false, sanitize(html)); else D.execCommand("insertText", false, txt);
+      if (files.length) { insertImage(files[0], e.target.closest(".osr-fld")); return; }
+      var html = e.clipboardData.getData("text/html"), txt = e.clipboardData.getData("text/plain");
+      if (html && !e.shiftKey) D.execCommand("insertHTML", false, sanitize(html)); else D.execCommand("insertText", false, txt);
+    });
+    on("dragover", function (e) { if (e.target.closest && e.target.closest(".osr-fld")) e.preventDefault(); });
+    on("drop", function (e) {
+      var f = e.target.closest && e.target.closest(".osr-fld"); if (!f) return;
+      var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file && /^image\//.test(file.type)) { e.preventDefault(); insertImage(file, f); }
     });
   }
-  function sanitize(html) {
+  // The HTML editor: a plain text box under the field, kept in step.
+  function toggleHtml(f) {
+    if (!f) return;
+    var box = f.nextElementSibling && f.nextElementSibling.classList.contains("osr-htmled") ? f.nextElementSibling : null;
+    if (box) { box.remove(); f.focus(); return; }
+    box = el('<textarea class="osr-htmled" spellcheck="false" aria-label="HTML"></textarea>');
+    box.value = fieldHtml(f);
+    f.insertAdjacentElement("afterend", box);
+    box.oninput = function () { f.innerHTML = sanitize(box.value, true); showImages(f); f.dispatchEvent(new Event("input", { bubbles: true })); };
+    box.focus();
+  }
+  function sanitize(html, keepStyle) {
     var t = D.createElement("div"); t.innerHTML = html;
-    $$("script,style,meta,link,iframe,object", t).forEach(function (x) { x.remove(); });
-    $$("*", t).forEach(function (x) { Array.prototype.slice.call(x.attributes).forEach(function (a) { if (!/^(href|src|alt|colspan|rowspan)$/.test(a.name)) x.removeAttribute(a.name); }); });
+    $$("script,meta,link,iframe,object,embed" + (keepStyle ? "" : ",style"), t).forEach(function (x) { x.remove(); });
+    $$("*", t).forEach(function (x) { Array.prototype.slice.call(x.attributes).forEach(function (a) {
+      var ok = keepStyle ? !/^on/i.test(a.name) && !/^\s*javascript:/i.test(a.value) : /^(href|src|alt|colspan|rowspan)$/.test(a.name) || (a.name === "style" && /^(color|background-color|font-weight|font-style|text-decoration)[^;]*;?\s*$/i.test(a.value));
+      if (!ok) x.removeAttribute(a.name);
+    }); });
     return t.innerHTML;
   }
-  function cloze(f) {
+  function cloze(f, same) {
     if (!f || !f.classList || !f.classList.contains("osr-fld")) return;
-    var all = $$(".osr-fld").map(function (x) { return x.innerHTML; }).join(" "), n = 0;
+    var all = $$(".osr-fld", f.closest("[data-x=fields]") || f.parentNode.parentNode).map(function (x) { return x.innerHTML; }).join(" "), n = 0;
     all.replace(/\{\{c(\d+)::/g, function (m, k) { n = Math.max(n, +k); });
-    var sel = W.getSelection(), txt = sel.toString();
+    var sel = W.getSelection(), txt = sel.rangeCount ? sel.toString() : "";
     f.focus();
-    D.execCommand("insertHTML", false, "{{c" + (n + 1) + "::" + esc(txt) + "}}");
+    var num = same ? Math.max(1, n) : n + 1;
+    D.execCommand("insertText", false, "{{c" + num + "::" + txt + "}}");
+    if (!txt) { var s2 = W.getSelection(); if (s2.rangeCount) { s2.modify && s2.modify("move", "backward", "character"); s2.modify && s2.modify("move", "backward", "character"); } }
   }
-  function fieldsHtml(m, values) {
+  function fieldsHtml(m, values, pins) {
     return m.fields.map(function (name, i) {
-      return '<label class="osr-fieldrow"><span>' + esc(name) + '</span><div class="osr-fld" contenteditable="true" role="textbox" aria-multiline="true" aria-label="' + esc(name) + '" data-i="' + i + '">' + (values && values[i] || "") + "</div></label>";
+      return '<div class="osr-fieldrow"><div class="osr-fieldname"><span id="fl' + i + '">' + esc(name) + "</span>" + (pins ? '<button type="button" class="osr-pin' + (pins[i] ? " on" : "") + '" data-pin="' + i + '" title="Keep this field’s text for the next note" aria-pressed="' + !!pins[i] + '">&#128204;</button>' : "") + '</div><div class="osr-fld" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fl' + i + '" data-i="' + i + '">' + (values && values[i] || "") + "</div></div>";
     }).join("");
   }
-  function readFields(root) { return $$(".osr-fld", root).map(function (f) { var h = f.innerHTML.trim(); return h === "<br>" ? "" : h; }); }
+  function fieldHtml(f) {
+    var c = f.cloneNode(true);
+    $$("img[data-name]", c).forEach(function (img) { img.setAttribute("src", img.dataset.name); img.removeAttribute("data-name"); img.removeAttribute("class"); });
+    var h = c.innerHTML.trim();
+    return h === "<br>" ? "" : h;
+  }
+  function readFields(root) { return $$(".osr-fld", root).map(fieldHtml); }
+  // Tag box with suggestions from the collection's tags.
+  function tagBox(input) {
+    var wrap = input.parentNode; wrap.classList.add("osr-tagbox");
+    var box = null, idx = -1, all = null;
+    function cur() { var v = input.value, p = input.selectionStart || v.length, st = v.lastIndexOf(" ", p - 1) + 1; return { st: st, en: p, w: v.slice(st, p) }; }
+    function close() { if (box) box.parentNode.removeChild(box); box = null; idx = -1; }
+    function pick(t) { var c = cur(), v = input.value; input.value = v.slice(0, c.st) + t + " " + v.slice(c.en).replace(/^\S*\s?/, ""); input.dispatchEvent(new Event("input", { bubbles: true })); close(); input.focus(); }
+    input.addEventListener("input", function (e) {
+      if (!e.isTrusted) return;
+      var w = cur().w.toLowerCase(); if (!w) { close(); return; }
+      all = all || col().allTags();
+      var have = input.value.toLowerCase().split(/\s+/);
+      var list = all.filter(function (t) { var l = t.tag.toLowerCase(); return l.indexOf(w) >= 0 && have.indexOf(l) < 0; }).sort(function (a, b) { return (b.tag.toLowerCase().indexOf(w) === 0) - (a.tag.toLowerCase().indexOf(w) === 0) || b.n - a.n; }).slice(0, 8);
+      if (!list.length) { close(); return; }
+      if (!box) { box = el('<div class="osr-tagsugg" role="listbox"></div>'); wrap.appendChild(box); }
+      box.innerHTML = list.map(function (t) { return '<button type="button" role="option" data-t="' + esc(t.tag) + '"><span>' + esc(t.tag) + '</span><span class="dim small">' + t.n + "</span></button>"; }).join("");
+      idx = -1;
+      $$("button", box).forEach(function (b) { b.onmousedown = function (ev) { ev.preventDefault(); pick(b.dataset.t); }; });
+    });
+    input.addEventListener("keydown", function (e) {
+      if (!box) return;
+      var bs = $$("button", box);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); idx = (idx + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length; bs.forEach(function (b, i) { b.classList.toggle("on", i === idx); }); }
+      else if ((e.key === "Enter" || e.key === "Tab") && idx >= 0) { e.preventDefault(); e.stopPropagation(); pick(bs[idx].dataset.t); }
+      else if (e.key === "Escape") { e.stopPropagation(); close(); }
+    });
+    input.addEventListener("blur", function () { setTimeout(close, 120); });
+    input.addEventListener("focus", function () { all = null; });
+  }
+  function dupeWatch(root, getMid, exceptNid) {
+    var hint = $('[data-x="dupe"]', root), t;
+    if (!hint) return;
+    function check() {
+      var f = $(".osr-fld", root); if (!f) return;
+      var v = fieldHtml(f), mid = getMid();
+      if (v && col().isDupe(mid, v, exceptNid)) {
+        hint.innerHTML = 'Already in your collection. <button type="button" class="osr-link">Show</button>';
+        $("button", hint).onclick = function () { O.go("browse", { q: "dupe:" + mid + "," + K.stripHtml(v).replace(/([\\"*_:,])/g, "\\$1") }); };
+      } else hint.textContent = "";
+    }
+    root.addEventListener("input", function (e) {
+      var f = e.target.closest && e.target.closest(".osr-fld");
+      if (f && f.dataset.i === "0") { clearTimeout(t); t = setTimeout(check, 250); }
+    }, root._edAbort ? { signal: root._edAbort.signal } : undefined);
+    check();
+  }
   function addWrite(body) {
     var c = col(), m = c.d.models[addState.mid];
+    var pins = (addState.pins = addState.pins || {})[addState.mid] = addState.pins[addState.mid] || {};
+    var io = m.io && T.ioEditor;
     body.innerHTML = '<div class="osr-card-panel osr-add"><div class="osr-row">' +
-      '<label class="osr-field"><span>Type</span><select data-x="mid">' + Object.keys(c.d.models).map(function (k) { return '<option value="' + esc(k) + '"' + (k === addState.mid ? " selected" : "") + ">" + esc(c.d.models[k].name) + "</option>"; }).join("") + "</select></label>" +
+      '<label class="osr-field"><span>Type</span><select data-x="mid">' + c.models().map(function (x) { return '<option value="' + esc(x.key) + '"' + (x.key === addState.mid ? " selected" : "") + ">" + esc(x.m.name) + "</option>"; }).join("") + "</select></label>" +
       '<label class="osr-field"><span>Deck</span><select data-x="did">' + deckOptions(addState.did) + "</select></label></div>" +
-      editorToolbar() + '<div data-x="fields">' + fieldsHtml(m, addState.sticky[addState.mid]) + "</div>" +
-      '<label class="osr-field"><span>Tags</span><input type="text" data-x="tags" value="' + esc(addState.tags) + '" placeholder="space-separated"></label>' +
-      '<div class="osr-actions"><span class="dim small" data-x="hint">' + (m.cloze ? "Select text and press Ctrl+Shift+C to hide it." : "") + '</span><button type="button" class="osr-btn primary" data-x="add">Add <kbd>Ctrl+Enter</kbd></button></div></div>' +
+      (io ? '<div data-x="io"></div>' : "") +
+      editorToolbar() + '<div data-x="fields">' + fieldsHtml(m, addState.sticky[addState.mid], pins) + "</div>" +
+      '<label class="osr-field"><span>Tags</span><input type="text" data-x="tags" value="' + esc(addState.tags) + '" placeholder="space-separated" autocomplete="off"></label>' +
+      '<div class="osr-actions"><span class="dim small" data-x="hint">' + (m.cloze && !io ? "Select text and press Ctrl+Shift+C to hide it." : "") + '</span><span class="osr-dupe" data-x="dupe" role="status"></span><button type="button" class="osr-btn primary" data-x="add">Add <kbd>Ctrl+Enter</kbd></button></div></div>' +
       '<section class="osr-card-panel"><h3>Added just now</h3><ul class="osr-recent" data-x="recent"><li class="dim">Nothing yet.</li></ul></section>';
     wireEditor(body);
+    tagBox($('[data-x="tags"]', body));
+    dupeWatch(body, function () { return addState.mid; });
+    var ioEd = null;
+    if (io) {
+      $$(".osr-fieldrow", body).forEach(function (r, i) { if (i < 2) r.hidden = true; });
+      ioEd = T.ioEditor($('[data-x="io"]', body), {});
+    }
+    $$("[data-pin]", body).forEach(function (b) { b.onclick = function () { var i = +b.dataset.pin; pins[i] = !pins[i]; b.classList.toggle("on", pins[i]); b.setAttribute("aria-pressed", pins[i]); }; });
     $('[data-x="mid"]', body).onchange = function (e) { addState.mid = e.target.value; O.settings().lastMid = addState.mid; addWrite(body); };
     $('[data-x="did"]', body).onchange = function (e) { addState.did = +e.target.value; };
     $('[data-x="tags"]', body).oninput = function (e) { addState.tags = e.target.value; };
     function add() {
       var f = readFields(body);
+      if (ioEd) { var r = ioEd.value(); if (!r.image) { T.toast("Choose an image first."); return; } if (!r.occl) { T.toast("Draw at least one box over the image."); return; } f[0] = r.occl; f[1] = '<img src="' + esc(r.image) + '">'; }
       if (!K.stripHtml(f[0]).trim() && !/<img/i.test(f[0])) { T.toast("The first field is empty."); $(".osr-fld", body).focus(); return; }
-      if (m.cloze && !/\{\{c\d+::/.test(f[0])) { T.toast("A cloze note needs at least one {{c1::…}}."); return; }
+      if (m.cloze && !/\{\{c\d+::/.test(f.join(" "))) { T.toast("A cloze note needs at least one {{c1::…}}."); return; }
       var tags = addState.tags.split(/\s+/).filter(Boolean);
       var n = c.addNote(addState.mid, f, addState.did, tags);
       if (!c.cardsOf[n.id] || !c.cardsOf[n.id].length) { T.toast("That note made no cards; check the fields."); c.deleteNote(n.id, true); return; }
       save();
-      var li = el('<li><span>' + esc(K.stripHtml(f[0]).slice(0, 90)) + '</span><span class="dim">' + plural(c.cardsOf[n.id].length, "card") + "</span></li>");
+      var li = el('<li><span>' + esc(K.stripHtml(ioEd ? f[2] || "Image occlusion" : f[0]).slice(0, 90) || "Image") + '</span><span class="dim">' + plural(c.cardsOf[n.id].length, "card") + "</span></li>");
+      li.style.cursor = "pointer"; li.onclick = function () { O.go("browse", { q: "nid:" + n.id, edit: c.cardsOf[n.id][0].id }); };
       var rl = $('[data-x="recent"]', body); if (rl.querySelector(".dim:only-child")) rl.innerHTML = ""; rl.insertBefore(li, rl.firstChild);
-      $$(".osr-fld", body).forEach(function (x) { x.innerHTML = ""; });
-      $(".osr-fld", body).focus();
+      var keep = addState.sticky[addState.mid] = [];
+      $$(".osr-fld", body).forEach(function (x, i) { if (pins[i]) keep[i] = f[i]; else x.innerHTML = ""; });
+      $$(".osr-htmled", body).forEach(function (x) { x.parentNode.removeChild(x); });
+      if (ioEd) ioEd.reset(true);
+      $('[data-x="dupe"]', body).textContent = "";
+      var first = $$(".osr-fld", body).filter(function (x, i) { return !pins[i] && !x.closest("[hidden]"); })[0] || $(".osr-fld", body);
+      first.focus();
       T.toast("Added.");
     }
     $('[data-x="add"]', body).onclick = add;
-    body.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); add(); } });
-    setTimeout(function () { var f = $(".osr-fld", body); if (f) f.focus(); }, 30);
+    body.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); add(); } }, { signal: body._edAbort.signal });
+    setTimeout(function () { var f = $$(".osr-fld", body).filter(function (x) { return !x.closest("[hidden]"); })[0]; if (f && !io) f.focus(); }, 30);
   }
 
   // ---- Make with Claude
@@ -570,45 +732,140 @@
   }
 
   // ------------------------------------------------------------ Browse
-  var br = { q: "", sel: {}, sort: "due", dir: 1, limit: 300, active: null, last: null };
-  var COLS = [["sfld", "Question"], ["deck", "Deck"], ["due", "Due"], ["ivl", "Interval"], ["dif", "Difficulty"], ["reps", "Reviews"], ["lapses", "Lapses"]];
+  var br = { q: "", sel: {}, sort: "due", dir: 1, limit: 300, active: null, last: null, side: !W.matchMedia("(max-width: 900px)").matches };
+  var FLAGS = [[1, "Red", "#d64545"], [2, "Orange", "#e8913a"], [3, "Green", "#4caf50"], [4, "Blue", "#3b7fc4"], [5, "Pink", "#e46fb5"], [6, "Turquoise", "#2bb3b0"], [7, "Purple", "#8a5cd1"]];
+  // Columns, as in Anki's browser. [key, label, cards, notes]
+  var BCOLS = {
+    sfld: ["Sort field", 1, 1], question: ["Question", 1, 0], answer: ["Answer", 1, 0], deck: ["Deck", 1, 1], due: ["Due", 1, 0],
+    ivl: ["Interval", 1, 0], dif: ["Difficulty", 1, 0], stab: ["Stability", 1, 0], ret: ["Retrievability", 1, 0], reps: ["Reviews", 1, 1],
+    lapses: ["Lapses", 1, 1], created: ["Created", 1, 1], edited: ["Edited", 1, 1], ntype: ["Note type", 1, 1], tmpl: ["Card", 1, 0],
+    cards: ["Cards", 0, 1], tags: ["Tags", 1, 1], pos: ["Position", 1, 0]
+  };
+  function bcols() {
+    var s = O.settings(), notes = s.browseNotes, key = notes ? "browseColsN" : "browseCols";
+    var list = (s[key] || (notes ? ["sfld", "ntype", "cards", "tags", "created"] : ["question", "deck", "due", "ivl", "dif", "reps", "lapses"])).filter(function (k) { return BCOLS[k] && BCOLS[k][notes ? 2 : 1]; });
+    return list.length ? list : ["sfld"];
+  }
   TABS.browse = function (body, args, tools) {
     if (args.q != null) br.q = args.q;
     if (args.edit) { br.active = args.edit; br.sel = {}; br.sel[args.edit] = 1; }
-    tools.innerHTML = '<input type="search" id="osr-search" class="osr-search" placeholder="Search: deck:Name tag:x is:due flag:1 prop:ivl>21 …" aria-label="Search cards" value="' + esc(br.q) + '">';
-    body.innerHTML = '<div class="osr-browse"><div class="osr-bulk" data-x="bulk"></div><div class="osr-tablewrap" data-x="tw"></div><aside class="osr-editor" data-x="ed"></aside></div>';
-    var s = $("#osr-search"), timer;
-    s.oninput = function () { clearTimeout(timer); timer = setTimeout(function () { br.q = s.value; br.limit = 300; run(body); }, 180); };
-    s.onkeydown = function (e) { if (e.key === "Enter") { br.q = s.value; run(body); } };
+    var s = O.settings();
+    tools.innerHTML = '<input type="search" id="osr-search" class="osr-search" placeholder="Search: deck:Name tag:x is:due flag:1 prop:ivl>21 …" aria-label="Search" value="' + esc(br.q) + '">' +
+      '<div class="osr-seg small" role="tablist" aria-label="Show"><button type="button" data-mode="cards" class="' + (s.browseNotes ? "" : "on") + '">Cards</button><button type="button" data-mode="notes" class="' + (s.browseNotes ? "on" : "") + '">Notes</button></div>' +
+      '<button type="button" class="osr-btn icon" data-x="tools" title="Browser tools" aria-label="Browser tools">&hellip;</button>';
+    body.innerHTML = '<div class="osr-browse' + (br.side ? " with-side" : "") + '"><nav class="osr-bside" data-x="side" aria-label="Filters"></nav><div class="osr-bulk" data-x="bulk"></div><div class="osr-tablewrap" data-x="tw"></div><aside class="osr-editor" data-x="ed"></aside></div>';
+    var q = $("#osr-search"), timer;
+    q.oninput = function () { clearTimeout(timer); timer = setTimeout(function () { br.q = q.value; br.limit = 300; run(body); }, 180); };
+    q.onkeydown = function (e) { if (e.key === "Enter") { br.q = q.value; run(body); } };
+    $$("[data-mode]", tools).forEach(function (b) { b.onclick = function () { s.browseNotes = b.dataset.mode === "notes"; save(); $$("[data-mode]", tools).forEach(function (x) { x.classList.toggle("on", x === b); }); run(body); }; });
+    $('[data-x="tools"]', tools).onclick = function () { browserTools(this, body); };
+    sidebar(body);
     run(body);
-    if (!args.edit) setTimeout(function () { s.focus(); }, 30);
+    if (!args.edit && !W.matchMedia("(pointer:coarse)").matches) setTimeout(function () { q.focus(); }, 30);
   };
+  function setQuery(body, v, add) {
+    var q = $("#osr-search");
+    br.q = add && br.q.trim() ? br.q.trim() + " " + v : v;
+    if (q) q.value = br.q; br.limit = 300; run(body);
+  }
+  function quoteTerm(k, v) { v = String(v); return /[\s"()]/.test(v) ? '"' + k + ":" + v.replace(/"/g, '\\"') + '"' : k + ":" + v; }
+  // The sidebar: saved searches, today, card state, flags, decks, note types and tags.
+  function sidebar(body) {
+    var side = $('[data-x="side"]', body), C = col(), s = O.settings();
+    function item(label, q, extra) { return '<button type="button" class="osr-bside-i" data-q="' + esc(q) + '"' + (extra || "") + ">" + label + "</button>"; }
+    var tags = C.allTags(), tree = {};
+    tags.forEach(function (t) { var parts = t.tag.split("::"), path = ""; parts.forEach(function (p, i) { path = path ? path + "::" + p : p; if (!tree[path]) tree[path] = { name: p, depth: i, n: 0 }; }); tree[t.tag].n = t.n; });
+    var saved = s.savedSearches || [];
+    side.innerHTML =
+      (saved.length ? "<h4>Saved searches</h4>" + saved.map(function (x, i) { return '<div class="osr-bside-row">' + item(esc(x.name), x.q) + '<button type="button" class="osr-bside-x" data-unsave="' + i + '" aria-label="Forget this search">&times;</button></div>'; }).join("") : "") +
+      "<h4>Today</h4>" + item("Due today", "prop:due=0") + item("Added today", "added:1") + item("Edited today", "edited:1") + item("Studied today", "rated:1") + item("Again today", "rated:1:1") + item("Overdue", "prop:due<0") +
+      "<h4>Card state</h4>" + item("New", "is:new") + item("Learning", "is:learn") + item("Review", "is:review") + item("Suspended", "is:suspended") + item("Buried", "is:buried") + item("Marked", "tag:marked") + item("Leeches", "tag:leech") +
+      "<h4>Flags</h4>" + FLAGS.map(function (f) { return item('<i class="osr-flagdot" style="background:' + f[2] + '"></i>' + f[1], "flag:" + f[0]); }).join("") + item("No flag", "flag:0") +
+      "<h4>Decks</h4>" + item("Whole collection", "") + C.decksSorted().map(function (d) { var dp = d.name.split("::").length - 1; return item((d.dyn ? "&#9881; " : "") + esc(d.name.split("::").pop()), quoteTerm("deck", d.name), ' style="padding-left:' + (10 + dp * 12) + 'px"'); }).join("") +
+      "<h4>Note types</h4>" + C.models().map(function (x) { return item(esc(x.m.name), quoteTerm("note", x.m.name)); }).join("") +
+      '<h4>Tags <button type="button" class="osr-link small" data-x="untagged">untagged</button></h4>' + (Object.keys(tree).length ? Object.keys(tree).sort(function (a, b) { return a.localeCompare(b); }).map(function (p) {
+        var t = tree[p]; return '<div class="osr-bside-row">' + item(esc(t.name) + (t.n ? ' <span class="dim small">' + t.n + "</span>" : ""), quoteTerm("tag", p), ' style="padding-left:' + (10 + t.depth * 12) + 'px"') + '<button type="button" class="osr-bside-x" data-tag="' + esc(p) + '" aria-label="Tag actions">&hellip;</button></div>';
+      }).join("") : '<p class="dim small">No tags yet.</p>');
+    $$("[data-q]", side).forEach(function (b) { b.onclick = function (e) { setQuery(body, b.dataset.q, e.ctrlKey || e.metaKey || e.shiftKey); }; });
+    $('[data-x="untagged"]', side).onclick = function () { setQuery(body, "tag:none"); };
+    $$("[data-unsave]", side).forEach(function (b) { b.onclick = function () { saved.splice(+b.dataset.unsave, 1); s.savedSearches = saved; save(); sidebar(body); }; });
+    $$("[data-tag]", side).forEach(function (b) {
+      b.onclick = function () {
+        var t = b.dataset.tag;
+        menu(b, [
+          { label: "Search", fn: function () { setQuery(body, quoteTerm("tag", t)); } },
+          { label: "Rename…", fn: function () { ask("Rename tag", "New name (its child tags move with it)", t, "Rename", function (v) { v = v.trim().replace(/\s+/g, "_"); if (!v || v === t) return; var n = C.renameTag(t, v); save(); sidebar(body); run(body); T.toast(plural(n, "note") + " updated."); }); } },
+          { label: "Delete", danger: true, fn: function () { T.confirm("Remove the tag “" + t + "”?", "It comes off every note that has it, with its child tags. The notes stay.", "Remove tag", function () { var n = C.removeTag(t); save(); sidebar(body); run(body); T.toast("Removed from " + plural(n, "note") + "."); }, true); } }
+        ]);
+      };
+    });
+  }
+  function noteOf(c) { return col().note[c.nid]; }
+  function sortFieldText(n) { var m = col().d.models[n.mid] || { sortf: 0 }; return K.stripHtml(n.f[m.sortf || 0] || "").replace(/\s+/g, " ").trim(); }
+  function cellText(k, c, n, C, cs) {
+    var m = C.d.models[n.mid] || { name: "?", tmpls: [] };
+    switch (k) {
+      case "sfld": return sortFieldText(n);
+      case "question": return K.stripHtml(C.renderCard(c).qText || "").replace(/\s+/g, " ").trim();
+      case "answer": var r = C.renderCard(c); return K.stripHtml(r.aText || "").replace(K.stripHtml(r.qText || ""), "").replace(/\s+/g, " ").trim();
+      case "deck": var dk = C.deck[c.did] || {}; return (dk.name || "").split("::").pop() + (c.odid ? " (" + ((C.deck[c.odid] || {}).name || "").split("::").pop() + ")" : "");
+      case "due": return dueText(c);
+      case "ivl": return ivlText(c);
+      case "dif": return c.d ? Math.round((c.d - 1) / 9 * 100) + "%" : "—";
+      case "stab": return c.s ? K.fmtIvl(c.s * 86400) : "—";
+      case "ret": var R = C.retrievability(c); return R == null ? "—" : Math.round(R * 100) + "%";
+      case "reps": return String(cs ? cs.reduce(function (a, x) { return a + (x.reps || 0); }, 0) : c.reps || 0);
+      case "lapses": return String(cs ? cs.reduce(function (a, x) { return a + (x.lapses || 0); }, 0) : c.lapses || 0);
+      case "created": return fmtDate(K.idMs(n.id));
+      case "edited": return n.mod ? fmtDate(n.mod * 1000) : "—";
+      case "ntype": return m.name;
+      case "tmpl": return m.cloze ? "Cloze " + (c.ord + 1) : (m.tmpls[c.ord] || {}).name || "Card " + (c.ord + 1);
+      case "cards": return String((C.cardsOf[n.id] || []).length);
+      case "tags": return n.tags.join(" ");
+      case "pos": return c.type === 0 ? "#" + c.due : "—";
+    }
+    return "";
+  }
   function sortKey(c, k, C) {
-    if (k === "sfld") return K.stripHtml(C.note[c.nid].f[0]).toLowerCase();
-    if (k === "deck") return (C.deck[c.did] || {}).name || "";
+    var n = C.note[c.nid];
+    if (k === "sfld") return sortFieldText(n).toLowerCase();
+    if (k === "question" || k === "answer" || k === "deck" || k === "ntype" || k === "tmpl" || k === "tags") return cellText(k, c, n, C).toLowerCase();
     if (k === "due") return c.queue < 0 ? 1e12 + c.queue : c.type === 0 ? 1e11 + c.due : c.queue === 1 ? K.dayKey(c.due * 1000) : c.due;
     if (k === "ivl") return c.type === 2 ? c.ivl : -1;
     if (k === "dif") return c.d || 0;
+    if (k === "stab") return c.s || 0;
+    if (k === "ret") { var R = C.retrievability(c); return R == null ? 2 : R; }
+    if (k === "created") return K.idMs(n.id);
+    if (k === "edited") return n.mod || 0;
+    if (k === "cards") return (C.cardsOf[n.id] || []).length;
+    if (k === "pos") return c.type === 0 ? c.due : 1e12;
     return c[k] || 0;
   }
   function run(body) {
-    var C = col(), res;
-    try { res = C.search(br.q); } catch (e) { $('[data-x="tw"]', body).innerHTML = '<p class="osr-pad err">' + esc(e.message || "That search couldn't be read.") + "</p>"; return; }
-    var k = br.sort, dir = br.dir;
-    res.sort(function (a, b) { var x = sortKey(a, k, C), y = sortKey(b, k, C); return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+    var C = col(), res, notesMode = !!O.settings().browseNotes, cols = bcols();
+    if (!BCOLS[br.sort] || cols.indexOf(br.sort) < 0 && br.sort !== "due") br.sort = cols[0];
+    try { res = C.search(br.q); } catch (e) { $('[data-x="tw"]', body).innerHTML = '<p class="osr-pad err">' + esc(e.message || "That search couldn't be read.") + ' <button type="button" class="osr-link" data-x="help">Search help</button></p>'; $('[data-x="help"]', body).onclick = searchHelp; return; }
+    if (notesMode) { var seen = {}; res = res.filter(function (c) { if (seen[c.nid]) return false; seen[c.nid] = 1; return true; }); }
+    var k = br.sort, dir = br.dir, keys = {};
+    res.forEach(function (c) { keys[c.id] = sortKey(c, k, C); });
+    res.sort(function (a, b) { var x = keys[a.id], y = keys[b.id]; return (x < y ? -1 : x > y ? 1 : 0) * dir || a.id - b.id; });
     br.res = res;
     var rows = res.slice(0, br.limit);
     var tw = $('[data-x="tw"]', body);
     tw.innerHTML = '<table class="osr-table osr-cards"><thead><tr><th class="ck"><input type="checkbox" data-x="all" aria-label="Select all"></th>' +
-      COLS.map(function (cc) { return '<th data-k="' + cc[0] + '" class="' + (k === cc[0] ? "sorted " + (dir > 0 ? "asc" : "desc") : "") + '">' + cc[1] + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      cols.map(function (cc) { return '<th data-k="' + cc + '" class="' + (k === cc ? "sorted " + (dir > 0 ? "asc" : "desc") : "") + '">' + BCOLS[cc][0] + "</th>"; }).join("") + '<th class="colpick"><button type="button" class="osr-link" data-x="cols" title="Choose columns" aria-label="Choose columns">&#9776;</button></th></tr></thead><tbody>' +
       rows.map(function (c) {
-        var cls = (br.sel[c.id] ? "sel " : "") + (c.queue === -1 ? "susp " : "") + (c.queue < -1 ? "buried " : "") + (c.flags ? "flag" + c.flags + " " : "") + (C.note[c.nid].tags.indexOf("marked") >= 0 ? "marked " : "") + (br.active === c.id ? "active" : "");
-        return '<tr data-id="' + c.id + '" class="' + cls + '"><td class="ck"><input type="checkbox" ' + (br.sel[c.id] ? "checked" : "") + ' aria-label="Select"></td><td class="q">' + esc(K.stripHtml(C.renderCard(c).qText || C.note[c.nid].f[0]).slice(0, 140)) + "</td><td>" + esc(((C.deck[c.did] || {}).name || "").split("::").pop()) + "</td><td>" + esc(dueText(c)) + "</td><td>" + esc(ivlText(c)) + "</td><td>" + (c.d ? Math.round((c.d - 1) / 9 * 100) + "%" : "—") + "</td><td>" + (c.reps || 0) + "</td><td>" + (c.lapses || 0) + "</td></tr>";
+        var n = C.note[c.nid], cs = notesMode ? C.cardsOf[c.nid] : null;
+        var cls = (br.sel[c.id] ? "sel " : "") + (c.queue === -1 ? "susp " : "") + (c.queue < -1 ? "buried " : "") + (c.flags ? "flag" + c.flags + " " : "") + (n.tags.indexOf("marked") >= 0 ? "marked " : "") + (br.active === c.id ? "active" : "");
+        return '<tr data-id="' + c.id + '" class="' + cls + '"><td class="ck"><input type="checkbox" ' + (br.sel[c.id] ? "checked" : "") + ' aria-label="Select"></td>' +
+          cols.map(function (cc, i) { return "<td" + (i === 0 ? ' class="q"' : "") + ">" + esc(cellText(cc, c, n, C, cs).slice(0, 160)) + "</td>"; }).join("") + "<td></td></tr>";
       }).join("") + "</tbody></table>" +
       (res.length > rows.length ? '<div class="osr-pad"><button type="button" class="osr-btn" data-x="more">Show more (' + (res.length - rows.length).toLocaleString() + " left)</button></div>" : "") +
-      (!res.length ? '<p class="osr-pad dim">No cards match.</p>' : "");
+      (!res.length ? '<p class="osr-pad dim">Nothing matches. <button type="button" class="osr-link" data-x="help">Search help</button></p>' : "");
     $$("th[data-k]", tw).forEach(function (th) { th.onclick = function () { if (br.sort === th.dataset.k) br.dir = -br.dir; else { br.sort = th.dataset.k; br.dir = 1; } run(body); }; });
     var more = $('[data-x="more"]', tw); if (more) more.onclick = function () { br.limit += 500; run(body); };
+    var hb = $('[data-x="help"]', tw); if (hb) hb.onclick = searchHelp;
+    $('[data-x="cols"]', tw).onclick = function () { columnPicker(this, body); };
     $('[data-x="all"]', tw).onchange = function (e) { br.sel = {}; if (e.target.checked) res.forEach(function (c) { br.sel[c.id] = 1; }); run(body); };
     $$("tbody tr", tw).forEach(function (tr) {
       tr.onclick = function (e) {
@@ -620,68 +877,211 @@
         } else if (e.metaKey || e.ctrlKey) { if (br.sel[id]) delete br.sel[id]; else br.sel[id] = 1; }
         else { br.sel = {}; br.sel[id] = 1; }
         br.last = id; br.active = id; run(body);
+        if (W.matchMedia("(max-width: 700px)").matches) { var ed = $('[data-x="ed"]', body); if (ed) ed.scrollIntoView({ block: "start", behavior: "smooth" }); }
       };
+      tr.ondblclick = function () { preview(+tr.dataset.id); };
     });
     bulk(body); editor(body);
     var act = $("tr.active", tw); if (act && act.scrollIntoViewIfNeeded) act.scrollIntoViewIfNeeded(); else if (act) act.scrollIntoView({ block: "nearest" });
   }
+  function columnPicker(anchor, body) {
+    var s = O.settings(), notes = !!s.browseNotes, key = notes ? "browseColsN" : "browseCols", cur = bcols();
+    menu(anchor, Object.keys(BCOLS).filter(function (k) { return BCOLS[k][notes ? 2 : 1]; }).map(function (k) {
+      return { label: (cur.indexOf(k) >= 0 ? "✓ " : " ") + BCOLS[k][0], fn: function () {
+        var list = bcols().slice(), i = list.indexOf(k);
+        if (i >= 0) { if (list.length > 1) list.splice(i, 1); } else list.push(k);
+        s[key] = list; save(); run(body);
+      } };
+    }));
+  }
+  function searchHelp() {
+    var rows = [["dog cat", "notes with both words"], ["dog or cat", "either word"], ["-cat", "without cat"], ['"a dog"', "the exact phrase"], ["d_g, d*g", "one character / any characters"],
+      ["front:dog", "the Front field is exactly dog (front:*dog* contains it)"], ["deck:Biology", "in a deck and its subdecks (deck:filtered for filtered decks)"], ["tag:anatomy", "tagged anatomy or anatomy::…  (tag:none for untagged)"],
+      ["note:Basic, card:2", "by note type, by card template or number"], ["is:due is:new is:learn is:review", "card state"], ["is:suspended is:buried is:marked is:leech", "set aside"],
+      ["flag:1 … flag:7", "red, orange, green, blue, pink, turquoise, purple"], ["added:7 edited:7 rated:7 rated:7:1", "in the last 7 days; rated:7:1 = answered Again"], ["introduced:30", "first studied in the last 30 days"],
+      ["prop:ivl>=10 prop:due=1", "interval, due (days from today), reps, lapses, ease"], ["prop:s>30 prop:d>0.8 prop:r<0.8", "FSRS stability (days), difficulty (0–1), recall chance"], ["re:\\d{3}", "regular expression in any field"],
+      ["nc:uber", "ignores accents"], ["w:dog", "whole word"], ["nid:123 cid:456", "by id"], ["dupe:basic,text", "notes of a type with this first field"]];
+    modal('<h2>Search</h2><p class="dim small">The same syntax as Anki’s browser. Click an example to use it.</p><table class="osr-table compact osr-help">' + rows.map(function (r) { return '<tr><td><code><button type="button" class="osr-link" data-ex="' + esc(r[0].split(/,\s|\s…|\s(?=is:|prop:|rated:|edited:|cid:)/)[0]) + '">' + esc(r[0]) + "</button></code></td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + '</table><div class="osr-actions"><button type="button" class="osr-btn primary" data-x="ok">Close</button></div>', { wide: true });
+    $$("[data-ex]").forEach(function (b) { b.onclick = function () { closeModal(); var q = $("#osr-search"); if (q) { q.value = b.dataset.ex; q.dispatchEvent(new Event("input")); q.focus(); } }; });
+    $('[data-x="ok"]').onclick = closeModal;
+  }
   function selected() { return Object.keys(br.sel).map(Number).filter(function (id) { return col().card[id]; }); }
+  function selNotes(ids) { var o = {}; ids.forEach(function (i) { o[col().card[i].nid] = 1; }); return Object.keys(o).map(Number); }
+  function selCards(ids) {
+    // in notes mode a selected row stands for all of the note's cards
+    if (!O.settings().browseNotes) return ids;
+    var out = []; selNotes(ids).forEach(function (n) { (col().cardsOf[n] || []).forEach(function (c) { out.push(c.id); }); }); return out;
+  }
   function bulk(body) {
-    var ids = selected(), b = $('[data-x="bulk"]', body), C = col();
-    b.innerHTML = '<span class="dim">' + (br.res ? plural(br.res.length, "card") + (ids.length ? " · " + ids.length + " selected" : "") : "") + "</span>" +
-      (ids.length ? '<button type="button" class="osr-btn" data-b="deck">Change deck</button><button type="button" class="osr-btn" data-b="susp">' + (ids.every(function (i) { return C.card[i].queue === -1; }) ? "Unsuspend" : "Suspend") + '</button><button type="button" class="osr-btn" data-b="more">More…</button>' : "");
-    if (!ids.length) return;
+    var rowIds = selected(), b = $('[data-x="bulk"]', body), C = col();
+    var ids = selCards(rowIds);
+    b.innerHTML = '<button type="button" class="osr-btn icon osr-bside-tog" data-b="side" title="Filters" aria-label="Show filters">&#9776;</button><span class="dim">' + (br.res ? plural(br.res.length, O.settings().browseNotes ? "note" : "card") + (rowIds.length ? " · " + rowIds.length + " selected" : "") : "") + "</span>" +
+      (rowIds.length ? '<button type="button" class="osr-btn" data-b="deck">Change deck</button><button type="button" class="osr-btn" data-b="susp">' + (ids.every(function (i) { return C.card[i].queue === -1; }) ? "Unsuspend" : "Suspend") + '</button><button type="button" class="osr-btn" data-b="more">More…</button>' : "");
+    $('[data-b="side"]', b).onclick = function () { br.side = !br.side; $(".osr-browse", body).classList.toggle("with-side", br.side); };
+    if (!rowIds.length) return;
     function done(msg) { save(); T.toast(msg); run(body); }
     $('[data-b="susp"]', b).onclick = function () { var on = !ids.every(function (i) { return C.card[i].queue === -1; }); C.suspend(ids, on); done(on ? "Suspended." : "Unsuspended."); };
     $('[data-b="deck"]', b).onclick = function () {
       var d = modal('<h2>Change deck</h2><label class="osr-field"><span>Move ' + plural(ids.length, "card") + ' to</span><select data-x="did">' + deckOptions(C.d.conf.curDeck) + '</select></label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Move</button></div>');
       $('[data-x="no"]', d).onclick = closeModal;
-      $('[data-x="go"]', d).onclick = function () { C.setDeck(ids, +$('[data-x="did"]', d).value); closeModal(); done("Moved."); };
+      $('[data-x="go"]', d).onclick = function () { var to = +$('[data-x="did"]', d).value; if ((C.deck[to] || {}).dyn) { T.toast("Cards can’t be moved into a filtered deck by hand."); return; } C.setDeck(ids, to); closeModal(); done("Moved."); };
     };
     $('[data-b="more"]', b).onclick = function () {
-      var notes = {}; ids.forEach(function (i) { notes[C.card[i].nid] = 1; });
-      var nids = Object.keys(notes).map(Number);
-      menu(this, [
-        { label: "Flag red", fn: function () { C.flag(ids, 1); done("Flagged."); } }, { label: "Flag orange", fn: function () { C.flag(ids, 2); done("Flagged."); } },
-        { label: "Flag green", fn: function () { C.flag(ids, 3); done("Flagged."); } }, { label: "Flag blue", fn: function () { C.flag(ids, 4); done("Flagged."); } },
-        { label: "Remove flag", fn: function () { C.flag(ids, 0); done("Flag removed."); } }, "-",
-        { label: "Add tags…", fn: function () { ask("Add tags", "Tags (space-separated)", "", "Add", function (v) { var tg = v.split(/\s+/).filter(Boolean); nids.forEach(function (n) { var nt = C.note[n]; C.updateNote(nt, nt.f, nt.tags.concat(tg.filter(function (t) { return nt.tags.indexOf(t) < 0; }))); }); done("Tags added."); }); } },
-        { label: "Remove tags…", fn: function () { ask("Remove tags", "Tags (space-separated)", "", "Remove", function (v) { var tg = v.split(/\s+/).filter(Boolean).map(function (t) { return t.toLowerCase(); }); nids.forEach(function (n) { var nt = C.note[n]; C.updateNote(nt, nt.f, nt.tags.filter(function (t) { return tg.indexOf(t.toLowerCase()) < 0; })); }); done("Tags removed."); }); } },
-        "-",
+      var nids = selNotes(rowIds), allMarked = nids.every(function (n) { return C.note[n].tags.indexOf("marked") >= 0; });
+      menu(this, FLAGS.map(function (f) { return { label: "Flag " + f[1].toLowerCase(), key: "Ctrl+" + f[0], fn: function () { C.flag(ids, f[0]); done("Flagged."); } }; }).concat([
+        { label: "Remove flag", fn: function () { C.flag(ids, 0); done("Flag removed."); } },
+        { label: allMarked ? "Unmark" : "Mark", key: "Ctrl+K", fn: function () { nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, allMarked ? nt.tags.filter(function (t) { return t !== "marked"; }) : nt.tags.concat(["marked"])); }); done(allMarked ? "Unmarked." : "Marked."); } }, "-",
+        { label: "Add tags…", key: "Ctrl+Shift+A", fn: function () { ask("Add tags", "Tags (space-separated)", "", "Add", function (v) { var tg = v.split(/\s+/).filter(Boolean); nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, nt.tags.concat(tg)); }); done("Tags added."); }); } },
+        { label: "Remove tags…", fn: function () { ask("Remove tags", "Tags (space-separated)", "", "Remove", function (v) { var tg = v.split(/\s+/).filter(Boolean).map(function (t) { return t.toLowerCase(); }); nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, nt.tags.filter(function (t) { return tg.indexOf(t.toLowerCase()) < 0; })); }); done("Tags removed."); }); } },
+        { label: "Find and replace…", key: "Ctrl+Alt+F", fn: function () { findReplace(nids, body); } },
+        { label: "Change note type…", key: "Ctrl+Shift+M", fn: function () { if (T.changeNotetype) T.changeNotetype(nids, function () { br.sel = {}; done("Note type changed."); }); } }, "-",
         { label: "Bury until tomorrow", fn: function () { C.bury(ids); done("Buried."); } },
-        { label: "Set due date…", fn: function () { setDueDialog(ids, function () { run(body); T.toast("Due date set."); }); } },
-        { label: "Forget (reset to new)", fn: function () { T.confirm("Reset " + plural(ids.length, "card") + " to new?", "Their review history stays, but they start again as new cards.", "Reset", function () { C.forget(ids); done("Reset to new."); }); } },
-        "-",
-        { label: "Delete " + plural(nids.length, "note"), danger: true, fn: function () { T.confirm("Delete " + plural(nids.length, "note") + "?", "All their cards go too, and from Anki when you next sync.", "Delete", function () { nids.forEach(function (n) { C.deleteNote(n); }); br.sel = {}; br.active = null; done("Deleted."); }, true); } }
-      ]);
+        { label: "Set due date…", key: "Ctrl+Shift+D", fn: function () { setDueDialog(ids, function () { run(body); T.toast("Due date set."); }); } },
+        { label: "Reposition new cards…", key: "Ctrl+Shift+S", fn: function () { reposition(ids, body); } },
+        { label: "Forget (reset to new)…", key: "Ctrl+Alt+N", fn: function () { T.confirm("Reset " + plural(ids.length, "card") + " to new?", "Their review history stays, but they start again as new cards.", "Reset", function () { C.forget(ids); done("Reset to new."); }); } },
+        { label: "Preview", key: "Ctrl+Shift+P", fn: function () { preview(br.active || rowIds[0]); } },
+        { label: "Card info", key: "Ctrl+Shift+I", fn: function () { cardInfo(br.active || rowIds[0]); } }, "-",
+        { label: "Delete " + plural(nids.length, "note"), key: "Ctrl+Del", danger: true, fn: function () { T.confirm("Delete " + plural(nids.length, "note") + "?", "All their cards go too, and from Anki when you next sync.", "Delete", function () { nids.forEach(function (n) { C.deleteNote(n); }); br.sel = {}; br.active = null; done("Deleted."); }, true); } }
+      ]));
     };
   }
+  function browserTools(anchor, body) {
+    var C = col(), s = O.settings();
+    menu(anchor, [
+      { label: "Save this search…", fn: function () { if (!br.q.trim()) { T.toast("Type a search first."); return; } ask("Save search", "Name", br.q.slice(0, 40), "Save", function (v) { (s.savedSearches = s.savedSearches || []).push({ name: v.trim() || br.q, q: br.q }); save(); sidebar(body); }); } },
+      { label: "Create filtered deck from search…", fn: function () { if (T.filteredDialog) T.filteredDialog(null, br.q); } },
+      { label: "Search help", fn: searchHelp }, "-",
+      { label: "Find duplicates…", fn: function () { findDupes(body); } },
+      { label: "Note types…", key: "Ctrl+Shift+N", fn: function () { O.go("notetypes", {}); } },
+      { label: "Empty cards…", fn: emptyCards },
+      { label: "Check database", fn: function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); run(body); } },
+      { label: "Clear unused tags", fn: function () { T.toast("Tags live on notes here, so unused tags vanish by themselves."); } }
+    ]);
+  }
+  function emptyCards() {
+    var C = col(), ids = C.emptyCards();
+    if (!ids.length) { modal('<h2>Empty cards</h2><p>No empty cards.</p><div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); return; }
+    var byType = {}; ids.forEach(function (id) { var c = C.card[id], m = C.d.models[C.note[c.nid].mid]; byType[m.name] = (byType[m.name] || 0) + 1; });
+    var d = modal("<h2>Empty cards</h2><p>" + plural(ids.length, "card") + " have nothing on the front any more (or their cloze number is gone):</p><ul>" + Object.keys(byType).map(function (k) { return "<li>" + esc(k) + ": " + byType[k] + "</li>"; }).join("") + '</ul><label class="osr-check"><input type="checkbox" data-x="keep" checked> Keep notes that would lose all their cards</label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary danger" data-x="go">Delete them</button></div>');
+    $('[data-x="no"]', d).onclick = closeModal;
+    $('[data-x="go"]', d).onclick = function () {
+      var keep = $('[data-x="keep"]', d).checked, gone = {}; ids.forEach(function (i) { gone[i] = 1; });
+      var list = ids.filter(function (id) { var c = C.card[id]; return !keep || (C.cardsOf[c.nid] || []).some(function (x) { return !gone[x.id]; }); });
+      C.deleteCards(list); save(); closeModal(); T.toast(plural(list.length, "card") + " deleted.");
+      if (T.page === "browse") O.go("browse", {});
+    };
+  }
+  function findReplace(nids, body) {
+    var C = col(), fields = {}; nids.forEach(function (n) { (C.d.models[C.note[n].mid] || { fields: [] }).fields.forEach(function (f) { fields[f] = 1; }); });
+    var d = modal('<h2>Find and replace</h2><label class="osr-field"><span>Find</span><input type="text" data-x="f" autofocus></label><label class="osr-field"><span>Replace with</span><input type="text" data-x="r"></label>' +
+      '<label class="osr-field"><span>In</span><select data-x="in"><option value="*">All fields</option><option value="tags">Tags</option>' + Object.keys(fields).map(function (f) { return '<option value="' + esc(f) + '">' + esc(f) + "</option>"; }).join("") + "</select></label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="sel" checked> Selected notes only (' + nids.length + ')</label><label class="osr-check"><input type="checkbox" data-x="re"> Treat input as a regular expression</label><label class="osr-check"><input type="checkbox" data-x="case"> Match case</label>' +
+      '<div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Replace</button></div>');
+    $('[data-x="no"]', d).onclick = closeModal;
+    $('[data-x="go"]', d).onclick = function () {
+      var f = $('[data-x="f"]', d).value; if (!f) return;
+      var pool = $('[data-x="sel"]', d).checked ? nids : C.d.notes.map(function (n) { return n.id; });
+      try { var n = C.findReplace(pool, f, $('[data-x="r"]', d).value, { field: $('[data-x="in"]', d).value, regex: $('[data-x="re"]', d).checked, matchCase: $('[data-x="case"]', d).checked }); save(); closeModal(); T.toast(plural(n, "note") + " updated."); run(body); }
+      catch (e) { T.toast(e.message, "error"); }
+    };
+  }
+  function reposition(ids, body) {
+    var C = col(), nw = ids.filter(function (i) { return C.card[i].type === 0; });
+    if (!nw.length) { T.toast("Only new cards can be repositioned."); return; }
+    var d = modal('<h2>Reposition new cards</h2><p class="dim small">' + plural(nw.length, "new card") + ". Positions now run from 0 to " + Math.max(0, (C.d.conf.nextPos || 1) - 1) + '.</p><div class="osr-row"><label class="osr-field"><span>Start position</span><input type="number" min="0" value="0" data-x="s"></label><label class="osr-field"><span>Step</span><input type="number" min="1" value="1" data-x="st"></label></div>' +
+      '<label class="osr-check"><input type="checkbox" data-x="rand"> Randomise order</label><label class="osr-check"><input type="checkbox" data-x="shift"> Shift position of existing cards</label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Reposition</button></div>');
+    $('[data-x="no"]', d).onclick = closeModal;
+    $('[data-x="go"]', d).onclick = function () { var n = C.reposition(nw, +$('[data-x="s"]', d).value, +$('[data-x="st"]', d).value, $('[data-x="rand"]', d).checked, $('[data-x="shift"]', d).checked); save(); closeModal(); T.toast(plural(n, "card") + " repositioned."); run(body); };
+  }
+  function findDupes(body) {
+    var C = col(), ms = C.models();
+    var d = modal('<h2>Find duplicates</h2><div class="osr-row"><label class="osr-field"><span>Note type</span><select data-x="m">' + ms.map(function (x) { return '<option value="' + esc(x.key) + '">' + esc(x.m.name) + "</option>"; }).join("") + '</select></label><label class="osr-field"><span>Field</span><select data-x="f"></select></label></div><label class="osr-check"><input type="checkbox" data-x="cur"> Only in the current search</label><div data-x="out"></div><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Close</button><button type="button" class="osr-btn primary" data-x="go">Search</button></div>', { wide: true });
+    function fl() { var m = C.d.models[$('[data-x="m"]', d).value]; $('[data-x="f"]', d).innerHTML = m.fields.map(function (f, i) { return '<option value="' + i + '">' + esc(f) + "</option>"; }).join(""); }
+    $('[data-x="m"]', d).onchange = fl; fl();
+    $('[data-x="no"]', d).onclick = closeModal;
+    $('[data-x="go"]', d).onclick = function () {
+      var mid = $('[data-x="m"]', d).value, pool = $('[data-x="cur"]', d).checked && br.res ? selNotes(br.res.map(function (c) { return c.id; })) : null;
+      var groups = C.findDupes(mid, +$('[data-x="f"]', d).value, pool), out = $('[data-x="out"]', d);
+      out.innerHTML = groups.length ? '<p class="small">' + plural(groups.length, "set") + ' of duplicates. <button type="button" class="osr-link" data-x="tagall">Tag them all “duplicate”</button></p><ul class="osr-dupes">' + groups.slice(0, 200).map(function (g, i) { return '<li><button type="button" class="osr-link" data-g="' + i + '">' + esc(g.text.slice(0, 80)) + "</button> <span class=\"dim small\">" + g.nids.length + " notes</span></li>"; }).join("") + "</ul>" : "<p>No duplicates.</p>";
+      $$("[data-g]", out).forEach(function (b) { b.onclick = function () { closeModal(); setQuery(body, "nid:" + groups[+b.dataset.g].nids.join(",")); }; });
+      var ta = $('[data-x="tagall"]', out); if (ta) ta.onclick = function () { groups.forEach(function (g) { g.nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, nt.tags.concat(["duplicate"])); }); }); save(); closeModal(); setQuery(body, "tag:duplicate"); };
+    };
+  }
+  // Card preview: question, then answer; arrows step through the results.
+  function preview(cid) {
+    var C = col(), list = (br.res || []).map(function (c) { return c.id; }), i = Math.max(0, list.indexOf(cid)), side = "q";
+    if (!C.card[cid]) return;
+    var d = modal('<div class="osr-prev-head"><b data-x="t"></b><span class="dim small" data-x="pos"></span></div><div class="osr-prev card" data-x="pv"></div><div class="osr-actions"><button type="button" class="osr-btn" data-x="prev" aria-label="Previous card">&larr;</button><button type="button" class="osr-btn" data-x="flip">Show answer</button><button type="button" class="osr-btn" data-x="next" aria-label="Next card">&rarr;</button><button type="button" class="osr-btn primary" data-x="close">Close</button></div>', { wide: true });
+    function draw() {
+      var c = C.card[list[i] || cid], h = C.renderCard(c), pv = $('[data-x="pv"]', d);
+      pv.innerHTML = side === "q" ? h.q : h.a;
+      O.media(pv, { side: side, focus: false });
+      $('[data-x="t"]', d).textContent = cellText("tmpl", c, C.note[c.nid], C) + " · " + C.d.models[C.note[c.nid].mid].name;
+      $('[data-x="pos"]', d).textContent = list.length ? (i + 1) + " of " + list.length : "";
+      $('[data-x="flip"]', d).textContent = side === "q" ? "Show answer" : "Show question";
+    }
+    $('[data-x="flip"]', d).onclick = function () { side = side === "q" ? "a" : "q"; draw(); };
+    $('[data-x="prev"]', d).onclick = function () { if (i > 0) { i--; side = "q"; draw(); } };
+    $('[data-x="next"]', d).onclick = function () { if (i < list.length - 1) { i++; side = "q"; draw(); } };
+    $('[data-x="close"]', d).onclick = closeModal;
+    d.addEventListener("keydown", function (e) { if (e.key === "ArrowLeft") $('[data-x="prev"]', d).click(); else if (e.key === "ArrowRight") $('[data-x="next"]', d).click(); else if (e.key === " " || e.key === "Enter") { e.preventDefault(); $('[data-x="flip"]', d).click(); } });
+    draw(); $('[data-x="flip"]', d).focus();
+  }
+  T.preview = preview;
   function editor(body) {
     var ed = $('[data-x="ed"]', body), C = col(), c = br.active && C.card[br.active];
-    if (!c) { ed.innerHTML = '<p class="dim osr-pad">Choose a card to edit it.</p>'; return; }
+    if (!c) { ed.innerHTML = '<p class="dim osr-pad">Choose a card to edit it. Double-click to preview.</p>'; return; }
     var n = C.note[c.nid], m = C.d.models[n.mid];
-    ed.innerHTML = '<div class="osr-ed-head"><b>' + esc(m.name) + '</b><span class="dim small">' + esc((C.deck[c.did] || {}).name) + '</span><button type="button" class="osr-link" data-x="info">Card info</button></div>' +
-      editorToolbar() + fieldsHtml(m, n.f) +
-      '<label class="osr-field"><span>Tags</span><input type="text" data-x="tags" value="' + esc(n.tags.join(" ")) + '"></label>' +
+    ed.innerHTML = '<div class="osr-ed-head"><b>' + esc(m.name) + '</b><span class="dim small">' + esc((C.deck[c.did] || {}).name) + '</span><button type="button" class="osr-link" data-x="pvw">Preview</button><button type="button" class="osr-link" data-x="info">Card info</button></div>' +
+      (m.io && T.ioEditor ? '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="io">Edit occlusions…</button></div>' : "") +
+      editorToolbar() + '<div data-x="fields">' + fieldsHtml(m, n.f) + "</div>" +
+      '<label class="osr-field"><span>Tags</span><input type="text" data-x="tags" value="' + esc(n.tags.join(" ")) + '" autocomplete="off"></label><span class="osr-dupe" data-x="dupe" role="status"></span>' +
       '<div class="osr-preview" data-x="pv"></div>' +
       (T.args && T.args.back === "review" && O.review ? '<div class="osr-actions"><button type="button" class="osr-btn primary" data-x="back">Back to studying</button></div>' : "");
-    wireEditor(ed);
-    function preview() { var h = C.renderCard(c); $('[data-x="pv"]', ed).innerHTML = '<div class="card">' + h.a + "</div>"; O.media($('[data-x="pv"]', ed)); }
-    preview();
+    wireEditor(ed); tagBox($('[data-x="tags"]', ed)); dupeWatch(ed, function () { return n.mid; }, n.id);
+    function pv() { var h = C.renderCard(c), box = $('[data-x="pv"]', ed); box.innerHTML = '<div class="card">' + h.a + "</div>"; O.media(box, { side: "a", focus: false }); }
+    pv();
     var timer;
     function store() {
       clearTimeout(timer);
       timer = setTimeout(function () {
         var f = readFields(ed), tags = $('[data-x="tags"]', ed).value.split(/\s+/).filter(Boolean);
         if (f.join("\u001f") === n.f.join("\u001f") && tags.join(" ") === n.tags.join(" ")) return;
-        C.updateNote(n, f, tags); n.fdirty = 1; save(); preview();
-        var tr = $('tr[data-id="' + c.id + '"] td.q'); if (tr) tr.textContent = K.stripHtml(C.renderCard(c).qText).slice(0, 140);
+        C.updateNote(n, f, tags); n.fdirty = 1; save(); pv();
+        var td = $('tr[data-id="' + c.id + '"] td.q'); if (td) td.textContent = cellText(bcols()[0], c, n, C).slice(0, 160);
       }, 400);
     }
-    ed.addEventListener("input", store);
+    ed.addEventListener("input", store, { signal: ed._edAbort.signal });
     $('[data-x="info"]', ed).onclick = function () { cardInfo(c.id); };
+    $('[data-x="pvw"]', ed).onclick = function () { preview(c.id); };
+    var iob = $('[data-x="io"]', ed);
+    if (iob) iob.onclick = function () {
+      var img = /src=["']?([^"' >]+)/.exec(n.f[1] || "");
+      var d = modal('<h2>Edit occlusions</h2><div data-x="io"></div><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="ok">Save</button></div>', { wide: true });
+      var io = T.ioEditor($('[data-x="io"]', d), { image: img ? decodeURIComponent(img[1]) : null, occl: n.f[0] });
+      $('[data-x="no"]', d).onclick = closeModal;
+      $('[data-x="ok"]', d).onclick = function () {
+        var r = io.value(); if (!r.image || !r.occl) { T.toast("Draw at least one box."); return; }
+        var f = n.f.slice(); f[0] = r.occl; f[1] = '<img src="' + esc(r.image) + '">';
+        C.updateNote(n, f, n.tags); n.fdirty = 1; save(); closeModal(); run(body);
+      };
+    };
     var bk = $('[data-x="back"]', ed); if (bk) bk.onclick = function () { O.go("review", { name: C.deck[O.review.did].name, counts: C.counts(O.review.did) }); };
   }
+  D.addEventListener("keydown", function (e) {
+    if (T.page !== "browse" || $(".osr-modal")) return;
+    var mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), body = $("main.osr-tab .osr-tab-body"); if (!mod || !body) return;
+    var ids = selCards(selected()); if (!ids.length) return;
+    var C = col();
+    if (/^[1-7]$/.test(e.key)) { e.preventDefault(); var all = ids.every(function (i) { return C.card[i].flags === +e.key; }); C.flag(ids, all ? 0 : +e.key); save(); run(body); return; }
+    if (e.shiftKey && k === "p") { e.preventDefault(); preview(br.active || ids[0]); return; }
+    if (e.shiftKey && k === "i") { e.preventDefault(); cardInfo(br.active || ids[0]); return; }
+    if (k === "j" && !T._.typing(e)) { e.preventDefault(); var on = !ids.every(function (i) { return C.card[i].queue === -1; }); C.suspend(ids, on); save(); run(body); return; }
+    if (e.altKey && k === "f") { e.preventDefault(); findReplace(selNotes(selected()), body); return; }
+    if (e.shiftKey && k === "m" && T.changeNotetype) { e.preventDefault(); T.changeNotetype(selNotes(selected()), function () { br.sel = {}; save(); run(body); }); return; }
+    if (e.shiftKey && k === "d") { e.preventDefault(); setDueDialog(ids, function () { run(body); }); return; }
+    if (e.shiftKey && k === "s") { e.preventDefault(); reposition(ids, body); return; }
+  });
 
   // ------------------------------------------------------------ Stats
   var stx = { scope: "deck", days: 30 };
@@ -739,6 +1139,17 @@
     html += chartBox("Difficulty", withS.length ? "Average " + Math.round(avg(withS.map(function (c) { return (c.d - 1) / 9 * 100; }))) + "%" : "", hist(withS.map(function (c) { return (c.d - 1) / 9 * 100; }), [10, 20, 30, 40, 50, 60, 70, 80, 90, 101], ["0–10%", "10–20%", "20–30%", "30–40%", "40–50%", "50–60%", "60–70%", "70–80%", "80–90%", "90–100%"], "var(--rf-accent)"));
     var Rs = withS.map(function (c) { return C.retrievability(c); }).filter(function (x) { return x != null; });
     html += chartBox("Retrievability", Rs.length ? "Average chance you'd recall a card right now: " + Math.round(avg(Rs) * 100) + "%" : "", hist(Rs.map(function (x) { return x * 100; }), [50, 60, 70, 80, 85, 90, 95, 101], ["<50%", "50–60%", "60–70%", "70–80%", "80–85%", "85–90%", "90–100%"], "var(--rf-accent)"));
+    // cards added
+    var addedPer = []; for (i = 0; i < stx.days; i++) addedPer.push(0);
+    var nseen = {};
+    cards.forEach(function (c) { if (nseen[c.nid]) return; nseen[c.nid] = 1; var k = t - K.dayKey(K.idMs(c.nid)); if (k >= 0 && k < stx.days) addedPer[stx.days - 1 - k] += (C.cardsOf[c.nid] || []).filter(function (x) { return cset[x.id]; }).length; });
+    var addedTot = addedPer.reduce(function (a, b) { return a + b; }, 0);
+    html += chartBox("Added", plural(addedTot, "card") + " added in the last " + stx.days + " days", bars(addedPer.map(function (v, i) { return { v: v, label: new Date(Date.now() - (stx.days - 1 - i) * 864e5).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }; }), "var(--rf-accent)", [stx.days - 1 + " days ago", "", "Today"]));
+    // answer buttons
+    var btn = { Learning: [0, 0, 0, 0], Young: [0, 0, 0, 0], Mature: [0, 0, 0, 0] };
+    revs.forEach(function (r) { if (t - K.dayKey(r.id) >= stx.days || !r.ease || r.type > 2) return; var g = r.type === 1 ? (r.lastIvl >= 21 ? "Mature" : "Young") : "Learning"; btn[g][r.ease - 1]++; });
+    html += '<section class="osr-card-panel"><h3>Answer buttons</h3><p class="dim small">Last ' + stx.days + ' days. Correct means anything but Again.</p><table class="osr-table compact"><thead><tr><th></th><th class="num">Again</th><th class="num">Hard</th><th class="num">Good</th><th class="num">Easy</th><th class="num">Correct</th></tr></thead><tbody>' +
+      Object.keys(btn).map(function (g) { var b = btn[g], n = b[0] + b[1] + b[2] + b[3]; return "<tr><td>" + g + "</td>" + b.map(function (x) { return '<td class="num">' + x.toLocaleString() + "</td>"; }).join("") + '<td class="num">' + (n ? Math.round((n - b[0]) * 100 / n) + "%" : "—") + "</td></tr>"; }).join("") + "</tbody></table></section>";
     // hours
     var hrs = []; for (i = 0; i < 24; i++) hrs.push({ n: 0, ok: 0 });
     revs.forEach(function (r) { if (t - K.dayKey(r.id) < stx.days) { var h = new Date(r.id).getHours(); hrs[h].n++; if (r.ease > 1) hrs[h].ok++; } });
@@ -813,71 +1224,7 @@
     });
   }
 
-  // ------------------------------------------------------------ Deck options
-  TABS.options = function (body, args) {
-    var C = col(), did = args.did || C.d.conf.curDeck, dk = C.deck[did]; if (!dk) { body.innerHTML = ""; return; }
-    var cf = C.confFor(did), users = C.d.decks.filter(function (x) { return x.conf === cf.id; }).length;
-    $("main.osr-tab h1").textContent = "Options: " + dk.name.split("::").pop();
-    var steps = function (a) { return (a || []).map(function (m) { return m >= 1440 && m % 1440 === 0 ? m / 1440 + "d" : m >= 60 && m % 60 === 0 ? m / 60 + "h" : m + "m"; }).join(" "); };
-    body.innerHTML = '<form class="osr-opts">' +
-      '<section class="osr-card-panel"><div class="osr-row"><label class="osr-field"><span>Preset</span><select data-x="preset">' + C.d.dconf.map(function (p) { return '<option value="' + p.id + '"' + (p.id === cf.id ? " selected" : "") + ">" + esc(p.name) + " (" + C.d.decks.filter(function (x) { return x.conf === p.id; }).length + ")</option>"; }).join("") + '</select></label><button type="button" class="osr-btn" data-x="pmenu">Preset…</button></div>' +
-      '<p class="dim small">' + (users > 1 ? "This preset is shared by " + users + " decks; changes apply to all of them." : "Only this deck uses this preset.") + (String(cf.id).charAt(0) === "a" ? " It came from Anki, and syncing brings Anki's version back." : "") + "</p></section>" +
-      '<section class="osr-card-panel"><h3>Daily limits</h3><div class="osr-row">' + num("newPerDay", "New cards/day", cf.newPerDay, 0, 9999) + num("revPerDay", "Maximum reviews/day", cf.revPerDay, 0, 99999) + "</div></section>" +
-      '<section class="osr-card-panel"><h3>Learning</h3><div class="osr-row">' + txt("learnSteps", "Learning steps", steps(cf.learnSteps)) + txt("relearnSteps", "Relearning steps", steps(cf.relearnSteps)) + '</div><p class="dim small">Steps like “1m 10m” or “10m 1d”. Empty means none.</p></section>' +
-      '<section class="osr-card-panel"><h3>FSRS</h3><label class="osr-field"><span>Desired retention: <b data-x="rv">' + Math.round(cf.retention * 100) + '%</b></span><input type="range" min="70" max="99" step="1" value="' + Math.round(cf.retention * 100) + '" data-k="retention"></label>' +
-      '<p class="dim small">How likely you want to be to remember a card when it comes up. Higher means more reviews: 90% is a good default; above 95% costs a lot more time.</p>' +
-      '<div class="osr-row">' + num("maxIvl", "Maximum interval (days)", cf.maxIvl, 1, 36500) + "</div>" +
-      '<label class="osr-field"><span>FSRS parameters</span><textarea rows="3" data-k="w" placeholder="' + K.W6.join(", ") + '">' + (cf.w ? cf.w.join(", ") : "") + '</textarea></label><p class="dim small">Empty uses FSRS-6 defaults. Anki\'s optimiser fits these to your history; when this preset comes from Anki, its parameters come with it.</p></section>' +
-      '<section class="osr-card-panel"><h3>Lapses and burying</h3><div class="osr-row">' + num("leechFails", "Leech threshold", cf.leechFails, 1, 99) +
-      '<label class="osr-field"><span>Leech action</span><select data-k="leechAction"><option value="tag"' + (cf.leechAction === "tag" ? " selected" : "") + '>Tag only</option><option value="suspend"' + (cf.leechAction === "suspend" ? " selected" : "") + ">Suspend card</option></select></label></div>" +
-      '<label class="osr-check"><input type="checkbox" data-k="buryNew"' + (cf.buryNew ? " checked" : "") + "> Bury new siblings until the next day</label>" +
-      '<label class="osr-check"><input type="checkbox" data-k="buryRev"' + (cf.buryRev ? " checked" : "") + "> Bury review siblings until the next day</label>" +
-      '<label class="osr-field"><span>New card order</span><select data-k="newOrder"><option value="due"' + (cf.newOrder !== "random" ? " selected" : "") + '>In order added</option><option value="random"' + (cf.newOrder === "random" ? " selected" : "") + ">Random</option></select></label></section>" +
-      '<div class="osr-actions sticky"><button type="button" class="osr-btn" data-x="cancel">Cancel</button><button type="submit" class="osr-btn primary">Save</button></div></form>';
-    function num(k, l, v, mn, mx) { return '<label class="osr-field"><span>' + l + '</span><input type="number" min="' + mn + '" max="' + mx + '" value="' + v + '" data-k="' + k + '"></label>'; }
-    function txt(k, l, v) { return '<label class="osr-field"><span>' + l + '</span><input type="text" value="' + esc(v) + '" data-k="' + k + '"></label>'; }
-    var form = $("form", body);
-    $('[data-k="retention"]', form).oninput = function (e) { $('[data-x="rv"]', form).textContent = e.target.value + "%"; };
-    $('[data-x="preset"]', form).onchange = function (e) { dk.conf = isNaN(+e.target.value) ? e.target.value : +e.target.value; dk.dirtyLocal = 1; C.touch(); save(); TABS.options(body, args); };
-    $('[data-x="cancel"]', form).onclick = function () { O.go("home", {}); };
-    $('[data-x="pmenu"]', form).onclick = function () {
-      menu(this, [
-        { label: "Add preset", fn: function () { ask("New preset", "Name", "", "Add", function (v) { var p = JSON.parse(JSON.stringify(K.DEFAULT_CONF)); p.id = Date.now(); p.name = v.trim() || "Preset"; C.d.dconf.push(p); dk.conf = p.id; C.touch(); save(); TABS.options(body, args); }); } },
-        { label: "Clone preset", fn: function () { ask("Clone preset", "Name", cf.name + " copy", "Clone", function (v) { var p = JSON.parse(JSON.stringify(cf)); p.id = Date.now(); p.name = v.trim() || cf.name + " copy"; C.d.dconf.push(p); dk.conf = p.id; C.touch(); save(); TABS.options(body, args); }); } },
-        { label: "Rename preset", fn: function () { ask("Rename preset", "Name", cf.name, "Rename", function (v) { if (v.trim()) { cf.name = v.trim(); C.touch(); save(); TABS.options(body, args); } }); } },
-        { label: "Apply to all subdecks", fn: function () { var ids = C.subtreeIds(did); C.d.decks.forEach(function (x) { if (ids[x.id]) x.conf = cf.id; }); C.touch(); save(); T.toast("Applied to subdecks."); } },
-        "-",
-        { label: "Delete preset", danger: true, fn: function () {
-          if (C.d.dconf.length < 2) { T.toast("You need at least one preset."); return; }
-          T.confirm("Delete preset “" + cf.name + "”?", "Decks using it switch to " + C.d.dconf.filter(function (p) { return p !== cf; })[0].name + ".", "Delete", function () {
-            C.d.dconf = C.d.dconf.filter(function (p) { return p !== cf; }); var fb = C.d.dconf[0].id; C.d.decks.forEach(function (x) { if (x.conf === cf.id) x.conf = fb; }); C.touch(); save(); TABS.options(body, args);
-          }, true);
-        } }
-      ]);
-    };
-    form.onsubmit = function (e) {
-      e.preventDefault();
-      function parseSteps(v) {
-        var out = []; var bad = false;
-        String(v).trim().split(/[\s,]+/).filter(Boolean).forEach(function (s) { var m = /^(\d+(?:\.\d+)?)(s|m|h|d)?$/.exec(s); if (!m) { bad = true; return; } var n = +m[1] * ({ s: 1 / 60, m: 1, h: 60, d: 1440 }[m[2] || "m"]); out.push(Math.max(1 / 60, n)); });
-        return bad ? null : out;
-      }
-      var ls = parseSteps($('[data-k="learnSteps"]', form).value), rs = parseSteps($('[data-k="relearnSteps"]', form).value);
-      if (!ls || !rs) { T.toast("Steps should look like “1m 10m 1d”."); return; }
-      var w = $('[data-k="w"]', form).value.trim(), wv = null;
-      if (w) { wv = w.split(/[\s,]+/).map(Number); if (wv.length < 17 || wv.some(isNaN)) { T.toast("FSRS parameters should be 17, 19 or 21 numbers."); return; } }
-      cf.newPerDay = Math.max(0, +$('[data-k="newPerDay"]', form).value || 0);
-      cf.revPerDay = Math.max(0, +$('[data-k="revPerDay"]', form).value || 0);
-      cf.learnSteps = ls; cf.relearnSteps = rs;
-      cf.retention = Math.max(0.7, Math.min(0.99, +$('[data-k="retention"]', form).value / 100));
-      cf.maxIvl = Math.max(1, Math.min(36500, +$('[data-k="maxIvl"]', form).value || 36500));
-      cf.leechFails = Math.max(1, +$('[data-k="leechFails"]', form).value || 8);
-      cf.leechAction = $('[data-k="leechAction"]', form).value;
-      cf.buryNew = $('[data-k="buryNew"]', form).checked; cf.buryRev = $('[data-k="buryRev"]', form).checked;
-      cf.newOrder = $('[data-k="newOrder"]', form).value; cf.w = wv; cf.dirtyLocal = 1;
-      C.touch(); save(); T.toast("Options saved."); O.go("home", {});
-    };
-  };
+  // Deck options: see tabsx.js
 
   // ------------------------------------------------------------ Import
   TABS.import = function (body) {
@@ -990,6 +1337,12 @@
       '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and Claude's own knowledge</option></select></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card (otherwise press T)</label></section>" +
 
+      '<section class="osr-card-panel"><h3>Studying</h3>' +
+      '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
+      '<div class="osr-row"><label class="osr-field"><span>Voice language</span><input type="text" data-x="readLang" value="' + esc(s.readLang || "") + '" placeholder="e.g. en-GB (empty: the device’s)"></label><label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="readRate" value="' + (s.readRate || 1) + '"></label></div>' +
+      '<p class="dim small">Answer timer, auto advance, audio and display order are per preset, in each deck’s options. While studying, Shift+A turns auto advance on.</p>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="nts">Note types…</button><button type="button" class="osr-btn" data-x="dyn">Create filtered deck…</button><button type="button" class="osr-btn" data-x="checkdb">Check database</button></div></section>' +
       '<section class="osr-card-panel"><h3>Anki</h3><div class="osr-status" data-x="sync"></div>' +
       '<p class="dim small">The app works on its own. When the Claude desktop app on your Mac has the Anki connector and Anki is open, Sync sends everything you did here to Anki (your reviews at the times you did them, new and edited cards, deck changes) and brings Anki’s changes back. If you also studied a card in Anki, Anki’s schedule wins for that card, and both sets of reviews are kept.</p>' +
       '<div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="syncnow">Sync now</button><button type="button" class="osr-btn" data-x="connect">Check the link</button></div>' +
@@ -1013,6 +1366,13 @@
     });
     function bind(k, fn) { var e = $('[data-x="' + k + '"]', body); e.onchange = function () { fn(e.type === "checkbox" ? e.checked : e.value); C.touch(); save(); }; }
     bind("effort", function (v) { s.effort = v; });
+    bind("passFail", function (v) { s.passFail = v; });
+    bind("readAloud", function (v) { s.readAloud = v; });
+    bind("readLang", function (v) { s.readLang = v.trim(); });
+    bind("readRate", function (v) { s.readRate = Math.max(0.5, Math.min(2, +v || 1)); });
+    $('[data-x="nts"]', body).onclick = function () { O.go("notetypes", {}); };
+    $('[data-x="dyn"]', body).onclick = function () { if (T.filteredDialog) T.filteredDialog(null); };
+    $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
     bind("tutorMode", function (v) { s.tutorMode = v; });
     bind("tutorAuto", function (v) { s.tutorAuto = v; });
     bind("autoSync", function (v) { s.autoSync = v; });
@@ -1032,6 +1392,11 @@
     };
     T.refreshSettings();
   };
+  // shared with tabsx.js
+  T._ = { $: $, $$: $$, el: el, plural: plural, fmtDate: fmtDate, dueText: dueText, ivlText: ivlText, deckOptions: deckOptions, save: save,
+    modal: modal, closeModal: closeModal, ask: ask, menu: menu, closeMenu: closeMenu, download: download, TABS: TABS, TITLES: TITLES,
+    editorToolbar: editorToolbar, wireEditor: wireEditor, fieldsHtml: fieldsHtml, readFields: readFields, sanitize: sanitize,
+    cardInfo: cardInfo, setDueDialog: setDueDialog, br: br, addState: addState, run: run, typing: typing };
   T.refreshSettings = function () {
     var box = $('main.osr-tab [data-x="sync"]'); if (!box) return;
     var sy = O.sync, C = col(), s = O.settings();

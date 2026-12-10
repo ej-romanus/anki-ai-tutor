@@ -145,3 +145,89 @@ def test_media_is_read_safely():
         assert call(col, "media", {"name": "cell.png"})["data"]
         assert call(col, "media", {"name": "nope.png"})["missing"]
         assert "error" in B.handle(col, "media", {"name": "../secret"}, sync=lambda: "")
+
+
+def test_push_presets_note_types_retype_and_media():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        conf_id = col.decks.get(did)["conf"]
+        # a preset edited in the app, and a new one given to the deck
+        out = call(col, "push", {"presets": [
+            {"id": "a%d" % conf_id, "anki": conf_id, "name": "Edited", "newPerDay": 7, "learnSteps": [2, 15], "retention": 0.85,
+             "newGather": 4, "reviewSort": 7, "easyDays": [1, 1, 1, 1, 1, 0.5, 0], "w": [0.3] * 21, "leechAction": "suspend"},
+            {"id": 555, "anki": None, "name": "Made here", "revPerDay": 50}],
+            "decks": [{"id": did, "anki": did, "name": col.decks.get(did)["name"], "conf": 555, "desc": "About this deck"}]})
+        edited = col.decks.get_config(conf_id)
+        assert edited["name"] == "Edited" and edited["new"]["perDay"] == 7 and edited["new"]["delays"] == [2.0, 15.0]
+        assert edited["newGatherPriority"] == 4 and edited["reviewOrder"] == 7 and edited["easyDaysPercentages"][6] == 0
+        assert len(edited["fsrsParams6"]) == 21 and edited["lapse"]["leechAction"] == 0
+        made = out["presets"]["555"]
+        assert col.decks.get(did)["conf"] == made and col.decks.get_config(made)["rev"]["perDay"] == 50
+        assert col.decks.get(did)["desc"] == "About this deck"
+        meta = call(col, "pull_meta", {})
+        assert next(c for c in meta["configs"] if c["id"] == conf_id)["newGather"] == 4
+
+        # a note type made in the app, used by a new note
+        out = call(col, "push", {"models": [{"key": "m1", "anki": None, "name": "Vocab", "cloze": False, "css": ".card{}",
+            "fields": [{"name": "Word", "ord": None}, {"name": "Meaning", "ord": None}],
+            "tmpls": [{"name": "Forward", "q": "{{Word}}", "a": "{{Meaning}}", "ord": None},
+                      {"name": "Back", "q": "{{Meaning}}", "a": "{{Word}}", "ord": None}]}]})
+        vocab = out["models"]["m1"]
+        out = call(col, "push", {"notesNew": [{"id": 9, "ankiMid": vocab, "did": did, "f": ["chat", "cat"], "tags": [],
+                                               "cards": [{"id": 91, "ord": 0, "did": did}, {"id": 92, "ord": 1, "did": did}]}]})
+        nid = out["notes"]["9"]["nid"]
+        assert len(col.get_note(nid).cards()) == 2
+        # fields reordered and one added, matched by position
+        call(col, "push", {"models": [{"key": "a%d" % vocab, "anki": vocab, "name": "Vocab", "cloze": False, "css": "",
+            "fields": [{"name": "Meaning", "ord": 1}, {"name": "Word", "ord": 0}, {"name": "Example", "ord": None}],
+            "tmpls": [{"name": "Forward", "q": "{{Word}}", "a": "{{Meaning}}", "ord": 0}]}]})
+        note = col.get_note(nid)
+        assert note.fields == ["cat", "chat", ""] and len(col.models.get(vocab)["tmpls"]) == 1
+
+        # a Basic note moved to Cloze
+        basic = col.models.by_name("Basic")
+        bn = col.new_note(basic)
+        bn.fields = ["{{c1::x}} y", "z"]
+        col.add_note(bn, did)
+        out = call(col, "push", {"retype": [{"fromAnki": basic["id"], "to": "cloze", "toAnki": None, "toKind": "cloze",
+                                             "fields": [0, 1], "tmpls": [], "notes": [bn.id]}]})
+        assert out["retyped"] == 1 and col.get_note(bn.id).note_type()["name"] == "Cloze"
+
+        # a stock type made by kind: Image Occlusion and type-in
+        out = call(col, "push", {"notesNew": [
+            {"id": 10, "kind": "io", "did": did, "f": ["{{c1::image-occlusion:rect:left=.1:top=.1:width=.2:height=.2:oi=1}}", '<img src="pic.png">', "", "", ""], "tags": [],
+             "cards": [{"id": 101, "ord": 0, "did": did}]},
+            {"id": 11, "kind": "typein", "did": did, "f": ["Q", "A"], "tags": [], "cards": [{"id": 111, "ord": 0, "did": did}]}],
+            "media": [{"name": "pic.png", "data": "iVBORw0KGgo="}, {"name": "../evil.png", "data": "AA=="}]})
+        assert col.get_note(out["notes"]["10"]["nid"]).note_type()["name"] == "Image Occlusion"
+        assert col.get_note(out["notes"]["11"]["nid"]).note_type()["name"] == "Basic (type in the answer)"
+        assert out["media"] == {"pic.png": "pic.png"}
+        assert os.path.isfile(os.path.join(col.media.dir(), "pic.png"))
+
+        # empty cards and a deleted note type
+        cid = out["notes"]["11"]["cards"]["111"]
+        out = call(col, "push", {"cardsDelete": [cid], "modelsDelete": [vocab]})
+        assert not col.db.scalar("select 1 from cards where id = ?", cid)
+        assert out["modelsKept"] == [vocab]  # still has a note in Anki
+        col.close()
+
+
+def test_push_maps_new_cards_of_existing_notes():
+    """A card the app made for a note Anki already has (a new template or a
+    new cloze number) is created in Anki and its id sent back."""
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        cloze = col.models.by_name("Cloze")
+        n = col.new_note(cloze)
+        n.fields[0] = "{{c1::a}} b"
+        col.add_note(n, did)
+        assert len(n.cards()) == 1
+        # the app added a second cloze and made card ord 1 locally
+        out = call(col, "push", {
+            "notesEdit": [{"anki": n.id, "f": ["{{c1::a}} {{c2::b}}", ""], "tags": [], "mod": 0}],
+            "cards": [{"id": 777, "anki": None, "new": True, "nid": n.id, "ord": 1, "did": did, "flags": 0,
+                       "state": {"type": 0, "queue": 0, "due": 5}},
+                      {"id": 778, "anki": None, "new": True, "flags": 0}]})
+        cid = out["cardIds"]["777"]
+        assert col.get_card(cid).nid == n.id and col.get_card(cid).ord == 1
+        assert "778" in out["missing"]

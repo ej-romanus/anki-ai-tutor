@@ -213,16 +213,57 @@ open again.
 - **Scheduling is FSRS-6**, the same maths as Anki (checked against Anki's
   own memory-state code), with Anki's v3 queues: learning steps, relearning,
   daily limits, bury siblings, leeches, new-card order, day rollover.
+- **Every stock note type**: Basic, Basic (and reversed), Basic (optional
+  reversed), Basic (type in the answer), Cloze (nested clozes, hints,
+  `c1,2`) and Image Occlusion in Anki's own format, plus your own types.
+  Cards render as Anki renders them: `{{type:}}` answer comparison,
+  `{{tts}}` and `[sound:]` audio, `\(…\)` and `\[…\]` maths (with `\ce`),
+  `{{hint:}}`, conditionals and the special fields.
+- **Note types** (Browse ▸ … ▸ Note types, or Settings): add, clone, rename
+  and delete types; add, rename, reorder and delete fields; choose the sort
+  field; edit the front, back and styling of each card type with a live
+  preview; add, reorder and remove card types. **Change note type** maps
+  fields and cards as Anki's dialog does.
+- **Editor**: bold, italic, underline, super/subscript, text colour,
+  highlight, lists, clear formatting, cloze (`Ctrl+Shift+C`, same number with
+  `Alt`), maths, images (choose, paste or drop), the HTML editor
+  (`Ctrl+Shift+X`), pinned fields that stay for the next note, a duplicate
+  warning, tag suggestions, and a box-and-ellipse **image occlusion editor**
+  (group, ungroup, "hide all" or "hide one").
+- **Browse**: Anki's search syntax (fields, `deck:`, `tag:`, `is:`, `flag:`,
+  `prop:` including FSRS `s`/`d`/`r`, `rated:`, `added:`, `re:`, `nc:`,
+  `dupe:` …), cards or notes mode, a column picker, a sidebar (saved
+  searches, today, card state, seven flags, decks, note types, a tag tree
+  with rename and delete), preview, find and replace, reposition, set due
+  date, forget, change deck or note type, find duplicates, empty cards and
+  check database.
+- **Decks and scheduling**: filtered decks (two filters, nine orders,
+  reschedule or preview), moving decks, and the whole deck options page:
+  daily limits (including "new cards ignore review limit" and "limits start
+  from top"), display order, burying, audio, answer timer, auto advance, easy
+  days, load balancing and the deck description. **FSRS**: optimize the
+  parameters on your own reviews, evaluate them, and reschedule. From the
+  FSRS Helper add-on: postpone, advance and disperse siblings.
 - **Reviewer**: show answer, grade 1–4 with interval previews, undo, edit
-  in place, flags, mark, bury, suspend, set due date, card info, custom
-  study, and the **Socratic tutor** on `T` (or on every card, in Settings).
-  The tutor suggests a grade; you still choose.
+  in place, seven flags, mark, bury, suspend, set due date, card info,
+  replay audio (`R`), auto advance (`Shift+A`), an optional pass/fail mode,
+  read-aloud for cards with no audio, custom study, and the **Socratic
+  tutor** on `T` (or on every card, in Settings). The tutor suggests a grade;
+  you still choose.
 - **Add** (by hand, or have Claude draft cards from your sources),
-  **Browse** (search, sort, bulk changes), **Stats** (forecast, reviews,
-  retention, intervals, stability, difficulty, hour of day), **Deck
-  options**, **Import** (tab-separated or CSV text, and this app's backups),
-  and **Export** and **Backup**. The claude.ai viewer can't save files, so
-  those open as text with a Copy button.
+  **Stats** (today, forecast, reviews, cards added, answer buttons, card
+  counts, true retention, intervals, stability, difficulty, retrievability,
+  hour of day), **Import** (tab-separated or CSV text, and this app's
+  backups), and **Export** and **Backup**. The claude.ai viewer can't save
+  files, so those open as text with a Copy button.
+- **iPhone and iPad**: on a phone the sidebar becomes a tab bar at the
+  bottom, the answer buttons become large touch targets with a Show answer
+  button, and every page fits the screen; on an iPad it keeps the sidebar.
+- Note types you make, image occlusion notes and their pictures, preset
+  options, deck descriptions, note type changes and deleted cards all go to
+  Anki at the next sync. Filtered decks stay in the app.
+- What it can't do: record your voice (the claude.ai viewer blocks the
+  microphone) or open `.apkg` files (import those in Anki and sync).
 - **Model**: Settings lets you choose which Claude does the tutoring:
   automatic, a speed tier, or a named model with its effort.
 - It starts with a small example deck. The first sync with Anki removes it.
