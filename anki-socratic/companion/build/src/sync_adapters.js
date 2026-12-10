@@ -815,6 +815,23 @@ export const OSRAnkiMCP = {
     return payload;
   },
 
+  // Tries each argument shape in turn while AnkiMCP says the arguments are
+  // wrong (a renamed parameter); any other error is AnkiMCP's answer.
+  async callFirst(mcp, serverName, toolName, shapes) {
+    let last;
+    for (const args of shapes) {
+      try {
+        return await this.call(mcp, serverName, toolName, args);
+      } catch (err) {
+        last = err;
+        const msg = String((err && err.message) || "");
+        if (err && err.code === "cancelled") throw err;
+        if (/Unknown fields for this model/i.test(msg) || !/argument|parameter|required|validation|unexpected keyword/i.test(msg)) throw err;
+      }
+    }
+    throw last;
+  },
+
   async detect(mcp, preferredName) {
     if (!mcp) return null;
     const names = [];
@@ -860,7 +877,7 @@ export const OSRAnkiMCP = {
       if (!(modelName in ankiFieldCache)) {
         let names = null;
         try {
-          names = fieldNamesFrom(await this.call(mcp, serverName, "model_field_names", { model_name: modelName, model: modelName, modelName }));
+          names = fieldNamesFrom(await this.callFirst(mcp, serverName, "model_field_names", [{ model_name: modelName }, { model: modelName }, { modelName }]));
         } catch {}
         ankiFieldCache[modelName] = names;
       }
@@ -893,14 +910,11 @@ export const OSRAnkiMCP = {
         if (noteMissing(modelName, fit.missing)) continue;
         const fields = fit.fields;
 
-        const res = await this.call(mcp, serverName, "add_note", {
-          deck: deckName,
-          deck_name: deckName,
-          model: modelName,
-          model_name: modelName,
-          fields,
-          tags: n.tags || [],
-        });
+        // AnkiMCP 0.42+ takes deck_name and model_name; older versions deck and model.
+        const res = await this.callFirst(mcp, serverName, "add_note", [
+          { deck_name: deckName, model_name: modelName, fields, tags: n.tags || [] },
+          { deck: deckName, model: modelName, fields, tags: n.tags || [] },
+        ]);
         const nid = Number((res && (res.note_id || res.noteId || res.id)) || 0);
         if (nid) {
           notePushRes.notes[String(n.id)] = { nid, cards: {} };
@@ -926,11 +940,11 @@ export const OSRAnkiMCP = {
       if (noteMissing(model.name, fit.missing)) continue;
       const fields = fit.fields;
       try {
-        await this.call(mcp, serverName, "update_note_fields", {
-          note_id: Number(ne.anki),
-          noteId: Number(ne.anki),
-          fields,
-        });
+        // AnkiMCP 0.42+ takes "id"; older versions "note_id".
+        await this.callFirst(mcp, serverName, "update_note_fields", [
+          { id: Number(ne.anki), fields },
+          { note_id: Number(ne.anki), fields },
+        ]);
       } catch (err) {
         saveAndRethrow(col, err);
       }

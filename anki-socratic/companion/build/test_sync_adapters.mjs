@@ -226,6 +226,7 @@ async function main() {
       async callTool(server, tool, args) {
         if (tool === "model_field_names") return { content: [{ type: "text", text: JSON.stringify({ model_name: args.model_name, field_names: ANKI_FIELDS }) }] };
         if (tool === "add_note") {
+          if (!args.deck_name || !args.model_name || "deck" in args) return { isError: true, content: [{ type: "text", text: "validation error: deck_name Field required" }] };
           const bad = Object.keys(args.fields).filter((k) => !ANKI_FIELDS.includes(k));
           if (bad.length) return { isError: true, content: [{ type: "text", text: "Unknown fields for this model: " + bad.join(", ") }] };
           added.push(args.fields);
@@ -242,6 +243,22 @@ async function main() {
     check(!steps.anki, "a note with text in a field Anki lacks is not sent (nothing lost)");
     check(/no Steps field/.test(sum.fieldsNote || ""), "the report names the missing field (" + sum.fieldsNote + ")");
     check(sum.unsent >= 1, "it counts as unsent");
+    check(added.length === 1, "add_note went with deck_name/model_name");
+    // update_note_fields: AnkiMCP 0.42 wants "id"; an older one "note_id"
+    const seen = [];
+    const mk = (want) => ({ async callTool(sv, tool, args) {
+      seen.push(Object.keys(args).join());
+      if (!(want in args)) return { isError: true, content: [{ type: "text", text: "1 validation error: " + want + " Field required" }] };
+      return { content: [{ type: "text", text: "{}" }] };
+    } });
+    await OSRAnkiMCP.callFirst(mk("id"), "AnkiMCP", "update_note_fields", [{ id: 1, fields: {} }, { note_id: 1, fields: {} }]);
+    check(seen.join("|") === "id,fields", "AnkiMCP 0.42: update_note_fields goes with id first time");
+    seen.length = 0;
+    await OSRAnkiMCP.callFirst(mk("note_id"), "AnkiMCP", "update_note_fields", [{ id: 1, fields: {} }, { note_id: 1, fields: {} }]);
+    check(seen.join("|") === "id,fields|note_id,fields", "an older AnkiMCP gets note_id after its argument error");
+    let threw = false;
+    try { await OSRAnkiMCP.callFirst({ async callTool() { return { isError: true, content: [{ type: "text", text: "Unknown fields for this model: X" }] }; } }, "s", "add_note", [{ a: 1 }, { b: 1 }]); } catch { threw = true; }
+    check(threw, "a real Anki error isn't retried with other argument names");
     const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
     check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");
   }
