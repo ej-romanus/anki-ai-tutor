@@ -259,6 +259,37 @@ async function main() {
     let threw = false;
     try { await OSRAnkiMCP.callFirst({ async callTool() { return { isError: true, content: [{ type: "text", text: "Unknown fields for this model: X" }] }; } }, "s", "add_note", [{ a: 1 }, { b: 1 }]); } catch { threw = true; }
     check(threw, "a real Anki error isn't retried with other argument names");
+    // duplicates and the example deck
+    {
+      const col2 = new OSRCore.Col();
+      col2.d.settings = { syncDecks: [] };
+      const app2 = { col: col2, changed() {}, mediaData: async () => null };
+      app2.sync = new OSRSync(app2);
+      const d2 = col2.deckId("Bio", true);
+      const ex = col2.deckId("Cell biology (example)", true); col2.deck[ex].example = true;
+      const exNote = col2.addNote("basic", ["Example Q", "A"], ex); exNote.example = 1;
+      const dup = col2.addNote("basic", ["Already there", "A"], d2);
+      const dup2 = col2.addNote("basic", ["Twice there", "A"], d2);
+      const fresh = col2.addNote("basic", ["Fresh", "A"], d2);
+      const sent = [], queries = [];
+      const mcp2 = { async callTool(sv, tool, args) {
+        const txt = (o) => ({ content: [{ type: "text", text: JSON.stringify(o) }] });
+        if (tool === "model_field_names") return txt({ field_names: ["Front", "Back"] });
+        if (tool === "add_note") {
+          sent.push(args.fields.Front);
+          if (/there/.test(args.fields.Front)) return { isError: true, content: [{ type: "text", text: "Failed to create note - it may be a duplicate" }] };
+          return txt({ note_id: 5000 + sent.length });
+        }
+        if (tool === "find_notes") { queries.push(args.query); return txt({ note_ids: /Already/.test(args.query) ? [777] : [1, 2] }); }
+        return txt({});
+      } };
+      const s2 = await OSRAnkiMCP.pushAndSync(app2, mcp2, "AnkiMCP", {});
+      check(!sent.includes("Example Q") && !exNote.anki, "the example deck's notes are never sent to Anki");
+      check(dup.anki === 777, "a duplicate Anki already has is linked to it, not added twice");
+      check(queries[0] === '"deck:Bio" "Front:*Already there*"', "the search names the deck and first field (" + queries[0] + ")");
+      check(!dup2.anki && fresh.anki, "an unmatched duplicate is left out and the sync carries on");
+      check(/1 note is already in Anki/.test(s2.fieldsNote || ""), "the report says so (" + s2.fieldsNote + ")");
+    }
     const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
     check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");
   }

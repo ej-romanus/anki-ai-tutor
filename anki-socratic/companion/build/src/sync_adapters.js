@@ -832,6 +832,23 @@ export const OSRAnkiMCP = {
     throw last;
   },
 
+  // Anki note ids in a deck whose first field matches; [] when AnkiMCP can't search.
+  async findNoteIds(mcp, serverName, deckName, fieldName, value) {
+    const text = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+    if (!text) return [];
+    // Anki search: quoted, with its wildcards (* _) and quotes escaped.
+    const esc = (x) => String(x).replace(/[\\"*_]/g, (c) => "\\" + c);
+    const query = '"deck:' + esc(deckName) + '" "' + esc(fieldName) + ":*" + esc(text.slice(0, 80)) + '*"';
+    for (const tool of ["find_notes", "search_notes"]) {
+      try {
+        const r = await this.call(mcp, serverName, tool, { query });
+        const ids = Array.isArray(r) ? r : (r && (r.note_ids || r.noteIds || r.notes || r.result || r.ids)) || [];
+        return ids.map((x) => Number(x && typeof x === "object" ? (x.note_id || x.noteId || x.id) : x)).filter(Boolean);
+      } catch {}
+    }
+    return [];
+  },
+
   async detect(mcp, preferredName) {
     if (!mcp) return null;
     const names = [];
@@ -891,6 +908,7 @@ export const OSRAnkiMCP = {
       return true;
     };
 
+    let dupSkipped = 0;
     // 1. Add new notes via AnkiMCP add_note
     const newNotes = changes.notesNew || [];
     try {
@@ -911,10 +929,21 @@ export const OSRAnkiMCP = {
         const fields = fit.fields;
 
         // AnkiMCP 0.42+ takes deck_name and model_name; older versions deck and model.
-        const res = await this.callFirst(mcp, serverName, "add_note", [
-          { deck_name: deckName, model_name: modelName, fields, tags: n.tags || [] },
-          { deck: deckName, model: modelName, fields, tags: n.tags || [] },
-        ]);
+        let res;
+        try {
+          res = await this.callFirst(mcp, serverName, "add_note", [
+            { deck_name: deckName, model_name: modelName, fields, tags: n.tags || [] },
+            { deck: deckName, model: modelName, fields, tags: n.tags || [] },
+          ]);
+        } catch (err) {
+          if (!/duplicate/i.test(String((err && err.message) || ""))) throw err;
+          // Anki already has this note (an earlier sync added it but its id
+          // never came back): link to it rather than add it twice.
+          const first = (model && model.fields && model.fields[0]) || "Front";
+          const nids = await this.findNoteIds(mcp, serverName, deckName, first, fields[first]);
+          if (nids.length === 1) res = { note_id: nids[0] };
+          else { dupSkipped++; continue; }
+        }
         const nid = Number((res && (res.note_id || res.noteId || res.id)) || 0);
         if (nid) {
           notePushRes.notes[String(n.id)] = { nid, cards: {} };
@@ -962,7 +991,8 @@ export const OSRAnkiMCP = {
       (changes.models || []).filter((m) => S.models[m.key] && S.models[m.key].mdirty).length +
       (changes.notesDelete || []).length + (changes.decksDelete || []).length + (changes.cardsDelete || []).length +
       (changes.modelsDelete || []).length;
-    summary.fieldsNote = missingFieldsNote(missingByModel, "");
+    summary.fieldsNote = [missingFieldsNote(missingByModel, ""),
+      dupSkipped ? dupSkipped + " note" + (dupSkipped === 1 ? " is" : "s are") + " already in Anki but couldn\u2019t be matched, so " + (dupSkipped === 1 ? "it was" : "they were") + " left out" : ""].filter(Boolean).join(" \u00b7 ");
     app.sync.applyPush({ notesNew: [], notesEdit: sentEdits, cards: [] }, notePushRes);
     col.touch();
 
