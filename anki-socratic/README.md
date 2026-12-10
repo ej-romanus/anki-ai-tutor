@@ -285,7 +285,19 @@ open again.
   stability, difficulty, retrievability, hour of day). The home screen
   shows today's goal (reviews a day, set in Settings), your streak and
   minutes studied. The streak counts any day you study, separately from
-  the goal, so a short day keeps it; **Import** (tab-separated or CSV text, and this app's
+  the goal, so a short day keeps it. Stats also covers study sessions,
+  study time a day, days of the week, retention by week, cards maturing,
+  answer times, how new cards are going, the workload ahead, the cards you
+  keep forgetting, time per topic and how often you take the tutor's
+  suggested rating;
+- **Profile**: your name and photo at the top of the sidebar, with a level
+  that grows with your reviews, your study life in numbers, and milestones;
+- **Appearance**: Onigiri-style colours for every part of the app (accent,
+  backgrounds, sidebar, text, borders, deck counts, answer buttons, charts,
+  the active-cards ring), separately for light and dark, with ready-made
+  themes, a wallpaper behind your decks with see-through sidebar, deck list
+  and widgets, the font, card width and card text size; copy a theme to
+  share it. Changes show at once; **Import** (tab-separated or CSV text, and this app's
   backups), and **Export** and **Backup**, saved as files.
 - **Export to Anki without the Mac**: Export ▸ "Anki deck package" builds a
   real `.apkg` in the app (note types, decks, presets, cards with their

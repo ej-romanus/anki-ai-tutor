@@ -18,7 +18,41 @@
   function color(v, fb) { return typeof v === "string" && HEX.test(v.trim()) ? v.trim() : fb; }
 
   // The user's Onigiri settings (from Anki when linked) or Onigiri's defaults.
-  function cfg(oni) {
+  // Answer-button colours of the Things reviewer, per mode.
+  var EASE_DEF = { light: { again: "#c95a4b", hard: "#c69142", good: "#4a8f6b", easy: "#3f7fb2" }, dark: { again: "#e07466", hard: "#d4a35d", good: "#79b69b", easy: "#6fa9d8" } };
+  var FONTS = {
+    poppins: '"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+    system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+    rounded: 'ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", -apple-system, BlinkMacSystemFont, sans-serif',
+    serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace'
+  };
+  // Onigiri's colours (from Anki) with the user's own look on top.
+  function cfg(oni, look, image) {
+    var c = baseCfg(oni);
+    look = look || {};
+    c.ease = {}; c.side = {};
+    ["light", "dark"].forEach(function (m) {
+      var L = look[m] || {}, p = {};
+      for (var k in c[m]) p[k] = c[m][k];
+      for (var n in MAP) if (color(L[n])) p[MAP[n]] = L[n];
+      c[m] = p;
+      c.side[m] = color(L.sidebar) || "";
+      c.ease[m] = {};
+      ["again", "hard", "good", "easy"].forEach(function (e) { if (color(L[e])) c.ease[m][e] = L[e]; });
+    });
+    if (look.active) { var a = {}; for (var k in c.active) a[k] = c.active[k]; for (k in look.active) if (color(look.active[k])) a[k] = look.active[k]; c.active = a; }
+    if (color(look.heatmap)) c.heatmapColor = look.heatmap;
+    if (color(look.weekly)) c.weekly = look.weekly;
+    if (color(look.progress)) c.progress = look.progress;
+    if (look.cardWidth) c.cardWidth = look.cardWidth;
+    if (look.fontSize) c.fontSize = look.fontSize;
+    c.font = FONTS[look.font] ? look.font : "";
+    c.surfaces = look.surfaces || {};
+    c.image = typeof image === "string" && /^data:image\//.test(image) ? image : "";
+    return c;
+  }
+  function baseCfg(oni) {
     oni = oni || {};
     var tt = oni.things_theme || {}, colors = oni.colors || {};
     var c = {
@@ -69,8 +103,13 @@
       decl.push("--rf-" + mode + "-weekly-reviews-color:" + color(c.weekly, acc) + ";");
       decl.push("--rf-" + mode + "-progress-color:" + color(c.progress, acc) + ";");
     });
-    ["sidebar", "decks", "widgets"].forEach(function (s) { decl.push("--rf-" + s + "-opacity:100%;--rf-" + s + "-blur:0px;"); });
-    decl.push("--rf-background-image:none;");
+    var sf = c.surfaces || {};
+    ["sidebar", "decks", "widgets"].forEach(function (s) {
+      var o = sf[s] || {}, op = c.image && o.opacity != null ? Math.max(0, Math.min(100, +o.opacity)) : 100, bl = c.image && o.blur != null ? Math.max(0, Math.min(40, +o.blur)) : 0;
+      decl.push("--rf-" + s + "-opacity:" + op + "%;--rf-" + s + "-blur:" + bl + "px;");
+    });
+    decl.push("--rf-background-image:" + (c.image ? 'url("' + c.image + '")' : "none") + ";");
+    ["light", "dark"].forEach(function (m) { if (c.side && c.side[m]) decl.push("--rf-sidebar-" + m + "-bg:" + c.side[m] + ";"); });
     var dark = accentMode === "dark";
     var accent = color((dark ? c.dark : c.light)["--accent-color"], "#0077c8");
     var widths = { narrow: "640px", medium: "780px", wide: "920px", full: "100%" };
@@ -82,7 +121,13 @@
     var l = shades(color(c.heatmapColor, color(c.light["--accent-color"], "#0077c8")), [246, 243, 236]);
     function lv(s) { return "--rf-hm-l1:" + s[0] + "!important;--rf-hm-l2:" + s[1] + "!important;--rf-hm-l3:" + s[2] + "!important;--rf-hm-l4:" + s[3] + "!important;"; }
     void hm;
-    return "html:not(.osr-ready) body{opacity:0}html.osr-ready body{transition:opacity .2s ease-out}" +
+    // the user's answer-button colours and font beat the stylesheets' own
+    function ez(m) { var e = (c.ease || {})[m] || {}, o = ""; for (var k in e) o += "--rf-" + k + ":" + e[k] + "!important;"; return o; }
+    var eDark = ez("dark"), eLight = ez("light"), extra = "";
+    if (eDark) extra += ':root,:root[data-rf-theme="dark"],:root.night-mode{' + eDark + "}" + '@media (prefers-color-scheme:dark){:root:not([data-rf-theme="light"]){' + eDark + "}}";
+    if (eLight) extra += ':root[data-rf-theme="light"]{' + eLight + "}" + '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + eLight + "}}";
+    if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important}";
+    return "html:not(.osr-ready) body{opacity:0}html.osr-ready body{transition:opacity .2s ease-out}" + extra +
       ":root,.night-mode,body{--rf-accent:" + accent + ";" + decl.join("") + "}" +
       ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
       ':root[data-rf-theme="light"]{' + lv(l) + "}" +
@@ -225,17 +270,17 @@
   // each script list into one file (build.mjs); the sources load as listed.
   var ASSETS = {
     home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js"] },
+      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js"] },
+      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js", "js/tabsx.js"] },
+      js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js", "js/tabsx.js", "js/look.js"] },
     congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js"] }
+      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js"] }
   };
   function home(col, c, theme) {
     return {
-      page: "home", theme: theme, style: style(c, theme), css: ASSETS.home.css, js: ASSETS.home.js,
+      page: "home", theme: theme, bg: c.image ? "image" : "", style: style(c, theme), css: ASSETS.home.css, js: ASSETS.home.js,
       globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
       bodyClass: "deckbrowser",
       body: '<center class="ba-home ba-multi"><table id="decktree" cellspacing="0" cellpadding="3"></table>' + practice(col, c) + "</center>"
@@ -273,7 +318,7 @@
     });
     var name = ((col.deck[did] || {}).name || "this deck").split("::").pop();
     return {
-      page: "congrats", theme: theme, style: style(c, theme), css: ASSETS.congrats.css, js: ASSETS.congrats.js,
+      page: "congrats", theme: theme, bg: c.image ? "image" : "", style: style(c, theme), css: ASSETS.congrats.css, js: ASSETS.congrats.js,
       globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baStandingData: standing(col, c), __baDeckTree: tree, __baTasksData: col.d.tasks,
         __baCongratsData: { deckId: did, deckName: name, thisDeck: st.thisDeck, todayTotal: col.revToday().n, timeSec: Math.round(st.timeSec), breakdown: st.breakdown, otherDecks: others } },
       bodyClass: "osr-congrats",
@@ -284,5 +329,5 @@
   // What the home page loads, fetched while the collection is still opening.
   var WARM = { page: "home", css: ASSETS.home.css, js: ["oni/localization.js"].concat(ASSETS.home.js),
     fonts: [O + "fonts/poppins/Poppins-Regular.woff2", O + "fonts/poppins/Poppins-Bold.woff2", O + "fonts/poppins/Poppins-Medium.woff2"] };
-  G.OSRPages = { warm: WARM, assets: ASSETS, cfg: cfg, home: home, tab: tab, reviewer: reviewer, congrats: congrats, deckTree: deckTree, standing: standing, style: style };
+  G.OSRPages = { warm: WARM, assets: ASSETS, cfg: cfg, DEF: DEF, MAP: MAP, EASE_DEF: EASE_DEF, FONTS: FONTS, home: home, tab: tab, reviewer: reviewer, congrats: congrats, deckTree: deckTree, standing: standing, style: style };
 })(window);

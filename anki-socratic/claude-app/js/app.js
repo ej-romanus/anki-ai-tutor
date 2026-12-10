@@ -184,7 +184,18 @@
     if (pref === "light" || pref === "dark") return pref;
     return t === "light" || t === "dark" ? t : null;
   }
-  app.cfg = function () { return Pg.cfg(app.settings().useOnigiri === false ? null : app.settings().onigiri); };
+  app.cfg = function () { var s = app.settings(); return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, s.look, Store.image("wallpaper")); };
+  app.theme = theme;
+  app.image = function (n) { return Store.image(n); };
+  app.setImage = function (n, data) { Store.setImage(n, data); };
+  // Put a changed look on the screen now, without reloading it.
+  app.applyLook = function () {
+    var w = app.win; if (!w || !w.document) return;
+    var c = app.cfg(), th = theme(), d = w.document.documentElement, st = w.document.getElementById("osr-look");
+    if (st) st.textContent = Pg.style(c, th);
+    if (th) d.dataset.rfTheme = th; else delete d.dataset.rfTheme;
+    if (c.image && (app.page === "home" || app.page === "congrats")) d.dataset.rfBackground = "image"; else delete d.dataset.rfBackground;
+  };
   app.go = function (page, args) {
     if (!app.mounts) T("open " + page);
     if (!app.col) return;
@@ -316,7 +327,7 @@
   // ------------------------------------------------------------ commands
   // "#settings" is reserved by the claude.ai viewer, so that page uses "#preferences".
   var HASH = { settings: "preferences" };
-  var NAV = { decks: "home", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "notetypes" };
+  var NAV = { decks: "home", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "notetypes", profile: "profile", appearance: "appearance" };
   app.cmd = function (cmd, w) {
     var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
@@ -386,7 +397,7 @@
   app.cmdkSearch = function (seq, q, w) {
     var col = app.col, ql = q.toLowerCase().trim(), sections = [];
     var acts = [["decks", "Decks", "Go to your deck list", "home"], ["add", "Add cards", "Write a note or make cards with Claude", "add"], ["browse", "Browse", "Search and edit cards", "browse"],
-      ["stats", "Statistics", "Reviews, forecast and retention", "stats"], ["sync", "Sync with Anki", "Send reviews, get Anki's changes", "sync"], ["settings", "Settings", "Model, appearance, Anki link", "settings"],
+      ["stats", "Statistics", "Reviews, forecast and retention", "stats"], ["sync", "Sync with Anki", "Send reviews, get Anki's changes", "sync"], ["settings", "Settings", "Model, studying, Anki link", "settings"], ["profile", "Profile", "Your name, photo, level and milestones", "user"], ["appearance", "Appearance", "Colours, wallpaper and fonts", "palette"],
       ["import", "Import", "Text, CSV or a backup", "import"], ["undo", "Undo", "Undo the last answer", "undo"],
       ["filtered", "Create filtered deck", "Study cards from a search", "deck"], ["notetypes", "Note types", "Fields, card templates and styling", "settings"], ["checkdb", "Check database", "Find and fix problems", "settings"]];
     var items = acts.filter(function (a) { return !ql || (a[1] + " " + a[2]).toLowerCase().indexOf(ql) >= 0; }).slice(0, 6)

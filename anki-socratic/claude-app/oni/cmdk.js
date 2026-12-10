@@ -14,6 +14,12 @@
   // ICONS
   // ---------------------------------------------------------------- //
   var ICONS = {
+    user:
+      '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/>' +
+      '<path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+    palette:
+      '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.5-1.3-1.7-1.3-3 0-1 .8-2 2-2h2.3A4 4 0 0 0 21 10c0-4-4-7-9-7z"/>' +
+      '<circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg>',
     search:
       '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/>' +
       '<path d="M20 20l-4.3-4.3"/></svg>',
@@ -100,7 +106,6 @@
       '        <span class="ba-cmdk-kbd">↵</span> ' + window.onigiriText('select') +
       "      </span>" +
       "    </span>" +
-      '    <span class="ba-cmdk-foot-r">Anki Design</span>' +
       "  </div>" +
       "</div>";
 

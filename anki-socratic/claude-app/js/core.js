@@ -9,9 +9,19 @@
 
   // ---------------------------------------------------------------- time
   var C = { rollover: 4, now: function () { return Date.now(); } };
+  // The time-zone offset for each hour, kept: making a Date for every review
+  // was most of the cost of the stats and the home screen.
+  var tzCache = {}, tzN = 0, tzLastH = NaN, tzLastO = 0;
+  function tzOff(ms) {
+    var h = Math.floor(ms / 3600000);
+    if (h === tzLastH) return tzLastO;
+    var o = tzCache[h];
+    if (o === undefined) { if (++tzN > 60000) { tzCache = {}; tzN = 1; } o = tzCache[h] = new Date(ms).getTimezoneOffset(); }
+    tzLastH = h; tzLastO = o;
+    return o;
+  }
   function dayKey(ms) {
-    var d = new Date(ms);
-    return Math.floor((ms - d.getTimezoneOffset() * 60000 - C.rollover * 3600000) / 86400000);
+    return Math.floor((ms - tzOff(ms) * 60000 - C.rollover * 3600000) / 86400000);
   }
   function today() { return dayKey(C.now()); }
   function nowS() { return Math.floor(C.now() / 1000); }
@@ -1039,7 +1049,17 @@
   };
 
   // ------------------------------------------------------------ stats
+  // Reviews per study day. Kept until the review log, the day counts from
+  // Anki or the rollover hour change; callers only read it.
   P.reviewsByDay = function () {
+    var rl = this.d.revlog, dc = this.d.dayCounts || {};
+    var key = rl.length + ":" + (rl.length ? rl[rl.length - 1].id + ":" + rl[0].id : "") + ":" + C.rollover + ":" + Object.keys(dc).length;
+    if (this._rbd && this._rbd.key === key && this._rbd.dc === dc) return this._rbd.out;
+    var out = this._reviewsByDay();
+    this._rbd = { key: key, dc: dc, out: out };
+    return out;
+  };
+  P._reviewsByDay = function () {
     var out = {}, k;
     for (k in this.d.dayCounts) out[k] = this.d.dayCounts[k];
     // the local revlog wins for days it covers

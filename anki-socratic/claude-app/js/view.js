@@ -22,6 +22,7 @@
     for (var k in spec.globals) W[k] = spec.globals[k];
     if (spec.theme) d.dataset.rfTheme = spec.theme;
     if (spec.cardStyle === "native") d.dataset.rfCardstyle = "native";
+    if (spec.bg) d.dataset.rfBackground = spec.bg; else delete d.dataset.rfBackground;
     d.dataset.rfDensity = "comfortable";
     d.dataset.page = spec.page;
     D.body.className = spec.bodyClass || "";
@@ -41,7 +42,7 @@
     var bundle = host.bundle && host.bundle(spec.page);
     return bundle ? [bundle] : ["oni/localization.js"].concat(spec.js);
   }
-  function styleEl(D, text) { var st = D.createElement("style"); st.textContent = text; return st; }
+  function styleEl(D, text, id) { var st = D.createElement("style"); st.textContent = text; if (id) st.id = id; return st; }
   function linkEl(D, href) { var l = D.createElement("link"); l.rel = "stylesheet"; l.href = href; return l; }
 
   // ------------------------------------------------------------ in the host's page
@@ -92,7 +93,7 @@
       live.globals.forEach(function (k) { try { delete W[k]; } catch (e) { W[k] = undefined; } });
       d.className = first.htmlClass;
       if (first.htmlStyle == null) d.removeAttribute("style"); else d.setAttribute("style", first.htmlStyle);
-      ["rfTheme", "rfCardstyle", "rfDensity", "page"].forEach(function (k) { delete d.dataset[k]; });
+      ["rfTheme", "rfCardstyle", "rfDensity", "rfBackground", "page"].forEach(function (k) { delete d.dataset[k]; });
       D.body.removeAttribute("style");
       live = null;
     }
@@ -110,7 +111,7 @@
           if (hs) hs.textContent = hs.textContent.split("/* boot */")[1] || "";
         }
         // The next screen's styles load first, switched off, so nothing shows unstyled.
-        var head = [styleEl(D, spec.style)].concat(spec.css.map(function (h) { return linkEl(D, h); }));
+        var head = [styleEl(D, spec.style, "osr-look")].concat(spec.css.map(function (h) { return linkEl(D, h); }));
         var waiting = head.length - 1;
         head.forEach(function (n, i) {
           n.media = "not all";
@@ -161,7 +162,7 @@
   } else build(host.spec(W));
 
   function build(spec) {
-    D.head.appendChild(styleEl(D, spec.style));
+    D.head.appendChild(styleEl(D, spec.style, "osr-look"));
     spec.css.forEach(function (href) { D.head.appendChild(linkEl(D, href)); });
     function start() { fill(W, host, spec, scriptsFor(host, spec)); }
     if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", start);

@@ -15,8 +15,43 @@
   // Claude's storage hands back read-only (frozen) data; the collection is
   // edited in place, so work on a copy.
   function own(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
-  function lsGet() { try { var s = localStorage.getItem(LS); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
-  function lsPut(obj) { try { localStorage.setItem(LS, JSON.stringify(obj)); return true; } catch (e) { return false; } }
+  // The browser's own copy, for a fast start: the same documents as the
+  // account's, one storage key each, so a save rewrites only what changed
+  // (writing the whole collection after every answer made the app stutter).
+  var LP = LS + ":doc:", LIDX = LS + ":docs", lsKeys = null;
+  function lsIndex() {
+    if (lsKeys) return lsKeys;
+    try { var idx = JSON.parse(localStorage.getItem(LIDX) || "null"); if (idx && idx.keys) { lsKeys = {}; idx.keys.forEach(function (k) { lsKeys[k] = 1; }); } } catch (e) {}
+    return lsKeys;
+  }
+  function lsGet() {
+    try {
+      var idx = lsIndex();
+      if (idx) {
+        var map = {}, ok = true;
+        Object.keys(idx).forEach(function (k) { var v = localStorage.getItem(LP + k); if (v == null) ok = false; else map[k] = JSON.parse(v); });
+        var d = ok && map.meta ? assemble(map) : null;
+        if (d) return { d: d };
+      }
+      var s = localStorage.getItem(LS); return s ? JSON.parse(s) : null;
+    } catch (e) { return null; }
+  }
+  function lsWrite(out, full) {
+    try {
+      var keys = full ? {} : (lsIndex() || {});
+      Object.keys(out).forEach(function (k) {
+        var v = out[k];
+        if (v === null || (k.indexOf("n-") === 0 && !v.notes.length)) { localStorage.removeItem(LP + k); delete keys[k]; }
+        else { localStorage.setItem(LP + k, JSON.stringify(v)); keys[k] = 1; }
+      });
+      if (full && lsKeys) Object.keys(lsKeys).forEach(function (k) { if (!keys[k]) localStorage.removeItem(LP + k); });
+      lsKeys = keys;
+      localStorage.setItem(LIDX, JSON.stringify({ v: 1, keys: Object.keys(keys), at: Date.now() }));
+      localStorage.removeItem(LS);
+      return true;
+    } catch (e) { return false; }
+  }
+  function lsRemove(key) { try { localStorage.removeItem(LP + key); if (lsKeys && lsKeys[key]) { delete lsKeys[key]; localStorage.setItem(LIDX, JSON.stringify({ v: 1, keys: Object.keys(lsKeys), at: Date.now() })); } } catch (e) {} }
 
   function month(id) { var d = new Date(id); return d.getFullYear() * 100 + d.getMonth() + 1; }
   function packRev(r) { return [r.id, r.cid, r.ease, r.ivl, r.lastIvl || 0, r.time || 0, r.type || 0, r.local ? 1 : 0, r.notFirst ? 1 : 0]; }
@@ -84,6 +119,29 @@
     col.d.conf.fillChunk = max;
   }
 
+  // Pictures for the look (wallpaper, profile photo): kept out of the
+  // collection record, so saving a review never rewrites them.
+  var IMG = {};
+  function imgKey(n) { return LS + ":img:" + n; }
+  function image(name) {
+    if (name in IMG) return IMG[name];
+    try { IMG[name] = localStorage.getItem(imgKey(name)) || ""; } catch (e) { IMG[name] = ""; }
+    return IMG[name];
+  }
+  function setImage(name, data) {
+    IMG[name] = data || "";
+    try { if (data) localStorage.setItem(imgKey(name), data); else localStorage.removeItem(imgKey(name)); } catch (e) {}
+    if (S.mode === "db" && S.db) write("x-" + name, data ? { data: data } : null);
+  }
+  function takeImages(map) {
+    Object.keys(map || {}).forEach(function (k) {
+      if (k.indexOf("x-") !== 0) return;
+      var n = k.slice(2), v = map[k] && map[k].data;
+      if (typeof v !== "string") return;
+      IMG[n] = v; try { localStorage.setItem(imgKey(n), v); } catch (e) {}
+    });
+  }
+
   // Load the collection: the browser copy first (fast), then the account's.
   // onSlow runs once if the account hasn't answered after a few seconds, so the
   // app can open anyway; the account's answer is still taken if it comes later.
@@ -110,6 +168,7 @@
             if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return finish("db", "unknown");
             var map = {};
             snap.docs.forEach(function (doc) { map[doc.id] = own(doc.data()); });
+            takeImages(map);
             finish("db", map.meta ? assemble(map) : "empty", map);
           });
         });
@@ -139,13 +198,13 @@
   }
   // Save what changed, a moment after the last change.
   function save(col, now) {
-    clearTimeout(S.timer);
-    S.timer = setTimeout(function () { flush(col); }, now ? 0 : 900);
+    clearTimeout(S.timer); S.col = col;
+    S.timer = setTimeout(function () { S.timer = null; flush(col); }, now ? 0 : 900);
   }
   function flush(col) {
     var dirty = col.dirty;
     if (!dirty.meta && !Object.keys(dirty.notes).length && !dirty.revlog && !dirty.sources) return;
-    rechunk(col);
+    if (Object.keys(dirty.notes).length || col.d.conf.fillChunk == null) rechunk(col);
     var only = { meta: dirty.meta, notes: Object.keys(dirty.notes).length ? dirty.notes : null, revlog: dirty.revlog, months: null, sources: dirty.sources || null };
     if (dirty.revlog) {
       only.months = {};
@@ -153,23 +212,28 @@
       if (!Object.keys(m).length) { var t = Date.now(); m[month(t)] = 1; m[month(t - 40 * 864e5)] = 1; }
       only.months = dirty.allMonths ? null : m;
     }
-    var out = docs(col, only);
+    var full = !!dirty.full, out = docs(col, full ? null : only);
     col.dirty = { notes: {}, meta: false, revlog: false };
-    S.localOk = lsPut({ d: col.d, at: Date.now() });
+    // the first time, the browser copy needs every document
+    S.localOk = lsIndex() || full ? lsWrite(out, full) : lsWrite(docs(col), true);
     if (S.mode !== "db" || !S.db) { S.onStatus(); return; }
     Object.keys(out).forEach(function (k) {
       if (k.indexOf("n-") === 0 && !out[k].notes.length) write(k, null);
       else write(k, out[k]);
     });
   }
+  // Save straight away if the page is closing with a save still waiting.
+  function flushPending() { if (S.timer && S.col) { clearTimeout(S.timer); S.timer = null; flush(S.col); } }
+  G.addEventListener && G.addEventListener("pagehide", flushPending);
+  G.document && G.document.addEventListener("visibilitychange", function () { if (G.document.visibilityState === "hidden") flushPending(); });
   function saveAll(col) {
-    col.dirty = { notes: {}, meta: true, revlog: true, allMonths: true, sources: null };
+    col.dirty = { notes: {}, meta: true, revlog: true, allMonths: true, sources: null, full: true };
     col.d.notes.forEach(function (n) { col.dirty.notes[n.k || 0] = 1; });
     flush(col);
   }
-  function remove(key) { if (S.mode === "db" && S.db) write(key, null); }
+  function remove(key) { lsRemove(key); if (S.mode === "db" && S.db) write(key, null); }
   function pending() { return Object.keys(S.writing).some(function (k) { return S.writing[k]; }); }
 
   G.OSRStore = { S: S, load: load, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
-    remove: remove, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
+    remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
 })(window);
