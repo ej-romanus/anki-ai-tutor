@@ -110,6 +110,7 @@
         });
       }
       if (!shown) { setCol(sampleCol()); app.go("home"); }
+      if (r.mode === "unread") toastSoon(UNREAD);
     }).then(function () {
       return applyInbox(loaded && loaded.map);
     }).then(function () {
@@ -134,6 +135,37 @@
       if (m && bt && !bt.hidden) m.textContent = "Your decks couldn't be opened. Nothing was changed. Close the app and open it again; if this keeps happening, the details are below.";
     });
   };
+  // The account answered but its decks couldn't be read: nothing is saved to it
+  // (what's open may be the example decks or an old browser copy) until a retry
+  // has read it. The decks list shows this with a Retry button.
+  var UNREAD = "Couldn't load your account. Changes stay on this device until it loads.";
+  app.accountUnread = function () { return Store.S.mode === "unread"; };
+  app.retryAccount = function (quiet) {
+    if (!app.accountUnread()) return Promise.resolve(false);
+    if (!quiet) app.toast("Loading your account…", "progress");
+    return Store.retry().then(function (r) {
+      if (!app.accountUnread()) return false;
+      var was = app.mounts || 0;
+      if (r.data && typeof r.data === "object") {
+        setCol(new K.Col(r.data)); Store.allow(); app.go("home");
+        toastSoon("Your collection has loaded from your Claude account.", was);
+        return applyInbox(r.map).then(function () { return true; });
+      }
+      if (r.data === "empty") {
+        // Really empty: nothing there to overwrite, so what's open here goes up.
+        return Store.legacy().then(function (old) {
+          if (old) { setCol(migrate(old)); Store.allow(); Store.saveAll(app.col); app.go("home"); toastSoon("Your decks from the earlier version are here, now scheduled with FSRS.", was); return true; }
+          Store.allow();
+          if (!app.col.d.sample) Store.saveAll(app.col);
+          app.toast("Your account is connected; changes are saved to it now.");
+          return true;
+        });
+      }
+      if (!quiet) app.toast("Still couldn't load your account. Changes stay on this device; try again in a moment.", "error");
+      return false;
+    });
+  };
+  G.addEventListener("online", function () { if (app.accountUnread()) app.retryAccount(true); });
   // A toast lives in the page, so wait for the page that's opening.
   // Pass app.mounts to wait for the screen after the one showing now.
   function toastSoon(msg, after) {
@@ -172,6 +204,7 @@
   app.storageNote = function () {
     var S = Store.S;
     if (S.mode === "pending") return "Connecting to your Claude account…";
+    if (S.mode === "unread") return "Couldn't load your account, so changes stay on this device until it loads";
     if (S.error) return "Couldn't save to your account: " + S.error;
     if (S.mode === "db") return "Saved to your account";
     return S.localOk === false ? "Not saved: this browser's storage is full" : "Saved in this browser only";
