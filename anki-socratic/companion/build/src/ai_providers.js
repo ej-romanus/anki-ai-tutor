@@ -2,6 +2,8 @@
 // Tracks which providers the user has set up (greying out the rest), prompts for setup
 // on first use in Settings or in the flashcard Tutor, and embeds Socratic Bridge downloads.
 
+import { bridgeFetch, pairBridge, forgetBridge, getBridgeToken } from "./bridge_auth.js";
+
 export const PROVIDERS = [
   { id: "claude", label: "Claude", effortLabel: "Thinking effort", cliHint: "Claude Code CLI (claude) or Antigravity (agy)" },
   { id: "gemini", label: "Gemini", effortLabel: "Thinking effort", cliHint: "Gemini CLI (gemini) or Antigravity (agy)" },
@@ -164,7 +166,7 @@ export function extractJsonReply(rawText) {
   throw { message: "Couldn't read JSON from the AI's reply. Try again." };
 }
 
-function fetchWithTimeout(url, init, timeoutMs, externalSignal) {
+function fetchWithTimeout(url, init, timeoutMs, externalSignal, authOpts) {
   const ac = new AbortController();
   const onExt = () => ac.abort();
   if (externalSignal) {
@@ -172,7 +174,7 @@ function fetchWithTimeout(url, init, timeoutMs, externalSignal) {
     else externalSignal.addEventListener("abort", onExt, { once: true });
   }
   const timer = timeoutMs ? setTimeout(() => ac.abort(), timeoutMs) : null;
-  return fetch(url, Object.assign({}, init || {}, { signal: ac.signal })).finally(() => {
+  return bridgeFetch(url, Object.assign({}, init || {}, { signal: ac.signal }), authOpts).finally(() => {
     if (timer) clearTimeout(timer);
     if (externalSignal) externalSignal.removeEventListener("abort", onExt);
   });
@@ -181,7 +183,8 @@ function fetchWithTimeout(url, init, timeoutMs, externalSignal) {
 export async function checkBridgeHealth(bridgeUrl, opts) {
   const base = (bridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
   const suffix = opts && opts.refresh ? "?refresh=1" : "";
-  const resp = await fetchWithTimeout(base + "/api/ai/health" + suffix, { method: "GET" }, 4500);
+  // Background checks don't re-prompt for a pairing code once the user has cancelled one.
+  const resp = await fetchWithTimeout(base + "/api/ai/health" + suffix, { method: "GET" }, 4500, null, { interactive: false });
   if (!resp.ok) throw new Error("Bridge HTTP " + resp.status);
   return await resp.json();
 }
@@ -331,5 +334,8 @@ globalThis.OSRAI = {
   extractJsonReply,
   checkBridgeHealth,
   askViaBridge,
+  pairBridge,
+  forgetBridge,
+  isBridgePaired: (url) => !!getBridgeToken(url || defaultBridgeUrl()),
   install: installAIProviders,
 };

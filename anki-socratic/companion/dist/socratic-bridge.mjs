@@ -2,7 +2,20 @@
 // Socratic Review — Cross-Platform (macOS + Windows) Companion Bridge for Desktop & iOS
 // Runs Claude, Gemini, and ChatGPT in the background via your existing signed-in CLIs
 // (zero API keys / zero API billing) with per-provider effort levels, serves Socratic Review.html
-// over localhost + Wi-Fi LAN (+ Tailscale for iOS anywhere), and proxies AnkiConnect.
+// over localhost (+ Wi-Fi LAN / Tailscale when started with --lan), and proxies AnkiConnect.
+//
+// Security model:
+//  - Listens on 127.0.0.1 unless started with --lan (or OSR_HOST=0.0.0.0).
+//  - Every /api/* call except the pairing exchange needs a device token (X-OSR-Token header).
+//    A device gets its token once, by trading a one-time pairing code printed in this terminal.
+//    Codes expire after 10 minutes, work once, and die after 5 wrong guesses.
+//  - Requests from file:// pages (Origin "null") or unknown sites are refused.
+//  - Only the AnkiConnect actions Socratic Review needs are forwarded.
+//
+// Flags: --lan          listen on all interfaces (phone on Wi-Fi / Tailscale)
+//        --unpair-all   forget every paired device
+// A new pairing code is printed at every start; a paired device can also ask for one
+// (POST /api/pair/new) to pair a phone.
 
 import http from "http";
 import fs from "fs";
@@ -15,8 +28,13 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_WIN = process.platform === "win32";
+const ARGV = new Set(process.argv.slice(2));
 const PORT = Number(process.env.OSR_PORT || 18765);
-const HOST = process.env.OSR_HOST || "0.0.0.0";
+// Localhost only unless you opt in to Wi-Fi / Tailscale access with --lan or OSR_HOST=0.0.0.0.
+const HOST = process.env.OSR_HOST || (ARGV.has("--lan") ? "0.0.0.0" : "127.0.0.1");
+const STATE_DIR = process.env.OSR_STATE_DIR || path.join(os.homedir(), ".socratic-bridge");
+const STATE_FILE = path.join(STATE_DIR, "devices.json");
+const ANKICONNECT_KEY = process.env.ANKICONNECT_KEY || "";
 const STANDALONE_HTML = path.join(__dirname, "Socratic Review.html");
 const APP_DIR = path.resolve(__dirname, "../socratic-review-app");
 const ANKICONNECT_URL = process.env.ANKICONNECT_URL || "http://127.0.0.1:8765";
@@ -386,6 +404,12 @@ async function askProvider({ provider, model, effort, prompt }, signal) {
   const m = String(model || "auto").trim();
   const eff = String(effort || "medium").toLowerCase();
   const textPrompt = String(prompt || "");
+  // Model names reach the CLI's argv, and through cmd.exe on Windows for .cmd shims.
+  if (!/^[A-Za-z0-9._:\/-]{1,80}$/.test(m)) {
+    const err = new Error("Invalid model name.");
+    err.statusCode = 400;
+    throw err;
+  }
   if (!textPrompt.trim()) {
     const err = new Error("Empty prompt.");
     err.statusCode = 400;
@@ -493,17 +517,199 @@ function readBody(req) {
   });
 }
 
-// Allow localhost, private LAN, Tailscale IPs, *.ts.net, and file:// ("null") origins
-const ALLOWED_ORIGIN_RE = /^(null|https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[a-z0-9.-]+\.ts\.net)(:\d+)?)$/i;
+// ---------------------------------------------------------------------------
+// Origins and hosts
+// ---------------------------------------------------------------------------
+
+// Localhost, private LAN, Tailscale IPs and *.ts.net. Not "null": file:// pages, sandboxed
+// iframes and some redirects all send Origin "null", so it says nothing about who is calling.
+const HOST_PART = "(localhost|127\\.0\\.0\\.1|\\[::1\\]|10\\.\\d+\\.\\d+\\.\\d+|192\\.168\\.\\d+\\.\\d+|172\\.(1[6-9]|2\\d|3[01])\\.\\d+\\.\\d+|100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.\\d+\\.\\d+|[a-z0-9-]+(\\.[a-z0-9-]+)*\\.ts\\.net|[a-z0-9-]+\\.local)";
+const ALLOWED_ORIGIN_RE = new RegExp("^https?:\\/\\/" + HOST_PART + "(:\\d+)?$", "i");
+// The Host header must name this machine the same way, which stops DNS-rebinding pages.
+const ALLOWED_HOST_RE = new RegExp("^" + HOST_PART + "(:\\d+)?$", "i");
+
+function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true; // non-browser clients (curl) and same-origin GETs
+  return ALLOWED_ORIGIN_RE.test(String(origin));
+}
+
+function hostAllowed(req) {
+  return ALLOWED_HOST_RE.test(String(req.headers.host || ""));
+}
 
 function setCors(req, res) {
   const origin = req.headers.origin;
   if (origin && ALLOWED_ORIGIN_RE.test(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin, Accept-Encoding");
   }
+  res.setHeader("Vary", "Origin, Accept-Encoding");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-OSR-Token");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+}
+
+function sendJson(res, code, obj, extra) {
+  res.writeHead(code, Object.assign({ "Content-Type": "application/json", "Cache-Control": "no-store" }, extra || {}));
+  res.end(JSON.stringify(obj));
+}
+
+// ---------------------------------------------------------------------------
+// Pairing: one-time codes traded for per-device tokens
+// ---------------------------------------------------------------------------
+
+const PAIR_CODE_TTL_MS = 10 * 60 * 1000;
+const PAIR_MAX_FAILURES = 5;
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
+
+const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
+
+function loadDevices() {
+  try {
+    const st = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    if (st && Array.isArray(st.devices)) return st.devices.filter((d) => d && typeof d.hash === "string");
+  } catch {}
+  return [];
+}
+
+function saveDevices(devices) {
+  fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
+  const tmp = STATE_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify({ devices }, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, STATE_FILE);
+  try { fs.chmodSync(STATE_FILE, 0o600); } catch {}
+}
+
+let devices = loadDevices();
+let pairing = null; // { hash, expires, failures }
+
+function newPairingCode() {
+  let code = "";
+  const bytes = crypto.randomBytes(8);
+  for (const b of bytes) code += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  pairing = { hash: sha256(code), expires: Date.now() + PAIR_CODE_TTL_MS, failures: 0 };
+  return code.slice(0, 4) + "-" + code.slice(4);
+}
+
+function normCode(c) {
+  return String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function safeEqualHex(a, b) {
+  const x = Buffer.from(String(a), "hex");
+  const y = Buffer.from(String(b), "hex");
+  return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y);
+}
+
+// Returns a new device token, or throws with statusCode set.
+function redeemPairingCode(code, label) {
+  const fail = (msg, status) => {
+    const err = new Error(msg);
+    err.statusCode = status;
+    throw err;
+  };
+  if (!pairing || Date.now() > pairing.expires) {
+    pairing = null;
+    fail("No pairing code is active. Restart the bridge for a new one.", 410);
+  }
+  if (!safeEqualHex(sha256(normCode(code)), pairing.hash)) {
+    pairing.failures++;
+    if (pairing.failures >= PAIR_MAX_FAILURES) {
+      pairing = null;
+      console.log("  Pairing code cancelled after " + PAIR_MAX_FAILURES + " wrong tries. Restart the bridge for a new one.");
+    }
+    fail("That pairing code is wrong.", 403);
+  }
+  pairing = null; // one use only
+  const token = crypto.randomBytes(32).toString("base64url");
+  const cleanLabel = String(label || "device").replace(/[^\w .()'-]/g, "").slice(0, 60) || "device";
+  devices.push({ hash: sha256(token), label: cleanLabel, created: new Date().toISOString() });
+  saveDevices(devices);
+  console.log(`  Paired: ${cleanLabel}`);
+  return token;
+}
+
+function tokenFrom(req) {
+  const h = req.headers["x-osr-token"];
+  if (typeof h === "string" && h) return h;
+  const auth = String(req.headers.authorization || "");
+  const m = /^Bearer\s+(\S+)$/i.exec(auth);
+  return m ? m[1] : "";
+}
+
+function isAuthorized(req) {
+  const t = tokenFrom(req);
+  if (!t || t.length < 20) return false;
+  const h = sha256(t);
+  let ok = false;
+  for (const d of devices) if (safeEqualHex(h, d.hash)) ok = true;
+  return ok;
+}
+
+// ---------------------------------------------------------------------------
+// AnkiConnect allowlist: only what Socratic Review's sync uses
+// ---------------------------------------------------------------------------
+
+const MEDIA_NAME_RE = /^[^\\/:*?"<>|\x00-\x1f]{1,120}$/;
+const isPlainObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const noFetchFields = (note) =>
+  !["picture", "audio", "video"].some((k) => note[k] !== undefined);
+
+const ANKI_ACTIONS = {
+  version: () => true,
+  deckNames: () => true,
+  deckNamesAndIds: () => true,
+  modelNames: () => true,
+  modelNamesAndIds: () => true,
+  modelFieldNames: () => true,
+  modelTemplates: () => true,
+  modelStyling: () => true,
+  findCards: () => true,
+  cardsInfo: () => true,
+  notesInfo: () => true,
+  createDeck: () => true,
+  createModel: () => true,
+  addNote: (p) => isPlainObj(p.note) && noFetchFields(p.note),
+  updateNoteFields: (p) => isPlainObj(p.note) && noFetchFields(p.note),
+  updateNoteTags: () => true,
+  addTags: () => true,
+  suspend: () => true,
+  unsuspend: () => true,
+  deleteNotes: () => true,
+  // Data only: AnkiConnect's "path" would copy any local file into Anki, and "url" makes Anki fetch for you.
+  storeMediaFile: (p) =>
+    typeof p.filename === "string" &&
+    MEDIA_NAME_RE.test(p.filename) &&
+    !/^\.+$/.test(p.filename) &&
+    typeof p.data === "string" &&
+    p.path === undefined &&
+    p.url === undefined,
+  sync: () => true,
+};
+
+// Returns the request body to forward, or throws with statusCode set.
+function vetAnkiRequest(raw) {
+  const fail = (msg) => {
+    const err = new Error(msg);
+    err.statusCode = 403;
+    throw err;
+  };
+  let body;
+  try {
+    body = JSON.parse(raw || "");
+  } catch {
+    fail("Invalid JSON.");
+  }
+  if (!isPlainObj(body) || typeof body.action !== "string") fail("Missing action.");
+  const check = Object.prototype.hasOwnProperty.call(ANKI_ACTIONS, body.action) ? ANKI_ACTIONS[body.action] : null;
+  if (!check) fail(`AnkiConnect action "${body.action}" is not allowed through the bridge.`);
+  const params = body.params === undefined ? {} : body.params;
+  if (!isPlainObj(params)) fail("params must be an object.");
+  if (!check(params)) fail(`Those ${body.action} parameters are not allowed through the bridge.`);
+  const out = { action: body.action, version: 6, params };
+  if (ANKICONNECT_KEY) out.key = ANKICONNECT_KEY;
+  return JSON.stringify(out);
 }
 
 // Cached + pre-compressed static HTML (huge speedup for iPhone over 5G/Tailscale + 304 Not Modified)
@@ -530,6 +736,14 @@ const MAX_CONCURRENT_ASK = 4;
 
 const server = http.createServer(async (req, res) => {
   setCors(req, res);
+  if (!hostAllowed(req)) {
+    sendJson(res, 421, { error: "Unknown host name." });
+    return;
+  }
+  if (!originAllowed(req)) {
+    sendJson(res, 403, { error: "Requests from this page are not allowed. Open Socratic Review from the bridge's own address." });
+    return;
+  }
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();
@@ -538,6 +752,36 @@ const server = http.createServer(async (req, res) => {
 
   const parsedUrl = new URL(req.url || "/", "http://127.0.0.1");
   const url = parsedUrl.pathname;
+
+  if (url.startsWith("/api/")) {
+    if (req.method === "POST" && !/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) {
+      sendJson(res, 415, { error: "Send JSON (Content-Type: application/json)." });
+      return;
+    }
+
+    if (url === "/api/pair" && req.method === "POST") {
+      try {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const token = redeemPairingCode(body && body.code, body && body.label);
+        sendJson(res, 200, { ok: true, token });
+      } catch (err) {
+        sendJson(res, (err && err.statusCode) || 400, { error: (err && err.statusCode && err.message) || "Invalid request." });
+      }
+      return;
+    }
+
+    // Unpaired callers learn only that a bridge is here and wants pairing (the app's cue to ask for the code).
+    if (!isAuthorized(req)) {
+      sendJson(res, 401, { error: "This device isn't paired with the Socratic Review bridge. Enter the pairing code shown in the bridge's window.", pairing: "required" });
+      return;
+    }
+
+    if (url === "/api/pair/new" && req.method === "POST") {
+      // A paired device (e.g. the desktop) can mint a code to pair a phone.
+      sendJson(res, 200, { ok: true, code: newPairingCode(), expiresInSec: PAIR_CODE_TTL_MS / 1000 });
+      return;
+    }
+  }
 
   if (url === "/api/ai/health") {
     const refresh = parsedUrl.searchParams.get("refresh") === "1";
@@ -548,6 +792,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     res.end(JSON.stringify({
       ok: true,
+      paired: true,
       platform: process.platform,
       lanUrl: `http://${lanIp}:${PORT}`,
       tailscaleUrl: tsHttps || (tsIp ? `http://${tsIp}:${PORT}` : null),
@@ -600,12 +845,18 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url === "/api/ankiconnect" && req.method === "POST") {
+    let vetted;
     try {
-      const raw = await readBody(req);
+      vetted = vetAnkiRequest(await readBody(req));
+    } catch (err) {
+      sendJson(res, (err && err.statusCode) || 400, { result: null, error: (err && err.message) || "Bad request" });
+      return;
+    }
+    try {
       const acRes = await fetch(ANKICONNECT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: raw,
+        body: vetted,
         signal: AbortSignal.timeout(20000),
       });
       const text = await acRes.text();
@@ -676,6 +927,13 @@ const server = http.createServer(async (req, res) => {
   res.end("Not found");
 });
 
+if (ARGV.has("--unpair-all")) {
+  devices = [];
+  saveDevices(devices);
+  console.log("Forgot every paired device. Start the bridge again to pair.");
+  process.exit(0);
+}
+
 refreshTailscaleHttpsUrl();
 
 server.listen(PORT, HOST, () => {
@@ -694,4 +952,11 @@ server.listen(PORT, HOST, () => {
   if (tsHttps) console.log(`  iPhone (Tailscale HTTPS anywhere): ${tsHttps}/`);
   else if (tsIp) console.log(`  iPhone (Tailscale anywhere): http://${tsIp}:${PORT}/`);
   console.log(`  Ready providers (zero API): ${ready.join(", ") || "none"}`);
+  if (HOST === "127.0.0.1") console.log("  (Localhost only. Start with --lan to use it from your phone.)");
+  const code = newPairingCode();
+  console.log("");
+  console.log(`  Pairing code: ${code}   (works once, for 10 minutes)`);
+  console.log(`  Paste it into Socratic Review when asked, or open:`);
+  console.log(`    http://127.0.0.1:${PORT}/#osr-pair=${code}`);
+  console.log(`  Paired devices: ${devices.length}. Run with --unpair-all to forget them.`);
 });

@@ -656,8 +656,24 @@
               (h.lanUrl ? '<div class="dim small">iPhone Wi-Fi URL: <code>' + esc(h.lanUrl) + '</code></div>' : '');
             renderProviders();
           },
-          function () {
+          function (err) {
             bridgeHealth = null;
+            if (err && err.code === "pairing_required") {
+              statEl.innerHTML = '<span style="opacity:.8;">Bridge found, not paired.</span> Enter the pairing code shown in the bridge\u2019s window. ' +
+                '<button type="button" class="osr-btn" data-x="pairNow">Pair this device</button>';
+              var pairBtn = $('[data-x="pairNow"]', statEl);
+              if (pairBtn) {
+                pairBtn.onclick = function () {
+                  var code = window.prompt("Pairing code from the bridge's window (like ABCD-EFGH):");
+                  if (!code) return;
+                  ai.pairBridge(st.aiBridgeUrl || ai.defaultBridgeUrl(), code).then(checkBridge, function (e) {
+                    statEl.textContent = (e && e.message) || "Pairing failed.";
+                  });
+                };
+              }
+              renderProviders();
+              return;
+            }
             statEl.innerHTML = '<span style="opacity:.8;">Not running yet.</span> Download <b>Socratic-Bridge.zip</b>, unzip it, and double-click <b>Start Socratic Review.command</b> (Mac) or <b>Start Socratic Review.bat</b> (Windows).';
             renderProviders();
           }
@@ -761,6 +777,7 @@
     }
 
     var bridgeHealthCache = null;
+    var bridgeNeedsPairing = false;
     var draftSel = {};
 
     function updateHealthBadgesInPlace() {
@@ -775,7 +792,9 @@
           });
           statusEl.textContent = "Socratic Bridge connected (zero API)" + (readyNames.length ? " \xB7 " + readyNames.join(", ") + " ready" : "");
         } else if (!st.aiPhoneHandoffOnly) {
-          statusEl.textContent = "Socratic Bridge not detected on " + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + ".";
+          statusEl.textContent = bridgeNeedsPairing
+            ? "Socratic Bridge found but this device isn't paired. Press Test and enter the pairing code shown in the bridge's window."
+            : "Socratic Bridge not detected on " + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + ".";
         }
       }
       var setupNote = $('[data-x="setupBridgeNote"]', wrap);
@@ -1065,8 +1084,8 @@
 
     function probeHealth() {
       ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(
-        function (h) { bridgeHealthCache = h; updateHealthBadgesInPlace(); },
-        function () { bridgeHealthCache = null; updateHealthBadgesInPlace(); }
+        function (h) { bridgeHealthCache = h; bridgeNeedsPairing = false; updateHealthBadgesInPlace(); },
+        function (err) { bridgeHealthCache = null; bridgeNeedsPairing = !!(err && err.code === "pairing_required"); updateHealthBadgesInPlace(); }
       );
     }
 

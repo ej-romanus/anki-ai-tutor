@@ -53,7 +53,8 @@ The script will automatically:
    ```
    https://<vm-name>.<your-tailnet>.ts.net/
    ```
-4. Tap **Share → Add to Home Screen** — Socratic Review now runs like a native iOS app anywhere on 5G/Wi-Fi with your Mac turned off!
+4. The first time, Socratic Review asks for a **pairing code**. It was printed at the end of Step 2; for a fresh one, run `sudo systemctl restart socratic-bridge && journalctl -u socratic-bridge -n 20 | grep Pairing` on the VM. A code works once, for 10 minutes.
+5. Tap **Share → Add to Home Screen** — Socratic Review now runs like a native iOS app anywhere on 5G/Wi-Fi with your Mac turned off!
 
 ---
 
