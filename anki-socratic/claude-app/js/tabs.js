@@ -1222,11 +1222,19 @@
   }
   function noteOf(c) { return col().note[c.nid]; }
   function sortFieldText(n) { var m = col().d.models[n.mid] || { sortf: 0 }; return K.stripHtml(n.f[m.sortf || 0] || "").replace(/\s+/g, " ").trim(); }
+  // The question as one line. Many templates print the deck above the
+  // question (a breadcrumb); the Deck column already says it, so a leading
+  // deck name is dropped.
+  function questionText(c, C) {
+    var q = K.stripHtml(C.renderCard(c).qText || "").replace(/\s+/g, " ").trim(), dk = (C.deck[c.odid || c.did] || {}).name || "";
+    [dk, dk.split("::").pop()].forEach(function (name) { if (name && q.length > name.length && q.indexOf(name) === 0) q = q.slice(name.length).trim(); });
+    return q;
+  }
   function cellText(k, c, n, C, cs) {
     var m = C.d.models[n.mid] || { name: "?", tmpls: [] };
     switch (k) {
       case "sfld": return sortFieldText(n);
-      case "question": return K.stripHtml(C.renderCard(c).qText || "").replace(/\s+/g, " ").trim();
+      case "question": return questionText(c, C);
       case "answer": var r = C.renderCard(c); return K.stripHtml(r.aText || "").replace(K.stripHtml(r.qText || ""), "").replace(/\s+/g, " ").trim();
       case "deck": var dk = C.deck[c.did] || {}; return (dk.name || "").split("::").pop() + (c.odid ? " (" + ((C.deck[c.odid] || {}).name || "").split("::").pop() + ")" : "");
       case "due": return dueText(c);
@@ -1297,7 +1305,7 @@
         } else if (e.metaKey || e.ctrlKey) { if (br.sel[id]) delete br.sel[id]; else br.sel[id] = 1; }
         else { br.sel = {}; br.sel[id] = 1; }
         br.last = id; br.active = id; run(body);
-        if (W.matchMedia("(max-width: 700px)").matches) { var ed = $('[data-x="ed"]', body); if (ed) ed.scrollIntoView({ block: "start", behavior: "smooth" }); }
+        if (W.matchMedia("(max-width: 860px)").matches) { var ed = $('[data-x="ed"]', body); if (ed) ed.scrollIntoView({ block: "start", behavior: "smooth" }); }
       };
       tr.ondblclick = function () { preview(+tr.dataset.id); };
     });

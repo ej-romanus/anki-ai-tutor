@@ -148,6 +148,14 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-table td { padding: 8px 10px; border-bottom: 1px solid var(--rf-line); vertical-align: top; }
 .osr-table.compact td, .osr-table.compact th { padding: 6px 8px; position: static; }
 .osr-cards td.q { max-width: min(300px, 26vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Fixed columns: the question and deck get real room, the rest share
+   what is left and end in an ellipsis instead of being cut mid-word. */
+.osr-cards { table-layout: fixed; min-width: 640px; }
+.osr-cards th:nth-child(2) { width: 34%; }
+.osr-cards th:nth-child(3) { width: 20%; }
+.osr-cards td.q { max-width: none; }
+.osr-cards td, .osr-cards th { overflow: hidden; text-overflow: ellipsis; }
+.osr-tablewrap .osr-pad { padding: 16px 18px; }
 .osr-cards td:not(.q) { white-space: nowrap; color: var(--rf-ink-dim); }
 .osr-cards td.ck, .osr-cards th.ck { width: 28px; padding-right: 0; }
 .osr-cards tbody tr { cursor: pointer; }
@@ -304,6 +312,14 @@ body.osr-tutoring { overflow: hidden; }
 .osr-img-missing { outline: 1px dashed var(--rf-line-2); }
 .osr-sound { border: 1px solid var(--rf-line-2); background: var(--rf-panel); color: var(--rf-ink); border-radius: 50%; width: 34px; height: 34px; cursor: pointer; font-size: 13px; vertical-align: middle; }
 
+/* Below ~1180px three columns leave the card list a sliver: the filters
+   move above the list and editor instead. */
+@media (max-width: 1180px) {
+  .osr-browse.with-side { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); }
+  .osr-browse.with-side > * { min-width: 0; }
+  .osr-browse.with-side .osr-bulk { grid-column: 1 / -1; order: -1; }
+  .osr-browse.with-side .osr-bside { grid-row: auto; grid-column: 1 / -1; max-height: 220px; }
+}
 @media (max-width: 860px) {
   main.osr-tab { padding: 18px 16px 48px; }
   .osr-browse, .osr-browse.with-side { grid-template-columns: minmax(0, 1fr); }
@@ -444,8 +460,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .osr-field select, .osr-field input, .osr-field textarea { width: 100%; box-sizing: border-box; }
   .osr-card-panel { padding: 14px !important; }
   .osr-tablewrap { overflow-x: auto; }
-  .osr-cards td:nth-child(n+6), .osr-cards th:nth-child(n+6) { display: none; }
-  .osr-cards td.q { max-width: 52vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* phones: the question only (plus the checkbox and column picker) */
+  .osr-cards { min-width: 0; }
+  .osr-cards td:nth-child(n+3):not(:last-child), .osr-cards th:nth-child(n+3):not(:last-child) { display: none; }
+  .osr-cards th:nth-child(2) { width: auto; }
+  .osr-cards td.q { max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .osr-actions { flex-wrap: wrap; }
   .osr-actions .osr-btn { flex: 1 1 auto; }
   /* dialogs become sheets */
@@ -724,11 +743,11 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
 .osr-look-row { padding: 5px 0; border-bottom: 1px solid var(--rf-line); font-size: 14px; }
 .osr-look-row:last-of-type { border-bottom: 0; }
 .osr-look-colors .osr-sub { margin: 16px 0 4px; }
-.osr-sw { position: relative; display: block; width: 52px; height: 30px; cursor: pointer; }
-.osr-sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
-.osr-sw span { display: block; width: 100%; height: 100%; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.35); pointer-events: none; }
-.osr-sw.set span { box-shadow: inset 0 0 0 1px rgba(127,127,127,.35), 0 0 0 2px var(--rf-panel), 0 0 0 3px var(--rf-accent); }
-.osr-sw:focus-within span { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
+.osr-csw { position: relative; display: block; width: 52px; height: 30px; cursor: pointer; }
+.osr-csw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.osr-csw span { display: block; width: 100%; height: 100%; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.35); pointer-events: none; }
+.osr-csw.set span { box-shadow: inset 0 0 0 1px rgba(127,127,127,.35), 0 0 0 2px var(--rf-panel), 0 0 0 3px var(--rf-accent); }
+.osr-csw:focus-within span { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
 .osr-sw-reset { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--rf-ink-dim); font-size: 15px; cursor: pointer; }
 .osr-sw-reset:hover { background: var(--rf-row-hover); color: var(--rf-ink); }
 .osr-wall { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
@@ -748,7 +767,7 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
   .osr-prof-bar { width: 100%; }
   .osr-prof-colors { justify-content: center; }
   .osr-look-head, .osr-look-row { grid-template-columns: minmax(0, 1fr) 46px 46px 28px; gap: 8px; }
-  .osr-sw { width: 46px; height: 34px; }
+  .osr-csw { width: 46px; height: 34px; }
 }
 :root[data-rf-background="image"] .osr-todaycard { background: color-mix(in srgb, var(--rf-panel) var(--rf-widgets-opacity, 100%), transparent); -webkit-backdrop-filter: blur(var(--rf-widgets-blur, 0px)); backdrop-filter: blur(var(--rf-widgets-blur, 0px)); }
 .osr-look-colors .osr-sub > span { display: block; font-weight: 400; margin-top: 2px; }

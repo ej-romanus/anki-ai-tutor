@@ -256,7 +256,7 @@
     var s = settings(), L = look(), b = base(), cur = mode();
     var swatch = function (key, m) {
       var v = getVal(key, m), d = defaultOf(key, m, b);
-      return '<label class="osr-sw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
+      return '<label class="osr-csw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
     };
     var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">↺</button>'; };
     var html =
@@ -313,7 +313,7 @@
       $('[data-x="warn"]', body).textContent = msgs.length ? "Hard to read in " + m + " mode: " + msgs.join(" and ") + ". Try a darker or lighter text colour." : "";
     }
     warn();
-    $$(".osr-sw input", body).forEach(function (inp) {
+    $$(".osr-csw input", body).forEach(function (inp) {
       inp.oninput = function () { setVal(inp.dataset.k, inp.dataset.m, inp.value); inp.nextElementSibling.style.background = inp.value; inp.parentNode.classList.add("set"); changed(true); };
       inp.onchange = function () { setVal(inp.dataset.k, inp.dataset.m, inp.value); delete L.preset; changed(); warn(); remount(); };
     });
