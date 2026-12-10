@@ -8,6 +8,11 @@
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var O = "oni/";
+  // Icon folders as full URLs: the sidebar and deck list put them in a CSS
+  // custom property (--ba-side-icon-url), and browsers disagree on whether a
+  // relative url() there is read from the page or from the stylesheet that
+  // uses it (oni/sidebar.css), so "icons" worked in Chrome only by accident.
+  function assetUrl(dir) { try { return new URL(O + dir, G.document.baseURI).href; } catch (e) { return dir; } }
 
   var DEF = {
     light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#757575", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
@@ -64,7 +69,7 @@
       showHeatmap: tt.show_heatmap !== false, showChart: tt.show_review_chart !== false,
       cardWidth: tt.reviewer_card_width || "medium", fontSize: tt.reviewer_font_size || "medium",
       opts: {
-        assetBase: "icons", cmdk: tt.cmdk !== false, skipOverview: true,
+        assetBase: assetUrl("icons"), cmdk: tt.cmdk !== false, skipOverview: true,
         deckList: { startup: tt.deck_tree_startup || "remember", dragMove: tt.deck_drag_move !== false, singleHero: false },
         sidebar: { hero: tt.sidebar_hero !== false, heroStat: /^(due|new|learn)$/.test(tt.sidebar_hero_stat) ? tt.sidebar_hero_stat : "due",
           ready: false, donut: tt.sidebar_donut !== false, tasks: tt.sidebar_tasks !== false, progress: tt.sidebar_progress !== false },
@@ -281,7 +286,7 @@
   function home(col, c, theme) {
     return {
       page: "home", theme: theme, bg: c.image ? "image" : "", style: style(c, theme), css: ASSETS.home.css, js: ASSETS.home.js,
-      globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
+      globals: { __baDeckIconBase: assetUrl("deck-icons"), __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
       bodyClass: "deckbrowser",
       body: '<center class="ba-home ba-multi"><table id="decktree" cellspacing="0" cellpadding="3"></table>' + practice(col, c) + "</center>"
     };
@@ -291,7 +296,7 @@
   function tab(col, c, theme, name, args) {
     return {
       page: "tab", tab: name, args: args || {}, theme: theme, style: style(c, theme), css: ASSETS.tab.css, js: ASSETS.tab.js,
-      globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
+      globals: { __baDeckIconBase: assetUrl("deck-icons"), __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
       bodyClass: "deckbrowser osr-tab-page",
       body: '<main class="osr-tab" data-tab="' + esc(name) + '"></main>'
     };
@@ -319,7 +324,7 @@
     var name = ((col.deck[did] || {}).name || "this deck").split("::").pop();
     return {
       page: "congrats", theme: theme, bg: c.image ? "image" : "", style: style(c, theme), css: ASSETS.congrats.css, js: ASSETS.congrats.js,
-      globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baStandingData: standing(col, c), __baDeckTree: tree, __baTasksData: col.d.tasks,
+      globals: { __baDeckIconBase: assetUrl("deck-icons"), __baOpts: c.opts, __baStandingData: standing(col, c), __baDeckTree: tree, __baTasksData: col.d.tasks,
         __baCongratsData: { deckId: did, deckName: name, thisDeck: st.thisDeck, todayTotal: col.revToday().n, timeSec: Math.round(st.timeSec), breakdown: st.breakdown, otherDecks: others } },
       bodyClass: "osr-congrats",
       body: '<div class="congrats"></div>'

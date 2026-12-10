@@ -29,16 +29,26 @@ for (const [name, data] of Object.entries(entries)) {
 // 2. Patch OSRCore.uid() in js/app.bundle.js to Anki-style millisecond IDs!
 const appBundlePath = path.join(APP_DIR, "js/app.bundle.js");
 let appBundle = fs.readFileSync(appBundlePath, "utf8");
-const oldUid = "function x(){var n=ae.now()*1e3+Math.floor(Math.random()*100);return n<=M&&(n=M+1),M=n,n}";
-const newUid = "function x(){var n=ae.now();return n<=M&&(n=M+1),M=n,n}";
-if (!appBundle.includes(oldUid)) {
-  throw new Error("Could not locate OSRCore.uid() in js/app.bundle.js");
+// The minifier's short names change whenever any app script changes, so the
+// patches below match the code's shape (\w+ for each name), not its names,
+// and each must match exactly once.
+function patchOnce(src, re, to, what) {
+  const n = (src.match(new RegExp(re.source, "g")) || []).length;
+  if (n !== 1) throw new Error("Could not locate " + what + " in js/app.bundle.js (" + n + " matches)");
+  return src.replace(re, to);
 }
-appBundle = appBundle.replace(oldUid, newUid);
+appBundle = patchOnce(
+  appBundle,
+  /function (\w+)\(\)\{var (\w+)=(\w+)\.now\(\)\*1e3\+Math\.floor\(Math\.random\(\)\*100\);return \2<=(\w+)&&\(\2=\4\+1\),\4=\2,\2\}/,
+  "function $1(){var $2=$3.now();return $2<=$4&&($2=$4+1),$4=$2,$2}",
+  "OSRCore.uid()"
+);
 fs.writeFileSync(appBundlePath, appBundle);
 console.log("Patched OSRCore.uid() to Anki-style ms IDs.");
 
-// 3. Build js/colpkg.bundle.js with esbuild (inlining sqlite3.wasm and zstd.wasm as base64 so zero fetch() is needed)
+// 3. Build js/colpkg.bundle.js with esbuild. sqlite3.wasm and zstd.wasm go
+// into js/colpkg.wasm.js as base64, which colpkg.js fetches the first time
+// .colpkg import or export runs, so the 1.5 MB stays out of start-up.
 const sqliteWasmB64 = fs.readFileSync(
   path.join(BUILD_DIR, "node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm")
 ).toString("base64");
@@ -94,15 +104,14 @@ const bridgeFiles = {
 };
 
 const bridgeHeader = `window.__OSR_BRIDGE_FILES__=${JSON.stringify(bridgeFiles)};\n`;
-const wasmHeader =
-  `window.__OSR_WASM__={sqlite:${JSON.stringify(sqliteWasmB64)},zstd:${JSON.stringify(zstdWasmB64)}};\n` +
-  bridgeHeader;
+const wasmJs = `window.__OSR_WASM__={sqlite:${JSON.stringify(sqliteWasmB64)},zstd:${JSON.stringify(zstdWasmB64)}};\n`;
 const colpkgCoreJs = colpkgBuild.outputFiles[0].text;
-const colpkgBundleJs = wasmHeader + colpkgCoreJs;
+const colpkgBundleJs = bridgeHeader + colpkgCoreJs;
 // For single-file HTML, keep 1.5 MB base64 WASM in inert <script type="text/plain"> tags so JS startup doesn't parse them!
 const colpkgInlineJs = bridgeHeader + colpkgCoreJs;
 fs.writeFileSync(path.join(APP_DIR, "js/colpkg.bundle.js"), colpkgBundleJs);
-console.log("Built js/colpkg.bundle.js (" + (colpkgBundleJs.length / 1024).toFixed(0) + " KB)");
+fs.writeFileSync(path.join(APP_DIR, "js/colpkg.wasm.js"), wasmJs);
+console.log("Built js/colpkg.bundle.js (" + (colpkgBundleJs.length / 1024).toFixed(0) + " KB) and js/colpkg.wasm.js, loaded on first use (" + (wasmJs.length / 1024).toFixed(0) + " KB)");
 
 // 4. Minify ui_sync.js (all 4 pages) + tutor_continuous.js (ONLY b/review.js — saves ~63 KB & skips parsing on non-review pages!)
 const uiSyncMin = (
@@ -125,13 +134,23 @@ const tutorContMin = (
   })
 ).outputFiles[0].text;
 
-for (const pageBundle of ["b/home.js", "b/tab.js", "b/review.js", "b/congrats.js"]) {
-  const p = path.join(APP_DIR, pageBundle);
-  const orig = fs.readFileSync(p, "utf8");
-  const extra = pageBundle === "b/review.js" ? "\n" + uiSyncMin + "\n" + tutorContMin : "\n" + uiSyncMin;
-  fs.writeFileSync(p, orig + extra);
+// Each runs after the page's own scripts, as their own files: b/ui_sync.js
+// on every page (fetched once, then cached), b/tutor.js on the review page.
+// window.OSRBundles (first line of js/app.bundle.js) lists each page's files.
+{
+  const bundlesRe = /^window\.OSRBundles=(\{.*?\});\n/;
+  const m = bundlesRe.exec(appBundle);
+  if (!m) throw new Error("js/app.bundle.js does not start with window.OSRBundles");
+  const bundles = JSON.parse(m[1]);
+  fs.writeFileSync(path.join(APP_DIR, "b/ui_sync.js"), uiSyncMin);
+  fs.writeFileSync(path.join(APP_DIR, "b/tutor.js"), tutorContMin);
+  for (const page of Object.keys(bundles)) {
+    bundles[page] = [].concat(bundles[page], "b/ui_sync.js", page === "review" ? ["b/tutor.js"] : []);
+  }
+  appBundle = appBundle.replace(m[0], "window.OSRBundles=" + JSON.stringify(bundles) + ";\n");
+  fs.writeFileSync(appBundlePath, appBundle);
 }
-console.log("Wired ui_sync.js into all 4 page bundles and tutor_continuous.js into b/review.js only.");
+console.log("Wired ui_sync.js into all 4 pages and tutor_continuous.js into the review page only.");
 
 // 4d. Append modern design, theme-aware tokens, GPU animations, and mobile polish CSS to css/osr.css
 const continuousTutorCss = `
@@ -449,7 +468,7 @@ for (const [rel, u8] of Object.entries(allFiles)) {
 }
 
 // Inline b/*.js and rewrite icon SVG URLs to data URLs!
-for (const rel of ["b/home.js", "b/tab.js", "b/review.js", "b/congrats.js"]) {
+for (const rel of Object.keys(allFiles).filter((f) => /^b\/.*\.js$/.test(f))) {
   let code = fs.readFileSync(path.join(APP_DIR, rel), "utf8");
   // Replace dynamic fa-icon URL builder (backtick template literal, any minified var names)
   const faRe = /`" style="--ba-side-icon-url:url\('`\+(\w+)\+"\/fa-"\+(\w+)\+`\.svg'\)"/g;
@@ -475,33 +494,27 @@ for (const rel of ["b/home.js", "b/tab.js", "b/review.js", "b/congrats.js"]) {
 let singleAppBundle = appBundle;
 
 // Check exact patterns in OSRView (at end of app.bundle.js)
-const linkHelperTarget = 'function ye(S,N){var Y=S.createElement("link");return Y.rel="stylesheet",Y.href=N,Y}';
-if (!singleAppBundle.includes(linkHelperTarget)) {
-  throw new Error("Could not find stylesheet helper ye() in app.bundle.js");
-}
-singleAppBundle = singleAppBundle.replace(
-  linkHelperTarget,
-  'function ye(S,N){if(window.__OSR_CSS__&&window.__OSR_CSS__[N]!=null){var st=S.createElement("style");st.textContent=window.__OSR_CSS__[N];return st}var Y=S.createElement("link");return Y.rel="stylesheet",Y.href=N,Y}'
+singleAppBundle = patchOnce(
+  singleAppBundle,
+  /function (\w+)\((\w+),(\w+)\)\{var (\w+)=\2\.createElement\("link"\);return \4\.rel="stylesheet",\4\.href=\3,\4\}/,
+  'function $1($2,$3){if(window.__OSR_CSS__&&window.__OSR_CSS__[$3]!=null){var st=$2.createElement("style");st.textContent=window.__OSR_CSS__[$3];return st}var $4=$2.createElement("link");return $4.rel="stylesheet",$4.href=$3,$4}',
+  "the stylesheet helper"
 );
 
 // Also in OSRView.show, because inline <style> has no onload event, fire onload immediately for <style>!
-const cssLoadTarget = 'v&&(f.onload=f.onerror=function(){--c===0&&p()}),C.head.appendChild(f)';
-if (!singleAppBundle.includes(cssLoadTarget)) {
-  throw new Error("Could not find CSS load hook in app.bundle.js");
-}
-singleAppBundle = singleAppBundle.replace(
-  cssLoadTarget,
-  'v&&(f.tagName==="STYLE"?--c===0&&setTimeout(p,0):f.onload=f.onerror=function(){--c===0&&p()}),C.head.appendChild(f)'
+singleAppBundle = patchOnce(
+  singleAppBundle,
+  /(\w+)&&\((\w+)\.onload=\2\.onerror=function\(\)\{--(\w+)===0&&(\w+)\(\)\}\),(\w+)\.head\.appendChild\(\2\)/,
+  '$1&&($2.tagName==="STYLE"?--$3===0&&setTimeout($4,0):$2.onload=$2.onerror=function(){--$3===0&&$4()}),$5.head.appendChild($2)',
+  "the CSS load hook"
 );
 
 // Replace script loader in OSRView W() so inline __OSR_JS__ scripts execute synchronously with sourceURL!
-const scriptLoadTarget = 'M.forEach(function(c){var s=C.createElement("script");s.src=c,s.async=!1,s.onload=s.onerror=function(){--i===0&&a()},C.body.appendChild(s)})';
-if (!singleAppBundle.includes(scriptLoadTarget)) {
-  throw new Error("Could not find script loader in app.bundle.js");
-}
-singleAppBundle = singleAppBundle.replace(
-  scriptLoadTarget,
-  'M.forEach(function(c){var s=C.createElement("script");if(window.__OSR_JS__&&window.__OSR_JS__[c]!=null){s.textContent=window.__OSR_JS__[c]+String.fromCharCode(10)+"//# sourceURL=https://osr.local/"+c;C.body.appendChild(s);--i===0&&setTimeout(a,0)}else{s.src=c,s.async=!1,s.onload=s.onerror=function(){--i===0&&a()},C.body.appendChild(s)}})'
+singleAppBundle = patchOnce(
+  singleAppBundle,
+  /(\w+)\.forEach\(function\((\w+)\)\{var (\w+)=(\w+)\.createElement\("script"\);\3\.src=\2,\3\.async=!1,\3\.onload=\3\.onerror=function\(\)\{--(\w+)===0&&(\w+)\(\)\},\4\.body\.appendChild\(\3\)\}\)/,
+  '$1.forEach(function($2){var $3=$4.createElement("script");if(window.__OSR_JS__&&window.__OSR_JS__[$2]!=null){$3.textContent=window.__OSR_JS__[$2]+String.fromCharCode(10)+"//# sourceURL=https://osr.local/"+$2;$4.body.appendChild($3);--$5===0&&setTimeout($6,0)}else{$3.src=$2,$3.async=!1,$3.onload=$3.onerror=function(){--$5===0&&$6()},$4.body.appendChild($3)}})',
+  "the script loader"
 );
 
 // Safe inline script escape: escape </script to <\/script

@@ -155,6 +155,46 @@ function mimeFor(name) {
 let _sqlitePromise = null;
 let _zstdPromise = null;
 
+// The published build keeps the WebAssembly (about 1.5 MB of base64) out of
+// js/colpkg.bundle.js, so the app starts without it: js/colpkg.wasm.js sets
+// window.__OSR_WASM__ and is fetched the first time the engine is needed.
+// The single-file build carries it in <script type="text/plain"> tags instead.
+const WASM_SCRIPT_URL = (() => {
+  try {
+    const cur = typeof document !== "undefined" && document.currentScript;
+    return new URL("colpkg.wasm.js", (cur && cur.src) || new URL("js/", location.href)).href;
+  } catch (e) {
+    return "js/colpkg.wasm.js";
+  }
+})();
+let _wasmFilePromise = null;
+
+function wasmAvailable(key, scriptId) {
+  if (globalThis.__OSR_WASM__ && globalThis.__OSR_WASM__[key]) return true;
+  if (typeof document === "undefined") return true; // nothing to fetch it with
+  const el = document.getElementById(scriptId);
+  return !!(el && el.textContent);
+}
+
+function loadWasmFile(key, scriptId) {
+  if (wasmAvailable(key, scriptId)) return Promise.resolve();
+  if (!_wasmFilePromise) {
+    _wasmFilePromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = WASM_SCRIPT_URL;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        _wasmFilePromise = null;
+        s.remove();
+        reject(new Error("Could not load the .colpkg engine (js/colpkg.wasm.js)."));
+      };
+      (document.head || document.documentElement).appendChild(s);
+    });
+  }
+  return _wasmFilePromise;
+}
+
 function takeEmbeddedWasm(key, scriptId) {
   if (globalThis.__OSR_WASM__ && globalThis.__OSR_WASM__[key]) {
     const b64 = globalThis.__OSR_WASM__[key];
@@ -175,6 +215,7 @@ function takeEmbeddedWasm(key, scriptId) {
 async function getSqlite(customWasmBytes) {
   if (!_sqlitePromise) {
     _sqlitePromise = (async () => {
+      if (!customWasmBytes) await loadWasmFile("sqlite", "osr-wasm-sqlite");
       let wasmBinary = customWasmBytes || takeEmbeddedWasm("sqlite", "osr-wasm-sqlite");
       const opts = { locateFile: (f) => f };
       if (wasmBinary) {
@@ -198,6 +239,7 @@ async function getSqlite(customWasmBytes) {
 async function getZstd(customWasmBytes) {
   if (!_zstdPromise) {
     _zstdPromise = (async () => {
+      if (!customWasmBytes) await loadWasmFile("zstd", "osr-wasm-zstd");
       let wasmBinary = customWasmBytes || takeEmbeddedWasm("zstd", "osr-wasm-zstd");
       if (!wasmBinary) throw new Error("zstd WASM binary not available");
       const ab = wasmBinary.buffer.slice(wasmBinary.byteOffset, wasmBinary.byteOffset + wasmBinary.byteLength);
