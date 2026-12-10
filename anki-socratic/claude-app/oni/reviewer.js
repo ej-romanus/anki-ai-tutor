@@ -88,6 +88,7 @@
       var slot = btn.querySelector(".ba-rv-ease-int");
       if (label && slot) {
         slot.textContent = label;
+        btn.setAttribute("aria-label", ["", "Again", "Hard", "Good", "Easy"][e] + " · " + label);
         btn.hidden = false;
       } else {
         btn.hidden = true;

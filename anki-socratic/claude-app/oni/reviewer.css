@@ -379,6 +379,11 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   box-shadow: none !important;
   text-decoration: none !important;
 }
+/* ...except a keyboard focus ring, so Tab shows which key is focused. */
+.ba-rv-ease-key.ba-rv-ease-key:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent) !important;
+  outline-offset: 2px;
+}
 .ba-rv-ease-key {
   /* Roomy padding = bigger click target. Padding and font scale together
      so the whole chip grows with the reviewer-font-size setting. */

@@ -265,8 +265,8 @@
       '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'edit\')" title="Edit card (E)" aria-label="Edit card">' + EDIT_SVG + "</button>" +
       '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'more\')" title="More options (M)" aria-label="More options">' + MORE_SVG + "</button></div></header>";
   }
-  var EASE = '<div class="ba-rv-ease" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
-    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" onclick="pycmd(\'ease' + e + '\')" data-ease="' + e + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
+  var EASE = '<div class="ba-rv-ease" role="group" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
+    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" onclick="pycmd(\'ease' + e + '\')" data-ease="' + e + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
   }).join("") + "</div>";
 
   // ------------------------------------------------------------ specs
