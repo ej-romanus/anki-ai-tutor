@@ -196,7 +196,6 @@
       });
     });
     return chain.then(function () {
-      d.sync.deletedNotes = []; d.sync.deletedDecks = []; d.sync.deletedCards = []; d.sync.deletedModels = [];
       d.sync.conflicts = result.conflicts;
       col.touch(); return result;
     });
@@ -234,10 +233,30 @@
       col.dirty.notes[note.k || 0] = 1;
     });
     b.notesEdit.forEach(function (e) { var note = col.d.notes.find(function (n) { return n.anki === e.anki; }); if (note) { delete note.fdirty; delete note.dirty; col.dirty.notes[note.k || 0] = 1; } });
-    var done = {};
+    // Only what this batch carried is marked as sent: the reviews it listed
+    // (not ones made while it was on its way), and a card's other changes
+    // unless the sender could only send part of them (keepDirty).
+    var sentRev = {};
     var newIds = out.cardIds || {};
-    b.cards.forEach(function (c) { done[c.id] = 1; var card = col.card[c.id]; if (card && !card.anki && newIds[String(c.id)]) card.anki = newIds[String(c.id)]; if (card) { delete card.dirty; delete card.forgot; delete card.manual; delete card.wasSuspended; var n = col.note[card.nid]; if (n) { if (!n.fdirty) delete n.dirty; col.dirty.notes[n.k || 0] = 1; } } });
-    col.d.revlog.forEach(function (r) { if (r.local && done[r.cid]) { delete r.local; var card = col.card[r.cid]; if (card && card.anki && card.anki !== r.cid) r.cid0 = r.cid; } });
+    b.cards.forEach(function (c) {
+      (c.reviews || []).forEach(function (r) { sentRev[r.id + ":" + c.id] = 1; });
+      var card = col.card[c.id]; if (!card) return;
+      if (!card.anki && newIds[String(c.id)]) card.anki = newIds[String(c.id)];
+      if (c.keepDirty) {
+        // its reviews are in Anki but its schedule isn't: send the whole state next time
+        if (c.reviews && c.reviews.length) card.manual = 1;
+        return;
+      }
+      delete card.dirty; delete card.forgot; delete card.manual; delete card.wasSuspended;
+      var n = col.note[card.nid]; if (n) { if (!n.fdirty) delete n.dirty; col.dirty.notes[n.k || 0] = 1; }
+    });
+    col.d.revlog.forEach(function (r) { if (r.local && sentRev[r.id + ":" + r.cid]) { delete r.local; var card = col.card[r.cid]; if (card && card.anki && card.anki !== r.cid) r.cid0 = r.cid; } });
+    // deletions and images: drop just the ones sent
+    function sent(list) { var m = {}; (list || []).forEach(function (x) { m[typeof x === "object" && x ? x.name : x] = 1; }); return m; }
+    [["notesDelete", "deletedNotes"], ["decksDelete", "deletedDecks"], ["cardsDelete", "deletedCards"], ["modelsDelete", "deletedModels"], ["media", "mediaPending"]].forEach(function (p) {
+      var gone = sent(b[p[0]]); if (!(b[p[0]] || []).length || !d.sync[p[1]]) return;
+      d.sync[p[1]] = d.sync[p[1]].filter(function (x) { return !gone[x]; });
+    });
     col.dirty.revlog = true; col.dirty.allMonths = true; col.dirty.meta = true;
   };
 

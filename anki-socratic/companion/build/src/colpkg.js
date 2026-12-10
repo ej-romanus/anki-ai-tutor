@@ -366,6 +366,8 @@ export async function openColpkg(bytes, opts = {}) {
     return {
       format,
       isV18Schema,
+      // the collection's modified / schema stamps as the file came
+      colMeta: colRow ? { mod: Number(colRow.mod || 0), scm: Number(colRow.scm || 0) } : null,
       dbEntryName,
       sqlite3,
       db,
@@ -1304,6 +1306,30 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
     const newAnkiCardIds = new Set();
 
     for (const n of (changes.notesNew || [])) {
+      // Already in this file (an earlier result of this note's sync that
+      // came back, or an .apkg the app made): map it, never add it twice.
+      const knownRow = n.guid ? db.selectObject("SELECT id, mid FROM notes WHERE guid = ?", [String(n.guid)]) : null;
+      if (knownRow) {
+        const known = Number(knownRow.id);
+        const cardMap = {};
+        for (const c of (n.cards || [])) {
+          let cr = db.selectObject("SELECT id FROM cards WHERE nid = ? AND ord = ?", [known, c.ord || 0]);
+          if (!cr) {
+            const cid = ids.alloc(c.id);
+            db.exec({
+              sql: "INSERT INTO cards (id, nid, did, ord, mod, usn, type, queue, due, ivl, factor, reps, lapses, left, odue, odid, flags, data) VALUES (?, ?, ?, ?, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, '{}')",
+              bind: [cid, known, resolveDeckId(c.did || n.did || 1), c.ord || 0, nowSecs, nextPos++],
+            });
+            newAnkiCardIds.add(cid);
+            cr = { id: cid };
+          }
+          cardMap[String(c.id)] = Number(cr.id);
+          localCardToAnki[String(c.id)] = Number(cr.id);
+        }
+        result.notes[String(n.id)] = { nid: known, cards: cardMap };
+        result.notesKnownCount = (result.notesKnownCount || 0) + 1;
+        continue;
+      }
       // Resolve model
       let mid = n.ankiMid ? Number(n.ankiMid) : (n.modelKey && modelMap[n.modelKey]) || null;
       if (!mid || !findModelById(mid)) {
@@ -1420,6 +1446,9 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
       // Insert local revlog entries (always keep both sets of reviews!)
       let lastLocalRevMs = 0;
       for (const rv of localReviews) {
+        // already in the file (a resend of a file that reached Anki): as addon/sync.py, not twice
+        const want = idToMs(rv.id);
+        if (Number.isFinite(want) && db.selectValue("SELECT count(*) FROM revlog WHERE id = ? AND cid = ?", [want, cid])) continue;
         const rid = ids.alloc(rv.id);
         db.exec({
           sql: "INSERT OR IGNORE INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type) VALUES (?, ?, -1, ?, ?, ?, 0, ?, ?)",
@@ -1841,12 +1870,29 @@ export function pullDataIntoCol(data, col) {
 }
 
 // ---- High-level two-way .colpkg file sync (used by Socratic Review UI) ----
+// Builds the updated file without touching the app's collection. Nothing is
+// marked as sent, and Anki's side isn't merged in, until the caller runs the
+// returned commit() once the user has saved the file: a file that is never
+// saved leaves every change waiting for the next sync, and an error while
+// building it loses nothing.
+//   opts.confirmOlder(info) -> Promise<boolean>: asked when the chosen file is
+//   older than the last file this app made (info: { inputMod, lastMod, lastName, lastAt });
+//   false stops the sync (an error with code "cancelled").
 export async function syncColpkgFile(app, fileBytes, opts = {}) {
   const col = app.col;
   const progress = opts.progress || (() => {});
   progress("Opening Anki collection file…");
   const handle = await openColpkg(fileBytes, opts);
   try {
+    // D4: a file older than the last one made here would bring back an old
+    // state of Anki (and miss what was sent in between)
+    const last = col.d.sync && col.d.sync.colpkgOut;
+    const inMeta = handle.colMeta;
+    if (last && inMeta && inMeta.mod && last.mod && inMeta.mod < last.mod && opts.confirmOlder) {
+      const go = await opts.confirmOlder({ inputMod: inMeta.mod, lastMod: last.mod, lastName: last.name || "", lastAt: last.at || 0 });
+      if (!go) throw Object.assign(new Error("Sync cancelled: that file is older than the last one made here."), { code: "cancelled" });
+    }
+
     // Drop example deck if present
     let droppedExample = false;
     col.d.notes.filter((n) => n.example).forEach((n) => {
@@ -1871,25 +1917,16 @@ export async function syncColpkgFile(app, fileBytes, opts = {}) {
       changes,
       app.mediaData ? (name) => app.mediaData(name) : null
     );
+    const sentSomething = !!(changes.notesNew.length || changes.notesEdit.length || changes.cards.length ||
+      changes.decks.length || changes.presets.length || changes.models.length || changes.retype.length ||
+      changes.media.length || changes.notesDelete.length || changes.decksDelete.length ||
+      changes.cardsDelete.length || changes.modelsDelete.length);
 
-    // Apply ID mappings & clear dirty flags in Socratic Review
-    syncObj.applyPush(changes, pushRes);
-    col.d.sync.deletedNotes = [];
-    col.d.sync.deletedDecks = [];
-    col.d.sync.deletedCards = [];
-    col.d.sync.deletedModels = [];
-    col.d.sync.mediaPending = [];
-    col.d.sync.conflicts = pushRes.conflicts || [];
-    col.touch();
-
-    // Pull merged collection back into Socratic Review
+    // Anki's side as it will be in the new file, read now (the file closes
+    // below) and merged in only by commit()
     progress("Reading updated collection…");
     const pulledData = readColpkgData(handle, opts);
-    const pulled = pullDataIntoCol(pulledData, col);
-    // The pull marks "last" a little before now, but every row this push
-    // wrote carries mod = the push's start, and the file stays as written
-    // until Anki opens it: nothing up to then is a change made in Anki.
-    if (pushRes.mtime && Number(col.d.sync.last || 0) < pushRes.mtime) col.d.sync.last = pushRes.mtime;
+    const outMeta = handle.db.selectObject("SELECT mod, scm FROM col LIMIT 1") || {};
 
     // Cache referenced media from .colpkg into browser IndexedDB if callback provided
     let mediaImported = 0;
@@ -1913,25 +1950,59 @@ export async function syncColpkgFile(app, fileBytes, opts = {}) {
     const baseName = (opts.fileName || "collection.colpkg").replace(/\.colpkg$/i, "");
     const outName = baseName + "-synced-" + dateTag + ".colpkg";
 
+    const summary = {
+      format: handle.format,
+      notesNew: pushRes.notesNewCount,
+      notesKnown: pushRes.notesKnownCount || 0,
+      notesEdit: pushRes.notesEditCount,
+      cardsUpdated: pushRes.cardsUpdatedCount,
+      reviews: pushRes.reviews,
+      mediaAdded: pushRes.mediaAddedCount,
+      deleted: pushRes.deletedCount,
+      pulledNotes: 0,
+      pulledReviews: 0,
+      mediaImported,
+      conflicts: pushRes.conflicts || [],
+      droppedExample,
+      sentSomething,
+      totalNotes: col.d.notes.length,
+      totalCards: col.d.cards.length,
+    };
+    let committed = false;
+    // Mark what went into the file as sent and merge Anki's side in.
+    function commit() {
+      if (committed) return summary;
+      committed = true;
+      // Apply ID mappings & clear dirty flags for what the file carries
+      syncObj.applyPush(changes, pushRes);
+      col.d.sync.conflicts = pushRes.conflicts || [];
+      if (sentSomething) {
+        col.d.sync.colpkgOut = { mod: Number(outMeta.mod || 0), scm: Number(outMeta.scm || 0), name: outName, at: Date.now() };
+      }
+      col.touch();
+      try {
+        const pulled = pullDataIntoCol(pulledData, col);
+        summary.pulledNotes = pulled.notes;
+        summary.pulledReviews = pulled.reviews;
+        // The pull marks "last" a little before now, but every row this push
+        // wrote carries mod = the push's start, and the file stays as written
+        // until Anki opens it: nothing up to then is a change made in Anki.
+        if (pushRes.mtime && Number(col.d.sync.last || 0) < pushRes.mtime) col.d.sync.last = pushRes.mtime;
+      } finally {
+        // the push stands even if merging Anki's side failed: the file has it
+        summary.totalNotes = col.d.notes.length;
+        summary.totalCards = col.d.cards.length;
+      }
+      return summary;
+    }
+
     return {
       bytes: outBytes,
       filename: outName,
-      summary: {
-        format: handle.format,
-        notesNew: pushRes.notesNewCount,
-        notesEdit: pushRes.notesEditCount,
-        cardsUpdated: pushRes.cardsUpdatedCount,
-        reviews: pushRes.reviews,
-        mediaAdded: pushRes.mediaAddedCount,
-        deleted: pushRes.deletedCount,
-        pulledNotes: pulled.notes,
-        pulledReviews: pulled.reviews,
-        mediaImported,
-        conflicts: pushRes.conflicts || [],
-        droppedExample,
-        totalNotes: col.d.notes.length,
-        totalCards: col.d.cards.length,
-      },
+      summary,
+      // nothing to send: Anki's side can come in at once
+      needsSave: sentSomething,
+      commit,
     };
   } finally {
     handle.close();

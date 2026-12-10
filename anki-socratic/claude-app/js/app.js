@@ -925,6 +925,7 @@
       if (rep.droppedExample) parts.push("the example deck was removed now that your Anki decks are here");
       if (p.reviews) parts.push(p.reviews.toLocaleString() + " review" + (p.reviews === 1 ? "" : "s") + " sent to Anki");
       if (p.conflicts && p.conflicts.length) parts.push(p.conflicts.length + " card" + (p.conflicts.length === 1 ? "" : "s") + " kept Anki's schedule (reviewed there too)");
+      if (p.unsentNote) parts.push(p.unsentNote);
       if (rep.ankiweb) parts.push(rep.ankiweb);
       if (!opts.quiet || parts.length) app.toast(parts.length ? parts.join(" · ") : "Up to date with Anki.");
       if (app.win && app.win.__baSetSyncResult) app.win.__baSetSyncResult(parts.length ? "ok" : "noop");

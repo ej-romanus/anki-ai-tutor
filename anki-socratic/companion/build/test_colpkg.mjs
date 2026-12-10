@@ -50,11 +50,9 @@ const syncEndRe = /\.OSRSync=\w+\}\)?\(window\);?/g;
 const syncEnds = [...bundleSrc.matchAll(syncEndRe)];
 if (syncEnds.length !== 1) throw new Error("Couldn't find the end of OSRSync in app.bundle.js (" + syncEnds.length + " matches)");
 let headSrc = bundleSrc.slice(0, syncEnds[0].index + syncEnds[0][0].length);
-// build.mjs patches uid() to Anki-style millisecond IDs; patch it here too if this bundle wasn't.
-const usUid = /function (\w+)\(\)\{var (\w+)=(\w+)\.now\(\)\*1e3\+Math\.floor\(Math\.random\(\)\*100\);return \2<=(\w+)&&\(\2=\4\+1\),\4=\2,\2\}/;
-const msUid = /function (\w+)\(\)\{var (\w+)=(\w+)\.now\(\);return \2<=(\w+)&&\(\2=\4\+1\),\4=\2,\2\}/;
-if (usUid.test(headSrc)) headSrc = headSrc.replace(usUid, "function $1(){var $2=$3.now();return $2<=$4&&($2=$4+1),$4=$2,$2}");
-else if (!msUid.test(headSrc)) throw new Error("Couldn't find uid() in app.bundle.js");
+// build.mjs switches uid() to Anki-style millisecond IDs; do it here too if this bundle wasn't.
+if (/\bmsIds:!1\b/.test(headSrc)) headSrc = headSrc.replace(/\bmsIds:!1\b/, "msIds:!0");
+else if (!/\bmsIds:!0\b/.test(headSrc)) throw new Error("Couldn't find uid()'s msIds switch in app.bundle.js");
 
 globalThis.window = globalThis;
 globalThis.OSR_NO_AUTOSYNC = true;
@@ -170,6 +168,7 @@ async function runTests() {
     sqliteWasm,
     zstdWasm,
   });
+  res1.commit();
   console.log("Initial pull summary:", res1.summary);
   if (res1.summary.totalNotes < 1000) throw new Error("Expected >1000 notes pulled");
 
@@ -233,6 +232,7 @@ async function runTests() {
     sqliteWasm,
     zstdWasm,
   });
+  res2.commit();
   console.log("Second sync summary:", res2.summary);
   if (res2.summary.notesNew !== 1) throw new Error("Expected notesNew === 1, got " + res2.summary.notesNew);
   if (res2.summary.notesEdit !== 1) throw new Error("Expected notesEdit === 1 (field reorder shouldn't block edit!), got " + res2.summary.notesEdit);
@@ -322,6 +322,7 @@ async function runTests() {
   const edited = await OSRColpkg.save(h);
   h.close();
   const res3 = await OSRColpkg.syncFile(fakeApp, edited, { fileName: "backup.colpkg", sqliteWasm, zstdWasm });
+  res3.commit();
   console.log("Third sync summary:", res3.summary);
   const conflicts3 = res3.summary.conflicts;
   const check = (ok, msg) => { if (!ok) throw new Error(msg); console.log("ok -", msg); };
@@ -344,6 +345,63 @@ async function runTests() {
     print("ALL TEST 3 REAL-ANKI ASSERTIONS PASSED!")
   `, false, true);
 
+  console.log("\n=== TEST 4: unsaved files change nothing, resends never duplicate (D3), older-file guard (D4), uid ===");
+  const opt = { fileName: "backup.colpkg", sqliteWasm, zstdWasm };
+  // uid() stays above ids Anki handed out ahead of the clock
+  const ahead = Date.now() + 10000000;
+  col.d.notes.push({ id: ahead, anki: ahead, mid: col.d.notes[0].mid, f: ["x", "y"], tags: [], mod: 0, k: 0 });
+  col.reindex();
+  check(OSRCore.uid() > ahead, "uid: a new id is above a pulled id that is ahead of the clock");
+  col.d.notes.splice(col.d.notes.findIndex((n) => n.id === ahead), 1);
+  col.reindex();
+
+  const deckD = col.d.decks.find((x) => x.anki && !x.dyn && x.name.startsWith("Fixture::"));
+  const dNote = col.addNote("basic", ["Resend test Q", "Resend test A"], deckD.id);
+  const rCard = col.d.cards.find((c) => c.anki && c.queue === 0 && !c.dirty);
+  col.answer(rCard, 3, 2000);
+  const pendBefore = fakeApp.sync.countPending();
+  const resA = await OSRColpkg.syncFile(fakeApp, res3.bytes, opt);
+  check(resA.needsSave && resA.summary.notesNew === 1, "D3: the file carries the new note");
+  check(!dNote.anki && rCard.dirty && col.d.revlog.some((r) => r.cid === rCard.id && r.local), "D3: building the file marks nothing as sent");
+  check(fakeApp.sync.countPending() === pendBefore, "D3: the pending count is unchanged until the file is saved (" + pendBefore + ")");
+
+  // The unsaved file reached Anki anyway (saved another way, imported, exported
+  // again): the next sync finds the note by guid and doesn't add it twice.
+  const resB = await OSRColpkg.syncFile(fakeApp, resA.bytes, opt);
+  check(resB.summary.notesNew === 0 && resB.summary.notesKnown === 1, "D3: a resent note is mapped by guid, not added again");
+  resB.commit();
+  check(dNote.anki && !rCard.dirty && !col.d.revlog.some((r) => r.cid === rCard.id && r.local), "D3: saving the file marks its changes as sent");
+  check(fakeApp.sync.countPending() === 0, "D3: nothing pending after the commit");
+  const guidD = OSRApkg.guid(dNote);
+  const hB = await OSRColpkg.open(resB.bytes, { sqliteWasm, zstdWasm });
+  const nGuid = hB.db.selectValue("SELECT count(*) FROM notes WHERE guid = ?", [guidD]);
+  const nRev = hB.db.selectValue("SELECT count(*) FROM revlog WHERE cid = ?", [rCard.anki]);
+  hB.close();
+  check(nGuid === 1 && nRev === 1, "D3: one copy of the note and of the review in the file (" + nGuid + ", " + nRev + ")");
+
+  // D4: the last saved file's stamp is kept; an older file asks first
+  check(col.d.sync.colpkgOut && col.d.sync.colpkgOut.mod > 0, "D4: the saved file's col.mod is kept");
+  let asked = null;
+  const pendNotes = col.d.notes.length;
+  await OSRColpkg.syncFile(fakeApp, res3.bytes, { ...opt, confirmOlder: (info) => { asked = info; return Promise.resolve(false); } }).then(
+    () => { throw new Error("D4: an older file synced without asking"); },
+    (e) => check(e.code === "cancelled", "D4: an older file asks first, and No stops the sync")
+  );
+  check(asked && asked.inputMod < asked.lastMod && col.d.notes.length === pendNotes, "D4: the question carries both stamps; nothing changed");
+  let asked2 = false;
+  const resC = await OSRColpkg.syncFile(fakeApp, resB.bytes, { ...opt, confirmOlder: () => { asked2 = true; return Promise.resolve(true); } });
+  check(!asked2 && !resC.needsSave, "D4: the last saved file itself syncs without a question");
+  resC.commit();
+
+  const out4 = path.join(SCRATCH, "test_out_v18_resend.colpkg");
+  fs.writeFileSync(out4, resB.bytes);
+  verifyWithRealAnki(out4, `
+    nids = col.find_notes('"Front:Resend test Q"')
+    assert len(nids) == 1, f"D3: expected one resent note, got {len(nids)}"
+    assert col.db.scalar("SELECT count(*) FROM revlog WHERE cid = ?", ${rCard.anki}) == 1, "D3: review duplicated"
+    print("ALL TEST 4 REAL-ANKI ASSERTIONS PASSED!")
+  `, false, true);
+
   console.log("\n=== TEST 2: Legacy v11 .colpkg round-trip + real Anki checkdb ===");
   // Build a legacy v11 colpkg using OSRApkg!
   const legCol = new OSRCore.Col();
@@ -354,11 +412,13 @@ async function runTests() {
   app2.col.d.settings = { syncDecks: [] };
   app2.sync = new OSRSync(app2);
   const rLeg1 = await OSRColpkg.syncFile(app2, built.bytes, { fileName: "legacy.colpkg", sqliteWasm, zstdWasm });
+  rLeg1.commit();
   console.log("Legacy pull summary:", rLeg1.summary);
   const cLeg = app2.col.d.cards[0];
   app2.col.answer(cLeg, 3, 2500);
   app2.col.addNote("socratic", ["What is osmosis?", "Net movement of water across a partially permeable membrane."], cLeg.did);
   const rLeg2 = await OSRColpkg.syncFile(app2, rLeg1.bytes, { fileName: "legacy.colpkg", sqliteWasm, zstdWasm });
+  rLeg2.commit();
   console.log("Legacy push summary:", rLeg2.summary);
   const outLeg = path.join(SCRATCH, "test_out_v11.colpkg");
   fs.writeFileSync(outLeg, rLeg2.bytes);

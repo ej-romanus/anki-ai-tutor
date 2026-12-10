@@ -8,7 +8,7 @@
   var DAY = 86400;
 
   // ---------------------------------------------------------------- time
-  var C = { rollover: 4, now: function () { return Date.now(); } };
+  var C = { rollover: 4, msIds: false, now: function () { return Date.now(); } };
   // The time-zone offset for each hour, kept: making a Date for every review
   // was most of the cost of the stats and the home screen.
   var tzCache = {}, tzN = 0, tzLastH = NaN, tzLastO = 0;
@@ -107,13 +107,22 @@
   function weekday(day) { return (new Date(day * 864e5).getUTCDay() + 6) % 7; }
 
   // ---------------------------------------------------------------- model
-  // Ids are milliseconds times a thousand plus a little randomness, and
+  // Ids are milliseconds times a thousand plus a little randomness (the
+  // companion build switches to Anki's plain milliseconds with C.msIds), and
   // always rising, so notes made in the same millisecond never share one.
+  // They also stay above every id the collection already holds (seeUid, on
+  // each reindex): Anki hands out ids ahead of the clock after adding notes
+  // in bulk, so a pulled note's id can be later than now.
   var lastUid = 0;
   function uid() {
-    var x = C.now() * 1000 + Math.floor(Math.random() * 100);
+    var x = C.msIds ? C.now() : C.now() * 1000 + Math.floor(Math.random() * 100);
     if (x <= lastUid) x = lastUid + 1;
     lastUid = x; return x;
+  }
+  function seeUid(id) {
+    id = +id;
+    // in millisecond mode an old microsecond id would drag new ids up to its scale
+    if (id > lastUid && (!C.msIds || id < 1e14)) lastUid = id;
   }
   // When a note or card was made: Anki ids are milliseconds, the app's are
   // milliseconds times a thousand.
@@ -236,16 +245,19 @@
   P.reindex = function () {
     var d = this.d; this._dbd = null;
     this.deck = {}; this.deckByName = {}; this.note = {}; this.card = {}; this.cardsOf = {};
-    for (var i = 0; i < d.decks.length; i++) { this.deck[d.decks[i].id] = d.decks[i]; this.deckByName[d.decks[i].name.toLowerCase()] = d.decks[i]; }
-    for (i = 0; i < d.notes.length; i++) this.note[d.notes[i].id] = d.notes[i];
+    var top = 0;
+    for (var i = 0; i < d.decks.length; i++) { this.deck[d.decks[i].id] = d.decks[i]; this.deckByName[d.decks[i].name.toLowerCase()] = d.decks[i]; if (d.decks[i].id > top && (!C.msIds || d.decks[i].id < 1e14)) top = d.decks[i].id; }
+    for (i = 0; i < d.notes.length; i++) { this.note[d.notes[i].id] = d.notes[i]; if (d.notes[i].id > top && (!C.msIds || d.notes[i].id < 1e14)) top = d.notes[i].id; }
     for (i = 0; i < d.cards.length; i++) {
       var c = d.cards[i]; this.card[c.id] = c;
+      if (c.id > top && (!C.msIds || c.id < 1e14)) top = c.id;
       (this.cardsOf[c.nid] = this.cardsOf[c.nid] || []).push(c);
     }
     this.revByCard = {};
     for (i = 0; i < d.revlog.length; i++) {
       var r = d.revlog[i]; (this.revByCard[r.cid] = this.revByCard[r.cid] || []).push(r);
     }
+    seeUid(top);
   };
   P.touch = function (note) { if (note) { note.dirty = 1; this.dirty.notes[note.k || 0] = 1; } this.dirty.meta = true; this.gen = (this.gen || 0) + 1; };
   P.confFor = function (did) {
@@ -1195,5 +1207,5 @@
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,
-    typeCompare: typeCompare, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
+    typeCompare: typeCompare, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, seeUid: seeUid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
 })(typeof window !== "undefined" ? window : globalThis);

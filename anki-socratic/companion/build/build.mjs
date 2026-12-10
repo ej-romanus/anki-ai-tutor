@@ -37,12 +37,9 @@ function patchOnce(src, re, to, what) {
   if (n !== 1) throw new Error("Could not locate " + what + " in js/app.bundle.js (" + n + " matches)");
   return src.replace(re, to);
 }
-appBundle = patchOnce(
-  appBundle,
-  /function ([\w$]+)\(\)\{var ([\w$]+)=([\w$]+)\.now\(\)\*1e3\+Math\.floor\(Math\.random\(\)\*100\);return \2<=([\w$]+)&&\(\2=\4\+1\),\4=\2,\2\}/,
-  "function $1(){var $2=$3.now();return $2<=$4&&($2=$4+1),$4=$2,$2}",
-  "OSRCore.uid()"
-);
+// core.js's clock carries msIds: false; uid() then gives Anki's plain
+// millisecond ids (still kept above every id the collection holds).
+appBundle = patchOnce(appBundle, /\bmsIds:!1\b/, "msIds:!0", "OSRCore.uid()'s msIds switch");
 fs.writeFileSync(appBundlePath, appBundle);
 console.log("Patched OSRCore.uid() to Anki-style ms IDs.");
 
