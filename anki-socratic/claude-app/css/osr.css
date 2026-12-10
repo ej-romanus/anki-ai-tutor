@@ -829,3 +829,31 @@ body.card .osr-modal { font: 16px/1.45 var(--osr-ui-font, "Poppins", -apple-syst
   .ba-side-actions-grid .ba-side-newdeck-swap { flex: none; height: 16px; line-height: 14px; }
   .ba-side-actions-grid .ba-side-newdeck-label { line-height: 14px; }
 }
+
+/* Phones: the tab bar's More button and its sheet (New deck, Import,
+   Settings, Sync and the pages that otherwise sit at the end of home). */
+.osr-more-tab { display: none !important; }
+.osr-more-ico { fill: currentColor; stroke: none; }
+.osr-sheet-title { margin-bottom: 6px !important; }
+.osr-sheet-list { display: flex; flex-direction: column; margin: 0 -10px; padding: 4px 0; }
+.osr-sheet-list + .osr-sheet-list { border-top: 1px solid var(--rf-line); margin-top: 4px; padding-top: 8px; }
+.osr-sheet-row {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 0 12px; box-sizing: border-box;
+  border: 0; background: none; border-radius: 10px; cursor: pointer; text-align: left;
+  font: 500 15px/1.2 var(--rf-sans); color: var(--rf-ink);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.osr-sheet-row svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--rf-ink-faint); }
+.osr-sheet-row span { flex: 1; min-width: 0; }
+.osr-sheet-row small { flex: none; font: 12.5px/1.2 var(--rf-sans); color: var(--rf-ink-dim); }
+.osr-sheet-row:hover, .osr-sheet-row:active { background: var(--rf-row-hover); }
+.osr-sheet-row:focus-visible { outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent); outline-offset: -2px; }
+.osr-sheet-row.on { background: var(--rf-row-current); }
+.osr-sheet-row.on svg { color: var(--rf-ink); }
+@media (max-width: 700px) {
+  .ba-side-actions-grid > .ba-side-newdeck, .ba-side-actions-grid > .ba-side-item[data-cmd="import"] { display: none !important; }
+  .ba-side-actions-grid > .osr-more-tab { display: flex !important; }
+  .ba-side-actions-grid > .osr-more-tab.osr-on { background: var(--rf-row-current) !important; }
+  .osr-dialog.osr-sheet { padding-top: 22px; position: relative; }
+  .osr-dialog.osr-sheet::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--rf-line-2, var(--rf-line)); }
+}
