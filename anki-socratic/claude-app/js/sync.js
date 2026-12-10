@@ -74,7 +74,7 @@
   P.changes = function () {
     var col = this.app.col, d = col.d, today = K.today();
     function presetRef(id) { var cf = d.dconf.find(function (x) { return x.id === id; }); return cf && cf.anki ? cf.anki : id; }
-    var decks = d.decks.filter(function (x) { return x.dirty && !x.dyn && !(x.id === 1 && !x.anki && x.name === "Default" && !x.confDirty); })
+    var decks = d.decks.filter(function (x) { return x.dirty && !x.dyn && !x.example && !(x.id === 1 && !x.anki && x.name === "Default" && !x.confDirty); })
       .map(function (x) { var o = { id: x.id, anki: x.anki || null, name: x.name }; if (x.confDirty) o.conf = presetRef(x.conf); if (x.descDirty) o.desc = x.desc || ""; return o; });
     function deckRef(did) { var dk = col.deck[did]; if (dk && dk.dyn) return 1; return dk && dk.anki ? dk.anki : did; }
     var presets = d.dconf.filter(function (cf) { return cf.dirtyLocal; }).map(presetOut);
@@ -97,6 +97,7 @@
     }
     var notesNew = [], notesEdit = [], cards = [];
     d.notes.forEach(function (n) {
+      if (n.example && !n.anki) return; // the example deck stays in the app; it never goes to Anki
       var m = d.models[n.mid] || {};
       var cs = col.cardsOf[n.id] || [];
       if (!n.anki) {

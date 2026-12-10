@@ -71,6 +71,45 @@ function modelFieldsMap(model, fieldValues) {
   return out;
 }
 
+// Anki's copy of a note type can have fewer fields than the app's (an older
+// Socratic Card without Spec, Command and Steps, say). Anki refuses a note
+// that names a field it doesn't have, so only Anki's fields are sent. A field
+// Anki lacks is dropped when it's empty; when it holds text the note is not
+// sent at all (so nothing is lost) and the caller reports the missing fields.
+export function fitFields(fields, ankiNames) {
+  if (!Array.isArray(ankiNames) || !ankiNames.length) return { fields, missing: [] };
+  const have = new Set(ankiNames);
+  const out = {};
+  const missing = [];
+  Object.keys(fields).forEach((k) => {
+    if (have.has(k)) out[k] = fields[k];
+    else if (String(fields[k] || "").replace(/<[^>]*>|&nbsp;|\s/g, "")) missing.push(k);
+  });
+  return { fields: out, missing };
+}
+
+// What an AnkiMCP model_field_names reply holds, whatever its shape.
+export function fieldNamesFrom(res) {
+  if (Array.isArray(res)) return res.map(String);
+  if (!res || typeof res !== "object") return null;
+  for (const k of ["field_names", "fieldNames", "fields", "result", "names"]) {
+    const v = res[k];
+    if (Array.isArray(v)) return v.map((x) => String(x && typeof x === "object" ? x.name : x));
+  }
+  if (typeof res.text === "string") {
+    try { return fieldNamesFrom(JSON.parse(res.text)); } catch {}
+  }
+  return null;
+}
+
+function missingFieldsNote(byModel, via) {
+  const parts = Object.keys(byModel).map((m) => "\u201c" + m + "\u201d in Anki has no " + Array.from(byModel[m]).join(", ") + " field");
+  return parts.length
+    ? parts.join("; ") + ". Notes that use " + (parts.length > 1 ? "them" : "it") + " stay here until you add the field" +
+      (parts.length > 1 ? "s" : "") + " to the note type in Anki (Tools \u203a Manage Note Types \u203a Fields), then sync again" + (via ? " via " + via : "") + "."
+    : "";
+}
+
 function collectMediaNames(changes) {
   const names = new Set(changes.media || []);
   const re = /<img[^>]*?src=["']?([^"' >]+)|\[sound:([^\]]+)\]/gi;
@@ -410,6 +449,22 @@ export const OSRAnkiConnect = {
       }
       return { modelName, model: m };
     };
+    const ankiFieldCache = {};
+    const ankiFields = async (modelName) => {
+      if (!(modelName in ankiFieldCache)) {
+        try { ankiFieldCache[modelName] = await invoke("modelFieldNames", { modelName }); }
+        catch { ankiFieldCache[modelName] = null; }
+      }
+      return ankiFieldCache[modelName];
+    };
+    const missingByModel = {};
+    const noteMissing = (modelName, missing) => {
+      if (!missing.length) return false;
+      const set = missingByModel[modelName] || (missingByModel[modelName] = new Set());
+      missing.forEach((x) => set.add(x));
+      unsent++;
+      return true;
+    };
 
     // 3. Push media files
     const mediaList = collectMediaNames(changes);
@@ -442,7 +497,9 @@ export const OSRAnkiConnect = {
           if (deckObj) deckMap[String(deckObj.id)] = did;
         }
         const { modelName, model } = await ensureModel(localNote ? localNote.mid : n.modelKey, n.kind);
-        const fields = modelFieldsMap(model, n.f);
+        const fit = fitFields(modelFieldsMap(model, n.f), await ankiFields(modelName));
+        if (noteMissing(modelName, fit.missing)) continue;
+        const fields = fit.fields;
         const nid = Number(
           await invoke("addNote", {
             note: {
@@ -497,7 +554,9 @@ export const OSRAnkiConnect = {
         sent.notesEdit.push(ne); // settled: the pull brings Anki's version
         continue;
       }
-      const fields = modelFieldsMap(model, ne.f);
+      const fit = fitFields(modelFieldsMap(model, ne.f), await ankiFields(model.name));
+      if (noteMissing(model.name, fit.missing)) continue;
+      const fields = fit.fields;
       await invoke("updateNoteFields", {
         note: { id: Number(ne.anki), fields },
       });
@@ -553,6 +612,7 @@ export const OSRAnkiConnect = {
     // Mark as sent only what Anki took
     app.sync.applyPush(sent, notePushRes);
     summary.unsent = unsent;
+    summary.fieldsNote = missingFieldsNote(missingByModel, "");
     col.touch();
 
     // 8. Optional pull from AnkiConnect if requested
@@ -755,6 +815,192 @@ export const OSRAnkiMCP = {
     return payload;
   },
 
+  // Tries each argument shape in turn while AnkiMCP says the arguments are
+  // wrong (a renamed parameter); any other error is AnkiMCP's answer.
+  async callFirst(mcp, serverName, toolName, shapes) {
+    let last;
+    for (const args of shapes) {
+      try {
+        return await this.call(mcp, serverName, toolName, args);
+      } catch (err) {
+        last = err;
+        const msg = String((err && err.message) || "");
+        if (err && err.code === "cancelled") throw err;
+        if (/Unknown fields for this model/i.test(msg) || !/argument|parameter|required|validation|unexpected keyword/i.test(msg)) throw err;
+      }
+    }
+    throw last;
+  },
+
+  // Anki note ids in a deck whose first field matches; [] when AnkiMCP can't search.
+  async findNoteIds(mcp, serverName, deckName, fieldName, value) {
+    const text = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+    if (!text) return [];
+    // Anki search: quoted, with its wildcards (* _) and quotes escaped.
+    const esc = (x) => String(x).replace(/[\\"*_]/g, (c) => "\\" + c);
+    const query = '"deck:' + esc(deckName) + '" "' + esc(fieldName) + ":*" + esc(text.slice(0, 80)) + '*"';
+    for (const tool of ["find_notes", "search_notes"]) {
+      try {
+        const r = await this.call(mcp, serverName, tool, { query });
+        const ids = Array.isArray(r) ? r : (r && (r.note_ids || r.noteIds || r.notes || r.result || r.ids)) || [];
+        return ids.map((x) => Number(x && typeof x === "object" ? (x.note_id || x.noteId || x.id) : x)).filter(Boolean);
+      } catch {}
+    }
+    return [];
+  },
+
+  // Reads Anki's collection through AnkiMCP's tools: list_decks, model_names,
+  // model_field_names/model_templates/model_styling, find_notes, notes_info and
+  // cards_stats. AnkiMCP gives each card's type, queue, interval and whether
+  // it is due today, but not its due date, reps or lapses: a review card that
+  // isn't due today gets an estimated date here, and each pull puts the cards
+  // Anki says are due today back on today. Nothing here changes Anki.
+  async pullNotes(app, mcp, serverName, progress = () => {}) {
+    const col = app.col;
+    const S = col.d;
+    const OSRCore = globalThis.OSRCore;
+    const today = OSRCore.today();
+    const nowS = OSRCore.nowS();
+
+    // Decks
+    progress("Reading your decks from Anki…");
+    const dres = await this.call(mcp, serverName, "list_decks", {});
+    const ankiDecks = ((dres && dres.decks) || []).filter((d) => d && d.name && !d.is_filtered);
+    const deckByAnki = {};
+    S.decks.forEach((d) => { if (d.anki) deckByAnki[d.anki] = d; });
+    ankiDecks.forEach((ad) => {
+      const id = Number(ad.deck_id);
+      let cur = deckByAnki[id] || col.deckByName[String(ad.name).toLowerCase()];
+      if (!cur) { cur = { id, name: ad.name, conf: 1 }; S.decks.push(cur); }
+      cur.anki = id;
+      if (!cur.dirty) cur.name = ad.name;
+    });
+    col.reindex();
+
+    // Which decks: the ones chosen in Settings, or all of them
+    const syncDecks = (S.settings && S.settings.syncDecks) || [];
+    const chosen = syncDecks.map((did) => col.deck[did]).filter(Boolean).map((d) => d.name);
+    const roots = chosen.length ? chosen : ankiDecks.map((d) => d.name).filter((n) => n.indexOf("::") < 0);
+
+    // Notes
+    const nids = [];
+    for (const root of roots) {
+      for (let offset = 0; ; offset += 500) {
+        progress("Finding your notes in Anki… (" + nids.length + ")");
+        const r = await this.call(mcp, serverName, "find_notes", { query: '"deck:' + String(root).replace(/[\\"*_]/g, (c) => "\\" + c) + '"', limit: 500, offset });
+        const ids = (r && (r.noteIds || r.note_ids)) || (Array.isArray(r) ? r : []);
+        ids.forEach((x) => { if (nids.indexOf(Number(x)) < 0) nids.push(Number(x)); });
+        if (!(r && r.hasMore) || !ids.length) break;
+      }
+    }
+    if (!nids.length) return 0;
+
+    // Note types, as Anki has them
+    const modelKeyByName = {};
+    Object.keys(S.models).forEach((k) => { const m = S.models[k]; if (m && m.ankiName) modelKeyByName[m.ankiName] = k; });
+    const ensureModel = async (name) => {
+      if (modelKeyByName[name] && S.models[modelKeyByName[name]].mdirty) return modelKeyByName[name];
+      const key = modelKeyByName[name] || "amcp_" + String(name).replace(/[^\w]/g, "_");
+      modelKeyByName[name] = key;
+      try {
+        const [flds, tres, sres] = await Promise.all([
+          this.call(mcp, serverName, "model_field_names", { model_name: name }).then(fieldNamesFrom),
+          this.call(mcp, serverName, "model_templates", { model_name: name }).catch(() => null),
+          this.call(mcp, serverName, "model_styling", { model_name: name }).catch(() => null),
+        ]);
+        const tobj = (tres && tres.templates) || {};
+        const tmpls = Object.keys(tobj).map((t) => ({ name: t, q: tobj[t].Front || "", a: tobj[t].Back || "" }));
+        const fields = flds && flds.length ? flds : ["Front", "Back"];
+        S.models[key] = {
+          ankiName: name, name,
+          cloze: tmpls.some((t) => /\{\{[^}]*cloze:/i.test(t.q)),
+          fields,
+          tmpls: tmpls.length ? tmpls : [{ name: "Card 1", q: "{{" + fields[0] + "}}", a: "{{FrontSide}}<hr id=answer>{{" + (fields[1] || fields[0]) + "}}" }],
+          css: (sres && sres.css) || "",
+          sortf: 0,
+          io: /image-occlusion/.test((tmpls[0] && tmpls[0].q) || ""),
+          fieldOrds: fields.map((_, i) => i),
+          tmplOrds: tmpls.map((_, i) => i),
+        };
+      } catch {}
+      return key;
+    };
+
+    const noteByAnki = {}, cardByAnki = {};
+    S.notes.forEach((n) => { if (n.anki) noteByAnki[n.anki] = n; });
+    S.cards.forEach((c) => { if (c.anki) cardByAnki[c.anki] = c; });
+    const cardNote = {}; // Anki card id -> { note, ord }
+    let pulled = 0;
+    for (let i = 0; i < nids.length; i += 100) {
+      progress("Bringing your notes from Anki… " + Math.min(nids.length, i + 100) + "/" + nids.length);
+      const r = await this.call(mcp, serverName, "notes_info", { notes: nids.slice(i, i + 100) });
+      const infos = (r && (r.notes || r.result)) || (Array.isArray(r) ? r : []);
+      for (const ni of infos) {
+        if (!ni || !ni.noteId) continue;
+        const mKey = await ensureModel(ni.modelName);
+        const model = S.models[mKey];
+        const fobj = ni.fields || {};
+        const f = model
+          ? model.fields.map((fn) => (fobj[fn] ? fobj[fn].value : ""))
+          : Object.keys(fobj).sort((a, b) => (fobj[a].order || 0) - (fobj[b].order || 0)).map((fn) => fobj[fn].value || "");
+        let ln = noteByAnki[ni.noteId];
+        if (!ln) {
+          ln = { id: Number(ni.noteId), anki: Number(ni.noteId), mid: mKey, f, tags: ni.tags || [], mod: Number(ni.mod || nowS), k: 0 };
+          S.notes.push(ln);
+          noteByAnki[ni.noteId] = ln;
+          pulled++;
+        } else if (!ln.dirty && !ln.fdirty) {
+          ln.f = f; ln.tags = ni.tags || []; ln.mid = mKey;
+        }
+        // notes_info lists a note's cards in template order; a cloze note's
+        // cards follow its cloze numbers.
+        const cz = model && model.cloze ? OSRCore.clozeOrds(f.join(" ")).sort((a, b) => a - b) : null;
+        (ni.cards || []).forEach((cid, idx) => { cardNote[cid] = { note: ln, ord: cz && cz[idx] ? cz[idx] - 1 : idx }; });
+      }
+    }
+
+    // Card schedules: deepest deck wins, so each card lands in its own subdeck
+    const statDecks = ankiDecks.filter((d) => roots.some((r) => d.name === r || d.name.indexOf(r + "::") === 0))
+      .sort((a, b) => a.name.split("::").length - b.name.split("::").length);
+    const stat = {};
+    for (const d of statDecks) {
+      for (let offset = 0; ; offset += 1000) {
+        progress("Reading card schedules from Anki… (" + d.name + ")");
+        let r;
+        try { r = await this.call(mcp, serverName, "cards_stats", { deck: d.name, limit: 1000, offset }); } catch { break; }
+        ((r && r.cards) || []).forEach((c) => { stat[c.cid] = Object.assign({}, c, { deckName: d.name }); });
+        if (!(r && r.hasMore)) break;
+      }
+    }
+
+    let newPos = 0;
+    Object.keys(cardNote).forEach((cidStr) => {
+      const cid = Number(cidStr);
+      const { note, ord } = cardNote[cidStr];
+      const st = stat[cid] || {};
+      const deckObj = st.deckName ? col.deckByName[String(st.deckName).toLowerCase()] : null;
+      const did = deckObj ? deckObj.id : (col.deckByName[String(roots[0] || "default").toLowerCase()] || { id: 1 }).id;
+      const type = Number(st.type || 0), queue = st.queue != null ? Number(st.queue) : 0, ivl = Number(st.ivl || 0);
+      const due = queue === 1 ? (st.dueToday ? nowS : nowS + 3600)
+        : queue === 2 || queue === 3 || type === 2 ? (st.dueToday ? today : today + Math.max(1, Math.round(ivl / 2)))
+        : newPos++;
+      let lc = cardByAnki[cid];
+      if (!lc) {
+        lc = { id: cid, anki: cid, nid: note.id, did, ord, type, queue, due, ivl, reps: type ? 1 : 0, lapses: 0, left: 0, flags: 0, mod: nowS };
+        S.cards.push(lc);
+        cardByAnki[cid] = lc;
+      } else if (!lc.dirty) {
+        lc.did = did; lc.type = type; lc.queue = queue; lc.ivl = ivl;
+        if (queue === 2 || queue === 3) {
+          if (st.dueToday) lc.due = Math.min(lc.due, today);
+          else if (lc.due <= today) lc.due = today + 1;
+        } else if (queue === 1) lc.due = st.dueToday ? Math.min(lc.due, nowS) : lc.due;
+      }
+    });
+    col.reindex();
+    return pulled;
+  },
+
   async detect(mcp, preferredName) {
     if (!mcp) return null;
     const names = [];
@@ -793,6 +1039,28 @@ export const OSRAnkiMCP = {
 
     const notePushRes = { decks: {}, notes: {}, cardIds: {}, presets: {}, models: {} };
 
+    // Anki's own field names for each note type, so add_note never names a
+    // field Anki's copy of the type lacks.
+    const ankiFieldCache = {};
+    const ankiFields = async (modelName) => {
+      if (!(modelName in ankiFieldCache)) {
+        let names = null;
+        try {
+          names = fieldNamesFrom(await this.callFirst(mcp, serverName, "model_field_names", [{ model_name: modelName }, { model: modelName }, { modelName }]));
+        } catch {}
+        ankiFieldCache[modelName] = names;
+      }
+      return ankiFieldCache[modelName];
+    };
+    const missingByModel = {};
+    const noteMissing = (modelName, missing) => {
+      if (!missing.length) return false;
+      const set = missingByModel[modelName] || (missingByModel[modelName] = new Set());
+      missing.forEach((x) => set.add(x));
+      return true;
+    };
+
+    let dupSkipped = 0;
     // 1. Add new notes via AnkiMCP add_note
     const newNotes = changes.notesNew || [];
     try {
@@ -808,16 +1076,26 @@ export const OSRAnkiMCP = {
           (n.kind && OSRCore && OSRCore.NOTETYPES && OSRCore.NOTETYPES[n.kind]) ||
           (OSRCore && OSRCore.NOTETYPES && OSRCore.NOTETYPES.basic);
         const modelName = (model && model.name) || "Basic";
-        const fields = modelFieldsMap(model, n.f);
+        const fit = fitFields(modelFieldsMap(model, n.f), await ankiFields(modelName));
+        if (noteMissing(modelName, fit.missing)) continue;
+        const fields = fit.fields;
 
-        const res = await this.call(mcp, serverName, "add_note", {
-          deck: deckName,
-          deck_name: deckName,
-          model: modelName,
-          model_name: modelName,
-          fields,
-          tags: n.tags || [],
-        });
+        // AnkiMCP 0.42+ takes deck_name and model_name; older versions deck and model.
+        let res;
+        try {
+          res = await this.callFirst(mcp, serverName, "add_note", [
+            { deck_name: deckName, model_name: modelName, fields, tags: n.tags || [] },
+            { deck: deckName, model: modelName, fields, tags: n.tags || [] },
+          ]);
+        } catch (err) {
+          if (!/duplicate/i.test(String((err && err.message) || ""))) throw err;
+          // Anki already has this note (an earlier sync added it but its id
+          // never came back): link to it rather than add it twice.
+          const first = (model && model.fields && model.fields[0]) || "Front";
+          const nids = await this.findNoteIds(mcp, serverName, deckName, first, fields[first]);
+          if (nids.length === 1) res = { note_id: nids[0] };
+          else { dupSkipped++; continue; }
+        }
         const nid = Number((res && (res.note_id || res.noteId || res.id)) || 0);
         if (nid) {
           notePushRes.notes[String(n.id)] = { nid, cards: {} };
@@ -839,13 +1117,15 @@ export const OSRAnkiMCP = {
       const localNote = S.notes.find((x) => x.anki === ne.anki);
       const model = localNote && S.models[localNote.mid];
       if (!model) continue;
-      const fields = modelFieldsMap(model, ne.f);
+      const fit = fitFields(modelFieldsMap(model, ne.f), await ankiFields(model.name));
+      if (noteMissing(model.name, fit.missing)) continue;
+      const fields = fit.fields;
       try {
-        await this.call(mcp, serverName, "update_note_fields", {
-          note_id: Number(ne.anki),
-          noteId: Number(ne.anki),
-          fields,
-        });
+        // AnkiMCP 0.42+ takes "id"; older versions "note_id".
+        await this.callFirst(mcp, serverName, "update_note_fields", [
+          { id: Number(ne.anki), fields },
+          { note_id: Number(ne.anki), fields },
+        ]);
       } catch (err) {
         saveAndRethrow(col, err);
       }
@@ -863,22 +1143,38 @@ export const OSRAnkiMCP = {
       (changes.models || []).filter((m) => S.models[m.key] && S.models[m.key].mdirty).length +
       (changes.notesDelete || []).length + (changes.decksDelete || []).length + (changes.cardsDelete || []).length +
       (changes.modelsDelete || []).length;
+    summary.fieldsNote = [missingFieldsNote(missingByModel, ""),
+      dupSkipped ? dupSkipped + " note" + (dupSkipped === 1 ? " is" : "s are") + " already in Anki but couldn\u2019t be matched, so " + (dupSkipped === 1 ? "it was" : "they were") + " left out" : ""].filter(Boolean).join(" \u00b7 ");
     app.sync.applyPush({ notesNew: [], notesEdit: sentEdits, cards: [] }, notePushRes);
     col.touch();
 
-    // 3. Trigger AnkiWeb sync via AnkiMCP sync (supports async job_id polling!)
+    // 3. Bring Anki's decks, notes and cards here
+    if (opts.pull !== false) {
+      const pullStarted = Math.floor(Date.now() / 1e3) - 2;
+      summary.pulledNotes = await this.pullNotes(app, mcp, serverName, progress);
+      S.sync.last = pullStarted;
+    }
+
+    // 4. Trigger AnkiWeb sync via AnkiMCP sync (supports async job_id polling!)
     if (triggerAnkiWeb) {
-      progress("Triggering AnkiWeb sync via AnkiMCP…");
+      progress("Asking Anki to sync with AnkiWeb…");
+      // Save what was sent first: AnkiWeb can take a while, or never answer.
+      if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
+      const LIMIT = opts.ankiwebTimeoutMs || 45000;
+      const started = Date.now();
+      const timed = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: "ankiweb-timeout" }), Math.max(1, LIMIT - (Date.now() - started))))]);
       try {
-        let syncRes = await this.call(mcp, serverName, "sync", {});
-        // Poll up to 10 times if AnkiMCP returns an async job_id
-        for (let tries = 0; tries < 10 && syncRes && syncRes.job_id && syncRes.status !== "completed" && syncRes.status !== "done"; tries++) {
-          await new Promise((r) => setTimeout(r, 1000));
-          syncRes = await this.call(mcp, serverName, "sync", { job_id: syncRes.job_id });
+        let syncRes = await timed(this.call(mcp, serverName, "sync", {}));
+        // Poll while AnkiMCP reports an async job still running
+        for (let tries = 0; tries < 20 && syncRes && syncRes.job_id && syncRes.status !== "completed" && syncRes.status !== "done"; tries++) {
+          await timed(new Promise((r) => setTimeout(r, 1500)));
+          syncRes = await timed(this.call(mcp, serverName, "sync", { job_id: syncRes.job_id }));
         }
         summary.ankiweb = (syncRes && syncRes.message) || "Synced with AnkiWeb";
       } catch (err) {
-        summary.ankiweb = "AnkiWeb sync didn't finish: " + ((err && err.message) || err);
+        summary.ankiweb = err && err.code === "ankiweb-timeout"
+          ? "Anki is still syncing with AnkiWeb; your changes are already in Anki"
+          : "AnkiWeb sync didn't finish: " + ((err && err.message) || err);
       }
     }
 
@@ -1053,11 +1349,25 @@ export function installSyncAdapters() {
       self.app.changed();
     };
 
+    // Once Anki's own notes are here, the example deck goes (as the add-on sync does).
+    const dropExample = () => {
+      const col = self.app.col;
+      if (!col.d.notes.some((n) => n.anki && !n.example)) return false;
+      let dropped = false;
+      col.d.notes.filter((n) => n.example && !n.anki).forEach((n) => { col.deleteNote(n.id, true); dropped = true; });
+      col.d.decks.filter((x) => x.example).forEach((x) => {
+        if (!col.d.cards.some((c) => col.subtreeIds(x.id)[c.did])) col.deleteDeck(x.id); else delete x.example;
+      });
+      delete col.d.sample;
+      if (dropped && globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
+      return dropped;
+    };
+
     const runWithBackend = () => {
       if (self.backend === "ankiconnect") {
         return OSRAnkiConnect.pushAndSync(self.app, {
-          ankiweb: opts.ankiweb !== false,
-          pull: !!opts.pull,
+          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(self.app.col.d.settings && self.app.col.d.settings.ankiweb),
+          pull: opts.pull !== false,
           progress: opts.progress,
         }).then(
           (sum) => {
@@ -1065,10 +1375,10 @@ export function installSyncAdapters() {
             return {
               push: {
                 pushed: sum.notesNew + sum.notesEdit + sum.cardsUpdated, reviews: sum.reviews, conflicts: sum.conflicts,
-                notesNew: sum.notesNew, notesEdit: sum.notesEdit, unsent: sum.unsent, unsentNote: unsentNote(sum.unsent, "AnkiConnect"),
+                notesNew: sum.notesNew, notesEdit: sum.notesEdit, unsent: sum.unsent, unsentNote: [sum.fieldsNote, unsentNote(sum.unsent, "AnkiConnect")].filter(Boolean).join(" \u00b7 "), pulledNotes: sum.pulledNotes || 0,
               },
               ankiweb: sum.ankiweb,
-              droppedExample: sum.droppedExample,
+              droppedExample: dropExample(),
             };
           },
           (err) => {
@@ -1079,7 +1389,7 @@ export function installSyncAdapters() {
       }
       if (self.backend === "ankimcp") {
         return OSRAnkiMCP.pushAndSync(self.app, self.mcp, self.ankiMcpServer || "AnkiMCP", {
-          ankiweb: opts.ankiweb !== false,
+          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(self.app.col.d.settings && self.app.col.d.settings.ankiweb),
           progress: opts.progress,
         }).then(
           (sum) => {
@@ -1087,9 +1397,11 @@ export function installSyncAdapters() {
             return {
               push: {
                 pushed: sum.pushed, reviews: 0, conflicts: [], notesNew: sum.notesNew, notesEdit: sum.notesEdit,
-                unsent: sum.unsent, unsentNote: unsentNote(sum.unsent, "AnkiMCP"),
+                unsent: sum.unsent, unsentNote: [sum.fieldsNote, unsentNote(sum.unsent, "AnkiMCP")].filter(Boolean).join(" \u00b7 "),
+                pulledNotes: sum.pulledNotes || 0,
               },
               ankiweb: sum.ankiweb,
+              droppedExample: dropExample(),
             };
           },
           (err) => {

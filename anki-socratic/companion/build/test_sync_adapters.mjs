@@ -30,7 +30,7 @@ await esbuild.build({
   entryPoints: [path.join(HERE, "src/sync_adapters.js")],
   outfile: adaptersBundle, bundle: true, format: "esm", platform: "browser", target: ["es2020"], logLevel: "error",
 });
-const { OSRAnkiConnect, unsentNote } = await import(pathToFileURL(adaptersBundle).href);
+const { OSRAnkiConnect, OSRAnkiMCP, unsentNote, fitFields } = await import(pathToFileURL(adaptersBundle).href);
 
 // ---- a small AnkiConnect ----
 function mockAnki() {
@@ -210,6 +210,136 @@ async function main() {
     check(localRevs(col, c1) === 1, "a review made after the batch was built stays waiting");
     check(localRevs(col, c2) === 1 && c2.dirty, "a card not in the batch stays waiting");
     check(col.d.sync.deletedNotes.length === 1 && col.d.sync.deletedNotes[0] === 222, "only the deletions sent are cleared");
+  }
+
+  console.log("=== AnkiMCP: only the fields Anki's note type has are sent ===");
+  {
+    const col = new OSRCore.Col();
+    col.d.settings = { syncDecks: [] };
+    const app = { col, changed() {}, mediaData: async () => null };
+    app.sync = new OSRSync(app);
+    const did = col.deckId("Bio", true);
+    const ANKI_FIELDS = ["Front", "Answer", "Elaboration", "Visual", "Mnemonic", "Hook", "Source"];
+    const added = [];
+    let nextNid = 9000;
+    const mcp = {
+      async callTool(server, tool, args) {
+        if (tool === "model_field_names") return { content: [{ type: "text", text: JSON.stringify({ model_name: args.model_name, field_names: ANKI_FIELDS }) }] };
+        if (tool === "add_note") {
+          if (!args.deck_name || !args.model_name || "deck" in args) return { isError: true, content: [{ type: "text", text: "validation error: deck_name Field required" }] };
+          const bad = Object.keys(args.fields).filter((k) => !ANKI_FIELDS.includes(k));
+          if (bad.length) return { isError: true, content: [{ type: "text", text: "Unknown fields for this model: " + bad.join(", ") }] };
+          added.push(args.fields);
+          return { content: [{ type: "text", text: JSON.stringify({ note_id: ++nextNid }) }] };
+        }
+        return { content: [{ type: "text", text: "{}" }] };
+      },
+    };
+    const plain = col.addNote("socratic", ["Why?", "Because", "", "", "", "", "", "", "", ""], did);
+    const steps = col.addNote("socratic", ["How?", "Like so", "", "", "", "", "", "", "", "1. a<br>2. b"], did);
+    const sum = await OSRAnkiMCP.pushAndSync(app, mcp, "AnkiMCP", {});
+    check(added.length === 1 && Object.keys(added[0]).join() === ANKI_FIELDS.join(), "a note with Spec/Command/Steps empty goes with Anki's 7 fields only");
+    check(plain.anki === 9001, "and gets its Anki id");
+    check(!steps.anki, "a note with text in a field Anki lacks is not sent (nothing lost)");
+    check(/no Steps field/.test(sum.fieldsNote || ""), "the report names the missing field (" + sum.fieldsNote + ")");
+    check(sum.unsent >= 1, "it counts as unsent");
+    check(added.length === 1, "add_note went with deck_name/model_name");
+    // update_note_fields: AnkiMCP 0.42 wants "id"; an older one "note_id"
+    const seen = [];
+    const mk = (want) => ({ async callTool(sv, tool, args) {
+      seen.push(Object.keys(args).join());
+      if (!(want in args)) return { isError: true, content: [{ type: "text", text: "1 validation error: " + want + " Field required" }] };
+      return { content: [{ type: "text", text: "{}" }] };
+    } });
+    await OSRAnkiMCP.callFirst(mk("id"), "AnkiMCP", "update_note_fields", [{ id: 1, fields: {} }, { note_id: 1, fields: {} }]);
+    check(seen.join("|") === "id,fields", "AnkiMCP 0.42: update_note_fields goes with id first time");
+    seen.length = 0;
+    await OSRAnkiMCP.callFirst(mk("note_id"), "AnkiMCP", "update_note_fields", [{ id: 1, fields: {} }, { note_id: 1, fields: {} }]);
+    check(seen.join("|") === "id,fields|note_id,fields", "an older AnkiMCP gets note_id after its argument error");
+    let threw = false;
+    try { await OSRAnkiMCP.callFirst({ async callTool() { return { isError: true, content: [{ type: "text", text: "Unknown fields for this model: X" }] }; } }, "s", "add_note", [{ a: 1 }, { b: 1 }]); } catch { threw = true; }
+    check(threw, "a real Anki error isn't retried with other argument names");
+    // duplicates and the example deck
+    {
+      const col2 = new OSRCore.Col();
+      col2.d.settings = { syncDecks: [] };
+      const app2 = { col: col2, changed() {}, mediaData: async () => null };
+      app2.sync = new OSRSync(app2);
+      const d2 = col2.deckId("Bio", true);
+      const ex = col2.deckId("Cell biology (example)", true); col2.deck[ex].example = true;
+      const exNote = col2.addNote("basic", ["Example Q", "A"], ex); exNote.example = 1;
+      const dup = col2.addNote("basic", ["Already there", "A"], d2);
+      const dup2 = col2.addNote("basic", ["Twice there", "A"], d2);
+      const fresh = col2.addNote("basic", ["Fresh", "A"], d2);
+      const sent = [], queries = [];
+      const mcp2 = { async callTool(sv, tool, args) {
+        const txt = (o) => ({ content: [{ type: "text", text: JSON.stringify(o) }] });
+        if (tool === "model_field_names") return txt({ field_names: ["Front", "Back"] });
+        if (tool === "add_note") {
+          sent.push(args.fields.Front);
+          if (/there/.test(args.fields.Front)) return { isError: true, content: [{ type: "text", text: "Failed to create note - it may be a duplicate" }] };
+          return txt({ note_id: 5000 + sent.length });
+        }
+        if (tool === "find_notes") { queries.push(args.query); return txt({ note_ids: /Already/.test(args.query) ? [777] : [1, 2] }); }
+        return txt({});
+      } };
+      const s2 = await OSRAnkiMCP.pushAndSync(app2, mcp2, "AnkiMCP", {});
+      check(!sent.includes("Example Q") && !exNote.anki, "the example deck's notes are never sent to Anki");
+      check(dup.anki === 777, "a duplicate Anki already has is linked to it, not added twice");
+      check(queries[0] === '"deck:Bio" "Front:*Already there*"', "the search names the deck and first field (" + queries[0] + ")");
+      check(!dup2.anki && fresh.anki, "an unmatched duplicate is left out and the sync carries on");
+      check(/1 note is already in Anki/.test(s2.fieldsNote || ""), "the report says so (" + s2.fieldsNote + ")");
+    }
+    // AnkiWeb: a sync tool that never answers doesn't hang the app
+    {
+      const col3 = new OSRCore.Col(); col3.d.settings = {};
+      const app3 = { col: col3, changed() {}, mediaData: async () => null }; app3.sync = new OSRSync(app3);
+      const hang = { async callTool(sv, tool) { if (tool === "sync") return new Promise(() => {}); return { content: [{ type: "text", text: "{}" }] }; } };
+      const t0 = Date.now();
+      const s3 = await OSRAnkiMCP.pushAndSync(app3, hang, "AnkiMCP", { ankiweb: true, ankiwebTimeoutMs: 300 });
+      check(Date.now() - t0 < 2000 && /still syncing with AnkiWeb/.test(s3.ankiweb), "a hung AnkiWeb sync times out with a message (" + s3.ankiweb + ")");
+      let asked = false;
+      const spy = { async callTool(sv, tool) { if (tool === "sync") asked = true; return { content: [{ type: "text", text: "{}" }] }; } };
+      await OSRAnkiMCP.pushAndSync(app3, spy, "AnkiMCP", { ankiweb: false });
+      check(!asked, "with AnkiWeb off, AnkiMCP's sync tool isn't called");
+    }
+    // Pull: Anki's decks, notes and cards come into the app
+    {
+      const col4 = new OSRCore.Col(); col4.d.settings = {};
+      const app4 = { col: col4, changed() {}, mediaData: async () => null }; app4.sync = new OSRSync(app4);
+      const txt = (o) => ({ content: [{ type: "text", text: JSON.stringify(o) }] });
+      const notes = {
+        101: { noteId: 101, modelName: "Basic", tags: ["t"], fields: { Front: { value: "Q1", order: 0 }, Back: { value: "A1", order: 1 } }, cards: [1001], mod: 5 },
+        102: { noteId: 102, modelName: "Basic", tags: [], fields: { Front: { value: "Q2", order: 0 }, Back: { value: "A2", order: 1 } }, cards: [1002], mod: 5 },
+        103: { noteId: 103, modelName: "Cloze", tags: [], fields: { Text: { value: "{{c1::a}} {{c3::b}}", order: 0 }, Extra: { value: "", order: 1 } }, cards: [1003, 1004], mod: 5 },
+      };
+      const mcp4 = { async callTool(sv, tool, a) {
+        if (tool === "list_decks") return txt({ decks: [{ deck_id: 11, name: "Med", is_filtered: false }, { deck_id: 12, name: "Med::Pharm", is_filtered: false }, { deck_id: 13, name: "Filt", is_filtered: true }] });
+        if (tool === "find_notes") return txt({ noteIds: a.query === '"deck:Med"' ? [101, 102, 103] : [], hasMore: false });
+        if (tool === "notes_info") return txt({ notes: a.notes.map((id) => notes[id]) });
+        if (tool === "model_field_names") return txt({ field_names: a.model_name === "Cloze" ? ["Text", "Extra"] : ["Front", "Back"] });
+        if (tool === "model_templates") return txt({ templates: a.model_name === "Cloze" ? { Cloze: { Front: "{{cloze:Text}}", Back: "{{cloze:Text}}" } } : { "Card 1": { Front: "{{Front}}", Back: "{{Back}}" } } });
+        if (tool === "model_styling") return txt({ css: ".card{}" });
+        if (tool === "cards_stats") return txt({ cards: a.deck === "Med"
+          ? [{ cid: 1001, type: 2, queue: 2, ivl: 10, dueToday: true }, { cid: 1002, type: 2, queue: 2, ivl: 20, dueToday: false }, { cid: 1003, type: 0, queue: 0, ivl: 0 }, { cid: 1004, type: 0, queue: 0, ivl: 0 }]
+          : [{ cid: 1002, type: 2, queue: 2, ivl: 20, dueToday: false }], hasMore: false });
+        return txt({});
+      } };
+      const s4 = await OSRAnkiMCP.pushAndSync(app4, mcp4, "AnkiMCP", { ankiweb: false });
+      const t = OSRCore.today();
+      const c1 = col4.card[1001], c2 = col4.card[1002];
+      check(s4.pulledNotes === 3 && col4.note[101] && col4.note[101].f[0] === "Q1", "Anki's notes come in (" + s4.pulledNotes + ")");
+      check(c1 && c1.due === t && c1.queue === 2, "a card Anki has due today is due today here");
+      check(c2 && c2.due > t && c2.did === col4.deckByName["med::pharm"].id, "a card in a subdeck lands in that subdeck, not due today");
+      check(col4.card[1003].ord === 0 && col4.card[1004].ord === 2, "cloze cards follow their cloze numbers (c1, c3)");
+      check(!col4.deckByName["filt"], "filtered decks aren't brought in");
+      check(col4.d.models["amcp_Cloze"] && col4.d.models["amcp_Cloze"].cloze, "note types come with their templates");
+      check(col4.d.sync.last > 0, "a pull moves 'last'");
+      const s5 = await OSRAnkiMCP.pushAndSync(app4, mcp4, "AnkiMCP", { ankiweb: false });
+      check(s5.pulledNotes === 0 && col4.d.notes.length === 3 && col4.d.cards.length === 4, "a second pull adds nothing twice");
+    }
+    const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
+    check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");
   }
 
   console.log("\n" + passed + " checks passed");

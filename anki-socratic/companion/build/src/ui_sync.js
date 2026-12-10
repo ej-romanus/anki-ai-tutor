@@ -407,6 +407,7 @@
               sum.pulledNotes + " pulled" +
               (sum.reviews ? ", " + sum.reviews + " reviews sent" : "") +
               (sum.unsent && host.OSRSyncUnsentNote ? " \xB7 " + host.OSRSyncUnsentNote(sum.unsent, "AnkiConnect") : "") +
+              (sum.fieldsNote ? " \xB7 " + sum.fieldsNote : "") +
               (sum.ankiweb ? " \xB7 " + sum.ankiweb : "") + "."
           );
           app.go("home");
@@ -1173,7 +1174,9 @@
         var w = app.win;
         w && w.__baSetSync && w.__baSetSync("active");
         sync.run({
-          ankiweb: opts.ankiweb !== false,
+          // AnkiWeb only when asked, or when Settings says so (off by default)
+          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(app.settings && app.settings().ankiweb),
+          quiet: !!opts.quiet,
           progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); },
         }).then(
           function (res) {
@@ -1183,6 +1186,9 @@
             if (p.notesNew) parts.push(localPlural(p.notesNew, "new note") + " sent");
             if (p.notesEdit) parts.push(localPlural(p.notesEdit, "edited note") + " sent");
             if (p.reviews) parts.push(localPlural(p.reviews, "review") + " sent");
+            if (p.pulledNotes) parts.push(localPlural(p.pulledNotes, "note") + " brought in from Anki");
+            if (res.droppedExample) parts.push("the example deck was removed now that your Anki decks are here");
+            if (p.unsentNote) parts.push(p.unsentNote);
             if (res.ankiweb) parts.push(res.ankiweb);
             if (!opts.quiet || parts.length) app.toast(parts.length ? parts.join(" \xB7 ") : "Up to date with Anki.");
             app.win && app.win.__baSetSyncResult && app.win.__baSetSyncResult(parts.length ? "ok" : "noop");
