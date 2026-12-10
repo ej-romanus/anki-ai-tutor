@@ -14,7 +14,8 @@
     if (warm) {
       var pre = function (href, as) { var l = document.createElement("link"); l.rel = "preload"; l.href = href; l.as = as; if (as === "font") l.crossOrigin = "anonymous"; document.head.appendChild(l); };
       warm.css.forEach(function (h) { pre(h, "style"); });
-      warm.js.forEach(function (h) { pre(h, "script"); });
+      var wb = host.bundle && host.bundle(warm.page);
+      (wb ? [wb] : warm.js).forEach(function (h) { pre(h, "script"); });
       (warm.fonts || []).forEach(function (h) { pre(h, "font"); });
     }
     host.whenSpec(window, build);
@@ -51,7 +52,8 @@
     function start() {
       document.body.className = spec.bodyClass || "";
       document.body.innerHTML = spec.body;
-      load(["oni/localization.js"].concat(spec.js), function () {
+      var bundle = host.bundle && host.bundle(spec.page);
+      load(bundle ? [bundle] : ["oni/localization.js"].concat(spec.js), function () {
         if (spec.after) spec.after(window);
         d.classList.add("osr-ready");
       });

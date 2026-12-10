@@ -189,6 +189,8 @@
     host.appendChild(f);
   }
   app.warmAssets = function () { return Pg.warm; };
+  // the published build's one-file scripts for each kind of page (build.mjs)
+  app.bundle = function (page) { return (G.OSRBundles || {})[page] || null; };
   app.whenSpec = function (win, cb) {
     if (app.pendingSpec && win.frameElement === app.pendingFrame) cb(app.pendingSpec);
     else app.specWaiter = { win: win, cb: cb };

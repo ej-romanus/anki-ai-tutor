@@ -221,11 +221,21 @@
 
   // ------------------------------------------------------------ specs
   var BASE_CSS = [O + "tokens.css"], OSR_CSS = "css/osr.css";
+  // Each kind of page's stylesheets and scripts. The published build bundles
+  // each script list into one file (build.mjs); the sources load as listed.
+  var ASSETS = {
+    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js"] },
+    tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js"] },
+    review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js", "js/tabsx.js"] },
+    congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js"] }
+  };
   function home(col, c, theme) {
     return {
-      page: "home", theme: theme, style: style(c, theme),
-      css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js"],
+      page: "home", theme: theme, style: style(c, theme), css: ASSETS.home.css, js: ASSETS.home.js,
       globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
       bodyClass: "deckbrowser",
       body: '<center class="ba-home ba-multi"><table id="decktree" cellspacing="0" cellpadding="3"></table>' + practice(col, c) + "</center>"
@@ -235,9 +245,7 @@
   // as Onigiri embeds Anki's own windows as tabs.
   function tab(col, c, theme, name, args) {
     return {
-      page: "tab", tab: name, args: args || {}, theme: theme, style: style(c, theme),
-      css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js"],
+      page: "tab", tab: name, args: args || {}, theme: theme, style: style(c, theme), css: ASSETS.tab.css, js: ASSETS.tab.js,
       globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
       bodyClass: "deckbrowser osr-tab-page",
       body: '<main class="osr-tab" data-tab="' + esc(name) + '"></main>'
@@ -245,9 +253,7 @@
   }
   function reviewer(col, c, theme, deckName, counts) {
     return {
-      page: "review", cardStyle: cardStyle(col), theme: theme, style: style(c, theme),
-      css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js", "js/tabsx.js"],
+      page: "review", cardStyle: cardStyle(col), theme: theme, style: style(c, theme), css: ASSETS.review.css, js: ASSETS.review.js,
       globals: { __baOpts: c.opts },
       bodyClass: "card card1",
       body: reviewerHead(deckName, counts) + '<div id="_mark" hidden>&#x2605;</div><div id="_flag" hidden>&#x2691;</div><div id="qa"></div>' + EASE +
@@ -267,9 +273,7 @@
     });
     var name = ((col.deck[did] || {}).name || "this deck").split("::").pop();
     return {
-      page: "congrats", theme: theme, style: style(c, theme),
-      css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js"],
+      page: "congrats", theme: theme, style: style(c, theme), css: ASSETS.congrats.css, js: ASSETS.congrats.js,
       globals: { __baDeckIconBase: "deck-icons", __baOpts: c.opts, __baStandingData: standing(col, c), __baDeckTree: tree, __baTasksData: col.d.tasks,
         __baCongratsData: { deckId: did, deckName: name, thisDeck: st.thisDeck, todayTotal: col.revToday().n, timeSec: Math.round(st.timeSec), breakdown: st.breakdown, otherDecks: others } },
       bodyClass: "osr-congrats",
@@ -278,8 +282,7 @@
   }
 
   // What the home page loads, fetched while the collection is still opening.
-  var WARM = { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS]),
-    js: ["oni/localization.js", O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js"],
+  var WARM = { page: "home", css: ASSETS.home.css, js: ["oni/localization.js"].concat(ASSETS.home.js),
     fonts: [O + "fonts/poppins/Poppins-Regular.woff2", O + "fonts/poppins/Poppins-Bold.woff2", O + "fonts/poppins/Poppins-Medium.woff2"] };
-  G.OSRPages = { warm: WARM, cfg: cfg, home: home, tab: tab, reviewer: reviewer, congrats: congrats, deckTree: deckTree, standing: standing, style: style };
+  G.OSRPages = { warm: WARM, assets: ASSETS, cfg: cfg, home: home, tab: tab, reviewer: reviewer, congrats: congrats, deckTree: deckTree, standing: standing, style: style };
 })(window);

@@ -380,6 +380,7 @@ different SKILL.md.
 | `addon/osinfo.py` | Which computer it's on, for messages and Windows process flags |
 | `addon/bridge.py`, `addon/sync.py`, `addon/mcp_bridge.py` | The claude.ai app's link to Anki: the work on the collection, the two-way sync, and the local MCP connector the Claude desktop app runs |
 | `claude-app/` | The Socratic Review app published on claude.ai (offline collection, FSRS, Anki sync; `oni/` holds Onigiri's files) |
+| `tools/build_app.mjs` | Builds the copy of `claude-app/` that is published: bundles and minifies the scripts and styles so the app opens faster (`node tools/build_app.mjs claude-app dist`, with esbuild installed where you run it) |
 | `cloud/` | Syncing the app with AnkiWeb from a Claude cloud session, without your computer ([cloud/README.md](cloud/README.md)) |
 | `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |
 | `addon/web/` | HTML, CSS and JS for the window and the phone page; `qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) |
