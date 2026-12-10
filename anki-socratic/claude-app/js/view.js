@@ -99,6 +99,7 @@
     W.OSRView = {
       show: function (spec, host) {
         var D = W.document, me = ++seq;
+        if (!host.mounts && host.trace) host.trace("in-page screen: " + spec.page);
         D.documentElement.classList.remove("osr-ready");
         if (!first) {
           var d = D.documentElement;
@@ -138,9 +139,12 @@
   }
 
   // ------------------------------------------------------------ in a frame
+  W.__osrView = 1; // the host's start-up record looks for this
   var host = null;
   try { host = W.parent !== W && W.parent.OSR; } catch (e) { host = null; }
   if (!host) return;
+  var T = function (m) { try { if (host.trace) host.trace(m); } catch (e) {} };
+  W.addEventListener("error", function (e) { var t = e.target; T("frame: " + (t && t !== W && (t.src || t.href) ? "could not load " + (t.src || t.href).split("/").slice(-2).join("/") : "error: " + e.message + (e.filename ? " (" + e.filename.split("/").pop().split("?")[0] + ":" + e.lineno + ")" : ""))); }, true);
   var D = document;
   // The first view opens while the collection is still loading: fetch what
   // the home page needs now, and build the page once its data is here.

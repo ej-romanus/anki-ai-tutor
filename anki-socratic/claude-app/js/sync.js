@@ -42,7 +42,8 @@
     return this.mcp.callTool(SERVER, tool, input || {}).then(function (r) {
       var p = r && (r.payload || r.structuredContent || r);
       if (p && p.error) throw { code: "tool_error", message: p.error };
-      return p;
+      // replies can be read-only, like the account's data (store.js)
+      return p == null ? p : JSON.parse(JSON.stringify(p));
     }, function (e) {
       var msg = e && e.code === "server_not_connected" ? "The Anki connector isn't set up in this Claude app."
         : e && e.code === "cancelled" ? "The request to Anki was declined."

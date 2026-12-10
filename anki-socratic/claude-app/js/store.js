@@ -8,9 +8,13 @@
   "use strict";
   var K = G.OSRCore;
   var LS = "osr-col-v1", CHUNK_BYTES = 450000;
+  var T = function (m) { if (G.osrTrace) G.osrTrace(m); };
   var SLOW_MS = 4000, GIVE_UP_MS = 90000;
   var S = { db: null, base: "", mode: "pending", writing: {}, queued: {}, timer: null, onStatus: function () {}, last: {} };
 
+  // Claude's storage hands back read-only (frozen) data; the collection is
+  // edited in place, so work on a copy.
+  function own(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
   function lsGet() { try { var s = localStorage.getItem(LS); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
   function lsPut(obj) { try { localStorage.setItem(LS, JSON.stringify(obj)); return true; } catch (e) { return false; } }
 
@@ -90,23 +94,26 @@
       var done = false;
       function finish(mode, data, map) { if (done) return; done = true; clearTimeout(slow); S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local, map: map || null }); }
       var slow = setTimeout(function () { if (!done && onSlow) onSlow(S.step); }, SLOW_MS);
-      var timer = setTimeout(function () { finish("local", null); }, GIVE_UP_MS);
+      var timer = setTimeout(function () { T("gave up waiting for the account"); finish("local", null); }, GIVE_UP_MS);
       S.step = "storage";
       Promise.all([G.claudeUse("db"), G.claudeUse("user")]).then(function (r) {
         var db = r[0], user = r[1];
+        T("account storage " + (db ? "available" : "not available") + ", user " + (user ? "available" : "not available"));
         if (!db || !user) { clearTimeout(timer); return finish("local", null); }
         S.step = "account";
         return user.id().then(function (id) {
+          T("user id received");
           S.db = db; S.base = "data/users/" + id + "/lists/osr"; S.step = "collection";
           return db.collection(S.base).get().then(function (snap) {
+            T("collection received: " + snap.docs.length + " documents" + (snap.metadata && snap.metadata.fromCache ? " (from cache)" : ""));
             clearTimeout(timer);
             if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return finish("db", "unknown");
             var map = {};
-            snap.docs.forEach(function (doc) { map[doc.id] = doc.data(); });
+            snap.docs.forEach(function (doc) { map[doc.id] = own(doc.data()); });
             finish("db", map.meta ? assemble(map) : "empty", map);
           });
         });
-      }).catch(function () { clearTimeout(timer); finish(S.db ? "db" : "local", S.db ? "unknown" : null); });
+      }).catch(function (e) { T("account failed: " + ((e && (e.message || e.code)) || e)); clearTimeout(timer); finish(S.db ? "db" : "local", S.db ? "unknown" : null); });
     });
   }
 
@@ -115,7 +122,7 @@
     if (!S.db) return Promise.resolve(null);
     var base = S.base.replace(/osr$/, "");
     return Promise.all(["decks", "cards", "sources"].map(function (k) {
-      return S.db.collection(base + k).get().then(function (s) { return s.docs.map(function (d) { return d.data(); }); }).catch(function () { return []; });
+      return S.db.collection(base + k).get().then(function (s) { return s.docs.map(function (d) { return own(d.data()); }); }).catch(function () { return []; });
     })).then(function (r) { return r[0].length || r[1].length ? { decks: r[0], cards: r[1], sources: r[2] } : null; });
   }
 

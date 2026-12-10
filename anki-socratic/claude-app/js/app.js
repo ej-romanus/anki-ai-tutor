@@ -76,17 +76,21 @@
     col.unburyOld();
   }
 
+  var T = app.trace = function (m) { if (G.osrTrace) G.osrTrace(m); };
   app.boot = function () {
     app.inline = framesBlocked();
+    T("screens " + (app.inline ? "in the app's page (frames blocked)" : "in frames"));
     if (!app.inline) warmFrame();
+    watchBoot();
     // say what it's waiting for if the account is slow to answer
-    setTimeout(function () { var m = document.getElementById("bootmsg"), bt = document.getElementById("boot"); if (m && bt && !bt.hidden && /^Opening/.test(m.textContent)) m.textContent = "Getting your collection from your Claude account…"; }, 3500);
+    setTimeout(function () { var m = document.getElementById("bootmsg"), bt = document.getElementById("boot"); if (m && bt && !bt.hidden && Store.S.mode === "pending" && /^Opening/.test(m.textContent)) m.textContent = "Getting your collection from your Claude account…"; }, 3500);
     Store.S.onStatus = function () { app.changed(); };
     var shown = false, late = false, loaded = null;
     Store.load(function (local) {
-      if (local && local.d) { setCol(new K.Col(local.d)); shown = true; app.go("home"); }
+      if (local && local.d) { T("browser copy found"); setCol(new K.Col(local.d)); shown = true; app.go("home"); }
     }, function () {
       // The account is slow to answer: open with the example decks meanwhile.
+      T("account slow (step: " + Store.S.step + ")" + (shown ? "" : "; opening with the example decks"));
       if (shown) return;
       setCol(sampleCol()); shown = late = true; app.go("home");
     }).then(function (r) {
@@ -123,6 +127,11 @@
         d.onState(function (e) { if (app.dictSink) app.dictSink("state", e.state); });
       });
       app.changed();
+    }).catch(function (e) {
+      // Say so rather than wait for ever; nothing is saved from a failed start.
+      T("start-up failed: " + ((e && (e.stack || e.message)) || e));
+      var m = document.getElementById("bootmsg"), bt = document.getElementById("boot");
+      if (m && bt && !bt.hidden) m.textContent = "Your decks couldn't be opened. Nothing was changed. Close the app and open it again; if this keeps happening, the details are below.";
     });
   };
   // A toast lives in the page, so wait for the page that's opening.
@@ -177,6 +186,7 @@
   }
   app.cfg = function () { return Pg.cfg(app.settings().useOnigiri === false ? null : app.settings().onigiri); };
   app.go = function (page, args) {
+    if (!app.mounts) T("open " + page);
     if (!app.col) return;
     if (page !== "review" && app.review) app.endReview();
     var c = app.cfg(), th = theme(), spec;
@@ -198,8 +208,37 @@
     var host = document.getElementById("views"), f = document.createElement("iframe");
     f.className = "view"; f.title = "Socratic Review"; f.setAttribute("aria-hidden", "true");
     app.warmFrame = app.pendingFrame = f; app.pendingSpec = null;
+    f.addEventListener("load", function () { T("first frame loaded: " + frameState(f)); });
     f.src = "view.html";
     host.appendChild(f);
+  }
+  function frameState(f) {
+    try { var w = f.contentWindow, d = w.document; return "readable, " + d.URL.split("/").pop().split("?")[0] + ", view.js " + (w.__osrView ? "ran" : "did not run") + (d.documentElement.classList.contains("osr-ready") ? ", ready" : ""); }
+    catch (e) { return "not readable (" + e.message + ")"; }
+  }
+  // If the app hasn't opened after 8 seconds, show what happened and keep a
+  // copy in the account, so a stuck start can be looked into.
+  function watchBoot() {
+    var t0 = Date.now(), saved = 0;
+    (function tick() {
+      var bt = document.getElementById("boot"), el = document.getElementById("bootdiag");
+      if (!bt || bt.hidden) return;
+      var secs = (Date.now() - t0) / 1000;
+      if (secs >= 8 && el) {
+        if (el.hidden) { T("still on the loading screen; " + (app.warmFrame || app.pendingFrame ? "frame: " + frameState(app.pendingFrame || app.warmFrame) : "no frame")); el.hidden = false; }
+        el.textContent = "This is taking too long. What happened so far:\n" + G.OSRTrace.map(function (x) { return (x[0] / 1000).toFixed(1) + "s  " + x[1]; }).join("\n");
+        if ((secs >= 9 && !saved) || (secs >= 25 && saved === 1)) { saved++; saveReport(); }
+      }
+      setTimeout(tick, 1000);
+    })();
+  }
+  function saveReport() {
+    var S = Store.S, key = app.reportKey = app.reportKey || "diag-" + Date.now().toString(36);
+    if (!S.db || !S.base) { T("report not saved: the account hasn't answered"); return; }
+    var data = { at: Date.now(), build: G.OSR_BUILD || "", ua: navigator.userAgent, trace: G.OSRTrace.map(function (x) { return x[0] + " " + x[1]; }) };
+    try {
+      Promise.resolve(S.db.collection(S.base).doc(key).set(data)).then(function () { T("report saved to the account"); }, function (e) { T("report not saved: " + ((e && e.message) || e)); });
+    } catch (e) { T("report not saved: " + e.message); }
   }
   // Some Claude viewers run the app with an opaque origin (a sandbox without
   // same-origin): its frames can't reach it, so screens open in its own page.
@@ -216,6 +255,7 @@
   // the published build's one-file scripts for each kind of page (build.mjs)
   app.bundle = function (page) { return (G.OSRBundles || {})[page] || null; };
   app.whenSpec = function (win, cb) {
+    T("frame asked for its page" + (app.pendingSpec ? "" : " (not ready yet)"));
     if (app.pendingSpec && win.frameElement === app.pendingFrame) cb(app.pendingSpec);
     else app.specWaiter = { win: win, cb: cb };
   };
@@ -237,6 +277,7 @@
   }
   app.spec = function (win) { return win.frameElement === app.pendingFrame ? app.pendingSpec : app.pendingSpec; };
   app.mounted = function (w, page, args) {
+    if (!app.mounts) T("opened " + page);
     var frame = w.frameElement;
     if (frame) {
       Array.prototype.slice.call(document.querySelectorAll("#views iframe")).forEach(function (f) { if (f !== frame) f.remove(); });

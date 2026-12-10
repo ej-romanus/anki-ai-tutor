@@ -44,6 +44,8 @@ for (const page of Object.keys(assets)) {
 
 // index.html: one script for the app
 let html = read('index.html');
+// the start-up record names the build it ran (index.html)
+html = html.replace('window.OSR_BUILD = "source"', 'window.OSR_BUILD = "' + new Date().toISOString().slice(0, 16) + '"');
 const appFiles = [...html.matchAll(/<script src="([^"]+)"><\/script>\n?/g)].map((m) => m[1]);
 appFiles.forEach((f) => bundled.add(f));
 fs.writeFileSync(path.join(OUT, 'js', 'app.bundle.js'), 'window.OSRBundles=' + JSON.stringify(map) + ';\n' + await min(join(appFiles), 'js'));

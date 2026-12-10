@@ -293,6 +293,11 @@ open again.
 - **Model**: Settings lets you choose which Claude does the tutoring:
   automatic, a speed tier, or a named model with its effort.
 - It starts with a small example deck. The first sync with Anki removes it.
+- **If it doesn't open**: after 8 seconds on the loading screen it lists
+  what happened during start-up and saves that list in your Claude account
+  as a `diag-…` document, so a stuck start can be looked into from a Claude
+  session. A slow account doesn't hold it up: it opens after 4 seconds and
+  loads your collection when the account answers.
 
 ### Syncing with Anki
 
