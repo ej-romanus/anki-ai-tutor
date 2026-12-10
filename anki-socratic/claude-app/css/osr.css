@@ -857,3 +857,34 @@ body.card .osr-modal { font: 16px/1.45 var(--osr-ui-font, "Poppins", -apple-syst
   .osr-dialog.osr-sheet { padding-top: 22px; position: relative; }
   .osr-dialog.osr-sheet::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--rf-line-2, var(--rf-line)); }
 }
+
+/* Mouse and trackpad: with "Show button labels" on (the default) the
+   reviewer names its buttons as it does on touch, in Onigiri's quiet
+   type: a Show answer button on the question, and Again/Hard/Good/Easy
+   over each interval. Off, the original interval-only row returns. */
+body.ba-editing .osr-show { display: none !important; }
+@media (hover: hover) and (pointer: fine) {
+  body.osr-labels .ba-rv-ease-key {
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    min-width: calc(96px * var(--rf-chrome-scale, 1));
+    padding: calc(12px * var(--rf-chrome-scale, 1)) calc(22px * var(--rf-chrome-scale, 1));
+  }
+  body.osr-labels .ba-rv-ease-key::before { font: 600 calc(14px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--ba-key); }
+  body.osr-labels .ba-rv-ease-1::before { content: "Again"; } body.osr-labels .ba-rv-ease-2::before { content: "Hard"; }
+  body.osr-labels .ba-rv-ease-3::before { content: "Good"; } body.osr-labels .ba-rv-ease-4::before { content: "Easy"; }
+  body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { font-size: calc(12.5px * var(--rf-chrome-scale, 1)); font-weight: 500; color: var(--rf-ink-dim, var(--rf-ink-faint)); }
+  body.osr-labels .ba-rv-ease[hidden] + .osr-show {
+    display: inline-flex; align-items: center; justify-content: center; gap: 12px; grid-row: 3; justify-self: center; align-self: center;
+    margin: 23px auto 31px; min-height: calc(46px * var(--rf-chrome-scale, 1)); box-sizing: border-box;
+    padding: 0 calc(26px * var(--rf-chrome-scale, 1));
+    font: 500 calc(14px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--rf-ink);
+    background: transparent; border: 1px solid var(--rf-line-2, var(--rf-line)); border-radius: 12px; cursor: pointer;
+    transition: background-color .16s ease, border-color .16s ease;
+  }
+  body.osr-labels .ba-rv-ease[hidden] + .osr-show::after {
+    content: "Space"; font: 500 calc(11px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--rf-ink-faint);
+    padding: 4px 6px; border-radius: 5px; background: var(--rf-row-hover);
+  }
+  body.osr-labels .ba-rv-ease[hidden] + .osr-show:hover { background: var(--rf-row-hover); border-color: var(--rf-line-2, var(--rf-line)); }
+  body.osr-labels .ba-rv-ease[hidden] + .osr-show:focus-visible { outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent); outline-offset: 2px; }
+}

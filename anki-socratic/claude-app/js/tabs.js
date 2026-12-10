@@ -1987,6 +1987,7 @@
       '<section class="osr-card-panel"><h3>Studying</h3>' +
       '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
       '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="buttonLabels"' + (s.buttonLabels !== false ? " checked" : "") + "> Show button labels: Show answer, and Again, Hard, Good and Easy over the intervals (phones always show them)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts !== false ? " checked" : "") + "> Run the scripts in your note types, as Anki does (turn off for a shared deck you don’t trust)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
       '<div class="osr-row"><label class="osr-field"><span>Voice language</span><input type="text" data-x="readLang" value="' + esc(s.readLang || "") + '" placeholder="e.g. en-GB (empty: the device’s)"></label><label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="readRate" value="' + (s.readRate || 1) + '"></label></div>' +
@@ -2018,6 +2019,7 @@
     function bind(k, fn) { var e = $('[data-x="' + k + '"]', body); e.onchange = function () { fn(e.type === "checkbox" ? e.checked : e.value); C.touch(); save(); }; }
     bind("effort", function (v) { s.effort = v; });
     bind("passFail", function (v) { s.passFail = v; });
+    bind("buttonLabels", function (v) { s.buttonLabels = v; });
     bind("cardScripts", function (v) { s.cardScripts = v; });
     bind("readAloud", function (v) { s.readAloud = v; });
     bind("readLang", function (v) { s.readLang = v.trim(); });
