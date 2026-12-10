@@ -748,6 +748,11 @@
       moScheduled = true;
       requestAnimationFrame(function () {
         moScheduled = false;
+        // Socratic Review shows its screens in one page when frames are
+        // blocked (a file opened from disk). Leaving a screen should stop
+        // this observer, but if it outlives home it must not draw the
+        // sidebar onto the review screen, which has no sidebar styles.
+        if (document.documentElement.dataset.page === "review") return;
         if (!document.querySelector(".ba-side")) inject();
       });
     }).observe(document.documentElement, { childList: true, subtree: true });

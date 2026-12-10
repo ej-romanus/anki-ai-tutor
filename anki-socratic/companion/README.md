@@ -11,6 +11,8 @@ settings UI. It also holds the companion bridge and the cloud VM scripts.
 | `build/src/` | Source added on top of the app (bundled into `js/colpkg.bundle.js` and the page bundles) |
 | `build/build.mjs` | Patches the app zip, builds the bundles, writes `Socratic Review.zip` and a single-file `Socratic Review.html` |
 | `build/test_colpkg.mjs` | Round-trips a real Anki `.colpkg` backup |
+| `build/test_bridge.mjs` | Checks the bridge's pairing, origin and AnkiConnect rules |
+| `build/src/bridge_auth.js` | Browser side of bridge pairing: stores the device token and sends it |
 | `dist/socratic-bridge.mjs` | Companion bridge on port 18765: AI CLIs (claude, gemini, codex, agy) and an AnkiConnect proxy |
 | `dist/*cloud-vm*`, `dist/CLOUD_VM_SETUP.md` | Run the bridge on a cloud VM over Tailscale |
 
@@ -36,3 +38,17 @@ screens (`window.OSRBundles` lists them). `OSR_APP_DIR` and
 `OSR_DIST_DIR` change where the build works and writes.
 
 To test .colpkg support: `OSR_TEST_COLPKG=/path/to/backup.colpkg node build/test_colpkg.mjs`.
+
+To test the bridge's security rules: `node --test build/test_bridge.mjs`.
+
+## Bridge security
+
+The bridge listens on 127.0.0.1 unless started with `--lan` (or `OSR_HOST=0.0.0.0`).
+Every `/api/*` call needs a per-device token, sent as `X-OSR-Token`. A device gets
+one by trading the one-time pairing code that the bridge prints at start
+(`POST /api/pair`, or open `http://127.0.0.1:18765/#osr-pair=CODE`). A code lasts
+10 minutes, works once, and is cancelled after 5 wrong tries. Tokens are stored
+hashed in `~/.socratic-bridge/devices.json`; `--unpair-all` forgets them.
+Requests from Origin `null` (file:// pages) or unknown sites are refused, as are
+Host names that aren't this machine. `/api/ankiconnect` forwards only the actions
+the sync uses, and refuses `multi`, imports, GUI actions and media by path or URL.

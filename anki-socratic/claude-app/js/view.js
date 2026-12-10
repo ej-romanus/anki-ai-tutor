@@ -53,11 +53,22 @@
     var URL_RE = /((?:https?|blob|file):[^\s()@]+?):\d+:\d+/;
     var live = null, first = null, seq = 0;
     // Whether the code calling a wrapper below is a screen's: the stack is
-    // fromPage, the wrapper, then its caller.
+    // fromPage, the wrapper, then its caller. Safari sometimes leaves the
+    // wrapper's frame out (WebKit bug 276187), so the caller is the first
+    // frame after fromPage's that isn't in the wrapper's own file. Without
+    // this the screen's observers outlived it, and home's sidebar drew
+    // itself, unstyled, onto the review screen.
     function fromPage() {
       var urls = [];
       String(new Error().stack || "").split("\n").forEach(function (l) { var m = URL_RE.exec(l); if (m) urls.push(m[1]); });
-      return !!urls[2] && PAGE_JS.test(urls[2]);
+      if (urls.length >= 2) {
+        var caller = urls[1] !== urls[0] ? urls[1] : urls[2];
+        if (caller) return PAGE_JS.test(caller);
+      }
+      // No usable stack: a screen script running its own top-level code is
+      // still the one starting the observer or timer.
+      var cs = W.document.currentScript;
+      return !!cs && (PAGE_JS.test(cs.src || "") || PAGE_JS.test(String(cs.text || "").slice(-200)));
     }
     function patch() {
       var D = W.document;

@@ -91,10 +91,13 @@ const bridgeFiles = {
     "  3. Start the bridge:",
     "     - macOS:   Double-click 'Start Socratic Review.command' (or run: node socratic-bridge.mjs)",
     "     - Windows: Double-click 'Start Socratic Review.bat'     (or run: node socratic-bridge.mjs)",
-    "  4. Open Socratic Review:",
-    "     - On this computer: http://127.0.0.1:18765/ (or double-click Socratic Review.html)",
-    "     - On iPhone / iPad (same Wi-Fi): open the LAN URL printed in the terminal (e.g. http://192.168.x.x:18765/)",
-    "       and tap Share -> Add to Home Screen.",
+    "  4. Open Socratic Review at http://127.0.0.1:18765/ and enter the pairing code the bridge printed",
+    "     (it works once, for 10 minutes; restart the bridge for a new one). Opening Socratic Review.html",
+    "     straight from Finder/Explorer (file://) can't talk to the bridge.",
+    "  5. iPhone / iPad on the same Wi-Fi: start the bridge with --lan (node socratic-bridge.mjs --lan),",
+    "     open the LAN URL it prints (e.g. http://192.168.x.x:18765/), pair with a fresh code,",
+    "     then tap Share -> Add to Home Screen.",
+    "  Forget every paired device: node socratic-bridge.mjs --unpair-all",
     "",
     "Option B — Always-On Free Cloud VM (iPhone anywhere with your computer turned OFF):",
     "  See CLOUD_VM_SETUP.md and run setup-cloud-vm.sh on an Oracle Cloud Always Free or GCP e2-micro Ubuntu VM.",
@@ -177,7 +180,9 @@ const continuousTutorCss = `
 }
 
 /* Frosted surfaces, custom thin scrollbars & tactile polish across app */
-.osr-menu,.osr-more,.ba-side-actions-grid{background:var(--osr-glass);-webkit-backdrop-filter:blur(16px) saturate(1.35);backdrop-filter:blur(16px) saturate(1.35)}
+.osr-menu,.osr-more{background:var(--osr-glass);-webkit-backdrop-filter:blur(16px) saturate(1.35);backdrop-filter:blur(16px) saturate(1.35)}
+/* The action buttons float as a tab bar over the page only on phones (osr.css, max-width 700px); wider, they sit on the sidebar and keep its colour */
+@media (max-width:700px){.ba-side-actions-grid{background:var(--osr-glass);-webkit-backdrop-filter:blur(16px) saturate(1.35);backdrop-filter:blur(16px) saturate(1.35)}}
 .osr-tt-log,.osr-fb-body,.osr-dialog,.osr-tablewrap,.osr-editor{scrollbar-width:thin;scrollbar-color:var(--rf-line-2, rgba(127,127,127,.32)) transparent}
 .osr-tutor:not([hidden]){animation:osr-tutor-in .22s cubic-bezier(.2,.8,.2,1)}
 .osr-tutor .osr-msg{animation:osr-msg-in .22s cubic-bezier(.2,.8,.2,1)}

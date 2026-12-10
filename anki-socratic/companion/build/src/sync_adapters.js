@@ -5,6 +5,8 @@
 //   3. AnkiConnect (Method 2) — works in local browsers via http://localhost:8765
 //   4. Legacy host:anki connector (preserved for backward compatibility)
 
+import { bridgeFetch } from "./bridge_auth.js";
+
 const DEFAULT_ANKICONNECT_URL = "http://localhost:8765";
 const ANKIMCP_CANDIDATE_SERVERS = ["AnkiMCP", "ankimcp", "anki", "host:ankimcp"];
 
@@ -25,7 +27,9 @@ export async function ankiConnectInvoke(url, action, params = {}) {
   const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
   let resp;
   try {
-    resp = await fetch(endpoint, {
+    // Through the Socratic Bridge proxy the call needs this device's pairing token.
+    const viaBridge = /\/api\/ankiconnect\/?$/.test(endpoint);
+    resp = await (viaBridge ? bridgeFetch : fetch)(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, version: 6, params }),
@@ -33,6 +37,7 @@ export async function ankiConnectInvoke(url, action, params = {}) {
     });
   } catch (err) {
     if (timer) clearTimeout(timer);
+    if (err && err.code === "pairing_required") throw err;
     const msg = err && err.name === "AbortError"
       ? "Timed out after " + Math.round(timeoutMs / 1000) + "s (check if an Anki dialog is blocking AnkiConnect)"
       : String((err && err.message) || err || "");
