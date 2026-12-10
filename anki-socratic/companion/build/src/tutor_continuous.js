@@ -90,8 +90,14 @@
     var ai = host.OSRAI;
     var st = app.settings();
     if (ai && ai.getSelection) {
+      // Say which provider answers, and say so when none is set up yet.
+      if (ai.isAISetup && !ai.isAISetup(st)) return "AI not set up";
+      if (st.aiPhoneHandoffOnly && ai.getEnabledProviders && !ai.getEnabledProviders(st).length) return "Copy & Paste mode";
       var sel = ai.getSelection(st);
-      return sel.model.label + (app.lastModel && app.lastModel.indexOf("fallback") >= 0 ? " · fallback" : "");
+      var pm = (ai.PROVIDERS || []).find(function (x) { return x.id === sel.provider; });
+      var label = sel.model.label;
+      if (pm && label.toLowerCase().indexOf(pm.label.toLowerCase()) !== 0) label = pm.label + " · " + label;
+      return label + (app.lastModel && app.lastModel.indexOf("fallback") >= 0 ? " · fallback" : "");
     }
     return app.lastModel || "AI Tutor";
   }

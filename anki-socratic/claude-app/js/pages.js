@@ -131,7 +131,7 @@
     var eDark = ez("dark"), eLight = ez("light"), extra = "";
     if (eDark) extra += ':root,:root[data-rf-theme="dark"],:root.night-mode{' + eDark + "}" + '@media (prefers-color-scheme:dark){:root:not([data-rf-theme="light"]){' + eDark + "}}";
     if (eLight) extra += ':root[data-rf-theme="light"]{' + eLight + "}" + '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + eLight + "}}";
-    if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important}";
+    if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important;--osr-ui-font:" + FONTS[c.font] + "}";
     return "html:not(.osr-ready) body{opacity:0}html.osr-ready body{transition:opacity .2s ease-out}" + extra +
       ":root,.night-mode,body{--rf-accent:" + accent + ";" + decl.join("") + "}" +
       ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
@@ -233,7 +233,9 @@
     if (!pts.length) pts = [[L, B], [R, B]];
     var line = pts.map(function (p, i) { return (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ");
     var area = line + " L" + pts[pts.length - 1][0].toFixed(1) + "," + B.toFixed(1) + " L" + pts[0][0].toFixed(1) + "," + B.toFixed(1) + " Z";
-    function sd(idx) { var d = dateOf(idx, t); return MONTHS[d.getMonth()] + " " + d.getDate(); }
+    // A year back starts in the same month it ends: the first label says
+    // which year, the last one says "Today".
+    function sd(idx) { var d = dateOf(idx, t); return idx === t ? "Today" : MONTHS[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== dateOf(t, t).getFullYear() ? ", " + d.getFullYear() : ""); }
     return '<section class="ba-review-chart" aria-label="Weekly review counts over the last ' + days + ' days">' +
       '<div class="ba-analytics-head"><span>Weekly reviews</span><strong>' + total.toLocaleString() + "<small> total</small></strong></div>" +
       '<svg class="ba-review-chart-svg" viewBox="0 0 640 150" preserveAspectRatio="none" aria-hidden="true">' +

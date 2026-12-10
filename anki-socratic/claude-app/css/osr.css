@@ -72,7 +72,7 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-field textarea, .osr-card-panel > textarea { resize: vertical; }
 .osr-field input:focus, .osr-field select:focus, .osr-field textarea:focus, .osr-search:focus, .osr-fld:focus, .osr-card-panel > textarea:focus { outline: 2px solid color-mix(in srgb, var(--rf-accent) 55%, transparent); outline-offset: 0; border-color: var(--rf-accent); }
 .osr-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; cursor: pointer; }
-.osr-check input { accent-color: var(--rf-accent); width: 16px; height: 16px; }
+.osr-check input { accent-color: var(--rf-accent); width: 16px; height: 16px; flex: none; }
 .osr-choices { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 14px; }
 .osr-choices label { display: flex; gap: 8px; align-items: center; font-size: 14px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
 .osr-choices label:hover { background: var(--rf-row-hover); }
@@ -788,6 +788,12 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
 .osr-stats > .osr-late { animation: osr-rise .32s cubic-bezier(.2,.8,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .osr-stats > .osr-late { animation-name: osr-fade; animation-duration: .12s; } }
 
+/* ---------- dialogs over a card: the app's type, not the card's.
+   The reviewer sets a system font and a large card size on its body;
+   a dialog opened there (tutor set-up, custom study) keeps the look it
+   has everywhere else. */
+body.card .osr-modal { font: 16px/1.45 var(--osr-ui-font, "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif); }
+
 /* ---------- touch screens: 44px hit areas, no keyboard hints */
 @media (hover: none), (pointer: coarse) {
   /* Each small control keeps its look; an invisible layer around it
@@ -802,4 +808,24 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
   .ba-rv-head-left { overflow: visible !important; }
   /* Keyboard shortcuts mean nothing without a keyboard. */
   .ba-cmdk-hint, .ba-cmdk-foot, .ba-cmdk-meta .ba-cmdk-kbd, .osr-more kbd, .osr-more .om-k, .osr-tt-kbd { display: none !important; }
+}
+
+/* ---------- small alignments */
+/* A button beside a labelled field lines up with the field, not its label
+   (deck options' Preset…, the card editor's Options…). */
+.osr-row > .osr-field:not([style]) + .osr-btn { margin-bottom: 12px; min-height: 40px; }
+/* Profile: twelve figures in even rows. */
+.osr-prof-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1100px) { .osr-prof-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .osr-prof-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* The deck menu's Delete reads as destructive at rest, not only on hover. */
+.ad-menu .ad-menu-item.ad-menu-danger, .ad-menu .ad-menu-item.ad-menu-danger .ad-menu-icon { color: var(--osr-danger); }
+@media (max-width: 700px) {
+  /* deck names get two lines before they are cut */
+  .ad-list-name { white-space: normal; }
+  .ad-list-name-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  /* the tab bar's New deck label sits on the same line as the others */
+  .ba-side-actions-grid .ba-side-newdeck-icons { width: 18px; height: 18px; }
+  .ba-side-actions-grid .ba-side-newdeck-swap { flex: none; height: 16px; line-height: 14px; }
+  .ba-side-actions-grid .ba-side-newdeck-label { line-height: 14px; }
 }

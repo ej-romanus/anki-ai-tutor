@@ -632,9 +632,9 @@
                 ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF Ready on bridge</span>'
                 : '<span class="dim" style="font-size:11.5px;margin-left:6px;">Not detected on bridge</span>')
             : "";
-          return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;">' +
-            '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="margin-top:3px;">' +
-            '<span style="flex:1;"><b>' + esc(p.label) + '</b>' + badge + '<div class="dim small">' + esc(p.cliHint) + '</div></span>' +
+          return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;font-size:14px;line-height:20px;">' +
+            '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--rf-accent);">' +
+            '<span style="flex:1;min-width:0;"><b style="font-size:14.5px;font-weight:600;">' + esc(p.label) + '</b>' + badge + '<div class="dim small">' + esc(p.cliHint) + '</div></span>' +
           '</label>';
         }).join("");
 

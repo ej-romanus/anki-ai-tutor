@@ -404,8 +404,10 @@
       .map(function (a) { return { do: "action:" + a[0], title: a[1], sub: a[2], icon: a[3], chip: "Action" }; });
     if (items.length) sections.push({ title: "Actions", items: items });
     var tc = col.treeCounts();
+    // "3 due · 6 new", or only the part that isn't zero ("0 due" hid new cards)
+    var deckMeta = function (c) { var due = (c.review || 0) + (c.learn || 0), nw = c.new || 0, out = []; if (due) out.push(due + " due"); if (nw) out.push(nw + " new"); return out.join(" · ") || "Nothing due"; };
     var decks = col.decksSorted().filter(function (d) { return !ql || d.name.toLowerCase().indexOf(ql) >= 0; }).slice(0, 8).map(function (d) {
-      var c = tc[d.id] || {}; return { do: "deck:" + d.id, title: d.name.split("::").pop(), sub: d.name.indexOf("::") > 0 ? d.name : "", meta: (c.review || 0) + (c.learn || 0) + " due", icon: "deck" };
+      var c = tc[d.id] || {}; return { do: "deck:" + d.id, title: d.name.split("::").pop(), sub: d.name.indexOf("::") > 0 ? d.name : "", meta: deckMeta(c), icon: "deck" };
     });
     if (decks.length) sections.push({ title: "Decks", items: decks });
     if (ql.length >= 2) {

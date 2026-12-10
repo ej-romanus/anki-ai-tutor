@@ -216,7 +216,7 @@
             '<label class="osr-prof-custom" title="Your own colour"><input type="color" data-x="avc" value="' + hex(p.color || AV_COLORS[0]) + '"></label>' +
             (O.image("avatar") ? '<button type="button" class="osr-link" data-x="nophoto">Remove photo</button>' : "") + "</div>" +
         "</div></section>" +
-      '<section class="osr-card-panel"><h3>Your study life</h3><div class="osr-tiles">' +
+      '<section class="osr-card-panel"><h3>Your study life</h3><div class="osr-tiles osr-prof-tiles">' +
         tile(L.since ? new Date(L.since).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—", "studying since") +
         tile(L.reviews, "reviews in all") + tile(fmtHrs(L.ms), "time studying") + tile(L.learnt, "cards learnt") + tile(L.mature, "mature cards") +
         tile(L.cur, "day streak") + tile(L.best, "best streak") + tile(L.days, "days studied") +

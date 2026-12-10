@@ -671,7 +671,9 @@
   T.rateFromTutor = rateFromTutor;
   function modelLabel() {
     var s = O.settings(), m = O.MODELS.filter(function (x) { return x.id === s.model; })[0];
-    return (m ? m.label : "Claude") + (O.lastModel && s.model === "auto" ? " · " + O.lastModel : "");
+    var label = m ? m.label : "Claude";
+    if (!/^Claude\b/.test(label)) label = "Claude · " + label; // name the provider, not just the tier
+    return label + (O.lastModel && s.model === "auto" ? " · " + O.lastModel : "");
   }
   function tutorTurn() {
     var c = rc(); if (!c) return;
