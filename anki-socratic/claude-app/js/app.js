@@ -80,16 +80,26 @@
     // say what it's waiting for if the account is slow to answer
     setTimeout(function () { var m = document.getElementById("bootmsg"), bt = document.getElementById("boot"); if (m && bt && !bt.hidden && /^Opening/.test(m.textContent)) m.textContent = "Getting your collection from your Claude account…"; }, 3500);
     Store.S.onStatus = function () { app.changed(); };
-    var shown = false, loaded = null;
+    var shown = false, late = false, loaded = null;
     Store.load(function (local) {
       if (local && local.d) { setCol(new K.Col(local.d)); shown = true; app.go("home"); }
+    }, function () {
+      // The account is slow to answer: open with the example decks meanwhile.
+      if (shown) return;
+      setCol(sampleCol()); shown = late = true; app.go("home");
     }).then(function (r) {
       loaded = r;
-      if (r.mode === "db" && r.data && typeof r.data === "object") { setCol(new K.Col(r.data)); app.go("home"); return; }
+      if (r.mode === "db" && r.data && typeof r.data === "object") {
+        var was = app.win;
+        setCol(new K.Col(r.data)); app.go("home");
+        if (late) toastSoon("Your collection has loaded from your Claude account.", was);
+        return;
+      }
       if (r.mode === "db" && r.data === "empty") {
         return Store.legacy().then(function (old) {
           if (old) { setCol(migrate(old)); Store.saveAll(app.col); app.toast("Your decks from the earlier version are here, now scheduled with FSRS."); }
           else if (!shown) setCol(sampleCol());
+          else if (late && !app.col.d.sample) Store.saveAll(app.col); // changed while the account was slow
           app.go("home");
         });
       }
@@ -114,9 +124,10 @@
     });
   };
   // A toast lives in the page, so wait for the page that's opening.
-  function toastSoon(msg) {
+  // Pass the page being replaced, if any, so the toast isn't shown on it.
+  function toastSoon(msg, old) {
     var tries = 0;
-    (function show() { var w = app.win; if (w && w.OSRTabs && w.document.readyState === "complete") app.toast(msg); else if (tries++ < 50) setTimeout(show, 100); })();
+    (function show() { var w = app.win; if (w && w !== old && w.OSRTabs && w.document.readyState === "complete") app.toast(msg); else if (tries++ < 50) setTimeout(show, 100); })();
   }
   // Changes a sync run elsewhere left in the account (cloud/README.md).
   function applyInbox(map) {
@@ -149,7 +160,7 @@
   };
   app.storageNote = function () {
     var S = Store.S;
-    if (S.mode === "pending") return "Opening your collection…";
+    if (S.mode === "pending") return "Connecting to your Claude account…";
     if (S.error) return "Couldn't save to your account: " + S.error;
     if (S.mode === "db") return "Saved to your account";
     return S.localOk === false ? "Not saved: this browser's storage is full" : "Saved in this browser only";

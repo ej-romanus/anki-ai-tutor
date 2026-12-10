@@ -8,6 +8,7 @@
   "use strict";
   var K = G.OSRCore;
   var LS = "osr-col-v1", CHUNK_BYTES = 450000;
+  var SLOW_MS = 4000, GIVE_UP_MS = 90000;
   var S = { db: null, base: "", mode: "pending", writing: {}, queued: {}, timer: null, onStatus: function () {}, last: {} };
 
   function lsGet() { try { var s = localStorage.getItem(LS); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
@@ -80,18 +81,23 @@
   }
 
   // Load the collection: the browser copy first (fast), then the account's.
-  function load(onLocal) {
+  // onSlow runs once if the account hasn't answered after a few seconds, so the
+  // app can open anyway; the account's answer is still taken if it comes later.
+  function load(onLocal, onSlow) {
     var local = lsGet();
     if (local && onLocal) onLocal(local);
     return new Promise(function (resolve) {
       var done = false;
-      function finish(mode, data, map) { if (done) return; done = true; S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local, map: map || null }); }
-      var timer = setTimeout(function () { finish("local", null); }, 15000);
+      function finish(mode, data, map) { if (done) return; done = true; clearTimeout(slow); S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local, map: map || null }); }
+      var slow = setTimeout(function () { if (!done && onSlow) onSlow(S.step); }, SLOW_MS);
+      var timer = setTimeout(function () { finish("local", null); }, GIVE_UP_MS);
+      S.step = "storage";
       Promise.all([G.claudeUse("db"), G.claudeUse("user")]).then(function (r) {
         var db = r[0], user = r[1];
         if (!db || !user) { clearTimeout(timer); return finish("local", null); }
+        S.step = "account";
         return user.id().then(function (id) {
-          S.db = db; S.base = "data/users/" + id + "/lists/osr";
+          S.db = db; S.base = "data/users/" + id + "/lists/osr"; S.step = "collection";
           return db.collection(S.base).get().then(function (snap) {
             clearTimeout(timer);
             if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return finish("db", "unknown");
