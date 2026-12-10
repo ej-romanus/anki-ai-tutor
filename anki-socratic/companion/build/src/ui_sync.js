@@ -407,6 +407,7 @@
               sum.pulledNotes + " pulled" +
               (sum.reviews ? ", " + sum.reviews + " reviews sent" : "") +
               (sum.unsent && host.OSRSyncUnsentNote ? " \xB7 " + host.OSRSyncUnsentNote(sum.unsent, "AnkiConnect") : "") +
+              (sum.fieldsNote ? " \xB7 " + sum.fieldsNote : "") +
               (sum.ankiweb ? " \xB7 " + sum.ankiweb : "") + "."
           );
           app.go("home");

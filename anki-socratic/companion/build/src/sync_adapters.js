@@ -71,6 +71,45 @@ function modelFieldsMap(model, fieldValues) {
   return out;
 }
 
+// Anki's copy of a note type can have fewer fields than the app's (an older
+// Socratic Card without Spec, Command and Steps, say). Anki refuses a note
+// that names a field it doesn't have, so only Anki's fields are sent. A field
+// Anki lacks is dropped when it's empty; when it holds text the note is not
+// sent at all (so nothing is lost) and the caller reports the missing fields.
+export function fitFields(fields, ankiNames) {
+  if (!Array.isArray(ankiNames) || !ankiNames.length) return { fields, missing: [] };
+  const have = new Set(ankiNames);
+  const out = {};
+  const missing = [];
+  Object.keys(fields).forEach((k) => {
+    if (have.has(k)) out[k] = fields[k];
+    else if (String(fields[k] || "").replace(/<[^>]*>|&nbsp;|\s/g, "")) missing.push(k);
+  });
+  return { fields: out, missing };
+}
+
+// What an AnkiMCP model_field_names reply holds, whatever its shape.
+export function fieldNamesFrom(res) {
+  if (Array.isArray(res)) return res.map(String);
+  if (!res || typeof res !== "object") return null;
+  for (const k of ["field_names", "fieldNames", "fields", "result", "names"]) {
+    const v = res[k];
+    if (Array.isArray(v)) return v.map((x) => String(x && typeof x === "object" ? x.name : x));
+  }
+  if (typeof res.text === "string") {
+    try { return fieldNamesFrom(JSON.parse(res.text)); } catch {}
+  }
+  return null;
+}
+
+function missingFieldsNote(byModel, via) {
+  const parts = Object.keys(byModel).map((m) => "\u201c" + m + "\u201d in Anki has no " + Array.from(byModel[m]).join(", ") + " field");
+  return parts.length
+    ? parts.join("; ") + ". Notes that use " + (parts.length > 1 ? "them" : "it") + " stay here until you add the field" +
+      (parts.length > 1 ? "s" : "") + " to the note type in Anki (Tools \u203a Manage Note Types \u203a Fields), then sync again" + (via ? " via " + via : "") + "."
+    : "";
+}
+
 function collectMediaNames(changes) {
   const names = new Set(changes.media || []);
   const re = /<img[^>]*?src=["']?([^"' >]+)|\[sound:([^\]]+)\]/gi;
@@ -410,6 +449,22 @@ export const OSRAnkiConnect = {
       }
       return { modelName, model: m };
     };
+    const ankiFieldCache = {};
+    const ankiFields = async (modelName) => {
+      if (!(modelName in ankiFieldCache)) {
+        try { ankiFieldCache[modelName] = await invoke("modelFieldNames", { modelName }); }
+        catch { ankiFieldCache[modelName] = null; }
+      }
+      return ankiFieldCache[modelName];
+    };
+    const missingByModel = {};
+    const noteMissing = (modelName, missing) => {
+      if (!missing.length) return false;
+      const set = missingByModel[modelName] || (missingByModel[modelName] = new Set());
+      missing.forEach((x) => set.add(x));
+      unsent++;
+      return true;
+    };
 
     // 3. Push media files
     const mediaList = collectMediaNames(changes);
@@ -442,7 +497,9 @@ export const OSRAnkiConnect = {
           if (deckObj) deckMap[String(deckObj.id)] = did;
         }
         const { modelName, model } = await ensureModel(localNote ? localNote.mid : n.modelKey, n.kind);
-        const fields = modelFieldsMap(model, n.f);
+        const fit = fitFields(modelFieldsMap(model, n.f), await ankiFields(modelName));
+        if (noteMissing(modelName, fit.missing)) continue;
+        const fields = fit.fields;
         const nid = Number(
           await invoke("addNote", {
             note: {
@@ -497,7 +554,9 @@ export const OSRAnkiConnect = {
         sent.notesEdit.push(ne); // settled: the pull brings Anki's version
         continue;
       }
-      const fields = modelFieldsMap(model, ne.f);
+      const fit = fitFields(modelFieldsMap(model, ne.f), await ankiFields(model.name));
+      if (noteMissing(model.name, fit.missing)) continue;
+      const fields = fit.fields;
       await invoke("updateNoteFields", {
         note: { id: Number(ne.anki), fields },
       });
@@ -553,6 +612,7 @@ export const OSRAnkiConnect = {
     // Mark as sent only what Anki took
     app.sync.applyPush(sent, notePushRes);
     summary.unsent = unsent;
+    summary.fieldsNote = missingFieldsNote(missingByModel, "");
     col.touch();
 
     // 8. Optional pull from AnkiConnect if requested
@@ -793,6 +853,27 @@ export const OSRAnkiMCP = {
 
     const notePushRes = { decks: {}, notes: {}, cardIds: {}, presets: {}, models: {} };
 
+    // Anki's own field names for each note type, so add_note never names a
+    // field Anki's copy of the type lacks.
+    const ankiFieldCache = {};
+    const ankiFields = async (modelName) => {
+      if (!(modelName in ankiFieldCache)) {
+        let names = null;
+        try {
+          names = fieldNamesFrom(await this.call(mcp, serverName, "model_field_names", { model_name: modelName, model: modelName, modelName }));
+        } catch {}
+        ankiFieldCache[modelName] = names;
+      }
+      return ankiFieldCache[modelName];
+    };
+    const missingByModel = {};
+    const noteMissing = (modelName, missing) => {
+      if (!missing.length) return false;
+      const set = missingByModel[modelName] || (missingByModel[modelName] = new Set());
+      missing.forEach((x) => set.add(x));
+      return true;
+    };
+
     // 1. Add new notes via AnkiMCP add_note
     const newNotes = changes.notesNew || [];
     try {
@@ -808,7 +889,9 @@ export const OSRAnkiMCP = {
           (n.kind && OSRCore && OSRCore.NOTETYPES && OSRCore.NOTETYPES[n.kind]) ||
           (OSRCore && OSRCore.NOTETYPES && OSRCore.NOTETYPES.basic);
         const modelName = (model && model.name) || "Basic";
-        const fields = modelFieldsMap(model, n.f);
+        const fit = fitFields(modelFieldsMap(model, n.f), await ankiFields(modelName));
+        if (noteMissing(modelName, fit.missing)) continue;
+        const fields = fit.fields;
 
         const res = await this.call(mcp, serverName, "add_note", {
           deck: deckName,
@@ -839,7 +922,9 @@ export const OSRAnkiMCP = {
       const localNote = S.notes.find((x) => x.anki === ne.anki);
       const model = localNote && S.models[localNote.mid];
       if (!model) continue;
-      const fields = modelFieldsMap(model, ne.f);
+      const fit = fitFields(modelFieldsMap(model, ne.f), await ankiFields(model.name));
+      if (noteMissing(model.name, fit.missing)) continue;
+      const fields = fit.fields;
       try {
         await this.call(mcp, serverName, "update_note_fields", {
           note_id: Number(ne.anki),
@@ -863,6 +948,7 @@ export const OSRAnkiMCP = {
       (changes.models || []).filter((m) => S.models[m.key] && S.models[m.key].mdirty).length +
       (changes.notesDelete || []).length + (changes.decksDelete || []).length + (changes.cardsDelete || []).length +
       (changes.modelsDelete || []).length;
+    summary.fieldsNote = missingFieldsNote(missingByModel, "");
     app.sync.applyPush({ notesNew: [], notesEdit: sentEdits, cards: [] }, notePushRes);
     col.touch();
 
@@ -1065,7 +1151,7 @@ export function installSyncAdapters() {
             return {
               push: {
                 pushed: sum.notesNew + sum.notesEdit + sum.cardsUpdated, reviews: sum.reviews, conflicts: sum.conflicts,
-                notesNew: sum.notesNew, notesEdit: sum.notesEdit, unsent: sum.unsent, unsentNote: unsentNote(sum.unsent, "AnkiConnect"),
+                notesNew: sum.notesNew, notesEdit: sum.notesEdit, unsent: sum.unsent, unsentNote: [sum.fieldsNote, unsentNote(sum.unsent, "AnkiConnect")].filter(Boolean).join(" \u00b7 "),
               },
               ankiweb: sum.ankiweb,
               droppedExample: sum.droppedExample,
@@ -1087,7 +1173,7 @@ export function installSyncAdapters() {
             return {
               push: {
                 pushed: sum.pushed, reviews: 0, conflicts: [], notesNew: sum.notesNew, notesEdit: sum.notesEdit,
-                unsent: sum.unsent, unsentNote: unsentNote(sum.unsent, "AnkiMCP"),
+                unsent: sum.unsent, unsentNote: [sum.fieldsNote, unsentNote(sum.unsent, "AnkiMCP")].filter(Boolean).join(" \u00b7 "),
               },
               ankiweb: sum.ankiweb,
             };

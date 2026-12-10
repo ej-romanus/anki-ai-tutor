@@ -30,7 +30,7 @@ await esbuild.build({
   entryPoints: [path.join(HERE, "src/sync_adapters.js")],
   outfile: adaptersBundle, bundle: true, format: "esm", platform: "browser", target: ["es2020"], logLevel: "error",
 });
-const { OSRAnkiConnect, unsentNote } = await import(pathToFileURL(adaptersBundle).href);
+const { OSRAnkiConnect, OSRAnkiMCP, unsentNote, fitFields } = await import(pathToFileURL(adaptersBundle).href);
 
 // ---- a small AnkiConnect ----
 function mockAnki() {
@@ -210,6 +210,40 @@ async function main() {
     check(localRevs(col, c1) === 1, "a review made after the batch was built stays waiting");
     check(localRevs(col, c2) === 1 && c2.dirty, "a card not in the batch stays waiting");
     check(col.d.sync.deletedNotes.length === 1 && col.d.sync.deletedNotes[0] === 222, "only the deletions sent are cleared");
+  }
+
+  console.log("=== AnkiMCP: only the fields Anki's note type has are sent ===");
+  {
+    const col = new OSRCore.Col();
+    col.d.settings = { syncDecks: [] };
+    const app = { col, changed() {}, mediaData: async () => null };
+    app.sync = new OSRSync(app);
+    const did = col.deckId("Bio", true);
+    const ANKI_FIELDS = ["Front", "Answer", "Elaboration", "Visual", "Mnemonic", "Hook", "Source"];
+    const added = [];
+    let nextNid = 9000;
+    const mcp = {
+      async callTool(server, tool, args) {
+        if (tool === "model_field_names") return { content: [{ type: "text", text: JSON.stringify({ model_name: args.model_name, field_names: ANKI_FIELDS }) }] };
+        if (tool === "add_note") {
+          const bad = Object.keys(args.fields).filter((k) => !ANKI_FIELDS.includes(k));
+          if (bad.length) return { isError: true, content: [{ type: "text", text: "Unknown fields for this model: " + bad.join(", ") }] };
+          added.push(args.fields);
+          return { content: [{ type: "text", text: JSON.stringify({ note_id: ++nextNid }) }] };
+        }
+        return { content: [{ type: "text", text: "{}" }] };
+      },
+    };
+    const plain = col.addNote("socratic", ["Why?", "Because", "", "", "", "", "", "", "", ""], did);
+    const steps = col.addNote("socratic", ["How?", "Like so", "", "", "", "", "", "", "", "1. a<br>2. b"], did);
+    const sum = await OSRAnkiMCP.pushAndSync(app, mcp, "AnkiMCP", {});
+    check(added.length === 1 && Object.keys(added[0]).join() === ANKI_FIELDS.join(), "a note with Spec/Command/Steps empty goes with Anki's 7 fields only");
+    check(plain.anki === 9001, "and gets its Anki id");
+    check(!steps.anki, "a note with text in a field Anki lacks is not sent (nothing lost)");
+    check(/no Steps field/.test(sum.fieldsNote || ""), "the report names the missing field (" + sum.fieldsNote + ")");
+    check(sum.unsent >= 1, "it counts as unsent");
+    const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
+    check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");
   }
 
   console.log("\n" + passed + " checks passed");
