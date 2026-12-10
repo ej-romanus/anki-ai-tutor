@@ -28,7 +28,13 @@ NODE_PATH=companion/build/node_modules node tools/build_app.mjs claude-app /tmp/
 OSR_SRC_ZIP="/tmp/Socratic Review.zip" node companion/build/build.mjs
 ```
 
-The results land in `companion/dist/` (ignored by git). `OSR_APP_DIR` and
+The results land in `companion/dist/` (ignored by git).
+
+Start-up loads only what the first screen needs: the SQLite and zstd
+WebAssembly sit in `js/colpkg.wasm.js`, fetched the first time a .colpkg is
+opened or saved, and each screen loads its own small script plus shared
+`b/shared-*.js`, `b/ui_sync.js` files that the browser caches once for all
+screens (`window.OSRBundles` lists them). `OSR_APP_DIR` and
 `OSR_DIST_DIR` change where the build works and writes.
 
 To test .colpkg support: `OSR_TEST_COLPKG=/path/to/backup.colpkg node build/test_colpkg.mjs`.
