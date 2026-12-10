@@ -208,6 +208,10 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-dialog.wide { width: min(640px, 100%); }
 .osr-dialog h2 { font: 600 18px/1.3 var(--rf-sans); margin: 0 0 8px; }
 .osr-dialog p { margin: 0 0 12px; line-height: 1.5; }
+.osr-center { box-sizing: border-box; }
+.osr-newdeck .osr-field { margin-bottom: 6px; }
+.osr-newdeck input { font-size: 16px; }
+.osr-newdeck-hint { font-size: 12.5px; color: var(--rf-ink-dim); min-height: 1.5em; }
 @keyframes osr-fade { from { opacity: 0; } }
 .osr-menu { position: fixed; z-index: 9100; min-width: 220px; padding: 6px; background: var(--rf-panel); border: 1px solid var(--rf-line-2); border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.2); }
 .osr-menu button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 16px; padding: 7px 10px; border: 0; background: none; border-radius: 7px; font: 13.5px var(--rf-sans); color: var(--rf-ink); cursor: pointer; text-align: left; }
@@ -612,6 +616,10 @@ main.osr-tab > :nth-child(2) { animation-delay: .04s; } main.osr-tab > :nth-chil
   .osr-dialog, .osr-dialog.wide { animation: osr-sheet .32s cubic-bezier(.2,.8,.2,1) both; border-bottom: 0; }
   .osr-modal-out { align-items: flex-end; }
   .osr-modal-out .osr-dialog { transform: translateY(40%); transition: transform .18s cubic-bezier(.4,0,1,1); }
+  /* New deck stays a centred card, not a bottom sheet. */
+  .osr-modal.osr-center, .osr-modal-out.osr-center { align-items: center !important; }
+  .osr-center .osr-dialog { width: 100% !important; max-width: 420px !important; border-radius: 16px !important; border-bottom: 1px solid var(--rf-line-2); padding-bottom: 18px !important; animation-name: osr-pop; animation-duration: .26s; }
+  .osr-modal-out.osr-center .osr-dialog { transform: translateY(6px) scale(.98); transition: transform .17s; }
   .osr-toast { transform: translateY(16px) !important; }
   .osr-toast.on { transform: none !important; }
 }

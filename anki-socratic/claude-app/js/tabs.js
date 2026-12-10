@@ -68,7 +68,7 @@
   // Closing eases out; the old dialog stops counting as open at once.
   function closeModal() {
     $$(".osr-modal").forEach(function (m) {
-      m.className = "osr-modal-out"; m.setAttribute("aria-hidden", "true");
+      m.className = "osr-modal-out" + (m.classList.contains("osr-center") ? " osr-center" : ""); m.setAttribute("aria-hidden", "true");
       setTimeout(function () { m.remove(); }, reduced() ? 0 : 200);
     });
   }
@@ -85,6 +85,58 @@
     d.querySelector('[data-x="yes"]').onclick = go;
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
   }
+  // New deck: a centred dialog instead of the sidebar's inline field, so the
+  // name being typed sits in the middle of the screen on every size.
+  function newDeckDialog() {
+    if ($(".osr-modal .osr-newdeck")) { $(".osr-modal .osr-newdeck input").focus(); return; }
+    var d = modal('<form class="osr-newdeck"><h2>New deck</h2><label class="osr-field"><span>Name</span>' +
+      '<input type="text" name="deck" autocomplete="off" spellcheck="false" maxlength="200" placeholder="e.g. Biology::Cells" autofocus></label>' +
+      '<p class="osr-newdeck-hint" aria-live="polite">Use :: to put it inside another deck.</p>' +
+      '<div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="submit" class="osr-btn primary" data-x="yes" disabled>Create</button></div></form>');
+    var m = d.parentNode, vv = W.visualViewport;
+    m.classList.add("osr-center");
+    // On phones the keyboard shrinks the visible area: centre within what is left.
+    if (vv) {
+      var fit = function () {
+        if (!m.isConnected) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); return; }
+        m.style.top = vv.offsetTop + "px"; m.style.height = vv.height + "px"; m.style.bottom = "auto";
+      };
+      vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); fit();
+    }
+    var f = d.querySelector("form"), inp = f.querySelector("input"), ok = f.querySelector('[data-x="yes"]'), hint = f.querySelector(".osr-newdeck-hint");
+    function clean() { return inp.value.split("::").map(function (s) { return s.trim(); }).filter(Boolean).join("::"); }
+    inp.oninput = function () {
+      var n = clean(), parts = n.split("::"), have = n && col().deckByName[n.toLowerCase()];
+      ok.disabled = !n;
+      ok.textContent = have ? "Open" : "Create";
+      hint.textContent = have ? "You already have this deck: it will open." :
+        parts.length > 1 ? "Goes inside " + parts.slice(0, -1).join(" › ") + "." : "Use :: to put it inside another deck.";
+    };
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var n = clean(); if (!n) return;
+      closeModal();
+      O.cmd("create:" + encodeURIComponent(n), W);
+    };
+    f.querySelector('[data-x="no"]').onclick = closeModal;
+    inp.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); closeModal(); } });
+  }
+  T.newDeck = newDeckDialog;
+  // The vendored sidebar row opens an inline field; catch the click first.
+  D.addEventListener("click", function (e) {
+    var row = e.target.closest && e.target.closest(".ba-side-newdeck");
+    if (!row) return;
+    e.preventDefault(); e.stopPropagation();
+    newDeckDialog();
+  }, true);
+  D.addEventListener("keydown", function (e) {
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("ba-side-newdeck")) {
+      e.preventDefault(); e.stopPropagation(); newDeckDialog();
+    }
+  }, true);
+  try {
+    Object.defineProperty(W, "__baFocusNewDeck", { configurable: true, get: function () { return newDeckDialog; }, set: function () {} });
+  } catch (e) {}
   function menu(anchor, items) {
     closeMenu();
     var m = el('<div class="osr-menu" role="menu"></div>');
