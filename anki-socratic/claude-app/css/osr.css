@@ -236,14 +236,19 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-stage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; }
 .osr-tt-chat { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .osr-tt-chat[hidden], .osr-tt-res[hidden] { display: none; }
-.osr-tt-log { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 18px 12px; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
+.osr-tt-log { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 20px 12px; display: flex; flex-direction: column; gap: 22px; overscroll-behavior: contain; }
 .osr-tt-log::before { content: ""; flex: 1 1 auto; }
-.osr-tutor .osr-msg { max-width: 86%; padding: 10px 14px; border-radius: 18px; font-size: 15.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.osr-tutor .osr-msg.t { align-self: flex-start; background: var(--rf-panel); border: 1px solid var(--rf-line); border-bottom-left-radius: 6px; }
-.osr-tutor .osr-msg.t.latest { font-size: 19px; line-height: 1.45; padding: 14px 18px; max-width: 94%; box-shadow: 0 6px 22px rgba(0,0,0,.07); }
-.osr-tutor .osr-msg.s { align-self: flex-end; background: var(--rf-accent); color: #fff; border-bottom-right-radius: 6px; }
-.osr-tutor .osr-msg.note { align-self: center; border: 0; padding: 4px; }
-.osr-tutor .osr-msg.err { align-self: stretch; max-width: none; background: none; border: 1px dashed #c8435f; font-size: 14px; }
+.osr-tutor .osr-msg { max-width: 100%; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.osr-tutor .osr-msg.t { align-self: stretch; padding: 2px 2px 0; }
+.osr-who { font: 600 11px/1.2 var(--rf-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--rf-ink-dim); margin-bottom: 6px; white-space: normal; }
+.osr-say em { font-style: italic; } .osr-say b, .osr-tt-final b { font-weight: 700; }
+.osr-tutor .osr-msg.s { align-self: flex-end; max-width: 82%; padding: 10px 15px; border-radius: 16px; background: var(--rf-panel); border: 1px solid var(--rf-line); color: var(--rf-ink); }
+.osr-tutor .osr-msg.note { align-self: center; padding: 4px; }
+.osr-tutor .osr-msg.err { align-self: stretch; padding: 10px 14px; border: 1px dashed #c8435f; border-radius: 12px; font-size: 14px; }
+.osr-tutor .osr-msg.busy { display: block; }
+.osr-dots { display: flex; gap: 5px; padding: 6px 0; }
+.osr-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--rf-ink-dim); animation: osr-dots 1s infinite; }
+.osr-dots i:nth-child(2) { animation-delay: .15s; } .osr-dots i:nth-child(3) { animation-delay: .3s; }
 .osr-tt-in { flex: 0 0 auto; padding: 8px 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
 .osr-tt-field { display: flex; align-items: flex-end; gap: 6px; background: var(--rf-panel); border: 1px solid var(--rf-line-2); border-radius: 22px; padding: 5px 5px 5px 14px; transition: border-color .15s, box-shadow .15s; }
 .osr-tt-field:focus-within { border-color: var(--rf-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rf-accent) 22%, transparent); }
@@ -260,16 +265,20 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-grade-k { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--rf-ink-dim); }
 .osr-tt-grade-w { font: 700 34px/1.15 var(--rf-sans); color: var(--g); }
 .osr-tt-grade-y { font-size: 14px; color: var(--rf-ink-dim); }
-.osr-tt-final { margin: 0; font-size: 16px; line-height: 1.55; }
+.osr-tt-final p { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
+.osr-tt-sum { margin: 0; font-style: italic; font-size: 15.5px; line-height: 1.5; color: var(--rf-ink); text-align: center; }
 .osr-tt-sec { background: var(--rf-panel); border: 1px solid var(--rf-line); border-radius: 16px; padding: 14px 16px; }
 .osr-tt-sec h4 { margin: 0 0 6px; font: 600 12px var(--rf-sans); text-transform: uppercase; letter-spacing: .07em; color: var(--rf-ink-dim); }
 .osr-tt-sec h5 { margin: 12px 0 4px; font: 600 13px var(--rf-sans); color: var(--rf-ink-dim); }
 .osr-tt-sec p { margin: 0; font-size: 15.5px; line-height: 1.55; }
 .osr-tt-sec ol { font-size: 15px; }
 .osr-tt-sec ol { margin: 4px 0 0; padding-left: 20px; line-height: 1.5; }
+.osr-tt-sec.ans { border-radius: 10px; box-shadow: inset 3px 0 0 var(--g, var(--rf-good)); padding-left: 18px; }
+.osr-tt-sec.ans.g1 { --g: var(--rf-again); } .osr-tt-sec.ans.g2 { --g: var(--rf-hard); } .osr-tt-sec.ans.g3 { --g: var(--rf-good); } .osr-tt-sec.ans.g4 { --g: var(--rf-easy); }
+.osr-tt-sec.ans h4 + p { margin-bottom: 10px; }
 .osr-tt-sec.miss { border-color: color-mix(in srgb, var(--rf-hard, #e8913a) 50%, transparent); }
-.osr-tt-sec .osr-tt-q { color: var(--rf-ink-dim); font-size: 14px; margin-bottom: 6px !important; }
-.osr-tt-sec .osr-tt-a { font-size: 17px; font-weight: 500; }
+.osr-tt-sec .osr-tt-q { font-size: 15.5px; }
+.osr-tt-sec .osr-tt-a { font-size: 15.5px; }
 .osr-tt-rate { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; margin: 2px -18px calc(-20px - env(safe-area-inset-bottom, 0px)); padding: 12px 18px calc(14px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to bottom, transparent, var(--rf-paper) 14px); }
 .osr-tt-key { --k: var(--rf-good, #4caf50); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; border-radius: 14px; border: 1px solid var(--rf-line-2); background: var(--rf-panel); color: var(--rf-ink); cursor: pointer; font: 14px var(--rf-sans); transition: transform .15s, background .15s, border-color .15s; }
 .osr-tt-key b { font-weight: 600; color: var(--k); }
@@ -300,7 +309,7 @@ body.osr-tutoring { overflow: hidden; }
   .osr-stats { grid-template-columns: 1fr; }
   .osr-search { width: 100%; }
 }
-@media (prefers-reduced-motion: reduce) { .osr-modal, .osr-toast, .osr-icon-btn.rec, .osr-msg.busy i { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .osr-modal, .osr-toast, .osr-icon-btn.rec, .osr-msg.busy i, .osr-dots i { animation: none; transition: none; } }
 
 /* Deck-menu items that only make sense inside Anki itself. */
 .ad-menu .ad-menu-item[data-cmd="addon-actions"],

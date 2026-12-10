@@ -458,6 +458,8 @@
   // and what to work on, and rating from there goes straight to the next question.
   var tutor = { open: false, turns: [], busy: false, cid: null, keep: false, view: "chat", shown: 0 };
   var GRADES = ["", "Again", "Hard", "Good", "Easy"];
+  // The tutor may stress a word with *italics* or **bold**; nothing else is markup.
+  function rich(t) { return esc(t).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1<em>$2</em>"); }
   var GRADE_WHY = ["", "Not recalled this time; it comes back soon.", "Recalled with a lot of help.", "Recalled with a little prompting.", "Fast, complete and accurate."];
   T.toggleTutor = function (on) {
     var p = $("#osr-tutor"); if (!p) return;
@@ -480,7 +482,7 @@
   };
   T.newCard = function (c) {
     var was = tutor.open, keep = tutor.keep || O.settings().tutorAuto;
-    tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false; tutor.grade = 0; tutor.missed = ""; tutor.shown = 0;
+    tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false; tutor.grade = 0; tutor.missed = ""; tutor.summary = ""; tutor.shown = 0;
     var p = $("#osr-tutor");
     if (keep && was && p) {
       // the next question, without leaving the tutor
@@ -550,12 +552,13 @@
     $$(".osr-msg.busy, .osr-msg.err, .osr-msg.note", log).forEach(function (n) { n.remove(); });
     if (tutor.shown > tutor.turns.length) { log.innerHTML = ""; tutor.shown = 0; }
     for (var i = tutor.shown; i < tutor.turns.length; i++) {
-      var t = tutor.turns[i], n = el('<div class="osr-msg ' + t.who + '"></div>'); n.textContent = t.text;
+      var t = tutor.turns[i], n;
+      if (t.who === "t") n = el('<div class="osr-msg t"><div class="osr-who">Tutor</div><div class="osr-say">' + rich(t.text) + "</div></div>");
+      else { n = el('<div class="osr-msg s"></div>'); n.textContent = t.text; }
       log.appendChild(n); if (tutor.open) fx(n, RISE, 260);
     }
     tutor.shown = tutor.turns.length;
-    var mine = $$(".osr-msg.t", log); mine.forEach(function (n, k) { n.classList.toggle("latest", k === mine.length - 1 && !tutor.done); });
-    if (tutor.busy) { var b = el('<div class="osr-msg t busy" aria-label="The tutor is thinking"><i></i><i></i><i></i></div>'); log.appendChild(b); if (tutor.open) fx(b, [{ opacity: 0 }, { opacity: 1 }], 200); }
+    if (tutor.busy) { var b = el('<div class="osr-msg t busy" aria-label="The tutor is thinking"><div class="osr-who">Tutor</div><div class="osr-dots"><i></i><i></i><i></i></div></div>'); log.appendChild(b); if (tutor.open) fx(b, [{ opacity: 0 }, { opacity: 1 }], 200); }
     if (tutor.err) {
       var er = el('<div class="osr-msg err"></div>'); er.textContent = tutor.err + " ";
       var rt = el('<button type="button" class="osr-link">Try again</button>'); rt.onclick = function () { tutorTurn(); }; er.appendChild(rt); log.appendChild(er);
@@ -589,14 +592,15 @@
       return '<button type="button" class="osr-tt-key g' + e + (e === (pf && g !== 1 ? 3 : g) ? " sug" : "") + '" data-ease="' + e + '"><b>' + (pf ? (e === 1 ? "Fail" : "Pass") : GRADES[e]) + "</b><span>" + esc(labels[e] || "") + "</span></button>";
     }).join("");
     box.innerHTML = '<div class="osr-tt-grade g' + g + '"><span class="osr-tt-grade-k">You got</span><span class="osr-tt-grade-w">' + GRADES[g] + '</span><span class="osr-tt-grade-y">' + GRADE_WHY[g] + "</span></div>" +
-      (last ? '<p class="osr-tt-final"></p>' : "") +
+      (tutor.summary ? '<p class="osr-tt-sum"></p>' : "") +
+      (last ? '<div class="osr-tt-final"><div class="osr-who">Tutor</div><p>' + rich(last.text) + "</p></div>" : "") +
       (tutor.missed ? '<section class="osr-tt-sec miss"><h4>To work on</h4><p class="osr-tt-missed"></p></section>' : "") +
-      '<section class="osr-tt-sec ans"><h4>The answer</h4><p class="osr-tt-q"></p><p class="osr-tt-a"></p>' +
+      '<section class="osr-tt-sec ans g' + g + '"><h4>Front</h4><p class="osr-tt-q"></p><h4>Back</h4><p class="osr-tt-a"></p>' +
       parts.more.map(function (x) { return "<h5>" + esc(x[0]) + "</h5><p>" + esc(x[1]) + "</p>"; }).join("") +
       (parts.points.length ? "<h5>Marking points</h5><ol>" + parts.points.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>" : "") + "</section>" +
       '<div class="osr-tt-links"><button type="button" class="osr-link" data-x="follow">Ask a follow-up</button><button type="button" class="osr-link" data-x="card">See the card</button><button type="button" class="osr-link" data-x="stop">Stop using the tutor</button></div>' +
       '<div class="osr-tt-rate" role="group" aria-label="Rate this card">' + keys + "</div>";
-    if (last) $(".osr-tt-final", box).textContent = last.text;
+    if (tutor.summary) $(".osr-tt-sum", box).textContent = tutor.summary;
     if (tutor.missed) $(".osr-tt-missed", box).textContent = tutor.missed;
     $(".osr-tt-q", box).textContent = parts.q; $(".osr-tt-a", box).textContent = parts.a;
     $$(".osr-tt-key", box).forEach(function (b) { b.onclick = function () { rateFromTutor(+b.dataset.ease); }; });
@@ -629,6 +633,7 @@
         tutor.done = true; tutor.grade = [1, 2, 3, 4].indexOf(+r.grade) >= 0 ? +r.grade : (tutor.grade || 3);
         O.review.suggest = tutor.grade;
         if (r.missed && r.missed !== "null") { O.review.missed = tutor.missed = String(r.missed); }
+        if (r.summary && r.summary !== "null") tutor.summary = String(r.summary);
         if (finished) {
           var lg = col().d.tutorLog || (col().d.tutorLog = []);
           lg.push({ t: Date.now(), cid: c.id, g: tutor.grade, m: tutor.missed ? tutor.missed.slice(0, 240) : "" });
