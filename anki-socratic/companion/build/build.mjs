@@ -407,13 +407,22 @@ console.log("Updated reviewer card background CSS in oni/reviewer.css.");
 // 5. Update index.html to load js/colpkg.bundle.js and update build tag
 const indexPath = path.join(APP_DIR, "index.html");
 let indexHtml = fs.readFileSync(indexPath, "utf8");
-indexHtml = indexHtml.replace(
+function htmlPatchOnce(src, from, to, what) {
+  const n = typeof from === "string" ? src.split(from).length - 1 : (src.match(new RegExp(from.source, "g")) || []).length;
+  if (n !== 1) throw new Error("Could not locate " + what + " in index.html (" + n + " matches)");
+  return src.replace(from, to);
+}
+indexHtml = htmlPatchOnce(
+  indexHtml,
   /window\.OSR_BUILD\s*=\s*"[^"]+"/,
-  'window.OSR_BUILD = "2026-12-10T18:00"'
+  'window.OSR_BUILD = "2026-12-10T18:00"',
+  "window.OSR_BUILD"
 );
-indexHtml = indexHtml.replace(
+indexHtml = htmlPatchOnce(
+  indexHtml,
   '<script src="js/app.bundle.js"></script>\n<script>OSR.boot();</script>',
-  '<script src="js/app.bundle.js"></script>\n<script src="js/colpkg.bundle.js"></script>\n<script>if(window.OSRInstallSyncAdapters)OSRInstallSyncAdapters();if(window.OSRAI)OSRAI.install();OSR.boot();</script>'
+  '<script src="js/app.bundle.js"></script>\n<script src="js/colpkg.bundle.js"></script>\n<script>if(window.OSRInstallSyncAdapters)OSRInstallSyncAdapters();if(window.OSRAI)OSRAI.install();OSR.boot();</script>',
+  "the app.bundle.js + OSR.boot() script tags"
 );
 fs.writeFileSync(indexPath, indexHtml);
 console.log("Updated index.html.");
@@ -468,6 +477,7 @@ for (const [rel, u8] of Object.entries(allFiles)) {
 }
 
 // Inline b/*.js and rewrite icon SVG URLs to data URLs!
+let faTotal = 0, dkTotal = 0;
 for (const rel of Object.keys(allFiles).filter((f) => /^b\/.*\.js$/.test(f))) {
   let code = fs.readFileSync(path.join(APP_DIR, rel), "utf8");
   // Replace dynamic fa-icon URL builder (backtick template literal, any minified var names)
@@ -484,9 +494,16 @@ for (const rel of Object.keys(allFiles).filter((f) => /^b\/.*\.js$/.test(f))) {
     dkRe,
     '$1(window.__OSR_SVGS__&&window.__OSR_SVGS__["oni/deck-icons/"+$2])||($4+"/"+$2)'
   );
-  console.log("Inlined SVGs in", rel, "-> fa:", faHits, "deck:", dkHits);
+  faTotal += faHits;
+  dkTotal += dkHits;
   assetJs[rel] = code;
 }
+// Each icon URL builder lives in at least one page script; if neither regex
+// matched anywhere the single-file HTML would show broken icons, so stop here.
+if (!faTotal || !dkTotal) {
+  throw new Error("Could not locate the icon URL builders in b/*.js (fa-icon matches: " + faTotal + ", deck-icon matches: " + dkTotal + ")");
+}
+console.log("Inlined SVG icon URLs: fa-icon builders", faTotal, "deck-icon builders", dkTotal);
 
 // Patch appBundle for single-file inline mode:
 // In OSRView.show, replace stylesheet <link> with inline <style> from __OSR_CSS__,

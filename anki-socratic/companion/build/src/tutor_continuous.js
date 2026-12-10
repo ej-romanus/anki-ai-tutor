@@ -999,7 +999,9 @@
         focusInput();
       },
       function (err) {
-        if (err && err.name === "AbortError") return;
+        // only a cancel of this request (a newer one, or rating) is silent;
+        // any other failure must clear the spinner and show the error
+        if (err && err.name === "AbortError" && ac && ac.signal.aborted) return;
         if (tt.reqSeq !== reqId || tt.cur !== cur || !app.review || !app.review.card || app.review.card.id !== cid) return;
         tt.abortCtrl = null;
         cur.busy = false;

@@ -886,7 +886,7 @@
     if (!app.sync) return;
     if (app.sync.state === "off" && !opts.quiet) { app.toast(app.sync.note || "Link to Anki from the Claude desktop app."); if (w && w.__baSetSyncResult) w.__baSetSyncResult("error"); return; }
     if (w && w.__baSetSync) w.__baSetSync("active");
-    app.sync.run({ ankiweb: opts.ankiweb, progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
+    app.sync.run({ ankiweb: opts.ankiweb, quiet: !!opts.quiet, progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
       if (!rep) return;
       var p = rep.push || {}, parts = [];
       if (rep.droppedExample) parts.push("the example deck was removed now that your Anki decks are here");

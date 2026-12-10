@@ -643,9 +643,11 @@ export function readColpkgData(handle, opts = {}) {
     }
     const type = Number(c.type);
     const queue = Number(c.queue);
-    const due = Number(c.due);
-    const leftRaw = Number(c.left || 0);
-    const stepsLeft = leftRaw >= 1000 ? Math.floor(leftRaw / 1000) : leftRaw;
+    // A card in a filtered deck: report its home deck and real due, as addon/sync.py does
+    const due = Number(c.odid ? c.odue : c.due);
+    // Anki keeps the steps still to go in left % 1000 (older versions put the
+    // steps doable today in the thousands); the remaining count is what we want
+    const stepsLeft = Number(c.left || 0) % 1000;
     const item = {
       id: Number(c.id),
       did: Number(c.odid || c.did),
@@ -797,9 +799,20 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
     deletedCount: 0,
   };
 
-  // Track notes whose flds were reordered by a notetype field reorder in this sync,
-  // so we don't mistakenly treat them as conflicted when applying notesEdit!
-  const reorderedNids = new Set();
+  // Anki's own note and card mtimes as the file came, read before this push
+  // changes anything: a field reorder or a retype below rewrites notes and
+  // cards, and the conflict checks must see whether Anki changed them since
+  // the last pull, not whether this push just did.
+  const ankiNoteMod = new Map();
+  for (const ne of (changes.notesEdit || [])) {
+    const r = ne.anki ? db.selectObject("SELECT mod FROM notes WHERE id = ?", [Number(ne.anki)]) : null;
+    if (r) ankiNoteMod.set(Number(ne.anki), Number(r.mod || 0));
+  }
+  const ankiCardMod = new Map();
+  for (const c of (changes.cards || [])) {
+    const r = c.anki ? db.selectObject("SELECT mod FROM cards WHERE id = ?", [Number(c.anki)]) : null;
+    if (r) ankiCardMod.set(Number(c.anki), Number(r.mod || 0));
+  }
 
   // Helpers for deck name conversion
   const toDbDeckName = (name) => isV18Schema ? String(name).split("::").join(US) : String(name);
@@ -1166,7 +1179,6 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
               sql: "UPDATE notes SET flds = ?, sfld = ?, csum = ?, usn = -1 WHERE id = ?",
               bind: [newArr.join(US), /^\d+$/.test(sfld) ? Number(sfld) : sfld, csum, nr.id],
             });
-            reorderedNids.add(Number(nr.id));
           }
         }
 
@@ -1273,7 +1285,6 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
           sql: "UPDATE notes SET mid = ?, flds = ?, sfld = ?, csum = ?, mod = ?, usn = -1 WHERE id = ?",
           bind: [toMid, newArr.join(US), /^\d+$/.test(sfld) ? Number(sfld) : sfld, csum, nowSecs, nid],
         });
-        reorderedNids.add(Number(nid));
         const tMap = rt.tmpls || [];
         const cRows = db.selectObjects("SELECT id, ord FROM cards WHERE nid = ?", [nid]);
         for (const cr of cRows) {
@@ -1339,12 +1350,12 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
       result.notesNewCount++;
     }
 
-    // 6. Edited Notes (respecting conflicts, ignoring field-reorder touches)
+    // 6. Edited Notes (Anki's edit since the last pull wins, judged by its mtime before this push)
     for (const ne of (changes.notesEdit || [])) {
       const nr = db.selectObject("SELECT id, mid, mod FROM notes WHERE id = ?", [ne.anki]);
       if (!nr) continue;
-      const dbMod = Number(nr.mod || 0);
-      if (lastPull && dbMod > lastPull && !reorderedNids.has(Number(nr.id))) {
+      const ankiMod = ankiNoteMod.has(Number(nr.id)) ? ankiNoteMod.get(Number(nr.id)) : Number(nr.mod || 0);
+      if (lastPull && ankiMod > lastPull) {
         result.conflicts.push({ nid: Number(nr.id), kind: "note_edit" });
         continue;
       }
@@ -1390,16 +1401,21 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
       }
       if (!cid) continue;
 
-      const cardRow = db.selectObject("SELECT id, nid, did, type, queue, due, ivl, factor, reps, lapses, left, flags, data FROM cards WHERE id = ?", [cid]);
+      const cardRow = db.selectObject("SELECT id, nid, did, mod, type, queue, due, ivl, factor, reps, lapses, left, odid, odue, flags, data FROM cards WHERE id = ?", [cid]);
       if (!cardRow) continue;
 
-      // Check for Anki-side reviews since lastPull BEFORE inserting our local revlogs
+      // As addon/sync.py: Anki changed this card since the last pull if its
+      // mtime (as the file came) or its latest review is newer than the pull.
+      // Read Anki's latest review BEFORE inserting ours.
       const localReviews = c.reviews || [];
-      let ankiReviewedSince = false;
-      if (lastPull && localReviews.length && !newAnkiCardIds.has(cid)) {
-        const recent = db.selectObject("SELECT id FROM revlog WHERE cid = ? AND id > ? LIMIT 1", [cid, lastPull * 1000]);
-        if (recent) ankiReviewedSince = true;
-      }
+      const lastAnkiRev = Number((db.selectObject("SELECT MAX(id) AS m FROM revlog WHERE cid = ?", [cid]) || {}).m || 0);
+      const ankiMod = ankiCardMod.has(cid) ? ankiCardMod.get(cid) : Number(cardRow.mod || 0);
+      const changedInAnki = !!lastPull && !c.new && !newAnkiCardIds.has(cid) &&
+        (ankiMod > lastPull || lastAnkiRev > lastPull * 1000);
+      const firstLocalRev = localReviews.reduce((m, rv) => {
+        const id = Number(rv.id) || 0;
+        return id && (!m || id < m) ? id : m;
+      }, 0);
 
       // Insert local revlog entries (always keep both sets of reviews!)
       let lastLocalRevMs = 0;
@@ -1413,17 +1429,21 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
         if (rid > lastLocalRevMs) lastLocalRevMs = rid;
       }
 
-      if (ankiReviewedSince) {
+      // Anki's schedule wins when it was changed after the app's first review here
+      if (changedInAnki && lastAnkiRev > firstLocalRev) {
         result.conflicts.push({ cid, nid: Number(cardRow.nid), kind: "schedule" });
         continue;
       }
 
       // Update card state, flags, deck
-      const did = c.did != null ? resolveDeckId(c.did) : Number(cardRow.did);
+      // A card in a filtered deck goes home (as addon/sync.py's _apply_state):
+      // start from its home deck and real due, and clear odid/odue below.
+      const inFiltered = Number(cardRow.odid || 0) !== 0;
+      const did = c.did != null ? resolveDeckId(c.did) : Number(inFiltered ? cardRow.odid : cardRow.did);
       const flags = c.flags != null ? Number(c.flags) : Number(cardRow.flags || 0);
       let type = Number(cardRow.type);
       let queue = Number(cardRow.queue);
-      let due = Number(cardRow.due);
+      let due = Number(inFiltered ? cardRow.odue : cardRow.due);
       let ivl = Number(cardRow.ivl);
       let reps = Number(cardRow.reps);
       let lapses = Number(cardRow.lapses);
@@ -1473,7 +1493,7 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
 
       const dataStr = Object.keys(cdata).length ? JSON.stringify(cdata) : (isV18Schema ? "{}" : "");
       db.exec({
-        sql: "UPDATE cards SET did = ?, mod = ?, usn = -1, type = ?, queue = ?, due = ?, ivl = ?, factor = ?, reps = ?, lapses = ?, left = ?, flags = ?, data = ? WHERE id = ?",
+        sql: "UPDATE cards SET did = ?, mod = ?, usn = -1, type = ?, queue = ?, due = ?, ivl = ?, factor = ?, reps = ?, lapses = ?, left = ?, odid = 0, odue = 0, flags = ?, data = ? WHERE id = ?",
         bind: [did, nowSecs, type, queue, due, ivl, factor, reps, lapses, left, flags, dataStr, cid],
       });
       result.cardsUpdatedCount++;
@@ -1590,6 +1610,7 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
     }
   }
 
+  result.mtime = nowSecs;
   return result;
 }
 
@@ -1865,6 +1886,10 @@ export async function syncColpkgFile(app, fileBytes, opts = {}) {
     progress("Reading updated collection…");
     const pulledData = readColpkgData(handle, opts);
     const pulled = pullDataIntoCol(pulledData, col);
+    // The pull marks "last" a little before now, but every row this push
+    // wrote carries mod = the push's start, and the file stays as written
+    // until Anki opens it: nothing up to then is a change made in Anki.
+    if (pushRes.mtime && Number(col.d.sync.last || 0) < pushRes.mtime) col.d.sync.last = pushRes.mtime;
 
     // Cache referenced media from .colpkg into browser IndexedDB if callback provided
     let mediaImported = 0;
