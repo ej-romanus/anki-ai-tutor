@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Socratic Review</title>
+<meta name="claude:search" content="A flashcard app where Claude tutors you on each card by asking questions instead of showing the answer, then schedules the card for spaced repetition from how well you recalled it. You keep decks, make cards from pasted notes, answer by typing or speaking, and in the Claude desktop app it links to Anki so reviews and new cards go into Anki decks and sync to AnkiWeb. It looks like an index card on a cobalt study desk, similar to Anki or a Socratic tutor chat.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday study tool, calm and quick
+   IDEA a ruled index card on a study desk; the tutor writes in the margin below it
+   PICTURE the current card, large, ruled, flipping to its answer when the tutor is done
+   COLOUR white ground, cobalt desk field, ruled pale blue, tomato for what's due
+   TYPE Literata for card text, Inter Tight for the app
+   LAYOUT bar on top; card and tutor thread centre; deck panel right (stacks under 900px) */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1120);--ink:light-dark(#14182b,#e8ecfa);--mute:light-dark(#5a6180,#9aa3c4);--desk:light-dark(#2340d9,#1a2a8c);--card:light-dark(#ffffff,#161c33);--rule:light-dark(#d6e3ff,#26305a);--line:light-dark(#e4e8f4,#252c48);--acc:#ff5a36;--ok:light-dark(#1e8a52,#4fd18b);--soft:light-dark(#f2f5ff,#141a30)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter Tight",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:0 16px;font-weight:600}
+button:hover{border-color:var(--desk)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--desk) 55%,transparent);outline-offset:2px}
+button.pri{background:var(--desk);border-color:var(--desk);color:#fff}
+button[disabled]{opacity:.45;cursor:default}
+input,textarea,select{font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{resize:vertical}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px max(16px,3vw);border-bottom:1px solid var(--line)}
+header h1{font-size:20px;margin:0 8px 0 0;letter-spacing:-.02em}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{border:0;background:none;min-height:40px;padding:0 12px;color:var(--mute)}
+nav button[aria-current=true]{background:var(--soft);color:var(--ink)}
+#deckSel{width:auto;max-width:15em;margin-left:auto}
+#store{font-size:13px;color:var(--mute)}
+#sync{min-height:40px}
+.link{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:14px;background:var(--soft)}
+.link b{display:block}
+.link code{font-size:13px;overflow-wrap:anywhere}
+main{flex:1;overflow:auto}
+.view{display:none}.view.on{display:block}
+#review.on{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:100%}
+.desk{background:var(--desk);padding:clamp(18px,3vw,40px) max(16px,4vw);display:flex;flex-direction:column;align-items:center;gap:18px}
+.card{width:min(100%,720px);min-height:260px;background:var(--card);border-radius:14px;box-shadow:0 2px 0 rgba(0,0,0,.18),0 18px 40px -18px rgba(0,0,0,.5);padding:26px 28px 22px;position:relative;background-image:linear-gradient(var(--card) 54px,transparent 54px),repeating-linear-gradient(transparent 0 31px,var(--rule) 31px 32px);border-top:6px solid var(--acc)}
+.card .meta{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mute);margin-bottom:18px}
+.card .q{font:600 clamp(21px,2.6vw,27px)/1.3 Literata,Georgia,serif;letter-spacing:-.01em;margin:0}
+.card .a{margin-top:18px;padding-top:14px;border-top:2px solid var(--acc);display:none}
+.card.flip .a{display:block;animation:in .35s ease}
+.card .a b{display:block;font:600 19px/1.4 Literata,Georgia,serif}
+.card .a i{display:block;color:var(--mute);margin-top:6px}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.card.flip .a{animation:none}}
+.thread{width:min(100%,720px);display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.t{background:color-mix(in srgb,#fff 92%,var(--desk));color:#14182b;align-self:flex-start;border-bottom-left-radius:4px}
+.msg.s{background:#0c1550;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.msg.e{background:#fff0ec;color:#8a2512;align-self:stretch}
+.msg.wait{opacity:.8;font-style:italic}
+.box{width:min(100%,720px);background:var(--card);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.box textarea{border:0;min-height:64px;padding:8px}
+.box .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.box .row .grow{flex:1}
+#partial{font-size:13px;color:var(--mute);font-style:italic}
+.grades{display:none;gap:8px;flex-wrap:wrap;width:min(100%,720px)}
+.grades.on{display:flex}
+.grades button{flex:1 1 7em;background:#fff;color:#14182b}
+.grades button.sug{outline:3px solid var(--acc);outline-offset:1px}
+.grades small{display:block;font-weight:400;font-size:13px;color:#5a6180}
+.empty{color:#fff;text-align:center;max-width:32em;margin:0 auto;padding:30px 0}
+.empty h2{font-size:32px;line-height:1.1;margin:0 0 8px}
+aside{padding:22px 20px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:20px}
+aside h2,.sec h2{font-size:15px;margin:0 0 8px}
+.stat{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.stat .bar{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}
+.stat .bar i{display:block;height:100%;border-radius:5px}
+.stat b{text-align:right;font-variant-numeric:tabular-nums}
+.modes{display:flex;flex-direction:column;gap:6px}
+.modes label{display:flex;gap:10px;align-items:flex-start;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.modes input{width:auto;margin-top:4px}
+.modes label:has(input:checked){border-color:var(--desk);background:var(--soft)}
+.note{font-size:13px;color:var(--mute)}
+.sec{padding:clamp(18px,3vw,36px) max(16px,4vw);max-width:1100px}
+.sec+.sec{padding-top:0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.panel{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card)}
+.panel>*+*{margin-top:10px}
+.decks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
+.dk{text-align:left;padding:14px 16px;min-height:96px;display:flex;flex-direction:column;justify-content:space-between;border-radius:12px}
+.dk[aria-current=true]{border:2px solid var(--desk)}
+.dk span{font-weight:400;font-size:14px;color:var(--mute)}
+.dk em{font-style:normal;color:var(--acc);font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.ic{min-height:36px;padding:0 10px;font-weight:500;font-size:14px}
+.gen{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.gen input{width:22px;height:22px;margin-top:3px}
+.gen b{display:block}.gen span{display:block;color:var(--mute);font-size:14px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:min(560px,calc(100% - 32px));padding:20px}
+dialog::backdrop{background:rgba(10,14,40,.45)}
+dialog form>*+*{margin-top:10px}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#14182b;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:9;max-width:calc(100% - 32px)}
+@media(max-width:900px){#review.on{grid-template-columns:minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){header h1{font-size:18px}#deckSel{margin-left:0;max-width:100%;flex:1}.card{padding:20px 18px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:2px 0}.stack td.n{text-align:left}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Socratic Review</h1>
+  <nav aria-label="Views">
+    <button data-v="review" aria-current="true">Review</button>
+    <button data-v="decks">Decks &amp; cards</button>
+    <button data-v="make">Make cards</button>
+  </nav>
+  <select id="deckSel" aria-label="Deck"></select>
+  <span id="store">Connecting…</span>
+  <button id="sync" class="ic" hidden>Sync with AnkiWeb</button>
+</header>
+<main>
+  <section id="review" class="view on">
+    <div class="desk">
+      <div class="card" id="card"></div>
+      <div class="thread" id="thread" aria-live="polite"></div>
+      <div class="grades" id="grades">
+        <button data-g="1">Again<small>soon</small></button>
+        <button data-g="2">Hard<small></small></button>
+        <button data-g="3">Good<small></small></button>
+        <button data-g="4">Easy<small></small></button>
+      </div>
+      <form class="box" id="box">
+        <textarea id="ans" placeholder="Answer the tutor in your own words…" aria-label="Your answer"></textarea>
+        <div class="row">
+          <span id="partial" class="grow"></span>
+          <button type="button" id="mic" hidden>Speak</button>
+          <button type="button" id="reveal">Show answer</button>
+          <button class="pri" id="send">Send</button>
+        </div>
+      </form>
+    </div>
+    <aside>
+      <div><h2 id="stName">Deck</h2><div id="stats"></div></div>
+      <div>
+        <h2>What the tutor may use</h2>
+        <div class="modes" id="modes">
+          <label><input type="radio" name="mode" value="card"><span><b>Card only</b><br><span class="note">The card is the whole answer key.</span></span></label>
+          <label><input type="radio" name="mode" value="sources"><span><b>Card + your sources</b><br><span class="note">Also the notes you've added to this deck.</span></span></label>
+          <label><input type="radio" name="mode" value="open"><span><b>Card + Claude's knowledge</b><br><span class="note">Sources plus wider context, still anchored on the card.</span></span></label>
+        </div>
+      </div>
+      <div><h2>Today</h2><div id="today" class="note"></div></div>
+      <p class="note">Enter sends, Shift+Enter starts a new line, 1–4 grade once the tutor is done.</p>
+    </aside>
+  </section>
+
+  <section id="decks" class="view">
+    <div class="sec">
+      <div class="acts" style="justify-content:space-between;align-items:center">
+        <h2 style="font-size:28px;margin:0">Your decks</h2>
+        <button class="pri" id="newDeck">New deck</button>
+      </div>
+      <div class="decks" id="deckList" style="margin-top:14px"></div>
+      <div class="link" id="ankiLink"></div>
+    </div>
+    <div class="sec">
+      <div class="acts" style="justify-content:space-between;align-items:center">
+        <h2 id="cardsTitle" style="font-size:22px;margin:0">Cards</h2>
+        <div class="acts">
+          <input id="find" placeholder="Search cards" aria-label="Search cards" style="width:14em">
+          <button id="addCard">Add card</button>
+          <button id="importBtn">Import</button>
+          <button id="exportBtn">Copy for Anki</button>
+          <button id="renameDeck">Rename</button>
+          <button id="delDeck">Delete deck</button>
+        </div>
+      </div>
+      <p class="note" id="ankiCardsNote" hidden>This deck lives in Anki. Edit its cards in Anki; reviews and new cards made here go straight into it, and Sync sends them to AnkiWeb.</p>
+      <div class="scroll" id="cardTable"><table class="stack"><thead><tr><th>Front</th><th>Answer</th><th>Due</th><th></th></tr></thead><tbody id="cardRows"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="make" class="view">
+    <div class="sec grid2">
+      <div class="panel">
+        <h2 style="font-size:22px">Your sources for this deck</h2>
+        <p class="note">Paste notes, a transcript or an article. Cards are made from them, and the tutor can use them.</p>
+        <input id="srcName" placeholder="Name, e.g. Lecture 4 notes" aria-label="Source name">
+        <textarea id="srcText" rows="7" placeholder="Paste the text here" aria-label="Source text"></textarea>
+        <div class="acts"><button id="addSrc">Add source</button></div>
+        <div id="srcList"></div>
+      </div>
+      <div class="panel">
+        <h2 style="font-size:22px">Make cards</h2>
+        <label class="note" for="topic">What the cards should cover (optional if you tick sources)</label>
+        <textarea id="topic" rows="3" placeholder="e.g. how the action potential spreads, and the refractory period"></textarea>
+        <div class="acts" style="justify-content:flex-start;align-items:center">
+          <label class="note" for="count">How many</label>
+          <select id="count" style="width:auto"><option>6</option><option selected>10</option><option>15</option><option>20</option></select>
+          <label class="note" for="level">Level</label>
+          <select id="level" style="width:auto"><option>Beginner</option><option selected>Intermediate</option><option>Advanced</option></select>
+        </div>
+        <p class="note">Cards follow a card-writing method: one idea per card, short answers with a reason, mechanism, application and contrast cards, then a second check of each card against your sources.</p>
+        <div class="acts"><button class="pri" id="makeBtn">Make cards</button></div>
+        <div id="genOut"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const DAY=864e5, now=()=>Date.now();
+const cardsN=n=>n+(n===1?" card":" cards");
+const use=n=>{try{return window.claude&&window.claude.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null)}catch(e){return Promise.resolve(null)}};
+const toast=t=>{const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",3200)};
+
+// Example deck, shown until you make your own (never saved unless you grade or edit it).
+const SAMPLE={id:"sample",name:"Cell biology (sample)",created:0};
+const SAMPLE_CARDS=[
+ ["Why does a neuron's resting membrane potential sit close to the potassium equilibrium potential?","At rest the membrane is far more permeable to K⁺ than to Na⁺, so K⁺ dominates.","Leak K⁺ channels stay open; the Na⁺/K⁺-ATPase keeps the gradients, but permeability sets the voltage."],
+ ["What happens to a neuron's membrane potential when ATP runs out, as in an ischaemic stroke?","The Na⁺/K⁺ pump fails, gradients run down, and the cell depolarises.","Depolarisation opens voltage-gated Ca²⁺ channels and releases glutamate, starting excitotoxicity."],
+ ["In excitotoxicity, which receptor's activation lets the damaging calcium flood into neurons?","The NMDA glutamate receptor.","Depolarisation removes its Mg²⁺ block, so sustained glutamate lets Ca²⁺ pour in and activate destructive enzymes."],
+ ["How does the ischaemic core differ from the penumbra after a stroke?","The core is irreversibly dead; the penumbra is underperfused but salvageable if flow returns quickly.","This is why time from onset decides thrombolysis and thrombectomy."],
+ ["Why does GLP-1 release insulin only when blood glucose is raised?","It amplifies glucose-triggered insulin secretion via cAMP; it doesn't trigger secretion alone.","So GLP-1 agonists rarely cause hypoglycaemia on their own, unlike sulfonylureas."],
+ ["Which enzyme breaks down native GLP-1 within minutes, and how does semaglutide resist it?","DPP-4; semaglutide's Aib at position 8 blocks cleavage.","A C18 fatty diacid chain also binds albumin, stretching the half-life to about a week."],
+ ["A patient on warfarin starts co-trimoxazole. What happens to their INR, and why?","It rises: sulfamethoxazole inhibits CYP2C9, slowing clearance of S-warfarin.","Higher free warfarin means more bleeding risk; the INR needs checking within days."],
+ ["How do mitosis and meiosis differ in the cells they produce?","Mitosis: two identical diploid cells. Meiosis: four genetically different haploid gametes.","Crossing over and independent assortment in meiosis I create the variation."]
+].map((c,i)=>({id:"sample-"+(i+1),deckId:"sample",front:c[0],answer:c[1],elab:c[2],due:0,ivl:0,ease:2.5,reps:0,lapses:0,created:i}));
+
+const S={decks:new Map,cards:new Map,sources:new Map,deck:null,mode:"sources",view:"review"};
+try{S.mode=localStorage.getItem("sr-mode")||"sources";S.deck=localStorage.getItem("sr-deck")}catch(e){}
+
+// ---- storage: your account (db) when available, this browser otherwise ----
+let db=null, base="", backend="pending"; const queue=[];
+const LS="sr-data-v1";
+function lsAll(){try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return {}}}
+function lsPut(kind,id,obj){try{const a=lsAll();a[kind]=a[kind]||{};if(obj)a[kind][id]=obj;else delete a[kind][id];localStorage.setItem(LS,JSON.stringify(a))}catch(e){}}
+function write(kind,id,obj){
+  if(backend==="pending"){queue.push([kind,id,obj]);return}
+  if(backend==="db"){const ref=db.collection(base+kind).doc(id);(obj?ref.set(obj):ref.delete()).catch(e=>toast("Couldn't save: "+(e.message||e)));}
+  else lsPut(kind,id,obj);
+}
+const save=(kind,obj)=>{S[kind].set(obj.id,obj);write(kind,obj.id,{...obj})};
+const drop=(kind,id)=>{S[kind].delete(id);write(kind,id,null)};
+function useLocal(){
+  backend="local";$("#store").textContent="Saved in this browser";
+  const a=lsAll();for(const k of ["decks","cards","sources"])for(const o of Object.values(a[k]||{}))S[k].set(o.id,o);
+  while(queue.length){const [k,i,o]=queue.shift();write(k,i,o)}render();
+}
+async function connect(){
+  const fallback=setTimeout(()=>{if(backend==="pending")useLocal()},12000);
+  try{
+    const [d,u]=await Promise.all([use("db"),use("user")]);
+    if(!d||!u||backend!=="pending"){clearTimeout(fallback);if(backend==="pending")useLocal();return}
+    const id=await u.id();db=d;base="data/users/"+id+"/lists/";
+    let left=3;
+    for(const k of ["decks","cards","sources"]){
+      db.collection(base+k).onSnapshot(snap=>{
+        if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;
+        S[k].clear();for(const doc of snap.docs){const o=doc.data();S[k].set(o.id,{...o})}
+        if(left>0&&--left===0){clearTimeout(fallback);backend="db";$("#store").textContent="Saved to your account";while(queue.length){const [a,b,c]=queue.shift();write(a,b,c)}}
+        render();
+      },err=>{clearTimeout(fallback);if(backend==="pending")useLocal();toast("Couldn't reach your saved decks.")});
+    }
+  }catch(e){clearTimeout(fallback);if(backend==="pending")useLocal()}
+}
+
+// ---- Anki, through the add-on's local connector (Claude desktop app, Anki open) ----
+const ANKI="host:anki";
+const A={mcp:null,on:false,decks:[],note:"Looking for Anki…"};
+const isAnki=id=>String(id).startsWith("anki:");
+const ankiErr=e=>{const c=e&&e.code;
+  if(c==="server_not_connected")return "Not linked. The link works in the Claude desktop app on the computer where Anki is open.";
+  if(c==="cancelled")return "You declined that in the Claude app, so nothing was changed in Anki.";
+  if(c==="not_in_manifest"||c==="blocked_by_policy")return "The link to Anki isn't allowed for this page.";
+  if(c==="tool_error"){const r=e.result&&e.result.structuredContent;return (r&&r.error)||e.message||"Anki reported a problem."}
+  if(c==="server_unavailable")return "Anki didn't answer in time. Check that it's open.";
+  return (e&&e.message)||"Couldn't reach Anki."};
+async function anki(tool,input){if(!A.mcp)throw {code:"server_not_connected"};const r=await A.mcp.callTool(ANKI,tool,input||{});return r.payload||{}}
+async function loadAnki(quiet){
+  try{const r=await anki("list_decks");A.decks=(r.decks||[]).map(d=>({id:"anki:"+d.deck_id,deckId:d.deck_id,name:String(d.name),anki:true,created:0,
+      newC:+d.new||0,due:(+d.learn||0)+(+d.review||0)}));A.on=true;A.note="Linked to Anki";}
+  catch(e){A.on=false;A.decks=[];A.note=ankiErr(e);if(!quiet&&e&&e.code!=="server_not_connected")toast(A.note)}
+  render();
+}
+$("#sync").onclick=async()=>{const b=$("#sync");b.disabled=true;
+  try{const r=await anki("sync");toast(r.status||"Syncing with AnkiWeb…");setTimeout(async()=>{try{const s=await anki("sync_status");if(s.status)toast(s.status)}catch(e){}loadAnki(true)},8000)}
+  catch(e){toast(ankiErr(e))}finally{b.disabled=false}};
+
+// ---- decks and cards ----
+const myDecks=()=>[...S.decks.values()].sort((a,b)=>a.created-b.created);
+const decks=()=>{const m=myDecks().concat(A.decks);return m.length?m:[SAMPLE]};
+const cardsOf=id=>{if(isAnki(id))return [];if(id==="sample")return SAMPLE_CARDS.map(c=>S.cards.get(c.id)||c);return [...S.cards.values()].filter(c=>c.deckId===id).sort((a,b)=>a.created-b.created)};
+const sourcesOf=id=>[...S.sources.values()].filter(s=>s.deckId===id);
+const curDeck=()=>{const d=decks();return d.find(x=>x.id===S.deck)||d[0]};
+const isNew=c=>!c.reps;
+const dueCards=id=>cardsOf(id).filter(c=>!isNew(c)&&c.due<=now());
+const NEW_PER_DAY=15;
+function newToday(id){try{const k="sr-new-"+id+"-"+new Date().toDateString();return +localStorage.getItem(k)||0}catch(e){return 0}}
+function bumpNew(id){try{const k="sr-new-"+id+"-"+new Date().toDateString();localStorage.setItem(k,newToday(id)+1)}catch(e){}}
+function nextCard(id,skip){
+  const due=dueCards(id).filter(c=>c.id!==skip).sort((a,b)=>a.due-b.due);
+  if(due.length)return due[0];
+  if(newToday(id)<NEW_PER_DAY)return cardsOf(id).filter(c=>isNew(c)&&c.id!==skip)[0]||null;
+  return null;
+}
+// scheduling: intervals in days, ease as in SM-2
+function plan(c,g){
+  let {ivl=0,ease=2.5,reps=0,lapses=0}=c;
+  if(g===1){lapses+=reps?1:0;ivl=0;ease=Math.max(1.3,ease-.2);return {ivl,ease,reps:reps+1,lapses,due:now()+10*6e4}}
+  if(g===2){ivl=ivl?Math.max(1,ivl*1.2):1;ease=Math.max(1.3,ease-.15)}
+  if(g===3)ivl=ivl?ivl*ease:1;
+  if(g===4){ivl=ivl?ivl*ease*1.3:4;ease+=.15}
+  ivl=Math.round(ivl*10)/10;
+  return {ivl,ease,reps:reps+1,lapses,due:now()+ivl*DAY};
+}
+const span=d=>d<1?"10 min":d<30?Math.round(d)+(Math.round(d)===1?" day":" days"):d<365?Math.round(d/30)+" mo":(d/365).toFixed(1)+" yr";
+const dueText=c=>isNew(c)?"New":c.due<=now()?"Due":span((c.due-now())/DAY);
+
+// ---- Claude ----
+let sample=null;const sampleP=use("sample");
+const ask=async(prompt,opts={})=>{
+  sample=sample||await sampleP;
+  if(!sample)throw {message:"Asking Claude isn't available here. Open this page on claude.ai."};
+  const r=await sample(prompt,{cache:false,...opts});
+  const t=(r.text||"").trim(), j=t.slice(t.indexOf("{"),t.lastIndexOf("}")+1);
+  try{return JSON.parse(j)}catch(e){throw {message:"Claude's reply couldn't be read. Try again."}}
+};
+
+// ---- review session ----
+const R={card:null,turns:[],done:false,grade:null,busy:false,tries:0};
+let ankiSeq=0;
+async function startCard(skip){
+  const d=curDeck();R.turns=[];R.done=false;R.grade=null;R.tries=0;R.shown=now();R.busy=false;
+  if(d.anki){
+    const seq=++ankiSeq;R.card=null;R.loading=true;drawCard();drawThread();
+    try{const r=await anki("next_cards",{deck_id:d.deckId,limit:2});if(seq!==ankiSeq)return;
+      const c=(r.cards||[]).find(x=>String(x.card_id)!==String(skip))||null;
+      if(r.counts){d.newC=+r.counts.new||0;d.due=(+r.counts.learn||0)+(+r.counts.review||0)}
+      R.card=c&&{id:"anki:"+c.card_id,cardId:c.card_id,deckId:d.id,front:String(c.front||""),answer:String(c.answer||""),elab:String(c.elaboration||""),
+        status:String(c.status||""),next:c.next||{},reps:c.status==="new"?0:1,ivl:0};R.ankiError="";
+    }catch(e){if(seq!==ankiSeq)return;R.ankiError=ankiErr(e)}
+    R.loading=false;R.shown=now();drawCard();drawThread();render(true);if(R.card)tutor();return;
+  }
+  R.card=nextCard(d.id,skip);
+  drawCard();drawThread();
+  if(R.card)tutor();
+}
+function tutorPrompt(){
+  const c=R.card,d=curDeck();
+  const src=S.mode==="card"?"":sourcesOf(d.id).map(s=>"## "+s.name+"\n"+s.text.slice(0,12000)).join("\n\n").slice(0,30000);
+  const rules={card:"Use only the card. Do not bring in facts beyond it.",sources:"Use the card, and the student's sources below where they help. Do not add facts from elsewhere.",open:"Use the card, the sources, and your own reliable knowledge for context, but the card stays the answer key."}[S.mode];
+  return `You are a Socratic tutor running one spaced-repetition flashcard review. The card's answer is the answer key.
+Method: ask one question at a time and let the student retrieve the answer themselves. Never reveal the answer before the student has made two genuine attempts, unless they ask for it. After a wrong or partial attempt, give the smallest useful hint (a cue, a first step, a contrast), not the answer. When they have produced the key idea, confirm it in one sentence, add the one-line reason or link that makes it stick, and finish. If they ask for the answer or fail twice after hints, give it with the reason, and finish. Correct misconceptions explicitly. Be warm and brief: under 70 words, plain text, no markdown.
+Grade when you finish: 1 = couldn't recall or the answer was given, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate.
+${rules}
+On your first turn, ask the card's question in your own words, or a question that tests understanding of its answer rather than its wording. Don't give the answer.
+
+CARD
+Front: ${c.front}
+Answer: ${c.answer}
+${c.elab?"Why: "+c.elab:""}
+${src?"\nSTUDENT'S SOURCES\n"+src:""}
+
+CONVERSATION SO FAR
+${R.turns.length?R.turns.map(t=>(t.who==="t"?"Tutor: ":"Student: ")+t.text).join("\n"):"(none: this is your first turn)"}
+
+Reply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, or null"}`;
+}
+async function tutor(){
+  if(R.busy||!R.card)return;R.busy=true;const card=R.card;drawThread(true);
+  try{
+    const r=await ask(tutorPrompt(),{modelTier:"default"});
+    if(R.card!==card)return;
+    R.turns.push({who:"t",text:String(r.message||"").trim()||"…"});
+    if(r.done){R.done=true;R.grade=[1,2,3,4].includes(+r.grade)?+r.grade:null;if(r.missed&&r.missed!=="null")R.turns.push({who:"t",text:"To work on: "+r.missed})}
+  }catch(e){R.turns.push({who:"e",text:(e&&e.code==="not_granted")?"Claude wasn't allowed to answer. You can still show the answer and grade yourself.":(e&&e.code==="rate_limited")?"Claude is busy for a moment. Wait a little, then send again, or show the answer.":(e.message||"Something went wrong.")})}
+  finally{if(R.card===card){R.busy=false;drawCard();drawThread()}}
+}
+function send(){
+  const t=$("#ans").value.trim();if(!t||R.busy||!R.card||R.done)return;
+  R.turns.push({who:"s",text:t});R.tries++;$("#ans").value="";$("#partial").textContent="";tutor();
+}
+function reveal(){if(!R.card||R.busy)return;if(R.done)return;R.done=true;R.grade=1;R.turns.push({who:"t",text:"Here it is. Read the answer and its reason, then grade how well you knew it."});drawCard();drawThread()}
+async function grade(g){
+  if(!R.card||!R.done||R.busy)return;
+  if(R.card.cardId){
+    R.busy=true;drawThread();const card=R.card;
+    try{const r=await anki("answer_card",{card_id:card.cardId,grade:g,seconds:Math.round((now()-R.shown)/1000)});toast("Saved in Anki"+(r.next_review?". Back in "+r.next_review+".":"."))}
+    catch(e){R.busy=false;drawThread();return toast(ankiErr(e))}
+    R.busy=false;startCard(g===1?card.cardId:null);return;
+  }
+  const c={...R.card,...plan(R.card,g)};
+  if(isNew(R.card))bumpNew(c.deckId);
+  if(c.deckId==="sample"){S.cards.set(c.id,c);write("cards",c.id,{...c})}else save("cards",c);
+  startCard(g===1?c.id:null);render(true);
+}
+function drawCard(){
+  const c=R.card,el=$("#card"),d=curDeck();
+  $("#grades").classList.toggle("on",!!(c&&R.done));$("#box").style.display=c?"":"none";
+  if(!c&&d.anki){
+    el.outerHTML=`<div class="card" id="card"><div class="empty" style="color:inherit"><h2>${R.loading?"Asking Anki…":R.ankiError?"Can't reach Anki":"All done in Anki"}</h2><p class="note">${esc(R.loading?"Getting the next card in "+d.name+".":R.ankiError||"Nothing in "+d.name+" is due right now.")}</p>${R.loading?"":`<button class="pri" id="retry">${R.ankiError?"Try again":"Check again"}</button>`}</div></div>`;
+    const b=$("#retry");if(b)b.onclick=()=>startCard();return;
+  }
+  if(!c){
+    const total=cardsOf(d.id).length;
+    el.outerHTML=`<div class="card" id="card"><div class="empty" style="color:inherit"><h2>${total?"All done for now":"No cards yet"}</h2><p class="note">${total?"Nothing in "+esc(d.name)+" is due. New cards come back tomorrow.":"Add cards to "+esc(d.name)+" by hand, or make them from your notes."}</p><button class="pri" data-go="${total?"decks":"make"}">${total?"See the deck":"Make cards"}</button></div></div>`;
+    $("#card [data-go]").onclick=e=>go(e.target.dataset.go);return;
+  }
+  el.className="card"+(R.done?" flip":"");
+  el.innerHTML=`<div class="meta"><span>${esc(d.name)}</span><span>${c.cardId?esc("Anki · "+(c.status||"review")):isNew(c)?"New card":"Review · last gap "+span(c.ivl||0)}</span></div><p class="q">${esc(c.front)}</p><div class="a"><b>${esc(c.answer)}</b>${c.elab?"<i>"+esc(c.elab)+"</i>":""}</div>`;
+  for(const b of $$("#grades button")){const g=+b.dataset.g;b.classList.toggle("sug",g===R.grade);b.querySelector("small").textContent=c.cardId?(c.next[g]||""):span(plan(c,g).ivl)}
+}
+function drawThread(waiting){
+  $("#thread").innerHTML=R.turns.map(t=>`<div class="msg ${t.who}">${esc(t.text)}</div>`).join("")+(waiting||R.busy?`<div class="msg t wait">Thinking…</div>`:"");
+  $("#send").disabled=$("#reveal").disabled=!R.card||R.done||R.busy;
+  const last=$("#thread").lastElementChild;if(last&&waiting!==undefined)last.scrollIntoView({block:"nearest"});
+}
+
+// ---- views ----
+function go(v){S.view=v;for(const b of $$("nav button"))b.setAttribute("aria-current",b.dataset.v===v);for(const s of $$(".view"))s.classList.toggle("on",s.id===v);render(true)}
+function render(keepCard){
+  const ds=decks(),d=curDeck();S.deck=d.id;try{localStorage.setItem("sr-deck",d.id)}catch(e){}
+  $("#deckSel").innerHTML=ds.map(x=>`<option value="${esc(x.id)}"${x.id===d.id?" selected":""}>${esc(x.name)}</option>`).join("");
+  for(const r of $$("#modes input"))r.checked=r.value===S.mode;
+  // stats
+  const cs=cardsOf(d.id);let n=cs.length||1,due=dueCards(d.id).length,nw=cs.filter(isNew).length,lrn=cs.length-nw-due;
+  if(d.anki){due=d.due;nw=d.newC;lrn=0;n=Math.max(1,due+nw)}
+  $("#stName").textContent=d.name;
+  $("#stats").innerHTML=[["Due",due,"var(--acc)"],["New",nw,"var(--desk)"],["Learned",lrn,"var(--ok)"]].map(([l,v,c])=>`<div class="stat"><span>${l}</span><span class="bar"><i style="width:${v/n*100}%;background:${c}"></i></span><b>${v}</b></div>`).join("");
+  $("#today").textContent=d.anki?"Anki's own limits and schedule (FSRS or SM-2) decide which cards come up. Grades are saved in Anki.":`${Math.max(0,NEW_PER_DAY-newToday(d.id))} new cards left today. ${cs.length} cards in this deck.`+(d.id==="sample"?" This is an example deck; it goes once you make your own.":"");
+  // decks view
+  $("#deckList").innerHTML=ds.map(x=>{const c=cardsOf(x.id),du=x.anki?x.due:dueCards(x.id).length;return `<button class="dk" data-d="${esc(x.id)}" aria-current="${x.id===d.id}"><b>${esc(x.name)}</b><span>${x.anki?"In Anki · "+x.newC+" new":c.length+" cards"}${du?` · <em>${du} due</em>`:""}</span></button>`}).join("");
+  $("#store").textContent=(backend==="db"?"Saved to your account":backend==="local"?"Saved in this browser":"Connecting…")+(A.on?" · Linked to Anki":"");
+  $("#sync").hidden=!A.on;
+  $("#ankiLink").innerHTML=A.on?`<b>Linked to Anki</b><span class="note">Your Anki decks are listed above. Reviews here are graded in Anki, cards you make go into Anki, and Sync sends them to AnkiWeb.</span>`:
+    `<b>Link to Anki and AnkiWeb</b><span class="note">${esc(A.note)} With the Socratic Review add-on installed and Anki open, open this app in the Claude desktop app: your Anki decks appear here, and Sync sends reviews to AnkiWeb.</span> <button class="ic" id="relink">Check again</button>`;
+  const rl=$("#relink");if(rl)rl.onclick=()=>loadAnki();
+  $("#ankiCardsNote").hidden=!d.anki;$("#cardTable").hidden=!!d.anki;
+  for(const b of $$("#deckList .dk"))b.onclick=()=>{if(b.dataset.d===curDeck().id)return go("review");S.deck=b.dataset.d;R.card=null;R.ankiDeck=null;go("review")};
+  $("#cardsTitle").textContent="Cards in "+d.name;
+  const q=$("#find").value.trim().toLowerCase();
+  const rows=cs.filter(c=>!q||(c.front+" "+c.answer).toLowerCase().includes(q));
+  $("#cardRows").innerHTML=rows.length?rows.map(c=>`<tr><td data-l="Front">${esc(c.front)}</td><td data-l="Answer">${esc(c.answer)}</td><td class="n" data-l="Due">${esc(dueText(c))}</td><td class="n"><button class="ic" data-e="${esc(c.id)}">Edit</button></td></tr>`).join(""):`<tr><td colspan="4" class="note">${q?"No card matches.":"No cards yet."}</td></tr>`;
+  for(const b of $$("#cardRows [data-e]"))b.onclick=()=>editCard(b.dataset.e);
+  for(const id of ["renameDeck","delDeck","addCard","importBtn","exportBtn"])$("#"+id).disabled=!!d.anki||(d.id==="sample"&&(id==="renameDeck"||id==="delDeck"));
+  // sources
+  const ss=sourcesOf(d.id);
+  $("#srcList").innerHTML=ss.length?ss.map(s=>`<div class="gen" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(s.name)}</b><span>${s.text.length.toLocaleString()} characters</span></div><button class="ic" data-x="${esc(s.id)}">Remove</button></div>`).join(""):`<p class="note">No sources yet.</p>`;
+  for(const b of $$("#srcList [data-x]"))b.onclick=()=>{drop("sources",b.dataset.x);render(true)};
+  if(S.view==="review"&&!R.busy&&!R.loading&&(R.card?R.card.deckId!==d.id:!(d.anki&&R.ankiDeck===d.id))){R.ankiDeck=d.anki?d.id:null;startCard()}
+}
+async function ensureDeck(){
+  const d=curDeck();if(d.id!=="sample")return d;
+  const nd={id:uid(),name:"My deck",created:now()};save("decks",nd);S.deck=nd.id;return nd;
+}
+
+// ---- dialogs ----
+function dialog(title,fields,ok,extra){
+  const f=$("#dlgForm");
+  f.innerHTML=`<h2 style="margin:0;font-size:22px">${esc(title)}</h2>`+fields.map(x=>`<label class="note" for="f-${x.k}">${esc(x.l)}</label>${x.area?`<textarea id="f-${x.k}" rows="${x.rows||3}">${esc(x.v||"")}</textarea>`:`<input id="f-${x.k}" value="${esc(x.v||"")}">`}`).join("")+`<div class="acts">${extra?`<button value="extra" id="dlgExtra" style="margin-right:auto">${esc(extra.label)}</button>`:""}<button value="cancel">Cancel</button><button class="pri" value="ok">${esc(ok.label)}</button></div>`;
+  const dl=$("#dlg");
+  dl.onclose=()=>{const v={};for(const x of fields)v[x.k]=$("#f-"+x.k).value.trim();if(dl.returnValue==="ok")ok.run(v);if(dl.returnValue==="extra"&&extra)extra.run()};
+  dl.returnValue="";dl.showModal();
+}
+function editCard(id){
+  const c=S.cards.get(id)||SAMPLE_CARDS.find(x=>x.id===id);if(!c)return;
+  dialog("Edit card",[{k:"front",l:"Front (the question)",v:c.front,area:1},{k:"answer",l:"Answer (25 words or fewer)",v:c.answer,area:1,rows:2},{k:"elab",l:"Why (optional)",v:c.elab,area:1,rows:2}],
+    {label:"Save",run:v=>{if(!v.front||!v.answer)return toast("A card needs a front and an answer.");if(c.deckId==="sample"){S.cards.set(c.id,{...c,...v});write("cards",c.id,{...c,...v})}else save("cards",{...c,...v});render(true)}},
+    {label:"Delete card",run:()=>{if(c.deckId==="sample")return toast("Example cards can't be deleted.");drop("cards",c.id);if(R.card&&R.card.id===c.id)startCard();render(true);toast("Card deleted.")}});
+}
+const addCards=(deckId,list)=>{let t=now();for(const c of list)save("cards",{id:uid(),deckId,front:c.front,answer:c.answer,elab:c.elab||"",due:0,ivl:0,ease:2.5,reps:0,lapses:0,created:t++})};
+
+$("#newDeck").onclick=()=>dialog("New deck",[{k:"name",l:"Name"}],{label:"Create",run:v=>{if(!v.name)return;const d={id:uid(),name:v.name.slice(0,80),created:now()};save("decks",d);S.deck=d.id;R.card=null;render()}});
+$("#renameDeck").onclick=()=>{const d=curDeck();dialog("Rename deck",[{k:"name",l:"Name",v:d.name}],{label:"Rename",run:v=>{if(v.name){save("decks",{...d,name:v.name.slice(0,80)});render(true)}}})};
+$("#delDeck").onclick=()=>{const d=curDeck(),n=cardsOf(d.id).length;dialog(`Delete “${d.name}”?`,[],{label:`Delete deck and ${n} cards`,run:()=>{for(const c of cardsOf(d.id))drop("cards",c.id);for(const s of sourcesOf(d.id))drop("sources",s.id);drop("decks",d.id);R.card=null;render();toast("Deck deleted.")}})};
+$("#addCard").onclick=async()=>dialog("Add card",[{k:"front",l:"Front (the question)",area:1},{k:"answer",l:"Answer (25 words or fewer)",area:1,rows:2},{k:"elab",l:"Why (optional)",area:1,rows:2}],{label:"Add",run:async v=>{if(!v.front||!v.answer)return toast("A card needs a front and an answer.");const d=await ensureDeck();addCards(d.id,[v]);render(true);toast("Card added to "+d.name+".")}});
+$("#importBtn").onclick=()=>dialog("Import cards",[{k:"tsv",l:"One card per line: front, a tab, then answer (and optionally a tab and why). Anki's “Notes in plain text” export works.",area:1,rows:8}],{label:"Import",run:async v=>{
+  const list=v.tsv.split(/\r?\n/).map(l=>l.split("\t")).filter(p=>p.length>=2&&p[0].trim()&&p[1].trim()).map(p=>({front:p[0].replace(/<[^>]+>/g," ").trim(),answer:p[1].replace(/<[^>]+>/g," ").trim(),elab:(p[2]||"").replace(/<[^>]+>/g," ").trim()}));
+  if(!list.length)return toast("No lines with a tab between front and answer.");const d=await ensureDeck();addCards(d.id,list);render(true);toast(cardsN(list.length)+" imported.")}});
+$("#exportBtn").onclick=async()=>{const cs=cardsOf(curDeck().id);const clean=s=>String(s||"").replace(/[\t\r\n]+/g," ");const tsv="#separator:tab\n#html:false\n"+cs.map(c=>[c.front,c.answer,c.elab].map(clean).join("\t")).join("\n");
+  try{await navigator.clipboard.writeText(tsv);toast(cardsN(cs.length)+" copied. In Anki: paste into a .txt file, then File › Import.")}catch(e){toast("Copying was blocked by the browser.")}};
+$("#find").oninput=()=>render(true);
+$("#deckSel").onchange=e=>{if(e.target.value===curDeck().id)return;S.deck=e.target.value;R.card=null;R.ankiDeck=null;render()};
+for(const b of $$("nav button"))b.onclick=()=>go(b.dataset.v);
+$("#modes").onchange=e=>{S.mode=e.target.value;try{localStorage.setItem("sr-mode",S.mode)}catch(x){}};
+$("#box").onsubmit=e=>{e.preventDefault();send()};
+$("#ans").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}};
+$("#reveal").onclick=reveal;
+for(const b of $$("#grades button"))b.onclick=()=>grade(+b.dataset.g);
+document.addEventListener("keydown",e=>{if(S.view==="review"&&R.done&&/^[1-4]$/.test(e.key)&&e.target.tagName!=="TEXTAREA"&&e.target.tagName!=="INPUT")grade(+e.key)});
+
+// ---- sources and card making ----
+$("#addSrc").onclick=async()=>{const t=$("#srcText").value.trim();if(!t)return toast("Paste some text first.");const d=await ensureDeck();
+  save("sources",{id:uid(),deckId:d.id,name:($("#srcName").value.trim()||"Notes "+(sourcesOf(d.id).length+1)).slice(0,80),text:t.slice(0,60000),created:now()});
+  $("#srcText").value="";$("#srcName").value="";render(true);toast("Source added"+(t.length>60000?" (first 60,000 characters).":"."))};
+let gen=[];
+$("#makeBtn").onclick=async()=>{
+  const d=curDeck(),topic=$("#topic").value.trim(),src=d.id==="sample"?"":sourcesOf(d.id).map(s=>"## "+s.name+"\n"+s.text).join("\n\n").slice(0,60000);
+  if(!topic&&!src)return toast("Say what the cards should cover, or add a source.");
+  const btn=$("#makeBtn");btn.disabled=true;$("#genOut").innerHTML=`<p class="note">Making cards and checking each one… this takes about a minute.</p>`;
+  const prompt=`You write spaced-repetition flashcards that hold up when reviewed cold 90 days from now.
+Make ${$("#count").value} cards for a ${$("#level").value.toLowerCase()} learner${topic?" on: "+topic:""}.
+${src?"Ground every fact strictly in the SOURCES below; never add statistics or claims they don't contain.":"Use well-established, textbook-level knowledge only."}
+Method: first map the main concepts, complete sets and easily confused pairs. Then spread the cards: about a quarter core facts asked from meaning to term, a third mechanisms ("why does X cause Y?"), a quarter application to a new concrete case, and some contrast cards for confusable pairs. Cover a set completely or not at all.
+Every card: a self-contained front naming its subject (no "this", "the passage", "the study"); one unambiguous answer of 25 words or fewer; a one-sentence "why" giving the reason, a boundary condition or a common misconception. Never yes/no or true/false; never one card asking two things; never lists of more than three items; don't copy sentences verbatim; keep every qualifier and the direction of cause.
+Then audit each card as a strict editor: would two experts agree on the single answer from the front alone, 90 days later? Does the front give the answer away? Is it faithful? Rewrite or drop any that fail.
+${src?"\nSOURCES\n"+src:""}
+Reply with JSON only: {"cards":[{"front":"...","answer":"...","elab":"...","type":"fact|mechanism|application|contrast"}]}`;
+  try{
+    const r=await ask(prompt,{modelTier:"complex"});
+    gen=(r.cards||[]).filter(c=>c&&c.front&&c.answer).map(c=>({front:String(c.front),answer:String(c.answer),elab:String(c.elab||""),type:String(c.type||"")}));
+    if(!gen.length)throw {message:"No cards came back. Try again, or narrow the topic."};
+    $("#genOut").innerHTML=`<p class="note">${gen.length} cards. Untick any you don't want.</p>`+gen.map((c,i)=>`<label class="gen"><input type="checkbox" checked data-i="${i}"><span><b>${esc(c.front)}</b><span>${esc(c.answer)}</span><span style="font-style:italic">${esc(c.elab)}${c.type?" · "+esc(c.type):""}</span></span></label>`).join("")+`<div class="acts" style="margin-top:10px"><button class="pri" id="keep">Add to ${esc(d.id==="sample"?"a new deck":d.name)}</button></div>`;
+    $("#keep").onclick=async()=>{const pick=$$("#genOut input:checked").map(x=>gen[+x.dataset.i]);if(!pick.length)return;const dd=await ensureDeck();
+      if(dd.anki){const kb=$("#keep");kb.disabled=true;try{const r=await anki("add_cards",{deck_id:dd.deckId,cards:pick.map(c=>({front:c.front,answer:c.answer,elaboration:c.elab}))});$("#genOut").innerHTML="";$("#topic").value="";toast(cardsN(r.added||0)+" added to "+(r.deck||dd.name)+" in Anki.");loadAnki(true)}catch(e){kb.disabled=false;toast(ankiErr(e))}return}
+      addCards(dd.id,pick);$("#genOut").innerHTML="";$("#topic").value="";render();toast(cardsN(pick.length)+" added to "+dd.name+".")};
+  }catch(e){$("#genOut").innerHTML=`<p class="msg e">${esc(e&&e.code==="rate_limited"?"Claude is busy for a moment. Try again shortly.":e&&e.code==="not_granted"?"Claude wasn't allowed to answer.":(e.message||"Something went wrong."))}</p>`}
+  finally{btn.disabled=false}
+};
+
+// ---- speech ----
+(async()=>{
+  const d=await use("dictation");if(!d)return;const b=$("#mic");b.hidden=false;let on=false;
+  d.onPartial(({text})=>{$("#partial").textContent=text});
+  d.onFinal(({text})=>{const a=$("#ans");a.value=(a.value?a.value.trimEnd()+" ":"")+text.trim();$("#partial").textContent=""});
+  d.onState(({state})=>{on=state==="listening";b.textContent=on?"Stop":"Speak";b.classList.toggle("pri",on)});
+  b.onclick=()=>{if(on){d.stop().catch(()=>{});return}d.start().catch(e=>{if(e&&e.code==="not_granted")b.hidden=true})};
+})();
+
+
+render();connect();
+(async()=>{A.mcp=await use("mcp");if(!A.mcp){A.note="The link to Anki only works in the Claude desktop app.";render(true);return}loadAnki(true)})();
+}
+</script>
+</body>
+</html>

@@ -226,6 +226,21 @@ def _session_ended(ctrl: Controller, how: str) -> None:
             sync_to_ankiweb()
 
 
+def _bridge_sync() -> str:
+    """The claude.ai app's Sync button: the same sync as after a phone session."""
+    if _pending_sync[0]:
+        return "Already sending to AnkiWeb…"
+    sync_to_ankiweb()
+    return _sync_note
+
+
+def _refresh_main_window() -> None:
+    if mw.state == "deckBrowser":
+        mw.deckBrowser.refresh()
+    elif mw.state == "overview":
+        mw.overview.refresh()
+
+
 def sync_to_ankiweb() -> None:
     """Sync the collection the way the Sync button does, so grades given on
     the phone reach AnkiWeb (and other devices) straight away."""
@@ -436,6 +451,17 @@ class PhoneBackend:
 
     def make(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         return self._on_main(lambda: make_api(name, args), timeout=60.0)
+
+    def bridge(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        from . import bridge
+
+        def run() -> dict[str, Any]:
+            result = bridge.handle(mw.col, name, args, sync=_bridge_sync, sync_note=lambda: _sync_note)
+            if name in ("answer_card", "add_cards") and "error" not in result:
+                _refresh_main_window()
+            return result
+
+        return self._on_main(run)
 
     def media_path(self, name: str) -> Optional[str]:
         base = os.path.basename(name)

@@ -43,6 +43,7 @@ class Backend(Protocol):
     def command(self, ctrl: Controller, name: str, arg: Any) -> Optional[str]: ...
     def media_path(self, name: str) -> Optional[str]: ...
     def make(self, name: str, args: dict[str, Any]) -> dict[str, Any]: ...
+    def bridge(self, name: str, args: dict[str, Any]) -> dict[str, Any]: ...
 
 
 def _read(name: str) -> bytes:
@@ -159,6 +160,9 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 args = body.get("args")
                 self._json(backend.make(str(body.get("name") or ""), args if isinstance(args, dict) else {}))
+            elif url.path == "/api/bridge":  # the claude.ai app, through mcp_bridge.py
+                args = body.get("args")
+                self._json(backend.bridge(str(body.get("name") or ""), args if isinstance(args, dict) else {}))
             elif url.path == "/api/start":
                 try:
                     deck_id = int(body.get("deck_id"))

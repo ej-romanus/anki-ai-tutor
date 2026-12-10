@@ -200,6 +200,41 @@ other way round.
 
 ![The phone app](preview-phone.png)
 
+## On claude.ai, linked to Anki
+
+`claude-app/index.html` is the same idea as a Claude app (an artifact on
+claude.ai): decks, a Claude tutor that questions you on each card and
+grades you, and card making from your pasted sources. On its own it keeps
+its decks in your Claude account.
+
+In the **Claude desktop app** it can also use your real Anki decks: grades
+go through Anki's scheduler, cards it makes are added to Anki, and its
+Sync button syncs Anki with AnkiWeb. It reaches Anki through a small local
+connector, `addon/mcp_bridge.py`, which talks to this add-on's local server
+(the same one the phone uses), so Anki must be open with `phone_access` on.
+
+To set it up, add this to the desktop app's config file
+(`~/Library/Application Support/Claude/claude_desktop_config.json` on a Mac,
+`%APPDATA%\Claude\claude_desktop_config.json` on Windows), then restart the
+Claude app:
+
+```json
+{
+  "mcpServers": {
+    "anki": {
+      "command": "/usr/bin/python3",
+      "args": ["/Users/YOU/Library/Application Support/Anki2/addons21/socratic_review/mcp_bridge.py"]
+    }
+  }
+}
+```
+
+On Windows use `python` (or `py`) as the command and the add-on's folder
+under `%APPDATA%\Anki2\addons21`. The server must be named `anki`: the app
+looks for it by that name. The Claude app may ask you to confirm each
+grade, new card or sync, since those change your collection; reads don't
+ask.
+
 ## Using it
 
 - Click a deck: Socratic review. Shift+click: normal flashcards.
@@ -236,6 +271,8 @@ different SKILL.md.
 | `addon/transcribe.py`, `addon/transcribe/` | Speech to text: a Swift helper around Apple's SpeechAnalyzer on the Mac, whisper.cpp on Windows; and putting subject terms right |
 | `addon/audioconv.py` | Windows: decodes m4a, video soundtracks and the like to WAV for whisper.cpp, with Qt |
 | `addon/osinfo.py` | Which computer it's on, for messages and Windows process flags |
+| `addon/bridge.py`, `addon/mcp_bridge.py` | The claude.ai app's link to Anki: the work on the collection, and the local MCP connector the Claude desktop app runs |
+| `claude-app/index.html` | The Socratic Review app published on claude.ai |
 | `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |
 | `addon/web/` | HTML, CSS and JS for the window and the phone page; `qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) |
 | `tests/` | Headless tests against a real Anki collection |
