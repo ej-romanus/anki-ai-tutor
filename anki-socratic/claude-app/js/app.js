@@ -370,7 +370,7 @@
       var name = m[1]; try { name = decodeURIComponent(name); } catch (e) {} name = name.trim(); if (!name) return true;
       var did = app.col.deckId(name, true); app.col.d.conf.curDeck = did; app.save(); app.go("home"); return true;
     }
-    if (cmd === "sync") { app.runSync({ ankiweb: true }); return true; }
+    if (cmd === "sync") { app.runSync({}); return true; }
     if (cmd === "filtered") { if (w && w.OSRTabs && w.OSRTabs.filteredDialog) w.OSRTabs.filteredDialog(null); return true; }
     if (cmd === "checkdb") { var rep = app.col.checkDatabase(); app.save(); app.toast(rep.length ? rep.join("; ") + "." : "Database checked: nothing needed fixing."); return true; }
     if ((m = /^donut-open:(\w+)$/.exec(cmd))) {
@@ -919,7 +919,7 @@
     if (!app.sync) return;
     if (app.sync.state === "off" && !opts.quiet) { app.toast(app.sync.note || "Link to Anki from the Claude desktop app."); if (w && w.__baSetSyncResult) w.__baSetSyncResult("error"); return; }
     if (w && w.__baSetSync) w.__baSetSync("active");
-    app.sync.run({ ankiweb: opts.ankiweb, quiet: !!opts.quiet, progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
+    app.sync.run({ ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!app.settings().ankiweb, quiet: !!opts.quiet, progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
       if (!rep) return;
       var p = rep.push || {}, parts = [];
       if (rep.droppedExample) parts.push("the example deck was removed now that your Anki decks are here");

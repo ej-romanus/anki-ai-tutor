@@ -1174,7 +1174,9 @@
         var w = app.win;
         w && w.__baSetSync && w.__baSetSync("active");
         sync.run({
-          ankiweb: opts.ankiweb !== false,
+          // AnkiWeb only when asked, or when Settings says so (off by default)
+          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(app.settings && app.settings().ankiweb),
+          quiet: !!opts.quiet,
           progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); },
         }).then(
           function (res) {

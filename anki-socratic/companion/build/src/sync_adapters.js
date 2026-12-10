@@ -998,17 +998,24 @@ export const OSRAnkiMCP = {
 
     // 3. Trigger AnkiWeb sync via AnkiMCP sync (supports async job_id polling!)
     if (triggerAnkiWeb) {
-      progress("Triggering AnkiWeb sync via AnkiMCP…");
+      progress("Asking Anki to sync with AnkiWeb…");
+      // Save what was sent first: AnkiWeb can take a while, or never answer.
+      if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
+      const LIMIT = opts.ankiwebTimeoutMs || 45000;
+      const started = Date.now();
+      const timed = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: "ankiweb-timeout" }), Math.max(1, LIMIT - (Date.now() - started))))]);
       try {
-        let syncRes = await this.call(mcp, serverName, "sync", {});
-        // Poll up to 10 times if AnkiMCP returns an async job_id
-        for (let tries = 0; tries < 10 && syncRes && syncRes.job_id && syncRes.status !== "completed" && syncRes.status !== "done"; tries++) {
-          await new Promise((r) => setTimeout(r, 1000));
-          syncRes = await this.call(mcp, serverName, "sync", { job_id: syncRes.job_id });
+        let syncRes = await timed(this.call(mcp, serverName, "sync", {}));
+        // Poll while AnkiMCP reports an async job still running
+        for (let tries = 0; tries < 20 && syncRes && syncRes.job_id && syncRes.status !== "completed" && syncRes.status !== "done"; tries++) {
+          await timed(new Promise((r) => setTimeout(r, 1500)));
+          syncRes = await timed(this.call(mcp, serverName, "sync", { job_id: syncRes.job_id }));
         }
         summary.ankiweb = (syncRes && syncRes.message) || "Synced with AnkiWeb";
       } catch (err) {
-        summary.ankiweb = "AnkiWeb sync didn't finish: " + ((err && err.message) || err);
+        summary.ankiweb = err && err.code === "ankiweb-timeout"
+          ? "Anki is still syncing with AnkiWeb; your changes are already in Anki"
+          : "AnkiWeb sync didn't finish: " + ((err && err.message) || err);
       }
     }
 
@@ -1186,7 +1193,7 @@ export function installSyncAdapters() {
     const runWithBackend = () => {
       if (self.backend === "ankiconnect") {
         return OSRAnkiConnect.pushAndSync(self.app, {
-          ankiweb: opts.ankiweb !== false,
+          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(self.app.col.d.settings && self.app.col.d.settings.ankiweb),
           pull: !!opts.pull,
           progress: opts.progress,
         }).then(
@@ -1209,7 +1216,7 @@ export function installSyncAdapters() {
       }
       if (self.backend === "ankimcp") {
         return OSRAnkiMCP.pushAndSync(self.app, self.mcp, self.ankiMcpServer || "AnkiMCP", {
-          ankiweb: opts.ankiweb !== false,
+          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(self.app.col.d.settings && self.app.col.d.settings.ankiweb),
           progress: opts.progress,
         }).then(
           (sum) => {

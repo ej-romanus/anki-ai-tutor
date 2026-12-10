@@ -290,6 +290,19 @@ async function main() {
       check(!dup2.anki && fresh.anki, "an unmatched duplicate is left out and the sync carries on");
       check(/1 note is already in Anki/.test(s2.fieldsNote || ""), "the report says so (" + s2.fieldsNote + ")");
     }
+    // AnkiWeb: a sync tool that never answers doesn't hang the app
+    {
+      const col3 = new OSRCore.Col(); col3.d.settings = {};
+      const app3 = { col: col3, changed() {}, mediaData: async () => null }; app3.sync = new OSRSync(app3);
+      const hang = { async callTool(sv, tool) { if (tool === "sync") return new Promise(() => {}); return { content: [{ type: "text", text: "{}" }] }; } };
+      const t0 = Date.now();
+      const s3 = await OSRAnkiMCP.pushAndSync(app3, hang, "AnkiMCP", { ankiweb: true, ankiwebTimeoutMs: 300 });
+      check(Date.now() - t0 < 2000 && /still syncing with AnkiWeb/.test(s3.ankiweb), "a hung AnkiWeb sync times out with a message (" + s3.ankiweb + ")");
+      let asked = false;
+      const spy = { async callTool(sv, tool) { if (tool === "sync") asked = true; return { content: [{ type: "text", text: "{}" }] }; } };
+      await OSRAnkiMCP.pushAndSync(app3, spy, "AnkiMCP", { ankiweb: false });
+      check(!asked, "with AnkiWeb off, AnkiMCP's sync tool isn't called");
+    }
     const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
     check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");
   }
