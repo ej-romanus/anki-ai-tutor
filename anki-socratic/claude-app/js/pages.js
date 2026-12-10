@@ -277,5 +277,9 @@
     };
   }
 
-  G.OSRPages = { cfg: cfg, home: home, tab: tab, reviewer: reviewer, congrats: congrats, deckTree: deckTree, standing: standing, style: style };
+  // What the home page loads, fetched while the collection is still opening.
+  var WARM = { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS]),
+    js: ["oni/localization.js", O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js"],
+    fonts: [O + "fonts/poppins/Poppins-Regular.woff2", O + "fonts/poppins/Poppins-Bold.woff2", O + "fonts/poppins/Poppins-Medium.woff2"] };
+  G.OSRPages = { warm: WARM, cfg: cfg, home: home, tab: tab, reviewer: reviewer, congrats: congrats, deckTree: deckTree, standing: standing, style: style };
 })(window);

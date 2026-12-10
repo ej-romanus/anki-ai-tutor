@@ -76,6 +76,9 @@
   }
 
   app.boot = function () {
+    warmFrame();
+    // say what it's waiting for if the account is slow to answer
+    setTimeout(function () { var m = document.getElementById("bootmsg"), bt = document.getElementById("boot"); if (m && bt && !bt.hidden && /^Opening/.test(m.textContent)) m.textContent = "Getting your collection from your Claude account…"; }, 3500);
     Store.S.onStatus = function () { app.changed(); };
     var shown = false, loaded = null;
     Store.load(function (local) {
@@ -176,8 +179,28 @@
     } else if (page === "home") { try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {} }
     swap(spec);
   };
+  // The first frame starts loading the home page's files as soon as the app
+  // opens, and gets its page once the collection has loaded.
+  function warmFrame() {
+    var host = document.getElementById("views"), f = document.createElement("iframe");
+    f.className = "view"; f.title = "Socratic Review"; f.setAttribute("aria-hidden", "true");
+    app.warmFrame = app.pendingFrame = f; app.pendingSpec = null;
+    f.src = "view.html";
+    host.appendChild(f);
+  }
+  app.warmAssets = function () { return Pg.warm; };
+  app.whenSpec = function (win, cb) {
+    if (app.pendingSpec && win.frameElement === app.pendingFrame) cb(app.pendingSpec);
+    else app.specWaiter = { win: win, cb: cb };
+  };
   // Two frames, so a new screen is built out of sight and shown when ready.
   function swap(spec) {
+    if (app.warmFrame) {
+      var f = app.warmFrame, wt = app.specWaiter;
+      app.warmFrame = null; app.pendingSpec = spec; app.pendingFrame = f;
+      if (wt && wt.win.frameElement === f) { app.specWaiter = null; wt.cb(spec); }
+      return;
+    }
     var host = document.getElementById("views");
     var next = document.createElement("iframe");
     next.className = "view"; next.title = "Socratic Review";
