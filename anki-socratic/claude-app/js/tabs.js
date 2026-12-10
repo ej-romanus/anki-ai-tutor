@@ -634,6 +634,7 @@
         O.review.suggest = tutor.grade;
         if (r.missed && r.missed !== "null") { O.review.missed = tutor.missed = String(r.missed); }
         if (r.summary && r.summary !== "null") tutor.summary = String(r.summary);
+        O.review.tutorNote = { grade: tutor.grade, summary: tutor.summary || "", missed: tutor.missed || "" };
         if (finished) {
           var lg = col().d.tutorLog || (col().d.tutorLog = []);
           lg.push({ t: Date.now(), cid: c.id, g: tutor.grade, m: tutor.missed ? tutor.missed.slice(0, 240) : "" });

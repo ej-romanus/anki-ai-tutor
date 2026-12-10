@@ -466,7 +466,7 @@
     var nx = r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
     if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast("Custom session done."); } app.go("congrats", { did: did }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
-    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
+    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
     var qa = w.document.getElementById("qa");
     w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (auto.on ? " osr-auto" : "");
     qa.innerHTML = app.wrapFields(r.card, r.html.q, false);
@@ -587,7 +587,10 @@
     if (app.settings().passFail && (ease === 2 || ease === 4)) ease = 3;
     clearTimeout(auto.timer);
     if (w.__baEaseFx) { try { w.__baEaseFx(ease); } catch (e) {} }
-    var card = r.card, res = app.col.answer(card, ease, Date.now() - r.shownAt);
+    var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt);
+    // what the tutor sees of the session so far
+    (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
+    if (r.history.length > 30) r.history.shift();
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
     r.suggest = null;
     app.save();
@@ -804,6 +807,21 @@
     for (var i = 1; i < path.length; i++) { var a = app.col.deckByName[path.slice(0, i).join("::").toLowerCase()]; if (a) ids[a.id] = 1; }
     return (app.col.d.sources || []).filter(function (s) { return ids[s.did]; });
   };
+  // A card's question as short plain text.
+  app.cardFront = function (card) {
+    var note = app.col.note[card.nid], m = app.col.d.models[note.mid] || {}, i = (m.fields || []).indexOf("Front");
+    var t = i >= 0 && (m.fields || []).indexOf("Answer") >= 0 ? K.stripHtml(note.f[i] || "") : K.stripHtml(app.col.renderCard(card).qText || "");
+    t = t.replace(/\s+/g, " ").trim();
+    return t.length > 200 ? t.slice(0, 197) + "…" : t;
+  };
+  // The next few cards of this session, without changing the queue.
+  app.upcoming = function (card, n) {
+    var r = app.review, col = app.col, list;
+    if (!r) return [];
+    if (r.custom) list = r.custom.map(function (id) { return col.card[id]; }).filter(function (c) { return c && !r.seen[c.id]; });
+    else { try { list = col.queue(r.did).list; } catch (e) { list = []; } }
+    return list.filter(function (c) { return c.id !== card.id; }).slice(0, n || 3).map(function (c) { return app.cardFront(c); });
+  };
   app.tutorPrompt = function (card, turns) {
     var mode = app.settings().tutorMode, h = app.col.renderCard(card), note = app.col.note[card.nid];
     var src = mode === "card" ? "" : app.sourcesFor(card.did).map(function (s) { return "## " + s.name + "\n" + String(s.text || "").slice(0, 12000); }).join("\n\n").slice(0, 30000);
@@ -818,17 +836,31 @@
         (pts.length ? "\nMarking points (" + pts.length + "):\n" + pts.map(function (p, i) { return (i + 1) + ". " + p; }).join("\n") : "");
     }
     var marks = /Marking points \((\d+)\)/.exec(answer);
-    return "You're a warm, curious tutor going over one flashcard with a student. Talk like a person who loves the subject: plain words, a little personality, the odd vivid detail. You're after understanding, not recitation. The card's answer is your answer key, but the aim is that the student can reason their way to it and use it.\n\n" +
-      "YOUR FIRST TURN\n" +
-      "Where the topic allows, don't read the card out. Start from life: a scene, an everyday puzzle, an experiment, a job, a news story (a farmer whose sheep all look alike, a cook whose sauce splits, a runner with a stitch, a patient's odd test result). Set it up in a sentence or two, then ask one question about it that can only be answered well by using the idea on the card. Choose a situation that leads towards the answer without giving it away. If the card is a bare fact with no story in it (a date, a name, a word-for-word definition), ask for it plainly and naturally instead. Don't give the answer.\n\n" +
-      "AFTER THAT\n" +
-      "Answer what they actually said. Pick up their words, say specifically what is right in it, and build the next question from their answer: why, what would happen if, how would you tell it apart from. Use the scene again where it helps. One question per turn, and end your turn on it.\n" +
-      "Rules: never reveal the answer before the student has made two genuine attempts, unless they ask for it. After a wrong or partial attempt, give the smallest useful hint (a cue, a first step, a contrast, or a change to the scenario), not the answer. If they hold a misconception, name it kindly but plainly and test it with a case that breaks it. No empty praise: don't call an answer good unless it is. When they have produced the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the opening scene if there was one), and finish. If they ask for the answer, or are still stuck after hints, give it with the reason and an example, and finish.\n" +
-      "Length: usually two to four short sentences, under about 80 words. Plain text; you may put one or two words in *italics* or **bold** for emphasis. No lists or headings.\n\n" +
-      "Grade when you finish: 1 = couldn't recall or the answer was given, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate.\n" + rules + "\n" +
+    var r = app.review || {}, hist = (r.history || []).slice(-6), next = app.upcoming(card, 3), G = ["", "Again", "Hard", "Good", "Easy"];
+    var session = (hist.length ? "EARLIER IN THIS SESSION (oldest first)\n" + hist.map(function (h, i) {
+      return (i + 1) + ". " + h.front + " | rated " + G[h.ease] + (h.next ? ", back in " + h.next : "") + (h.tutored && h.suggested && h.suggested !== h.ease ? " (you suggested " + G[h.suggested] + ")" : "") + (h.summary ? " | " + h.summary : "") + (h.missed ? " | gap: " + h.missed : "");
+    }).join("\n") + "\n" : "This is the first card of the session.\n") +
+      (next.length ? "COMING UP NEXT (don't ask about these yet or give their answers away)\n" + next.map(function (f, i) { return (i + 1) + ". " + f; }).join("\n") + "\n" : "This is the last card due in this session.\n");
+    return "You're tutoring one student through their flashcard reviews, the way a good teacher runs a lesson or a Cambridge supervision: one continuous conversation with the same person, card after card. Talk like a human who loves the subject: warm, plain words, a little personality, the odd vivid detail. Test understanding and logic over word-for-word memory. The card's answer is your answer key; the aim is that the student can reason their way to it and use it.\n\n" +
+      "HOW YOU ASK\n" +
+      "- Ask ONE question at a time. End your message immediately after the question: no hints, example answers or teaching after it.\n" +
+      "- Prefer questions that make the student predict an outcome, explain why, find the flaw in a plausible-but-wrong claim, apply an idea to a new case, or connect two ideas.\n" +
+      "- When they're wrong, don't give the answer. Ask a narrower question that exposes the contradiction in their reasoning (name a misconception kindly but plainly). Only explain directly after two or three failed attempts, or if they ask; then immediately re-test the same idea from a different angle before you finish.\n" +
+      "- When they're right, now and then play devil's advocate (\"Are you sure? What about...?\"): they should be able to defend a correct answer under pressure.\n" +
+      "- Give short explanations (a few sentences) only to introduce genuinely new material they couldn't derive, then go back to questioning.\n" +
+      "- Where it fits (a calculation, a procedure, a prediction), set a small practical exercise and check their actual working or answer, not their description of it.\n" +
+      "- No empty praise: don't call an answer good unless it is. When something is right, say specifically what.\n\n" +
+      "HOW THE LESSON FLOWS\n" +
+      "- On your first turn for a card, where the topic allows, start from life rather than reading the card out: a scene, an everyday puzzle, an experiment, a job (a farmer whose sheep all look alike, a cook whose sauce splits, a runner with a stitch). Set it up in a sentence or two, then ask one question that needs the card's idea to answer well. Choose a situation that leads towards the answer without giving it away. A bare fact with no story (a date, a name, a word-for-word definition) you can simply ask for, naturally.\n" +
+      "- Make cards flow into each other as a teacher would. If this card follows on from an earlier one, build on it (\"So if that's why the rate rises, what happens when...\"). If it's a new topic, move on the way a person changes subject mid-conversation, not with a cold restart. Use how earlier cards went: come back to a gap they showed, go gentler after a run of Again, push harder after a run of Easy. You can steer towards what's coming next, but don't ask about it or give it away.\n" +
+      "- Within a card, build each question on what they actually said, picking up their words, and use the opening scene again where it helps.\n" +
+      "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the scene if there was one), and finish the card.\n" +
+      "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
+      "Grade when you finish: 1 = couldn't recall or the answer had to be given, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure.\n" + rules + "\n" +
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
-      "CARD\nFront: " + front + "\nBack: " + answer + "\nTags: " + note.tags.join(" ") + "\n" + (src ? "\nSTUDENT'S SOURCES\n" + src + "\n" : "") +
-      "\nCONVERSATION SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : "Student: ") + t.text; }).join("\n") : "(none: this is your first turn)") +
+      session + "\n" +
+      "THIS CARD\nFront: " + front + "\nBack: " + answer + "\nTags: " + note.tags.join(" ") + "\n" + (src ? "\nSTUDENT'S SOURCES\n" + src + "\n" : "") +
+      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : "Student: ") + t.text; }).join("\n") : "(none: this is your first turn on this card)") +
       '\n\nReply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
   };
 

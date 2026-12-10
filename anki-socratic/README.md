@@ -270,7 +270,13 @@ open again.
   screen of its own: only its questions and your answers, with no card,
   deck name or counts showing. When it finishes, a result screen gives the
   grade it suggests, the answer, and what to work on; you still choose the
-  rating there, and the next question follows in the tutor.
+  rating there, and the next question follows in the tutor. The tutor runs
+  a session like a supervision: it asks one question at a time, often opens
+  with a real-life scene, and makes you predict, explain, apply or spot the
+  flaw rather than recite. It sees the cards you have done this session
+  (with your ratings, their new intervals and any gaps) and the next few
+  cards, so it can build on earlier answers and move between topics
+  naturally.
 - **Add** (by hand, or have Claude draft cards from your sources),
   **Stats** (today, habit (streak, best streak, days studied, study time),
   memory (cards you'd recall now, due tomorrow and this week), topics
