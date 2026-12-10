@@ -82,7 +82,7 @@
     var l = shades(color(c.heatmapColor, color(c.light["--accent-color"], "#0077c8")), [246, 243, 236]);
     function lv(s) { return "--rf-hm-l1:" + s[0] + "!important;--rf-hm-l2:" + s[1] + "!important;--rf-hm-l3:" + s[2] + "!important;--rf-hm-l4:" + s[3] + "!important;"; }
     void hm;
-    return "html:not(.osr-ready) body{opacity:0}" +
+    return "html:not(.osr-ready) body{opacity:0}html.osr-ready body{transition:opacity .2s ease-out}" +
       ":root,.night-mode,body{--rf-accent:" + accent + ";" + decl.join("") + "}" +
       ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
       ':root[data-rf-theme="light"]{' + lv(l) + "}" +

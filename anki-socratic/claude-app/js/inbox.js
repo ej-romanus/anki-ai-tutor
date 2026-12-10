@@ -8,7 +8,7 @@
    meantime stays as you left it and goes out at the next sync. */
 (function (G) {
   "use strict";
-  var META = ["crt", "conf", "decks", "dconf", "models", "tasks", "sync", "dayCounts", "settings"];
+  var META = ["crt", "conf", "decks", "dconf", "models", "tasks", "sync", "dayCounts", "settings", "tutorLog"];
   var PART = 60000;
 
   // Key order differs between readers, so compare sorted copies.

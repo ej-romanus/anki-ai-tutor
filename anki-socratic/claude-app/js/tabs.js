@@ -32,6 +32,20 @@
     }).join("");
   }
   function save() { O.save(); }
+  // ---- motion: short, purposeful, and a plain fade when the system asks for less motion
+  var RM = W.matchMedia ? W.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  function reduced() { return !!(RM && RM.matches); }
+  var EASE_OUT = "cubic-bezier(.2,.8,.2,1)", EASE_IN = "cubic-bezier(.4,0,1,1)";
+  function fx(node, frames, ms, ease) {
+    if (!node || !node.animate) return Promise.resolve();
+    if (reduced()) { frames = frames.map(function (f) { return { opacity: f.opacity == null ? 1 : f.opacity }; }); ms = Math.min(ms, 140); }
+    try {
+      var a = node.animate(frames, { duration: ms, easing: ease || EASE_OUT, fill: "both" });
+      var end = function () { try { a.cancel(); } catch (e) {} };
+      return (a.finished ? a.finished : new Promise(function (res) { setTimeout(res, ms); })).then(end, end);
+    } catch (e) { return Promise.resolve(); }
+  }
+  T.fx = fx;
 
   var toastTimer;
   T.toast = function (msg, kind) {
@@ -51,7 +65,13 @@
     if (f) setTimeout(function () { f.focus(); }, 20);
     return m.firstElementChild;
   }
-  function closeModal() { $$(".osr-modal").forEach(function (m) { m.remove(); }); }
+  // Closing eases out; the old dialog stops counting as open at once.
+  function closeModal() {
+    $$(".osr-modal").forEach(function (m) {
+      m.className = "osr-modal-out"; m.setAttribute("aria-hidden", "true");
+      setTimeout(function () { m.remove(); }, reduced() ? 0 : 200);
+    });
+  }
   T.confirm = function (title, body, ok, fn, danger) {
     var d = modal("<h2>" + esc(title) + "</h2><p>" + esc(body) + '</p><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary' + (danger ? " danger" : "") + '" data-x="yes">' + esc(ok) + "</button></div>");
     d.querySelector('[data-x="no"]').onclick = closeModal;
@@ -83,7 +103,13 @@
     m._off = function () { D.removeEventListener("mousedown", outside, true); };
     var first = m.querySelector("button"); if (first) first.focus();
   }
-  function closeMenu() { $$(".osr-menu, .osr-more").forEach(function (m) { if (m._off) m._off(); if (m.parentNode) m.parentNode.removeChild(m); }); }
+  function closeMenu() {
+    $$(".osr-menu:not(.closing), .osr-more:not(.closing)").forEach(function (m) {
+      if (m._off) m._off();
+      m.classList.add("closing"); m.setAttribute("aria-hidden", "true");
+      setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, reduced() ? 0 : 140);
+    });
+  }
   // Exports are saved as files where the viewer allows it, else offered as
   // text to copy (paste it into a file named as shown, or into Import).
   // Save a file through the artifact's downloads capability; text that
@@ -153,8 +179,36 @@
       }
     }
     if (T.page === "settings" && T.refreshSettings) T.refreshSettings();
+    if (T.page === "home") todayCard();
   };
 
+  // ---- habit: streaks and the daily goal. A streak counts any day with a
+  // review; the goal is separate, so a short day still keeps the streak.
+  function habit(C) {
+    var by = C.reviewsByDay(), t = K.today(), days = Object.keys(by).map(Number).filter(function (d) { return by[d] > 0; }).sort(function (a, b) { return a - b; });
+    var cur = 0, p = by[t] > 0 ? t : t - 1; while (by[p] > 0) { cur++; p--; }
+    var best = 0, run = 0; days.forEach(function (d, i) { run = i && days[i - 1] === d - 1 ? run + 1 : 1; if (run > best) best = run; });
+    var goal = Math.max(1, +O.settings().dailyGoal || 50), rt = C.revToday();
+    return { by: by, cur: cur, best: Math.max(best, cur), today: by[t] || 0, goal: goal, mins: Math.round(rt.ms / 60000), atRisk: !(by[t] > 0) && cur > 0 };
+  }
+  T.habit = function () { return habit(col()); };
+  function ring(pct, size) {
+    var r = 15.5, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
+    return '<svg class="osr-ring" viewBox="0 0 36 36" width="' + size + '" height="' + size + '" aria-hidden="true"><circle cx="18" cy="18" r="' + r + '" class="bg"/><circle cx="18" cy="18" r="' + r + '" class="fg" stroke-dasharray="' + (c * p).toFixed(2) + " " + c.toFixed(2) + '" transform="rotate(-90 18 18)"/></svg>';
+  }
+  // The home screen's Today card: goal ring, streak and minutes.
+  function todayCard() {
+    var home = $("center.ba-home"); if (!home || T.page !== "home") return;
+    var h = habit(col()), pct = h.today / h.goal, done = h.today >= h.goal;
+    var card = $(".osr-todaycard");
+    var html = '<div class="osr-today-ring">' + ring(pct, 64) + '<b>' + (done ? "✓" : Math.round(Math.min(1, pct) * 100) + "%") + '</b></div><div class="osr-today-txt">' +
+      '<div class="osr-today-h">' + (done ? "Daily goal reached" : h.today ? (h.goal - h.today) + " reviews to today's goal" : "Today's goal: " + h.goal + " reviews") + "</div>" +
+      '<div class="osr-today-s"><span><b>' + h.cur + "</b> day streak" + (h.atRisk ? " · study today to keep it" : "") + '</span><span>Best <b>' + h.best + '</b></span><span><b>' + h.mins + "</b> min today</span></div></div>";
+    if (!card) { card = el('<section class="osr-todaycard" aria-label="Today"></section>'); var t = $("#decktree", home); home.insertBefore(card, t || home.firstChild); }
+    var was = card.dataset.v; card.innerHTML = html; card.dataset.v = h.today + "/" + h.goal;
+    var fg = $(".osr-ring .fg", card);
+    if (fg && was !== card.dataset.v && fg.animate) fx(fg, [{ strokeDasharray: "0 100" }, { strokeDasharray: fg.getAttribute("stroke-dasharray") }], 700);
+  }
   // Home: an example-deck note on first run, and the offline/linked line.
   function homeExtras() {
     var side = $(".ba-side-foot");
@@ -168,7 +222,7 @@
   }
   D.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
-      if ($(".osr-menu, .osr-more")) { closeMenu(); e.preventDefault(); return; }
+      if ($(".osr-menu:not(.closing), .osr-more:not(.closing)")) { closeMenu(); e.preventDefault(); return; }
       if ($(".osr-modal")) { closeModal(); e.preventDefault(); return; }
       if ($('.ba-cmdk-back[data-open="true"]')) return;
       if (D.body.classList.contains("ba-editing")) return;
@@ -194,6 +248,16 @@
     var k = e.key;
     if (T.page === "review") {
       var r = O.review; if (!r) return;
+      if (tutor.open) {
+        // the tutor's own screen: rate from the result, otherwise type
+        if (tutor.view === "result" && (k === " " || k === "Enter" || /^[1-4]$/.test(k))) {
+          if (e.target.closest && e.target.closest("button") && (k === " " || k === "Enter")) return;
+          rateFromTutor(/^[1-4]$/.test(k) ? +k : (r.suggest || 3)); e.preventDefault(); return;
+        }
+        if (k.toLowerCase() === "t") { T.toggleTutor(false); e.preventDefault(); return; }
+        if (tutor.view === "chat" && k.length === 1) focusTutor();
+        return;
+      }
       if (k === " " || k === "Enter") { if (r.state === "question") O.showAnswer(); else O.answer(r.suggest || 3); e.preventDefault(); return; }
       if (/^[1-4]$/.test(k)) { if (r.state === "answer") O.answer(+k); e.preventDefault(); return; }
       if (k === "A") { toggleAuto(); e.preventDefault(); return; }
@@ -319,7 +383,7 @@
   var FLAG_NAMES = ["", "Red", "Orange", "Green", "Blue", "Pink", "Turquoise", "Purple"];
   T.moreMenu = function () {
     var c = rc(); if (!c) return;
-    if ($(".osr-more")) { closeMenu(); return; }
+    if ($(".osr-more:not(.closing)")) { closeMenu(); return; }
     closeMenu();
     var btn = $$(".ba-rv-icon-btn").pop() || D.body, n = col().note[c.nid];
     var marked = n.tags.indexOf("marked") >= 0, auto = D.body.classList.contains("osr-auto"), rec = O.recording && O.recording();
@@ -384,65 +448,203 @@
     var first = $(".om-flag.on", p) || $(".om-flag", p); if (first) first.focus();
   };
 
-  // ---- the Socratic tutor panel
-  var tutor = { open: false, turns: [], busy: false, cid: null };
+  var RISE = [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }];
+  var SINK = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(10px)" }];
+  function slideIn(n, dir) { return fx(n, [{ opacity: 0, transform: "translateX(" + 28 * (dir || 1) + "px)" }, { opacity: 1, transform: "none" }], 300); }
+  function slideOut(n, dir) { return fx(n, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(" + -28 * (dir || 1) + "px)" }], 180, EASE_IN); }
+
+  // ---- the Socratic tutor: its own screen. Only the conversation shows
+  // while it runs; when it ends, a result screen gives the grade, the answer
+  // and what to work on, and rating from there goes straight to the next question.
+  var tutor = { open: false, turns: [], busy: false, cid: null, keep: false, view: "chat", shown: 0 };
+  var GRADES = ["", "Again", "Hard", "Good", "Easy"];
+  var GRADE_WHY = ["", "Not recalled this time; it comes back soon.", "Recalled with a lot of help.", "Recalled with a little prompting.", "Fast, complete and accurate."];
   T.toggleTutor = function (on) {
     var p = $("#osr-tutor"); if (!p) return;
-    tutor.open = on == null ? !tutor.open : on;
-    p.hidden = !tutor.open;
-    D.body.classList.toggle("osr-tutoring", tutor.open);
-    if (tutor.open) { renderTutor(); if (!tutor.turns.length && rc()) tutorTurn(); else focusTutor(); }
-    else if (D.activeElement && D.activeElement.blur) D.activeElement.blur();
+    var want = on == null ? !tutor.open : !!on;
+    if (want === tutor.open) { if (want) focusTutor(); return; }
+    tutor.open = want;
+    D.body.classList.toggle("osr-tutoring", want);
+    if (want) {
+      shell(p); p.hidden = false;
+      setView(tutor.done && tutor.view === "result" ? "result" : "chat", true);
+      syncChat();
+      fx(p, [{ opacity: 0 }, { opacity: 1 }], 220);
+      fx($(".osr-tt-stage", p), RISE, 320);
+      if (!tutor.turns.length && rc()) tutorTurn(); else focusTutor();
+    } else {
+      tutor.keep = false;
+      if (D.activeElement && D.activeElement.blur) D.activeElement.blur();
+      fx(p, [{ opacity: 1 }, { opacity: 0 }], 170, EASE_IN).then(function () { if (!tutor.open) p.hidden = true; });
+    }
   };
   T.newCard = function (c) {
-    tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false;
-    if (O.settings().tutorAuto) T.toggleTutor(true); else if (tutor.open) T.toggleTutor(false);
+    var was = tutor.open, keep = tutor.keep || O.settings().tutorAuto;
+    tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false; tutor.grade = 0; tutor.missed = ""; tutor.shown = 0;
+    var p = $("#osr-tutor");
+    if (keep && was && p) {
+      // the next question, without leaving the tutor
+      var log = $(".osr-tt-log", p); if (log) log.innerHTML = "";
+      setView("chat", false, 1); tutorTurn();
+    } else if (keep) T.toggleTutor(true);
+    else if (was) T.toggleTutor(false);
   };
-  T.answerShown = function () { if (tutor.open) renderTutor(); };
-  function focusTutor() { var i = $("#osr-tutor textarea"); if (i) i.focus(); }
-  function renderTutor() {
-    var p = $("#osr-tutor"); if (!p) return;
-    var mic = O.hasDictation ? '<button type="button" class="osr-icon-btn" data-x="mic" title="Speak your answer" aria-label="Speak your answer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>' : "";
-    p.innerHTML = '<div class="osr-tutor-head"><span>Tutor</span><span class="dim">' + esc(modelLabel()) + '</span><button type="button" class="osr-icon-btn" data-x="close" aria-label="Close tutor" title="Close (Esc)">×</button></div>' +
-      '<div class="osr-tutor-log" aria-live="polite">' + tutor.turns.map(function (t) { return '<div class="osr-msg ' + t.who + '">' + esc(t.text) + "</div>"; }).join("") +
-      (tutor.busy ? '<div class="osr-msg t busy"><i></i><i></i><i></i></div>' : "") +
-      (tutor.err ? '<div class="osr-msg err">' + esc(tutor.err) + ' <button type="button" class="osr-link" data-x="retry">Try again</button></div>' : "") +
-      (tutor.done ? '<div class="osr-msg note">Suggested rating: <b>' + ["", "Again", "Hard", "Good", "Easy"][tutor.grade || 3] + "</b>. Show the answer and rate it (Space accepts).</div>" : "") +
-      '</div><form class="osr-tutor-in"><textarea rows="2" placeholder="' + (tutor.done ? "Ask a follow-up…" : "Your answer…") + '" aria-label="Your answer"></textarea>' + mic +
-      '<button type="submit" class="osr-btn primary">Send</button></form>';
-    var log = $(".osr-tutor-log", p); log.scrollTop = log.scrollHeight;
+  T.answerShown = function () { if (tutor.open) syncChat(); };
+  T.tutorOpen = function () { return tutor.open; };
+  function focusTutor() { if (tutor.view !== "chat") return; var i = $("#osr-tutor textarea"); if (i && !tutor.busy) try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } }
+  var MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  var SEND_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  function shell(p) {
+    if (p.querySelector(".osr-tt-top")) { $(".osr-tt-model", p).textContent = modelLabel(); return; }
+    p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Tutor");
+    p.innerHTML = '<header class="osr-tt-top"><button type="button" class="osr-tt-back" data-x="close" title="Back to the card (Esc)" aria-label="Back to the card"><span aria-hidden="true">‹</span> Card</button>' +
+      '<span class="osr-tt-title">Tutor</span><span class="osr-tt-model">' + esc(modelLabel()) + "</span></header>" +
+      '<div class="osr-tt-stage">' +
+      '<div class="osr-tt-chat" data-view="chat"><div class="osr-tt-log" aria-live="polite"></div>' +
+      '<form class="osr-tt-in"><div class="osr-tt-field"><textarea rows="1" placeholder="Your answer…" aria-label="Your answer"></textarea>' +
+      (O.hasDictation ? '<button type="button" class="osr-icon-btn" data-x="mic" title="Speak your answer" aria-label="Speak your answer">' + MIC_SVG + "</button>" : "") +
+      '<button type="submit" class="osr-tt-send" aria-label="Send" title="Send (Enter)">' + SEND_SVG + "</button></div>" +
+      '<div class="osr-tt-hints"><button type="button" class="osr-link" data-x="dunno">I don\'t know</button><span class="osr-tt-kbd">Enter sends · Shift+Enter for a new line</span></div></form></div>' +
+      '<div class="osr-tt-res" data-view="result" hidden></div></div>';
     $('[data-x="close"]', p).onclick = function () { T.toggleTutor(false); };
-    var rt = $('[data-x="retry"]', p); if (rt) rt.onclick = function () { tutorTurn(); };
     var ta = $("textarea", p), form = $("form", p);
-    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
-    form.onsubmit = function (e) {
-      e.preventDefault(); var v = ta.value.trim(); if (!v || tutor.busy) return;
-      tutor.turns.push({ who: "s", text: v }); tutorTurn();
-    };
+    var grow = function () { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; };
+    ta.addEventListener("input", grow);
+    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+    form.onsubmit = function (e) { e.preventDefault(); send(); };
+    function send() {
+      var v = ta.value.trim(); if (!v || tutor.busy || !rc()) return;
+      ta.value = ""; grow(); tutor.turns.push({ who: "s", text: v }); tutorTurn();
+    }
+    $('[data-x="dunno"]', p).onclick = function () { if (tutor.busy || !rc()) return; tutor.turns.push({ who: "s", text: "I don't know. Please tell me the answer." }); tutorTurn(); };
     var mb = $('[data-x="mic"]', p); if (mb) mb.onclick = function () { dictate(ta, mb); };
-    if (!tutor.busy) focusTutor();
   }
+  // Show the chat or the result, sliding one out and the other in.
+  function setView(v, instant, dir) {
+    var p = $("#osr-tutor"); if (!p) return;
+    var chat = $(".osr-tt-chat", p), res = $(".osr-tt-res", p);
+    var from = tutor.view === "result" ? res : chat, to = v === "result" ? res : chat;
+    tutor.view = v;
+    if (v === "result") renderResult(res);
+    $(".osr-tt-in", p).hidden = false;
+    $("textarea", p).placeholder = tutor.done ? "Ask a follow-up…" : "Your answer…";
+    $('[data-x="dunno"]', p).hidden = !!tutor.done;
+    if (instant || from === to || !tutor.open) {
+      chat.hidden = v !== "chat"; res.hidden = v !== "result";
+      if (!instant && tutor.open && from === to) slideIn(to, dir || 1);
+      if (v === "chat") focusTutor(); else focusResult();
+      return;
+    }
+    slideOut(from, dir || 1).then(function () {
+      if (tutor.view !== v) return;
+      from.hidden = true; to.hidden = false;
+      slideIn(to, dir || 1);
+      if (v === "chat") { var log = $(".osr-tt-log", p); log.scrollTop = log.scrollHeight; focusTutor(); } else focusResult();
+    });
+  }
+  function focusResult() { var b = $(".osr-tt-rate .sug", D) || $(".osr-tt-rate button", D); if (b) try { b.focus({ preventScroll: true }); } catch (e) {} }
+  // Messages are added, not redrawn, so each one can animate in.
+  function syncChat() {
+    var p = $("#osr-tutor"); if (!p || !p.querySelector(".osr-tt-log")) return;
+    var log = $(".osr-tt-log", p);
+    $$(".osr-msg.busy, .osr-msg.err, .osr-msg.note", log).forEach(function (n) { n.remove(); });
+    if (tutor.shown > tutor.turns.length) { log.innerHTML = ""; tutor.shown = 0; }
+    for (var i = tutor.shown; i < tutor.turns.length; i++) {
+      var t = tutor.turns[i], n = el('<div class="osr-msg ' + t.who + '"></div>'); n.textContent = t.text;
+      log.appendChild(n); if (tutor.open) fx(n, RISE, 260);
+    }
+    tutor.shown = tutor.turns.length;
+    var mine = $$(".osr-msg.t", log); mine.forEach(function (n, k) { n.classList.toggle("latest", k === mine.length - 1 && !tutor.done); });
+    if (tutor.busy) { var b = el('<div class="osr-msg t busy" aria-label="The tutor is thinking"><i></i><i></i><i></i></div>'); log.appendChild(b); if (tutor.open) fx(b, [{ opacity: 0 }, { opacity: 1 }], 200); }
+    if (tutor.err) {
+      var er = el('<div class="osr-msg err"></div>'); er.textContent = tutor.err + " ";
+      var rt = el('<button type="button" class="osr-link">Try again</button>'); rt.onclick = function () { tutorTurn(); }; er.appendChild(rt); log.appendChild(er);
+    }
+    if (tutor.done && tutor.view === "chat") {
+      var nb = el('<div class="osr-msg note"><button type="button" class="osr-btn primary">See your result</button></div>');
+      nb.firstChild.onclick = function () { setView("result"); }; log.appendChild(nb);
+    }
+    log.scrollTop = log.scrollHeight;
+    var send = $(".osr-tt-send", p); if (send) send.disabled = !!tutor.busy;
+  }
+  // What the card says, for the result screen: a Socratic Card's labelled
+  // parts, or the back of any other card as text.
+  function answerParts(c) {
+    var note = col().note[c.nid], m = col().d.models[note.mid] || {}, fs = m.fields || [];
+    var fi = function (n) { var i = fs.indexOf(n); return i < 0 ? "" : K.stripHtml(note.f[i] || "").trim(); };
+    if (fi("Front") && fs.indexOf("Answer") >= 0) {
+      var si = fs.indexOf("Steps"), pts = si < 0 ? [] : String(note.f[si] || "").split(/<br\s*\/?>|<\/div>|<\/p>|<\/li>|\n/i).map(function (x) { return K.stripHtml(x).replace(/^\s*(\d+[.)]|[-*•])\s*/, "").trim(); }).filter(Boolean);
+      return { q: fi("Front"), a: fi("Answer"), more: [["Why", fi("Elaboration")], ["Memory aid", fi("Mnemonic")]].filter(function (x) { return x[1]; }), points: pts };
+    }
+    var r = col().renderCard(c), q = K.stripHtml(r.qText || "").replace(/\s+/g, " ").trim();
+    var a = K.stripHtml(r.aText || "").replace(/\s+/g, " ").trim();
+    if (q && a.indexOf(q) === 0) a = a.slice(q.length).trim();
+    return { q: q, a: a || "(This card's answer is a picture or sound: see the card.)", more: [], points: [] };
+  }
+  function renderResult(box) {
+    var c = rc(); if (!c || !box) return;
+    var g = tutor.grade || 3, parts = answerParts(c), last = tutor.turns.filter(function (t) { return t.who === "t"; }).pop();
+    var labels = (O.review && O.review.labels) || {}, pf = O.settings().passFail;
+    var keys = (pf ? [1, 3] : [1, 2, 3, 4]).map(function (e) {
+      return '<button type="button" class="osr-tt-key g' + e + (e === (pf && g !== 1 ? 3 : g) ? " sug" : "") + '" data-ease="' + e + '"><b>' + (pf ? (e === 1 ? "Fail" : "Pass") : GRADES[e]) + "</b><span>" + esc(labels[e] || "") + "</span></button>";
+    }).join("");
+    box.innerHTML = '<div class="osr-tt-grade g' + g + '"><span class="osr-tt-grade-k">You got</span><span class="osr-tt-grade-w">' + GRADES[g] + '</span><span class="osr-tt-grade-y">' + GRADE_WHY[g] + "</span></div>" +
+      (last ? '<p class="osr-tt-final"></p>' : "") +
+      (tutor.missed ? '<section class="osr-tt-sec miss"><h4>To work on</h4><p class="osr-tt-missed"></p></section>' : "") +
+      '<section class="osr-tt-sec ans"><h4>The answer</h4><p class="osr-tt-q"></p><p class="osr-tt-a"></p>' +
+      parts.more.map(function (x) { return "<h5>" + esc(x[0]) + "</h5><p>" + esc(x[1]) + "</p>"; }).join("") +
+      (parts.points.length ? "<h5>Marking points</h5><ol>" + parts.points.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>" : "") + "</section>" +
+      '<div class="osr-tt-links"><button type="button" class="osr-link" data-x="follow">Ask a follow-up</button><button type="button" class="osr-link" data-x="card">See the card</button><button type="button" class="osr-link" data-x="stop">Stop using the tutor</button></div>' +
+      '<div class="osr-tt-rate" role="group" aria-label="Rate this card">' + keys + "</div>";
+    if (last) $(".osr-tt-final", box).textContent = last.text;
+    if (tutor.missed) $(".osr-tt-missed", box).textContent = tutor.missed;
+    $(".osr-tt-q", box).textContent = parts.q; $(".osr-tt-a", box).textContent = parts.a;
+    $$(".osr-tt-key", box).forEach(function (b) { b.onclick = function () { rateFromTutor(+b.dataset.ease); }; });
+    $('[data-x="follow"]', box).onclick = function () { setView("chat", false, -1); };
+    $('[data-x="card"]', box).onclick = function () { T.toggleTutor(false); };
+    $('[data-x="stop"]', box).onclick = function () { if (O.settings().tutorAuto) { O.settings().tutorAuto = false; col().touch(); save(); T.toast("The tutor won't open by itself now. Press T or the chat button to use it."); } T.toggleTutor(false); };
+    var gw = $(".osr-tt-grade", box); if (tutor.open) { fx(gw, [{ opacity: 0, transform: "scale(.92)" }, { opacity: 1, transform: "none" }], 380, "cubic-bezier(.34,1.4,.64,1)"); }
+  }
+  function rateFromTutor(e) {
+    var r = O.review; if (!r || !r.card || tutor.leaving) return;
+    tutor.keep = true; tutor.leaving = true;
+    if (r.state !== "answer") O.showAnswer();
+    var res = $("#osr-tutor .osr-tt-res");
+    slideOut(res, 1).then(function () { tutor.leaving = false; if (res) res.hidden = true; O.answer(e); });
+  }
+  T.rateFromTutor = rateFromTutor;
   function modelLabel() {
     var s = O.settings(), m = O.MODELS.filter(function (x) { return x.id === s.model; })[0];
     return (m ? m.label : "Claude") + (O.lastModel && s.model === "auto" ? " · " + O.lastModel : "");
   }
   function tutorTurn() {
     var c = rc(); if (!c) return;
-    var cid = c.id; tutor.busy = true; tutor.err = null; renderTutor();
+    var cid = c.id; tutor.busy = true; tutor.err = null; syncChat();
     O.ask(O.tutorPrompt(c, tutor.turns), tutor.turns.length < 2 ? "quick" : "default").then(function (r) {
       if (!rc() || rc().id !== cid) return;
       tutor.busy = false;
       tutor.turns.push({ who: "t", text: String(r.message || "").trim() || "…" });
+      var finished = r.done && !tutor.done;
       if (r.done) {
-        tutor.done = true; tutor.grade = [1, 2, 3, 4].indexOf(+r.grade) >= 0 ? +r.grade : 3;
+        tutor.done = true; tutor.grade = [1, 2, 3, 4].indexOf(+r.grade) >= 0 ? +r.grade : (tutor.grade || 3);
         O.review.suggest = tutor.grade;
-        if (r.missed && r.missed !== "null") O.review.missed = r.missed;
+        if (r.missed && r.missed !== "null") { O.review.missed = tutor.missed = String(r.missed); }
+        if (finished) {
+          var lg = col().d.tutorLog || (col().d.tutorLog = []);
+          lg.push({ t: Date.now(), cid: c.id, g: tutor.grade, m: tutor.missed ? tutor.missed.slice(0, 240) : "" });
+          if (lg.length > 600) lg.splice(0, lg.length - 600);
+          col().touch(); save();
+        }
         if (O.review.state !== "answer") O.showAnswer(); else if (W.__baSetEase) W.__baSetEase(O.review.labels, tutor.grade, true);
       }
-      renderTutor();
+      syncChat();
+      var p = $("#osr-tutor"); if (p) $(".osr-tt-model", p).textContent = modelLabel();
+      // let the last words land, then move to the result
+      if (finished && tutor.open) setTimeout(function () { if (tutor.open && tutor.done && rc() && rc().id === cid && tutor.view === "chat") setView("result"); }, reduced() ? 300 : 1300);
+      else focusTutor();
     }, function (e) {
       if (!rc() || rc().id !== cid) return;
-      tutor.busy = false; tutor.err = O.askError(e); renderTutor();
+      tutor.busy = false; tutor.err = O.askError(e); syncChat();
     });
   }
   var listening = false;
@@ -1264,6 +1466,55 @@
     var html = '<section class="osr-card-panel osr-today"><h3>Today</h3><div class="osr-tiles">' +
       tile(tr.length, "reviews") + tile(Math.round(ms / 60000), "minutes") + tile(tr.length ? Math.round((1 - again / tr.length) * 100) + "%" : "—", "passed") +
       tile(tr.filter(function (r) { return r.type === 0 && !r.notFirst; }).length, "new cards") + "</div></section>";
+    // habit
+    var i, hb = habit(C), studied = 0, secsAll = 0, nAll = 0;
+    if (ids) { var sd = {}; revs.forEach(function (r) { var k = t - K.dayKey(r.id); if (k >= 0 && k < stx.days) sd[k] = 1; }); studied = Object.keys(sd).length; }
+    else for (i = 0; i < stx.days; i++) if (hb.by[t - i] > 0) studied++;
+    revs.forEach(function (r) { if (t - K.dayKey(r.id) < stx.days) { secsAll += (r.time || 0) / 1000; nAll++; } });
+    html += '<section class="osr-card-panel"><h3>Habit</h3><div class="osr-tiles">' +
+      tile(hb.cur, "day streak") + tile(hb.best, "best streak") + tile(Math.round(studied * 100 / stx.days) + "%", "of days studied") +
+      tile(nAll ? Math.round(secsAll / 60).toLocaleString() : 0, "minutes studying") + tile(nAll ? (secsAll / nAll).toFixed(1) + "s" : "—", "per card") +
+      tile(studied ? Math.round(nAll / studied) : 0, "reviews a study day") + "</div>" +
+      '<p class="dim small">The last ' + stx.days + " days" + (stx.scope === "deck" ? ", this deck" : "") + ". The streak counts any day you study; the daily goal (" + hb.goal + " reviews, in Settings) is separate, so a short day still keeps it.</p></section>";
+    // memory
+    var known = 0, withR = 0, tom = 0, wk = 0;
+    cards.forEach(function (c) {
+      if (c.queue === -1) return;
+      var R = C.retrievability(c); if (R != null) { known += R; withR++; }
+      if (c.queue === 2 || c.queue === 3) { var dd = c.due - t; if (dd === 1) tom++; if (dd >= 1 && dd <= 7) wk++; }
+    });
+    html += '<section class="osr-card-panel"><h3>Memory</h3><div class="osr-tiles">' +
+      tile(Math.round(known), "cards you'd recall now") + tile(withR ? Math.round(known * 100 / withR) + "%" : "—", "of studied cards") + tile(tom, "due tomorrow") + tile(wk, "due in 7 days") + "</div>" +
+      '<p class="dim small">Estimated from each card\'s memory model: the sum of the chances you\'d recall each studied card right now.</p></section>';
+    // topics: decks one level below the scope, weakest first
+    var parent = stx.scope === "deck" && C.deck[C.d.conf.curDeck] ? C.deck[C.d.conf.curDeck].name : "";
+    var groups = {}, depth = parent ? parent.split("::").length : 0;
+    cards.forEach(function (c) {
+      var dn = (C.deck[c.odid || c.did] || {}).name || ""; var seg = dn.split("::"); var key = seg.slice(0, Math.min(seg.length, depth + 1)).join("::");
+      var g = groups[key] || (groups[key] = { n: 0, mature: 0, R: 0, nR: 0, rev: 0, ok: 0 });
+      g.n++; if (c.type === 2 && c.ivl >= 21) g.mature++;
+      var R = C.retrievability(c); if (R != null) { g.R += R; g.nR++; }
+    });
+    revs.forEach(function (r) { if (r.type !== 1 || t - K.dayKey(r.id) >= stx.days) return; var c = C.card[r.cid]; if (!c) return; var seg = ((C.deck[c.odid || c.did] || {}).name || "").split("::"); var g = groups[seg.slice(0, Math.min(seg.length, depth + 1)).join("::")]; if (g) { g.rev++; if (r.ease > 1) g.ok++; } });
+    var gl = Object.keys(groups).map(function (k) { var g = groups[k]; g.name = k.split("::").pop() || k; g.ret = g.rev ? g.ok / g.rev : null; g.avgR = g.nR ? g.R / g.nR : null; return g; });
+    if (gl.length > 1 || (gl.length === 1 && gl[0].nR)) {
+      gl.sort(function (a, b) { return (a.avgR == null ? 2 : a.avgR) - (b.avgR == null ? 2 : b.avgR); });
+      html += '<section class="osr-card-panel"><h3>Topics</h3><p class="dim small">Weakest first, by how well you\'d recall their cards now. Retention is from reviews in the last ' + stx.days + ' days.</p><div class="osr-scrollx"><table class="osr-table compact osr-topics"><thead><tr><th>Topic</th><th class="num">Recall now</th><th class="num">Retention</th><th class="num">Mature</th><th class="num">Cards</th></tr></thead><tbody>' +
+        gl.slice(0, 30).map(function (g) {
+          var pr = g.avgR == null ? null : Math.round(g.avgR * 100);
+          return "<tr><td>" + esc(g.name) + '</td><td class="num">' + (pr == null ? "—" : '<span class="osr-bar"><i style="width:' + pr + '%"></i></span>' + pr + "%") + '</td><td class="num">' + (g.ret == null ? "—" : Math.round(g.ret * 100) + "%") + '</td><td class="num">' + Math.round(g.mature * 100 / (g.n || 1)) + '%</td><td class="num">' + g.n.toLocaleString() + "</td></tr>";
+        }).join("") + "</tbody></table></div></section>";
+    }
+    // the tutor
+    var tl = (C.d.tutorLog || []).filter(function (x) { return cset[x.cid] && t - K.dayKey(x.t) < stx.days; });
+    if (tl.length) {
+      var gc = [0, 0, 0, 0, 0]; tl.forEach(function (x) { gc[x.g] = (gc[x.g] || 0) + 1; });
+      var gaps = tl.filter(function (x) { return x.m; }).slice(-6).reverse();
+      html += '<section class="osr-card-panel"><h3>Tutor</h3><div class="osr-tiles">' + tile(tl.length, "tutored cards") +
+        ["", "Again", "Hard", "Good", "Easy"].slice(1).map(function (n, k) { return tile(Math.round(gc[k + 1] * 100 / tl.length) + "%", n.toLowerCase()); }).join("") + "</div>" +
+        (gaps.length ? '<h4 class="osr-sub">Recent things to work on</h4><ul class="osr-gaps">' + gaps.map(function (x) { return "<li>" + esc(x.m) + '<span class="dim"> · ' + fmtDate(x.t) + "</span></li>"; }).join("") + "</ul>" : "") + "</section>";
+    }
+
     // future due
     var fut = []; for (var i = 0; i < stx.days; i++) fut.push(0);
     var overdue = 0;
@@ -1498,6 +1749,7 @@
       '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card (otherwise press T)</label></section>" +
 
       '<section class="osr-card-panel"><h3>Studying</h3>' +
+      '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
       '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts !== false ? " checked" : "") + "> Run the scripts in your note types, as Anki does (turn off for a shared deck you don’t trust)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
@@ -1538,6 +1790,7 @@
     $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
     bind("tutorMode", function (v) { s.tutorMode = v; });
     bind("tutorAuto", function (v) { s.tutorAuto = v; });
+    bind("dailyGoal", function (v) { s.dailyGoal = Math.max(1, Math.min(2000, Math.round(+v) || 50)); });
     bind("autoSync", function (v) { s.autoSync = v; });
     bind("ankiweb", function (v) { s.ankiweb = v; });
     bind("theme", function (v) { s.theme = v; O.go("settings", {}); });

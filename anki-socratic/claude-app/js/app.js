@@ -280,11 +280,18 @@
     if (!app.mounts) T("opened " + page);
     var frame = w.frameElement;
     if (frame) {
-      Array.prototype.slice.call(document.querySelectorAll("#views iframe")).forEach(function (f) { if (f !== frame) f.remove(); });
-      frame.removeAttribute("aria-hidden"); frame.classList.add("on");
+      // the new screen fades in over the old one, which goes once it has
+      Array.prototype.slice.call(document.querySelectorAll("#views iframe")).forEach(function (f) {
+        if (f === frame || f === app.warmFrame || f === app.pendingFrame) return;
+        f.classList.remove("on"); f.classList.add("off"); f.setAttribute("aria-hidden", "true");
+        setTimeout(function () { if (f.parentNode && !f.classList.contains("on")) f.remove(); }, 320);
+      });
+      frame.removeAttribute("aria-hidden"); frame.classList.remove("off");
+      void frame.offsetWidth; frame.classList.add("on");
     }
     app.win = w; app.mounts = (app.mounts || 0) + 1;
-    document.getElementById("boot").hidden = true;
+    var boot = document.getElementById("boot");
+    if (!boot.hidden && !boot.classList.contains("out")) { boot.classList.add("out"); setTimeout(function () { boot.hidden = true; boot.classList.remove("out"); }, 260); }
     try { w.focus(); } catch (e) {}
     if (w.OSRTabs) w.OSRTabs.mount(page, args || {});
     if (page === "review") app.showQuestion();
@@ -463,6 +470,10 @@
     var qa = w.document.getElementById("qa");
     w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (auto.on ? " osr-auto" : "");
     qa.innerHTML = app.wrapFields(r.card, r.html.q, false);
+    // each new card slides in after the first
+    var tabs = w.OSRTabs;
+    if (r.shownOnce && tabs && tabs.fx && !(tabs.tutorOpen && tabs.tutorOpen())) tabs.fx(qa, [{ opacity: 0, transform: "translateX(18px)" }, { opacity: 1, transform: "none" }], 280);
+    r.shownOnce = true;
     runScripts(qa, w);
     app.stopAudio();
     r.qSounds = app.media(qa, { side: "q", onEnter: function () { app.showAnswer(); } });

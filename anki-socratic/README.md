@@ -266,12 +266,20 @@ open again.
   audio −5s / replay / pause / +5s, record and replay your voice, each with
   its Anki shortcut),
   read-aloud for cards with no audio, custom study, and the **Socratic
-  tutor** on `T` (or on every card, in Settings). The tutor suggests a grade;
-  you still choose.
+  tutor** on `T` (or on every card, in Settings). The tutor opens as a
+  screen of its own: only its questions and your answers, with no card,
+  deck name or counts showing. When it finishes, a result screen gives the
+  grade it suggests, the answer, and what to work on; you still choose the
+  rating there, and the next question follows in the tutor.
 - **Add** (by hand, or have Claude draft cards from your sources),
-  **Stats** (today, forecast, reviews, cards added, answer buttons, card
-  counts, true retention, intervals, stability, difficulty, retrievability,
-  hour of day), **Import** (tab-separated or CSV text, and this app's
+  **Stats** (today, habit (streak, best streak, days studied, study time),
+  memory (cards you'd recall now, due tomorrow and this week), topics
+  weakest first, the tutor's grades and recent gaps, forecast, reviews,
+  cards added, answer buttons, card counts, true retention, intervals,
+  stability, difficulty, retrievability, hour of day). The home screen
+  shows today's goal (reviews a day, set in Settings), your streak and
+  minutes studied. The streak counts any day you study, separately from
+  the goal, so a short day keeps it; **Import** (tab-separated or CSV text, and this app's
   backups), and **Export** and **Backup**, saved as files.
 - **Export to Anki without the Mac**: Export ▸ "Anki deck package" builds a
   real `.apkg` in the app (note types, decks, presets, cards with their
