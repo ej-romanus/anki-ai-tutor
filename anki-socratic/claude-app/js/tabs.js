@@ -201,11 +201,15 @@
 
   // ------------------------------------------------------------ mount
   var TITLES = { add: "Add", browse: "Browse", stats: "Statistics", settings: "Settings", options: "Deck options", import: "Import" };
-  var ACTIVE = { home: "decks", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", options: "decks", congrats: "decks" };
+  var ACTIVE = { home: "decks", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "none", options: "decks", congrats: "decks" };
+  // On phones these pages live behind the tab bar's More button, so More is the one lit.
+  var MORE_PAGES = { settings: 1, import: 1, notetypes: 1, profile: 1, appearance: 1 };
   T.mount = function (page, args) {
     if (page !== "review") homeExtras();
     T.page = page; T.args = args;
     if (W.__baSetActive && ACTIVE[page]) W.__baSetActive(ACTIVE[page]);
+    var more = $(".osr-more-tab");
+    if (more) { more.classList.toggle("osr-on", !!MORE_PAGES[page]); if (MORE_PAGES[page]) more.setAttribute("aria-current", "page"); else more.removeAttribute("aria-current"); }
     var main = $("main.osr-tab");
     if (main && TABS[page]) {
       main.innerHTML = '<header class="osr-tab-head"><h1>' + esc(TITLES[page] || page) + '</h1><div class="osr-tab-tools"></div></header><div class="osr-tab-body"></div>';
@@ -268,7 +272,56 @@
   function homeExtras() {
     var side = $(".ba-side-foot");
     if (side && !$(".osr-sidebar-note")) side.insertAdjacentElement("beforebegin", el('<div class="osr-sidebar-note"></div>'));
+    // Phones: the tab bar ends in More (CSS hides it on wider screens).
+    var bar = $(".ba-side-actions-grid");
+    if (bar && !$(".osr-more-tab", bar)) {
+      var b = el('<button type="button" class="ba-side-item osr-more-tab" aria-haspopup="dialog">' +
+        '<svg class="ba-side-icon osr-more-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="19" cy="12" r="2.3"/></svg>' +
+        '<span class="ba-side-l"><span class="ba-side-l-text">More</span></span></button>');
+      b.onclick = function (e) { e.preventDefault(); moreSheet(); };
+      bar.appendChild(b);
+    }
   }
+
+  // ---- phones: the More sheet. Everything the tab bar has no room for.
+  var MORE_ICONS = {
+    newdeck: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/><path d="M12 10.5v5M9.5 13h5"/>',
+    import: '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 20h16"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3 1.6 1.6 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8 1.6 1.6 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
+    sync: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
+    profile: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+    appearance: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5C21 6.3 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+    notetypes: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>'
+  };
+  function syncLine() {
+    var s = O.sync;
+    if (!s) return "";
+    if (s.state === "on") return s.busy ? "Syncing…" : s.pendingCount() ? plural(s.pendingCount(), "change") + " to send" : "Linked to Anki";
+    return col().d.sync.lastAt ? "Last synced " + fmtDate(col().d.sync.lastAt) : "Working offline";
+  }
+  function moreSheet() {
+    var groups = [
+      [["newdeck", "New deck"], ["import", "Import file"]],
+      [["settings", "Settings"], ["sync", "Sync now", syncLine()], ["profile", "Profile"], ["appearance", "Appearance"], ["notetypes", "Note types"]]
+    ];
+    var d = modal('<h2 class="osr-sheet-title">More</h2>' + groups.map(function (g) {
+      return '<div class="osr-sheet-list" role="list">' + g.map(function (it) {
+        return '<button type="button" role="listitem" class="osr-sheet-row' + (T.page === it[0] ? " on" : "") + '" data-go="' + it[0] + '"' + (T.page === it[0] ? ' aria-current="page"' : "") + '>' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true">' + MORE_ICONS[it[0]] + "</svg><span>" + esc(it[1]) + "</span>" + (it[2] ? '<small>' + esc(it[2]) + "</small>" : "") + "</button>";
+      }).join("") + "</div>";
+    }).join(""));
+    d.classList.add("osr-sheet");
+    d.parentNode.setAttribute("aria-label", "More");
+    $$("[data-go]", d).forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.go; closeModal();
+        if (k === "newdeck") setTimeout(newDeckDialog, 0);
+        else if (k === "sync") O.cmd("sync", W);
+        else O.go(k, {});
+      };
+    });
+  }
+  T.moreSheet = moreSheet;
 
   // ------------------------------------------------------------ keys
   function typing(e) {
@@ -1937,6 +1990,7 @@
       '<section class="osr-card-panel"><h3>Studying</h3>' +
       '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
       '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="buttonLabels"' + (s.buttonLabels !== false ? " checked" : "") + "> Show button labels: Show answer, and Again, Hard, Good and Easy over the intervals (phones always show them)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts !== false ? " checked" : "") + "> Let note types run their own code, as Anki does. A card template’s scripts then run inside this app, with your collection and Claude in reach: turn this off for a shared deck you don’t trust. When it’s off, cards keep their look but nothing in them runs.</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
       '<div class="osr-row"><label class="osr-field"><span>Voice language</span><input type="text" data-x="readLang" value="' + esc(s.readLang || "") + '" placeholder="e.g. en-GB (empty: the device’s)"></label><label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="readRate" value="' + (s.readRate || 1) + '"></label></div>' +
@@ -1968,6 +2022,7 @@
     function bind(k, fn) { var e = $('[data-x="' + k + '"]', body); e.onchange = function () { fn(e.type === "checkbox" ? e.checked : e.value); C.touch(); save(); }; }
     bind("effort", function (v) { s.effort = v; });
     bind("passFail", function (v) { s.passFail = v; });
+    bind("buttonLabels", function (v) { s.buttonLabels = v; });
     bind("cardScripts", function (v) { s.cardScripts = v; });
     bind("readAloud", function (v) { s.readAloud = v; });
     bind("readLang", function (v) { s.readLang = v.trim(); });

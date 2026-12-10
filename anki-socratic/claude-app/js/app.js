@@ -514,7 +514,7 @@
     if (r.custom) r.seen[nx.card.id] = 1;
     r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
     var qa = w.document.getElementById("qa");
-    w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (auto.on ? " osr-auto" : "");
+    w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (app.settings().buttonLabels !== false ? " osr-labels" : "") + (auto.on ? " osr-auto" : "");
     qa.innerHTML = app.wrapFields(r.card, r.html.q, false);
     // each new card slides in after the first
     var tabs = w.OSRTabs;
