@@ -189,7 +189,14 @@ echo ""
 echo "  Bridge health check:"
 curl -s http://127.0.0.1:18765/api/ai/health || true
 echo ""
+echo "  Pair your iPhone: open the URL above and enter this one-time code"
+echo "  (works once, for 10 minutes; restart the service for a new one):"
+sleep 1
+journalctl -u socratic-bridge -n 40 --no-pager 2>/dev/null | grep -o "Pairing code: .*" | tail -n 1 | sed 's/^/    /' || true
+echo ""
 echo "  Useful commands:"
 echo "    Logs:    journalctl -u socratic-bridge -f"
 echo "    Restart: sudo systemctl restart socratic-bridge"
+echo "    New pairing code: sudo systemctl restart socratic-bridge && journalctl -u socratic-bridge -n 20 | grep Pairing"
+echo "    Forget all paired devices: node $APP_DIR/socratic-bridge.mjs --unpair-all"
 echo "======================================================================"
