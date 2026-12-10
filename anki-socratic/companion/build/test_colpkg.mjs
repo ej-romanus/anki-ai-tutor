@@ -50,11 +50,9 @@ const syncEndRe = /\.OSRSync=\w+\}\)?\(window\);?/g;
 const syncEnds = [...bundleSrc.matchAll(syncEndRe)];
 if (syncEnds.length !== 1) throw new Error("Couldn't find the end of OSRSync in app.bundle.js (" + syncEnds.length + " matches)");
 let headSrc = bundleSrc.slice(0, syncEnds[0].index + syncEnds[0][0].length);
-// build.mjs patches uid() to Anki-style millisecond IDs; patch it here too if this bundle wasn't.
-const usUid = /function (\w+)\(\)\{var (\w+)=(\w+)\.now\(\)\*1e3\+Math\.floor\(Math\.random\(\)\*100\);return \2<=(\w+)&&\(\2=\4\+1\),\4=\2,\2\}/;
-const msUid = /function (\w+)\(\)\{var (\w+)=(\w+)\.now\(\);return \2<=(\w+)&&\(\2=\4\+1\),\4=\2,\2\}/;
-if (usUid.test(headSrc)) headSrc = headSrc.replace(usUid, "function $1(){var $2=$3.now();return $2<=$4&&($2=$4+1),$4=$2,$2}");
-else if (!msUid.test(headSrc)) throw new Error("Couldn't find uid() in app.bundle.js");
+// build.mjs switches uid() to Anki-style millisecond IDs; do it here too if this bundle wasn't.
+if (/\bmsIds:!1\b/.test(headSrc)) headSrc = headSrc.replace(/\bmsIds:!1\b/, "msIds:!0");
+else if (!/\bmsIds:!0\b/.test(headSrc)) throw new Error("Couldn't find uid()'s msIds switch in app.bundle.js");
 
 globalThis.window = globalThis;
 globalThis.OSR_NO_AUTOSYNC = true;
