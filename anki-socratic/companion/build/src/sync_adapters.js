@@ -110,6 +110,18 @@ function missingFieldsNote(byModel, via) {
     : "";
 }
 
+// AnkiMCP's "monthly quota ... exhausted" (or a rate limit) as an error of its
+// own: sync stops there with a plain message instead of trying other routes.
+export function quotaError(err) {
+  const msg = String((err && (err.message || err.text)) || err || "");
+  if (!/quota|exhausted|rate.?limit|too many requests|\b429\b/i.test(msg)) return null;
+  return {
+    code: "quota",
+    message: "AnkiMCP's quota of calls is used up for now, so sync has stopped. Nothing was lost: your changes stay here " +
+      "and go to Anki on the next sync once AnkiMCP takes calls again. (AnkiMCP said: " + msg.slice(0, 160) + ")",
+  };
+}
+
 // Runs fn over items, at most n at a time; results keep the items' order.
 async function pool(items, n, fn) {
   const out = new Array(items.length);
@@ -812,7 +824,18 @@ export const OSRAnkiConnect = {
 // ---- Method 1: AnkiMCP Connector (via window.claude.use("mcp")) ----
 export const OSRAnkiMCP = {
   async call(mcp, serverName, toolName, args) {
-    const res = await mcp.callTool(serverName, toolName, args || {});
+    // Every AnkiMCP call counts against the AnkiMCP plan's monthly quota:
+    // a sync keeps to a budget, and the count goes in its report.
+    if (this.budget != null && this.calls >= this.budget) {
+      throw { code: "budget", message: "Stopped after " + this.calls + " AnkiMCP calls so as not to use up your AnkiMCP quota." };
+    }
+    this.calls = (this.calls || 0) + 1;
+    let res;
+    try {
+      res = await mcp.callTool(serverName, toolName, args || {});
+    } catch (err) {
+      throw quotaError(err) || err;
+    }
     const isErr = !!(res && res.isError);
     let payload = res && (res.payload || res.structuredContent || res);
     // MCP tool responses often wrap JSON in content[0].text
@@ -824,7 +847,8 @@ export const OSRAnkiMCP = {
       }
     }
     if (isErr || (payload && (payload.isError || payload.error))) {
-      throw new Error(String((payload && (payload.error || payload.text || payload.message)) || "AnkiMCP tool error (" + toolName + ")"));
+      const e = new Error(String((payload && (payload.error || payload.text || payload.message)) || "AnkiMCP tool error (" + toolName + ")"));
+      throw quotaError(e) || e;
     }
     return payload;
   },
@@ -869,16 +893,24 @@ export const OSRAnkiMCP = {
   // it is due today, but not its due date, reps or lapses: a review card that
   // isn't due today gets an estimated date here, and each pull puts the cards
   // Anki says are due today back on today. Nothing here changes Anki.
-  async pullNotes(app, mcp, serverName, progress = () => {}) {
+  async pullNotes(app, mcp, serverName, progress = () => {}, how = {}) {
     const col = app.col;
     const S = col.d;
     const OSRCore = globalThis.OSRCore;
     const today = OSRCore.today();
     const nowS = OSRCore.nowS();
+    S.sync = S.sync || {};
+    // After the first full pull, only notes edited or studied in Anki since
+    // then are read (find_notes "edited:N OR rated:N"): usually one call.
+    const since = Number(S.sync.mcpFullAt || 0);
+    if (since && !how.full) return this.pullChanged(app, mcp, serverName, progress, since);
 
     // Decks
     progress("Reading your decks from Anki…");
-    const dres = await this.call(mcp, serverName, "list_decks", { include_stats: true }).catch(() => this.call(mcp, serverName, "list_decks", {}));
+    const dres = await this.call(mcp, serverName, "list_decks", { include_stats: true }).catch((e) => {
+      if (e && (e.code === "quota" || e.code === "budget")) throw e;
+      return this.call(mcp, serverName, "list_decks", {});
+    });
     const ankiDecks = ((dres && dres.decks) || []).filter((d) => d && d.name && !d.is_filtered);
     const deckByAnki = {};
     S.decks.forEach((d) => { if (d.anki) deckByAnki[d.anki] = d; });
@@ -895,20 +927,7 @@ export const OSRAnkiMCP = {
     const syncDecks = (S.settings && S.settings.syncDecks) || [];
     const chosen = syncDecks.map((did) => col.deck[did]).filter(Boolean).map((d) => d.name);
     // (skipping decks list_decks counts as empty)
-    const roots = chosen.length ? chosen : ankiDecks.filter((d) => d.name.indexOf("::") < 0 && !(d.stats && d.stats.total_in_deck === 0)).map((d) => d.name);
-
-    // Notes
-    const nids = [];
-    for (const root of roots) {
-      for (let offset = 0; ; offset += 500) {
-        progress("Finding your notes in Anki… (" + nids.length + ")");
-        const r = await this.call(mcp, serverName, "find_notes", { query: '"deck:' + String(root).replace(/[\\"*_]/g, (c) => "\\" + c) + '"', limit: 500, offset });
-        const ids = (r && (r.noteIds || r.note_ids)) || (Array.isArray(r) ? r : []);
-        ids.forEach((x) => { if (nids.indexOf(Number(x)) < 0) nids.push(Number(x)); });
-        if (!(r && r.hasMore) || !ids.length) break;
-      }
-    }
-    if (!nids.length) return 0;
+    const allRoots = chosen.length ? chosen : ankiDecks.filter((d) => d.name.indexOf("::") < 0 && !(d.stats && d.stats.total_in_deck === 0)).map((d) => d.name);
 
     // Note types, as Anki has them
     const modelKeyByName = {};
@@ -922,8 +941,8 @@ export const OSRAnkiMCP = {
       try {
         const [flds, tres, sres] = await Promise.all([
           this.call(mcp, serverName, "model_field_names", { model_name: name }).then(fieldNamesFrom),
-          this.call(mcp, serverName, "model_templates", { model_name: name }).catch(() => null),
-          this.call(mcp, serverName, "model_styling", { model_name: name }).catch(() => null),
+          this.call(mcp, serverName, "model_templates", { model_name: name }).catch((e) => { if (e && (e.code === "quota" || e.code === "budget")) throw e; return null; }),
+          this.call(mcp, serverName, "model_styling", { model_name: name }).catch((e) => { if (e && (e.code === "quota" || e.code === "budget")) throw e; return null; }),
         ]);
         const tobj = (tres && tres.templates) || {};
         const tmpls = Object.keys(tobj).map((t) => ({ name: t, q: tobj[t].Front || "", a: tobj[t].Back || "" }));
@@ -939,104 +958,219 @@ export const OSRAnkiMCP = {
           fieldOrds: fields.map((_, i) => i),
           tmplOrds: tmpls.map((_, i) => i),
         };
-      } catch {}
+      } catch (e) { if (e && (e.code === "quota" || e.code === "budget")) throw e; }
       return (modelDone[name] = key);
     };
+
+    // A first pull of a big collection can take more calls than one sync
+    // allows: it goes one top-level deck at a time and carries on where it
+    // stopped on the next sync.
+    if (!S.sync.mcpFullStart) { S.sync.mcpFullStart = nowS; S.sync.mcpDoneRoots = []; }
+    const doneRoots = S.sync.mcpDoneRoots || (S.sync.mcpDoneRoots = []);
+    const finishRoot = (root) => {
+      doneRoots.push(root);
+      col.reindex();
+      if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
+    };
+    let pulled = 0;
+    let rootNo = 0;
+    for (const root of allRoots) {
+      rootNo++;
+      if (doneRoots.indexOf(root) >= 0) continue;
+      progress("Bringing in " + root + " (" + rootNo + "/" + allRoots.length + ")…");
+      const roots = [root];
+      // Notes
+      const nids = [];
+      {
+        for (let offset = 0; ; offset += 500) {
+          progress("Finding your notes in Anki… (" + nids.length + ")");
+          const r = await this.call(mcp, serverName, "find_notes", { query: '"deck:' + String(root).replace(/[\\"*_]/g, (c) => "\\" + c) + '"', limit: 500, offset });
+          const ids = (r && (r.noteIds || r.note_ids)) || (Array.isArray(r) ? r : []);
+          ids.forEach((x) => { if (nids.indexOf(Number(x)) < 0) nids.push(Number(x)); });
+          if (!(r && r.hasMore) || !ids.length) break;
+        }
+      }
+      if (!nids.length) { finishRoot(root); continue; }
+
+
+      const noteByAnki = {}, cardByAnki = {};
+      S.notes.forEach((n) => { if (n.anki) noteByAnki[n.anki] = n; });
+      S.cards.forEach((c) => { if (c.anki) cardByAnki[c.anki] = c; });
+      const cardNote = {}; // Anki card id -> { note, ord }
+      // notes_info takes at most 100 notes (AnkiMCP's default max_notes_per_batch); a few batches at a time
+      const batches = [];
+      for (let i = 0; i < nids.length; i += 100) batches.push(nids.slice(i, i + 100));
+      let done = 0;
+      const infoBatches = await pool(batches, 4, async (b) => {
+        const r = await this.call(mcp, serverName, "notes_info", { notes: b });
+        done += b.length;
+        progress("Bringing your notes from Anki… " + done + "/" + nids.length);
+        return (r && (r.notes || r.result)) || (Array.isArray(r) ? r : []);
+      });
+      for (const infos of infoBatches) {
+        for (const ni of infos) {
+          if (!ni || !ni.noteId) continue;
+          const mKey = await ensureModel(ni.modelName);
+          const model = S.models[mKey];
+          const fobj = ni.fields || {};
+          const f = model
+            ? model.fields.map((fn) => (fobj[fn] ? fobj[fn].value : ""))
+            : Object.keys(fobj).sort((a, b) => (fobj[a].order || 0) - (fobj[b].order || 0)).map((fn) => fobj[fn].value || "");
+          let ln = noteByAnki[ni.noteId];
+          if (!ln) {
+            ln = { id: Number(ni.noteId), anki: Number(ni.noteId), mid: mKey, f, tags: ni.tags || [], mod: Number(ni.mod || nowS), k: 0 };
+            S.notes.push(ln);
+            noteByAnki[ni.noteId] = ln;
+            pulled++;
+          } else if (!ln.dirty && !ln.fdirty) {
+            ln.f = f; ln.tags = ni.tags || []; ln.mid = mKey;
+          }
+          // notes_info lists a note's cards in template order; a cloze note's
+          // cards follow its cloze numbers.
+          const cz = model && model.cloze ? OSRCore.clozeOrds(f.join(" ")).sort((a, b) => a - b) : null;
+          (ni.cards || []).forEach((cid, idx) => { cardNote[cid] = { note: ln, ord: cz && cz[idx] ? cz[idx] - 1 : idx }; });
+        }
+      }
+
+      // Card schedules. cards_stats takes subdecks along, so it's asked only for
+      // decks that hold cards of their own (from list_decks' counts), a few at a
+      // time, and the deepest deck wins: each card lands in its own subdeck.
+      const inRoots = (n) => roots.some((r) => n === r || n.indexOf(r + "::") === 0);
+      const total = (d) => (d.stats && d.stats.total_in_deck != null ? Number(d.stats.total_in_deck) : null);
+      const statDecks = ankiDecks.filter((d) => {
+        if (!inRoots(d.name)) return false;
+        const t = total(d);
+        if (t == null) return true; // no counts: ask every deck
+        if (!t) return false;
+        const kids = ankiDecks.filter((k) => k.name.indexOf(d.name + "::") === 0 && k.name.slice(d.name.length + 2).indexOf("::") < 0);
+        return t > kids.reduce((sum, k) => sum + (total(k) || 0), 0);
+      }).sort((a, b) => a.name.split("::").length - b.name.split("::").length);
+      let asked = 0;
+      const statPages = await pool(statDecks, 6, async (d) => {
+        const out = [];
+        for (let offset = 0; ; offset += 1000) {
+          let r;
+          try { r = await this.call(mcp, serverName, "cards_stats", { deck: d.name, limit: 1000, offset }); }
+          catch (err) { if (err && (err.code === "quota" || err.code === "budget")) throw err; break; }
+          out.push(...((r && r.cards) || []));
+          if (!(r && r.hasMore)) break;
+        }
+        asked++;
+        progress("Reading card schedules from Anki… " + asked + "/" + statDecks.length + " decks");
+        return out.map((c) => Object.assign({}, c, { deckName: d.name }));
+      });
+      const stat = {};
+      statPages.forEach((cards) => cards.forEach((c) => { stat[c.cid] = c; })); // in depth order: deeper decks overwrite
+
+      let newPos = 0;
+      Object.keys(cardNote).forEach((cidStr) => {
+        const cid = Number(cidStr);
+        const { note, ord } = cardNote[cidStr];
+        const st = stat[cid] || {};
+        const deckObj = st.deckName ? col.deckByName[String(st.deckName).toLowerCase()] : null;
+        const did = deckObj ? deckObj.id : (col.deckByName[String(roots[0] || "default").toLowerCase()] || { id: 1 }).id;
+        const type = Number(st.type || 0), queue = st.queue != null ? Number(st.queue) : 0, ivl = Number(st.ivl || 0);
+        const due = queue === 1 ? (st.dueToday ? nowS : nowS + 3600)
+          : queue === 2 || queue === 3 || type === 2 ? (st.dueToday ? today : today + Math.max(1, Math.round(ivl / 2)))
+          : newPos++;
+        let lc = cardByAnki[cid];
+        if (!lc) {
+          lc = { id: cid, anki: cid, nid: note.id, did, ord, type, queue, due, ivl, reps: type ? 1 : 0, lapses: 0, left: 0, flags: 0, mod: nowS };
+          S.cards.push(lc);
+          cardByAnki[cid] = lc;
+        } else if (!lc.dirty) {
+          lc.did = did; lc.type = type; lc.queue = queue; lc.ivl = ivl;
+          if (queue === 2 || queue === 3) {
+            if (st.dueToday) lc.due = Math.min(lc.due, today);
+            else if (lc.due <= today) lc.due = today + 1;
+          } else if (queue === 1) lc.due = st.dueToday ? Math.min(lc.due, nowS) : lc.due;
+        }
+      });
+      finishRoot(root);
+    }
+    col.reindex();
+    S.sync.mcpFullAt = S.sync.mcpFullStart;
+    delete S.sync.mcpFullStart;
+    delete S.sync.mcpDoneRoots;
+    S.sync.mcpRoots = allRoots;
+    return pulled;
+  },
+
+  // Notes edited, or cards studied, in Anki since the last pull: their fields,
+  // and for their cards Anki's interval and deck (present_card, at most 40).
+  async pullChanged(app, mcp, serverName, progress, since) {
+    const col = app.col;
+    const S = col.d;
+    const OSRCore = globalThis.OSRCore;
+    const today = OSRCore.today();
+    const nowS = OSRCore.nowS();
+    const days = Math.max(1, Math.ceil((nowS - since) / 86400) + 1);
+    const roots = S.sync.mcpRoots || [];
+    const esc = (x) => String(x).replace(/[\\"*_]/g, (c) => "\\" + c);
+    const scope = roots.length && roots.length <= 20 ? "(" + roots.map((r) => '"deck:' + esc(r) + '"').join(" OR ") + ") " : "";
+    const query = scope + "(edited:" + days + " OR rated:" + days + ")";
+    progress("Checking Anki for changes…");
+    const nids = [];
+    for (let offset = 0; ; offset += 500) {
+      const r = await this.call(mcp, serverName, "find_notes", { query, limit: 500, offset });
+      const ids = (r && (r.noteIds || r.note_ids)) || [];
+      ids.forEach((x) => nids.push(Number(x)));
+      if (!(r && r.hasMore) || !ids.length) break;
+    }
+    if (!nids.length) { S.sync.mcpFullAt = nowS; return 0; }
 
     const noteByAnki = {}, cardByAnki = {};
     S.notes.forEach((n) => { if (n.anki) noteByAnki[n.anki] = n; });
     S.cards.forEach((c) => { if (c.anki) cardByAnki[c.anki] = c; });
-    const cardNote = {}; // Anki card id -> { note, ord }
+    const modelKeyByName = {};
+    Object.keys(S.models).forEach((k) => { const m = S.models[k]; if (m && (m.ankiName || m.name)) modelKeyByName[m.ankiName || m.name] = modelKeyByName[m.ankiName || m.name] || k; });
     let pulled = 0;
-    // notes_info takes at most 100 notes (AnkiMCP's default max_notes_per_batch); a few batches at a time
-    const batches = [];
-    for (let i = 0; i < nids.length; i += 100) batches.push(nids.slice(i, i + 100));
-    let done = 0;
-    const infoBatches = await pool(batches, 4, async (b) => {
-      const r = await this.call(mcp, serverName, "notes_info", { notes: b });
-      done += b.length;
-      progress("Bringing your notes from Anki… " + done + "/" + nids.length);
-      return (r && (r.notes || r.result)) || (Array.isArray(r) ? r : []);
-    });
-    for (const infos of infoBatches) {
-      for (const ni of infos) {
+    const changedCards = [];
+    for (let i = 0; i < nids.length; i += 100) {
+      progress("Bringing changes from Anki… " + Math.min(nids.length, i + 100) + "/" + nids.length);
+      const r = await this.call(mcp, serverName, "notes_info", { notes: nids.slice(i, i + 100) });
+      for (const ni of (r && r.notes) || []) {
         if (!ni || !ni.noteId) continue;
-        const mKey = await ensureModel(ni.modelName);
-        const model = S.models[mKey];
+        const mKey = modelKeyByName[ni.modelName];
+        const model = mKey && S.models[mKey];
+        if (!model) continue; // a note type this app hasn't seen: the next full pull brings it
         const fobj = ni.fields || {};
-        const f = model
-          ? model.fields.map((fn) => (fobj[fn] ? fobj[fn].value : ""))
-          : Object.keys(fobj).sort((a, b) => (fobj[a].order || 0) - (fobj[b].order || 0)).map((fn) => fobj[fn].value || "");
+        const f = model.fields.map((fn) => (fobj[fn] ? fobj[fn].value : ""));
         let ln = noteByAnki[ni.noteId];
         if (!ln) {
           ln = { id: Number(ni.noteId), anki: Number(ni.noteId), mid: mKey, f, tags: ni.tags || [], mod: Number(ni.mod || nowS), k: 0 };
-          S.notes.push(ln);
-          noteByAnki[ni.noteId] = ln;
-          pulled++;
-        } else if (!ln.dirty && !ln.fdirty) {
-          ln.f = f; ln.tags = ni.tags || []; ln.mid = mKey;
-        }
-        // notes_info lists a note's cards in template order; a cloze note's
-        // cards follow its cloze numbers.
-        const cz = model && model.cloze ? OSRCore.clozeOrds(f.join(" ")).sort((a, b) => a - b) : null;
-        (ni.cards || []).forEach((cid, idx) => { cardNote[cid] = { note: ln, ord: cz && cz[idx] ? cz[idx] - 1 : idx }; });
+          S.notes.push(ln); noteByAnki[ni.noteId] = ln; pulled++;
+        } else if (!ln.dirty && !ln.fdirty) { ln.f = f; ln.tags = ni.tags || []; }
+        const cz = model.cloze ? OSRCore.clozeOrds(f.join(" ")).sort((a, b) => a - b) : null;
+        (ni.cards || []).forEach((cid, idx) => changedCards.push({ cid: Number(cid), note: ln, ord: cz && cz[idx] ? cz[idx] - 1 : idx }));
       }
     }
-
-    // Card schedules. cards_stats takes subdecks along, so it's asked only for
-    // decks that hold cards of their own (from list_decks' counts), a few at a
-    // time, and the deepest deck wins: each card lands in its own subdeck.
-    const inRoots = (n) => roots.some((r) => n === r || n.indexOf(r + "::") === 0);
-    const total = (d) => (d.stats && d.stats.total_in_deck != null ? Number(d.stats.total_in_deck) : null);
-    const statDecks = ankiDecks.filter((d) => {
-      if (!inRoots(d.name)) return false;
-      const t = total(d);
-      if (t == null) return true; // no counts: ask every deck
-      if (!t) return false;
-      const kids = ankiDecks.filter((k) => k.name.indexOf(d.name + "::") === 0 && k.name.slice(d.name.length + 2).indexOf("::") < 0);
-      return t > kids.reduce((sum, k) => sum + (total(k) || 0), 0);
-    }).sort((a, b) => a.name.split("::").length - b.name.split("::").length);
-    let asked = 0;
-    const statPages = await pool(statDecks, 6, async (d) => {
-      const out = [];
-      for (let offset = 0; ; offset += 1000) {
-        let r;
-        try { r = await this.call(mcp, serverName, "cards_stats", { deck: d.name, limit: 1000, offset }); } catch { break; }
-        out.push(...((r && r.cards) || []));
-        if (!(r && r.hasMore)) break;
-      }
-      asked++;
-      progress("Reading card schedules from Anki… " + asked + "/" + statDecks.length + " decks");
-      return out.map((c) => Object.assign({}, c, { deckName: d.name }));
-    });
-    const stat = {};
-    statPages.forEach((cards) => cards.forEach((c) => { stat[c.cid] = c; })); // in depth order: deeper decks overwrite
-
-    let newPos = 0;
-    Object.keys(cardNote).forEach((cidStr) => {
-      const cid = Number(cidStr);
-      const { note, ord } = cardNote[cidStr];
-      const st = stat[cid] || {};
-      const deckObj = st.deckName ? col.deckByName[String(st.deckName).toLowerCase()] : null;
-      const did = deckObj ? deckObj.id : (col.deckByName[String(roots[0] || "default").toLowerCase()] || { id: 1 }).id;
-      const type = Number(st.type || 0), queue = st.queue != null ? Number(st.queue) : 0, ivl = Number(st.ivl || 0);
-      const due = queue === 1 ? (st.dueToday ? nowS : nowS + 3600)
-        : queue === 2 || queue === 3 || type === 2 ? (st.dueToday ? today : today + Math.max(1, Math.round(ivl / 2)))
-        : newPos++;
-      let lc = cardByAnki[cid];
+    // Card details, one call each, so at most 40 per sync; the rest keep their schedule here
+    let left = 40;
+    for (const cc of changedCards) {
+      const lc = cardByAnki[cc.cid];
+      if (lc && lc.dirty) continue;
+      if (left-- <= 0) break;
+      let pc;
+      try { pc = await this.call(mcp, serverName, "present_card", { card_id: cc.cid }); }
+      catch (err) { if (err && (err.code === "quota" || err.code === "budget")) throw err; continue; }
+      const card = (pc && (pc.card || pc)) || {};
+      const deckObj = card.deck_name ? col.deckByName[String(card.deck_name).toLowerCase()] : null;
+      const ivl = Number(card.interval || 0);
+      const type = ivl > 0 ? 2 : (Number(card.reviews || 0) > 0 ? 1 : 0);
+      const due = type === 2 ? today + Math.max(1, ivl) : type === 1 ? nowS : (lc ? lc.due : 0);
       if (!lc) {
-        lc = { id: cid, anki: cid, nid: note.id, did, ord, type, queue, due, ivl, reps: type ? 1 : 0, lapses: 0, left: 0, flags: 0, mod: nowS };
-        S.cards.push(lc);
-        cardByAnki[cid] = lc;
-      } else if (!lc.dirty) {
-        lc.did = did; lc.type = type; lc.queue = queue; lc.ivl = ivl;
-        if (queue === 2 || queue === 3) {
-          if (st.dueToday) lc.due = Math.min(lc.due, today);
-          else if (lc.due <= today) lc.due = today + 1;
-        } else if (queue === 1) lc.due = st.dueToday ? Math.min(lc.due, nowS) : lc.due;
+        const c = { id: cc.cid, anki: cc.cid, nid: cc.note.id, did: deckObj ? deckObj.id : 1, ord: cc.ord, type, queue: type === 2 ? 2 : type, due, ivl,
+          reps: Number(card.reviews || 0), lapses: Number(card.lapses || 0), left: 0, flags: 0, mod: nowS };
+        S.cards.push(c); cardByAnki[cc.cid] = c;
+      } else {
+        if (deckObj) lc.did = deckObj.id;
+        if (lc.queue >= 0) { lc.type = type; lc.queue = type === 2 ? 2 : type; }
+        lc.ivl = ivl; lc.due = due; lc.reps = Number(card.reviews || lc.reps || 0); lc.lapses = Number(card.lapses || lc.lapses || 0);
       }
-    });
+    }
     col.reindex();
+    S.sync.mcpFullAt = nowS;
     return pulled;
   },
 
@@ -1053,7 +1187,7 @@ export const OSRAnkiMCP = {
         if (decks != null) return { server, decks };
       } catch (err) {
         const code = err && err.code;
-        if (code === "cancelled") throw err;
+        if (code === "cancelled" || code === "quota") throw err;
       }
     }
     return null;
@@ -1062,6 +1196,8 @@ export const OSRAnkiMCP = {
   async pushAndSync(app, mcp, serverName, opts = {}) {
     const col = app.col;
     const S = col.d;
+    this.calls = 0;
+    this.budget = opts.budget != null ? opts.budget : 400;
     const progress = opts.progress || (() => {});
     const triggerAnkiWeb = opts.ankiweb !== false;
     const OSRCore = globalThis.OSRCore;
@@ -1086,7 +1222,7 @@ export const OSRAnkiMCP = {
         let names = null;
         try {
           names = fieldNamesFrom(await this.callFirst(mcp, serverName, "model_field_names", [{ model_name: modelName }, { model: modelName }, { modelName }]));
-        } catch {}
+        } catch (e) { if (e && (e.code === "quota" || e.code === "budget")) throw e; }
         ankiFieldCache[modelName] = names;
       }
       return ankiFieldCache[modelName];
@@ -1190,8 +1326,19 @@ export const OSRAnkiMCP = {
     // 3. Bring Anki's decks, notes and cards here
     if (opts.pull !== false) {
       const pullStarted = Math.floor(Date.now() / 1e3) - 2;
-      summary.pulledNotes = await this.pullNotes(app, mcp, serverName, progress);
-      S.sync.last = pullStarted;
+      try {
+        summary.pulledNotes = await this.pullNotes(app, mcp, serverName, progress, { full: !!opts.full });
+        S.sync.last = pullStarted;
+      } catch (err) {
+        if (!err || (err.code !== "budget" && err.code !== "quota")) throw err;
+        // Keep what came in; say why the pull stopped.
+        col.reindex();
+        if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
+        if (err.code === "quota") throw err;
+        const D = S.sync.mcpDoneRoots;
+        summary.pullNote = "Brought in part of your collection" + (D ? " (" + D.length + " top-level decks so far)" : "") +
+          ". Sync again to carry on from there; each sync keeps to " + this.budget + " AnkiMCP calls.";
+      }
     }
 
     // 4. Trigger AnkiWeb sync via AnkiMCP sync (supports async job_id polling!)
@@ -1219,6 +1366,8 @@ export const OSRAnkiMCP = {
 
     // No pull here, so "last" (Anki's state known up to) stays where it was
     S.sync.lastAt = Date.now();
+    summary.calls = this.calls;
+    this.budget = null;
     if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
     return summary;
   },
@@ -1428,6 +1577,9 @@ export function installSyncAdapters() {
       }
       if (self.backend === "ankimcp") {
         return OSRAnkiMCP.pushAndSync(self.app, self.mcp, self.ankiMcpServer || "AnkiMCP", {
+          // A start-up sync only sends; reading from Anki waits for a sync you start.
+          pull: !opts.quiet,
+          full: !!opts.full,
           ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(self.app.col.d.settings && self.app.col.d.settings.ankiweb),
           progress: opts.progress,
         }).then(
@@ -1438,6 +1590,8 @@ export function installSyncAdapters() {
                 pushed: sum.pushed, reviews: 0, conflicts: [], notesNew: sum.notesNew, notesEdit: sum.notesEdit,
                 unsent: sum.unsent, unsentNote: [sum.fieldsNote, unsentNote(sum.unsent, "AnkiMCP")].filter(Boolean).join(" \u00b7 "),
                 pulledNotes: sum.pulledNotes || 0,
+                pullNote: sum.pullNote || "",
+                calls: sum.calls || 0,
               },
               ankiweb: sum.ankiweb,
               droppedExample: dropExample(),
@@ -1458,6 +1612,8 @@ export function installSyncAdapters() {
         (ok) => {
           if (!ok) {
             finishBusy();
+            // AnkiMCP or AnkiConnect chosen but not answering: say why, don't switch to the file window
+            if (self.backend === "ankimcp" || self.backend === "ankiconnect") return Promise.reject({ message: self.note });
             if (!opts.quiet && self.app && self.app.win && self.app.win.OSRTabs && self.app.win.OSRTabs.colpkgSyncDialog) {
               self.app.win.OSRTabs.colpkgSyncDialog();
               return null;

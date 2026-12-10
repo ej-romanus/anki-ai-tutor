@@ -30,7 +30,7 @@ await esbuild.build({
   entryPoints: [path.join(HERE, "src/sync_adapters.js")],
   outfile: adaptersBundle, bundle: true, format: "esm", platform: "browser", target: ["es2020"], logLevel: "error",
 });
-const { OSRAnkiConnect, OSRAnkiMCP, unsentNote, fitFields } = await import(pathToFileURL(adaptersBundle).href);
+const { OSRAnkiConnect, OSRAnkiMCP, unsentNote, fitFields, quotaError } = await import(pathToFileURL(adaptersBundle).href);
 
 // ---- a small AnkiConnect ----
 function mockAnki() {
@@ -367,6 +367,48 @@ async function main() {
       check(s6.pulledNotes === 1203 && col6.d.cards.length === 1203, "find_notes is paged through (1203 notes over 3 pages)");
       check(statAsked.join() === "A::B,A::B", "cards_stats is asked only for decks with cards of their own (" + statAsked.join() + ")");
       check(col6.card[50000].did === col6.deckByName["a::b"].id, "cards land in their subdeck");
+    }
+    // Quota, budget, resuming and later pulls
+    {
+      const txt = (o) => ({ content: [{ type: "text", text: JSON.stringify(o) }] });
+      const mk = () => { const col = new OSRCore.Col(); col.d.settings = {}; const app = { col, changed() {}, mediaData: async () => null }; app.sync = new OSRSync(app); return { col, app }; };
+      check(quotaError(new Error("Free-tier monthly quota for authenticated MCP calls is exhausted")).code === "quota", "AnkiMCP's quota message is recognised");
+      const q = mk();
+      q.col.addNote("basic", ["Q", "A"], q.col.deckId("D", true));
+      let err = null;
+      try { await OSRAnkiMCP.pushAndSync(q.app, { async callTool() { return { isError: true, content: [{ type: "text", text: "Free-tier monthly quota for authenticated MCP calls is exhausted" }] }; } }, "AnkiMCP", { ankiweb: false }); } catch (e) { err = e; }
+      check(err && err.code === "quota" && /quota of calls is used up/.test(err.message), "a quota error stops the sync with a plain message");
+      check(q.app.sync.changes().notesNew.length === 1, "and the note is still waiting to be sent (" + q.app.sync.changes().notesNew.length + ")");
+
+      // a 3-deck collection pulled with a budget that fits about one deck per sync
+      const m = mk();
+      const calls = [];
+      const decks = ["A", "B", "C"];
+      const mcp = { async callTool(sv, tool, a) {
+        calls.push(tool + (a && a.query ? ":" + a.query : ""));
+        if (tool === "list_decks") return txt({ decks: decks.map((n, i) => ({ deck_id: i + 1, name: n, is_filtered: false, stats: { total_in_deck: 1 } })) });
+        if (tool === "find_notes") {
+          if (/edited:/.test(a.query)) return txt({ noteIds: [3], hasMore: false });
+          const i = decks.findIndex((n) => a.query === '"deck:' + n + '"');
+          return txt({ noteIds: i >= 0 ? [i + 1] : [], hasMore: false });
+        }
+        if (tool === "notes_info") return txt({ notes: a.notes.map((id) => ({ noteId: id, modelName: "Basic", tags: [], fields: { Front: { value: "Q" + id, order: 0 }, Back: { value: id === 3 ? "edited" : "A", order: 1 } }, cards: [id * 10], mod: 1 })) });
+        if (tool === "model_field_names") return txt({ field_names: ["Front", "Back"] });
+        if (tool === "cards_stats") return txt({ cards: [{ cid: decks.indexOf(a.deck) * 10 + 10, type: 0, queue: 0, ivl: 0 }], hasMore: false });
+        if (tool === "present_card") return txt({ card: { card_id: a.card_id, deck_name: "C", interval: 7, reviews: 3, lapses: 0 } });
+        return txt({});
+      } };
+      const r1 = await OSRAnkiMCP.pushAndSync(m.app, mcp, "AnkiMCP", { ankiweb: false, budget: 10 });
+      check(r1.calls <= 10 && /Sync again to carry on/.test(r1.pullNote || ""), "a pull that needs more calls stops at the budget and says so (" + r1.calls + " calls)");
+      const got1 = m.col.d.notes.length;
+      check(got1 >= 1 && got1 < 3, "what came in is kept (" + got1 + " of 3)");
+      await OSRAnkiMCP.pushAndSync(m.app, mcp, "AnkiMCP", { ankiweb: false, budget: 10 });
+      await OSRAnkiMCP.pushAndSync(m.app, mcp, "AnkiMCP", { ankiweb: false, budget: 10 });
+      check(m.col.d.notes.length === 3 && m.col.d.sync.mcpFullAt > 0, "later syncs carry on until all 3 decks are in");
+      calls.length = 0;
+      const r4 = await OSRAnkiMCP.pushAndSync(m.app, mcp, "AnkiMCP", { ankiweb: false });
+      check(calls[0].indexOf("find_notes:") === 0 && /edited:\d+ OR rated:\d+/.test(calls[0]) && !calls.some((c) => c.indexOf("list_decks") === 0), "after that, a sync asks only for what changed (" + calls.join(", ") + ")");
+      check(m.col.note[3].f[1] === "edited" && m.col.card[30].ivl === 7 && m.col.card[30].type === 2, "changed notes and their cards' schedules come in (" + r4.calls + " calls)");
     }
     const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
     check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");
