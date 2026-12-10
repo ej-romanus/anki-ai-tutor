@@ -334,6 +334,14 @@ Two things set it up, both on the Mac:
 Until then the app works fully offline and Settings says what's missing. The
 Claude app may ask you to confirm a sync, since it changes your collection.
 
+**Without your computer**: a Claude cloud session can sync the app with
+AnkiWeb directly, with Anki's own sync code and this add-on's bridge running
+in the cloud. Your reviews and new notes go to AnkiWeb (so AnkiMobile and
+Anki on your computer get them), and what changed in Anki comes back to the
+app the next time it opens. It needs your AnkiWeb login as two variables in
+the cloud environment's settings, which you enter there yourself. See
+[cloud/README.md](cloud/README.md).
+
 ## Using it
 
 - Click a deck: Socratic review. Shift+click: normal flashcards.
@@ -372,6 +380,7 @@ different SKILL.md.
 | `addon/osinfo.py` | Which computer it's on, for messages and Windows process flags |
 | `addon/bridge.py`, `addon/sync.py`, `addon/mcp_bridge.py` | The claude.ai app's link to Anki: the work on the collection, the two-way sync, and the local MCP connector the Claude desktop app runs |
 | `claude-app/` | The Socratic Review app published on claude.ai (offline collection, FSRS, Anki sync; `oni/` holds Onigiri's files) |
+| `cloud/` | Syncing the app with AnkiWeb from a Claude cloud session, without your computer ([cloud/README.md](cloud/README.md)) |
 | `addon/phone.py`, `addon/phone_dialog.py` | The phone web server, and the QR code dialog |
 | `addon/web/` | HTML, CSS and JS for the window and the phone page; `qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) |
 | `tests/` | Headless tests against a real Anki collection |

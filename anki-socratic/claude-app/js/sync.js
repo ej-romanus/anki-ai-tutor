@@ -227,7 +227,7 @@
     b.notesEdit.forEach(function (e) { var note = col.d.notes.find(function (n) { return n.anki === e.anki; }); if (note) { delete note.fdirty; delete note.dirty; col.dirty.notes[note.k || 0] = 1; } });
     var done = {};
     var newIds = out.cardIds || {};
-    b.cards.forEach(function (c) { done[c.id] = 1; var card = col.card[c.id]; if (card && !card.anki && newIds[String(c.id)]) card.anki = newIds[String(c.id)]; if (card) { delete card.dirty; delete card.forgot; delete card.manual; delete card.wasSuspended; var n = col.note[card.nid]; if (n) col.dirty.notes[n.k || 0] = 1; } });
+    b.cards.forEach(function (c) { done[c.id] = 1; var card = col.card[c.id]; if (card && !card.anki && newIds[String(c.id)]) card.anki = newIds[String(c.id)]; if (card) { delete card.dirty; delete card.forgot; delete card.manual; delete card.wasSuspended; var n = col.note[card.nid]; if (n) { if (!n.fdirty) delete n.dirty; col.dirty.notes[n.k || 0] = 1; } } });
     col.d.revlog.forEach(function (r) { if (r.local && done[r.cid]) { delete r.local; var card = col.card[r.cid]; if (card && card.anki && card.anki !== r.cid) r.cid0 = r.cid; } });
     col.dirty.revlog = true; col.dirty.allMonths = true; col.dirty.meta = true;
   };

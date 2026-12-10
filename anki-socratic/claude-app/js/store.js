@@ -85,7 +85,7 @@
     if (local && onLocal) onLocal(local);
     return new Promise(function (resolve) {
       var done = false;
-      function finish(mode, data) { if (done) return; done = true; S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local }); }
+      function finish(mode, data, map) { if (done) return; done = true; S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local, map: map || null }); }
       var timer = setTimeout(function () { finish("local", null); }, 15000);
       Promise.all([G.claudeUse("db"), G.claudeUse("user")]).then(function (r) {
         var db = r[0], user = r[1];
@@ -97,7 +97,7 @@
             if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return finish("db", "unknown");
             var map = {};
             snap.docs.forEach(function (doc) { map[doc.id] = doc.data(); });
-            finish("db", map.meta ? assemble(map) : "empty");
+            finish("db", map.meta ? assemble(map) : "empty", map);
           });
         });
       }).catch(function () { clearTimeout(timer); finish(S.db ? "db" : "local", S.db ? "unknown" : null); });
@@ -154,7 +154,9 @@
     col.d.notes.forEach(function (n) { col.dirty.notes[n.k || 0] = 1; });
     flush(col);
   }
+  function remove(key) { if (S.mode === "db" && S.db) write(key, null); }
   function pending() { return Object.keys(S.writing).some(function (k) { return S.writing[k]; }); }
 
-  G.OSRStore = { S: S, load: load, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month };
+  G.OSRStore = { S: S, load: load, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
+    remove: remove, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
 })(window);

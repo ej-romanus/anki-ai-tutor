@@ -77,10 +77,11 @@
 
   app.boot = function () {
     Store.S.onStatus = function () { app.changed(); };
-    var shown = false;
+    var shown = false, loaded = null;
     Store.load(function (local) {
       if (local && local.d) { setCol(new K.Col(local.d)); shown = true; app.go("home"); }
     }).then(function (r) {
+      loaded = r;
       if (r.mode === "db" && r.data && typeof r.data === "object") { setCol(new K.Col(r.data)); app.go("home"); return; }
       if (r.mode === "db" && r.data === "empty") {
         return Store.legacy().then(function (old) {
@@ -91,9 +92,11 @@
       }
       if (!shown) { setCol(sampleCol()); app.go("home"); }
     }).then(function () {
+      return applyInbox(loaded && loaded.map);
+    }).then(function () {
       app.sync = new G.OSRSync(app);
       app.sync.connect().then(function (ok) {
-        if (ok && app.settings().autoSync !== false) app.runSync({ quiet: true });
+        if (ok && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) app.runSync({ quiet: true });
       });
       app.dictation = G.claudeUse("dictation");
       app.dictation.then(function (d) {
@@ -107,6 +110,35 @@
       app.changed();
     });
   };
+  // A toast lives in the page, so wait for the page that's opening.
+  function toastSoon(msg) {
+    var tries = 0;
+    (function show() { var w = app.win; if (w && w.OSRTabs && w.document.readyState === "complete") app.toast(msg); else if (tries++ < 50) setTimeout(show, 100); })();
+  }
+  // Changes a sync run elsewhere left in the account (cloud/README.md).
+  function applyInbox(map) {
+    var I = G.OSRInbox;
+    if (!map || !I || !Store.S.db) return Promise.resolve();
+    return I.read(map).then(function (all) {
+      // a damaged one can't be applied; the next sync sends the same work again
+      var bad = all.filter(function (x) { return x.damaged; }), list = all.filter(function (x) { return !x.damaged; });
+      bad.forEach(function (x) { x.keys.forEach(Store.remove); });
+      if (bad.length && !list.length) { toastSoon("The last AnkiWeb sync arrived damaged, so it was left out. Run it again; nothing is lost."); return; }
+      if (!list.length) return;
+      var tot = { notes: 0, cards: 0, reviews: 0, settings: 0, removed: 0, kept: 0 };
+      list.forEach(function (x) { var r = I.apply(app.col, x.delta); for (var k in tot) tot[k] += r[k]; });
+      Store.saveAll(app.col);
+      list.forEach(function (x) { x.keys.forEach(Store.remove); });
+      var bits = [];
+      if (tot.cards) bits.push(tot.cards.toLocaleString() + (tot.cards === 1 ? " card" : " cards"));
+      if (tot.notes) bits.push(tot.notes.toLocaleString() + (tot.notes === 1 ? " note" : " notes"));
+      if (tot.reviews) bits.push(tot.reviews.toLocaleString() + (tot.reviews === 1 ? " review" : " reviews"));
+      var msg = "Synced with AnkiWeb while you were away" + (bits.length ? ": " + bits.join(", ") : "") + "." +
+        (tot.kept ? " " + tot.kept.toLocaleString() + " you changed here since then stay as you left them, and go to Anki at the next sync." : "");
+      app.go("home");
+      toastSoon(msg);
+    }).catch(function (e) { toastSoon("Couldn't bring in the AnkiWeb sync: " + ((e && e.message) || e)); });
+  }
   app.save = function (now) {
     if (app.col.d.sample && (app.col.d.notes.length !== 6 || app.col.d.revlog.length)) delete app.col.d.sample;
     if (app.col.d.sample) return;
