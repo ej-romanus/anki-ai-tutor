@@ -231,3 +231,28 @@ def test_push_maps_new_cards_of_existing_notes():
         cid = out["cardIds"]["777"]
         assert col.get_card(cid).nid == n.id and col.get_card(cid).ord == 1
         assert "778" in out["missing"]
+
+
+def test_push_new_note_with_guid_is_added_once():
+    """A note the app sends with its guid (made for an .apkg the student
+    already imported, or a push whose answer was lost) is mapped, not added
+    twice, and its reviews are not written twice."""
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        before = col.note_count()
+        batch = {"notesNew": [{"id": 9001, "guid": "osrTESTguid", "kind": "basic", "did": did, "f": ["q", "a"], "tags": [],
+                               "cards": [{"id": 9101, "ord": 0, "did": did}]}],
+                 "cards": [{"id": 9101, "new": True, "flags": 0, "did": did,
+                            "reviews": [{"id": 1790000000000, "ease": 3, "ivl": 3, "lastIvl": 0, "time": 4000, "type": 0}],
+                            "state": {"type": 2, "queue": 2, "ivl": 3, "dueDays": 3, "reps": 1, "lapses": 0}}]}
+        first = call(col, "push", batch)
+        second = call(col, "push", batch)
+        assert col.note_count() == before + 1
+        assert first["notes"]["9001"]["nid"] == second["notes"]["9001"]["nid"]
+        assert second["notes"]["9001"]["cards"]["9101"] == first["notes"]["9001"]["cards"]["9101"]
+        assert second.get("notesKnown") == 1
+        nid = first["notes"]["9001"]["nid"]
+        assert col.get_note(nid).guid == "osrTESTguid"
+        assert col.db.scalar("select count() from revlog where id = 1790000000000") == 1
+        pulled = call(col, "pull_notes", {})
+        assert any(n["guid"] == "osrTESTguid" for n in pulled["notes"])

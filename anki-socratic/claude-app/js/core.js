@@ -97,7 +97,14 @@
   function weekday(day) { return (new Date(day * 864e5).getUTCDay() + 6) % 7; }
 
   // ---------------------------------------------------------------- model
-  function uid() { return C.now() * 1000 + Math.floor(Math.random() * 1000); }
+  // Ids are milliseconds times a thousand plus a little randomness, and
+  // always rising, so notes made in the same millisecond never share one.
+  var lastUid = 0;
+  function uid() {
+    var x = C.now() * 1000 + Math.floor(Math.random() * 100);
+    if (x <= lastUid) x = lastUid + 1;
+    lastUid = x; return x;
+  }
   // When a note or card was made: Anki ids are milliseconds, the app's are
   // milliseconds times a thousand.
   function idMs(id) { return id > 1e14 ? Math.floor(id / 1000) : id; }
@@ -134,11 +141,56 @@
       tmpls: [{ name: "Image Occlusion", q: IO_Q,
         a: IO_Q + '\n<div><button id="toggle">Toggle Masks</button></div>\n{{#Back Extra}}<div>{{Back Extra}}</div>{{/Back Extra}}\n' }],
       css: "#image-occlusion-canvas {\n    --inactive-shape-color: #ffeba2;\n    --active-shape-color: #ff8e8e;\n    --inactive-shape-border: 1px #212121;\n    --active-shape-border: 1px #212121;\n    --highlight-shape-color: #ff8e8e00;\n    --highlight-shape-border: 1px #ff8e8e;\n}\n\n.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n}\n" },
-    socratic: { name: "Socratic Card", fields: ["Front", "Answer", "Elaboration"],
-      tmpls: [{ name: "Card 1", q: "{{Front}}",
-        a: "{{FrontSide}}\n\n<hr id=answer>\n\n<b>{{Answer}}</b>{{#Elaboration}}<div class=\"osr-elab\">{{Elaboration}}</div>{{/Elaboration}}" }] }
+    // the add-on's note type (addon/cards.py): keep the two in step
+    socratic: { name: "Socratic Card", fields: ["Front", "Answer", "Elaboration", "Visual", "Mnemonic", "Hook", "Source", "Spec", "Command", "Steps"],
+      tmpls: [{ name: "Recall", q: "<div class=\"sc-head\"><div class=\"sc-crumb\"><b>{{Subdeck}}</b>{{#Spec}}<span class=\"sc-spec\"> \u203a {{Spec}}</span>{{/Spec}}</div>{{#Command}}<span class=\"sc-cmd\" data-cmd=\"{{text:Command}}\">{{Command}}</span>{{/Command}}</div>\n<div class=\"sc-front\">{{Front}}</div>\n{{#Steps}}<details class=\"sc-steps\"><summary>Steps</summary><section class=\"sc-steps-body\">{{Steps}}</section></details>{{/Steps}}\n<script>\n(function () {\n  document.querySelectorAll(\"details.sc-steps\").forEach(function (d) {\n    var b = d.querySelector(\".sc-steps-body\");\n    if (!b || b.getAttribute(\"data-n\")) return;\n    var items = b.querySelectorAll(\"li\");\n    if (!items.length) {\n      var parts = b.innerHTML.split(/<br\\s*\\/?>|<\\/div>|<\\/p>|\\n/i).map(function (x) {\n        return x.replace(/<\\/?(div|p)[^>]*>/gi, \"\").replace(/^\\s*(\\d+[.)]|[-*\\u2022])\\s*/, \"\").trim();\n      }).filter(function (x) { return x.replace(/<[^>]+>/g, \"\").trim(); });\n      b.innerHTML = \"<ol>\" + parts.map(function (x) { return \"<li>\" + x + \"</li>\"; }).join(\"\") + \"</ol>\";\n      items = b.querySelectorAll(\"li\");\n    }\n    b.setAttribute(\"data-n\", items.length);\n    d.querySelector(\"summary\").textContent = items.length + (items.length === 1 ? \" step\" : \" steps\");\n    if (document.getElementById(\"answer\")) d.open = true;\n  });\n})();\n</script>",
+        a: "{{FrontSide}}\n<hr id=answer>\n<div class=\"sc-answer\">{{Answer}}</div>\n{{#Elaboration}}<div class=\"sc-elab\">{{Elaboration}}</div>{{/Elaboration}}\n{{#Visual}}<pre class=\"sc-visual\">{{Visual}}</pre>{{/Visual}}\n{{#Mnemonic}}<div class=\"sc-extra\"><b>Memory aid:</b> {{Mnemonic}}</div>{{/Mnemonic}}\n{{#Hook}}<div class=\"sc-extra\"><b>Your example:</b> {{Hook}}</div>{{/Hook}}\n{{#Source}}<div class=\"sc-source\">{{Source}}</div>{{/Source}}\n<script>document.querySelectorAll(\"details.sc-steps\").forEach(function (d) { d.open = true; });</script>" }],
+      css: ".card { font-family: -apple-system, system-ui, sans-serif; font-size: 20px; line-height: 1.45;\n  text-align: left; max-width: 42em; margin: 0 auto; padding: 0 12px; }\n.sc-head { margin-bottom: .8em; }\n.sc-crumb { font-size: 15px; line-height: 1.4; margin-bottom: .75em; }\n.sc-crumb b { font-weight: 700; opacity: .85; }\n.sc-spec { opacity: .6; }\n.sc-cmd { display: inline-block; padding: .3em .85em; border-radius: 999px; font-size: 15px; font-weight: 700;\n  letter-spacing: .01em; color: #fff; background: #2b7f7c; }\n.sc-cmd[data-cmd=\"State\" i], .sc-cmd[data-cmd=\"Name\" i], .sc-cmd[data-cmd=\"Define\" i], .sc-cmd[data-cmd=\"Give\" i],\n.sc-cmd[data-cmd=\"List\" i], .sc-cmd[data-cmd=\"Identify\" i], .sc-cmd[data-cmd=\"Label\" i] { background: #3768b8; }\n.sc-cmd[data-cmd=\"Calculate\" i], .sc-cmd[data-cmd=\"Suggest\" i], .sc-cmd[data-cmd=\"Predict\" i], .sc-cmd[data-cmd=\"Deduce\" i],\n.sc-cmd[data-cmd=\"Determine\" i], .sc-cmd[data-cmd=\"Estimate\" i], .sc-cmd[data-cmd=\"Use\" i], .sc-cmd[data-cmd=\"Sketch\" i],\n.sc-cmd[data-cmd=\"Draw\" i], .sc-cmd[data-cmd=\"Plot\" i] { background: #a5620f; }\n.sc-cmd[data-cmd=\"Evaluate\" i], .sc-cmd[data-cmd=\"Discuss\" i], .sc-cmd[data-cmd=\"Compare\" i], .sc-cmd[data-cmd=\"Contrast\" i],\n.sc-cmd[data-cmd=\"Assess\" i], .sc-cmd[data-cmd=\"Justify\" i], .sc-cmd[data-cmd=\"Analyse\" i], .sc-cmd[data-cmd=\"Analyze\" i] { background: #7a4bb0; }\n.sc-front { font-size: 1.3em; font-weight: 700; line-height: 1.3; }\n.sc-steps { margin-top: .9em; }\n.sc-steps summary { cursor: pointer; list-style: none; font-size: 17px; font-weight: 600; font-style: italic; opacity: .6; }\n.sc-steps summary::-webkit-details-marker { display: none; }\n.sc-steps summary::before { content: \"\\25B8\\00a0\"; font-style: normal; }\n.sc-steps[open] summary::before { content: \"\\25BE\\00a0\"; }\n.sc-steps ol { margin: .45em 0 0; padding-left: 1.4em; }\n.sc-steps li { margin: .2em 0; }\n.sc-answer { font-weight: 600; }\n.sc-elab { margin-top: .6em; font-style: italic; opacity: .85; }\n.sc-visual { font-size: 14px; background: rgba(127,127,127,.12); padding: 8px; border-radius: 6px; overflow-x: auto; }\n.sc-extra { margin-top: .6em; font-size: 16px; }\n.sc-source { margin-top: .8em; font-size: 13px; opacity: .6; }\n" }
   };
   var BASE_CSS = ".card{font-family:inherit;font-size:var(--rf-card-font-size,28px);text-align:center}";
+
+  // The app's Socratic Card of an earlier version (three fields, a plain
+  // front) gains the add-on's fields and its exam-style layout.
+  var OLD_SOCRATIC_Q = ["{{Front}}"];
+  function upgradeSocratic(m) {
+    if (!m || m.anki) return;
+    var want = NOTETYPES.socratic;
+    want.fields.forEach(function (f) { if (m.fields.indexOf(f) < 0) m.fields.push(f); });
+    if (m.tmpls.length === 1 && OLD_SOCRATIC_Q.indexOf(m.tmpls[0].q) >= 0) {
+      m.tmpls[0] = JSON.parse(JSON.stringify(want.tmpls[0])); m.css = want.css;
+    }
+  }
+
+  // Exam command words, and what a plain question word asks for.
+  var COMMANDS = ["Explain", "Describe", "State", "Suggest", "Compare", "Contrast", "Calculate", "Evaluate", "Discuss",
+    "Define", "Outline", "Identify", "Name", "Give", "List", "Justify", "Analyse", "Analyze", "Interpret",
+    "Predict", "Deduce", "Sketch", "Draw", "Determine", "Estimate", "Show", "Assess", "Distinguish",
+    "Summarise", "Summarize", "Label", "Complete", "Plot", "Use", "Comment"];
+  function commandWord(front) {
+    var text = stripHtml(front || "").trim(), m = /^([A-Za-z]+)/.exec(text);
+    if (!m) return "";
+    var first = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase(), low = text.toLowerCase();
+    if (COMMANDS.indexOf(first) >= 0) return first;
+    if (low.indexOf("what is meant by") === 0 || low.indexOf("what is the meaning of") === 0) return "Define";
+    if (first === "How" || first === "Why") return "Explain";
+    return "";
+  }
+  // A Socratic Card's marking points, folded away as "▸ N steps" (open on
+  // the back): what the note type's script does in Anki.
+  function steps(html, open) {
+    return String(html).replace(/<details class="sc-steps"><summary>Steps<\/summary><section class="sc-steps-body">([\s\S]*?)<\/section><\/details>/g, function (all, body) {
+      var n = (body.match(/<li[\s>]/gi) || []).length, list = body;
+      if (!n) {
+        var parts = body.split(/<br\s*\/?>|<\/div>|<\/p>|\n/i).map(function (x) {
+          return x.replace(/<\/?(div|p)[^>]*>/gi, "").replace(/^\s*(\d+[.)]|[-*\u2022])\s*/, "").trim();
+        }).filter(function (x) { return x.replace(/<[^>]+>/g, "").trim(); });
+        n = parts.length;
+        list = "<ol>" + parts.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ol>";
+      }
+      if (!n) return "";
+      return '<details class="sc-steps"' + (open ? " open" : "") + "><summary>" + n + (n === 1 ? " step" : " steps") + '</summary><section class="sc-steps-body" data-n="' + n + '">' + list + "</section></details>";
+    });
+  }
 
   function emptyCol() {
     return {
@@ -155,6 +207,7 @@
     var d = this.d;
     if (!d.models) d.models = {};
     for (var k in NOTETYPES) if (!d.models[k] && (d.hiddenStock || []).indexOf(k) < 0) d.models[k] = JSON.parse(JSON.stringify(NOTETYPES[k]));
+    upgradeSocratic(d.models.socratic);
     if (!d.dayCounts) d.dayCounts = {};
     if (!d.tasks) d.tasks = [];
     if (!d.sync) d.sync = { last: 0, deletedNotes: [], deletedDecks: [], conflicts: [] };
@@ -285,7 +338,7 @@
     return note;
   };
   P._newCard = function (note, ord, did) {
-    var c = { id: uid() + ord, nid: note.id, did: did, ord: ord, type: 0, queue: 0,
+    var c = { id: uid(), nid: note.id, did: did, ord: ord, type: 0, queue: 0,
       due: this.d.conf.nextPos++, ivl: 0, left: 0, reps: 0, lapses: 0, flags: 0, mod: nowS(), dirty: 1 };
     this.d.cards.push(c); this.card[c.id] = c; (this.cardsOf[note.id] = this.cardsOf[note.id] || []).push(c);
     return c;
@@ -483,14 +536,17 @@
         else if (fl === "cloze-only") v = clozeOnly(v, ord);
         else if (fl === "text") v = esc(stripHtml(v));
         else if (fl === "tts") v = "[anki:tts " + esc(arg) + "]" + esc(stripHtml(v)) + "[/anki:tts]";
-        else if (fl === "hint") v = has(name) ? '<a class="hint" href="#" onclick="this.style.display=\'none\';this.nextSibling.style.display=\'block\';return false;">Show ' + esc(name) + '</a><div class="hint" style="display:none">' + v + "</div>" : "";
+        else if (fl === "hint") v = has(name) ? '<a class="hint" href="#" onclick="this.style.display=\'none\';this.nextSibling.style.display=\'block\';return false;" draggable="false">' + esc(name) + '</a><div class="hint" style="display:none">' + v + "</div>" : "";
         else if (/^(furigana|kana|kanji)$/.test(fl)) v = v.replace(/ ?([^ >]+?)\[(.+?)\]/g, fl === "kanji" ? "$1" : fl === "kana" ? "$2" : "<ruby><rb>$1</rb><rt>$2</rt></ruby>");
       }
       return v;
     });
     return tmpl;
   }
-  function clean(html) {
+  // keep: a template's scripts and handlers stay, for the reviewer to run
+  // as Anki does
+  function clean(html, keep) {
+    if (keep) return String(html);
     return String(html).replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, function (m) {
       return /onclick="this\.style\.display='none'/.test(m) ? m : "";
     }).replace(/javascript:/gi, "");
@@ -504,7 +560,10 @@
     var q = render(m, t.q, note, c.ord, Object.assign({ answer: false }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, typed: opts.typed }, base));
     var css = "<style>" + BASE_CSS + (m.css || "") + "</style>";
-    return { q: css + clean(q), a: css + clean(a), qText: stripHtml(q).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(), aText: stripHtml(a.replace(q, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim() };
+    var plain = function (h) { return stripHtml(clean(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
+    var qt = plain(q), at = plain(a.replace(q, ""));
+    q = steps(q, false); a = steps(a, true);
+    return { q: css + clean(q, opts.scripts), a: css + clean(a, opts.scripts), qText: qt, aText: at };
   };
 
   // The answer side with each field in a span Onigiri's inline editor can edit.
@@ -515,7 +574,7 @@
     var q = m.cloze ? render(m, t.q, note, c.ord, Object.assign({ answer: false }, base)) : render(m, t.q, note, c.ord, Object.assign({ answer: false, wrap: true }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, wrap: !m.cloze, typed: opts.typed }, base));
     if (m.cloze && !m.io) a = a.replace(/(<br>\s*)([\s\S]*)$/, function (all, br, rest) { return br + (rest.trim() ? rest : ""); });
-    return "<style>" + BASE_CSS + (m.css || "") + "</style>" + clean(a);
+    return "<style>" + BASE_CSS + (m.css || "") + "</style>" + clean(steps(a, true), opts.scripts);
   };
 
   // ------------------------------------------------------------ counting
@@ -1008,5 +1067,5 @@
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,
-    typeCompare: typeCompare, clean: clean, uid: uid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
+    typeCompare: typeCompare, clean: clean, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
 })(typeof window !== "undefined" ? window : globalThis);

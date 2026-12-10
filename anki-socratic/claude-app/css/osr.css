@@ -472,3 +472,68 @@ body.osr-auto .ba-rv-counts::after { content: "AUTO"; font: 700 9px/1 var(--rf-s
   .osr-editor { min-width: 0; max-width: 100%; }
   .osr-ioed-bar .osr-seg { flex: 1 1 100%; }
 }
+
+/* export dialog: options under a choice */
+.osr-sub { margin: 2px 0 10px 26px; display: grid; gap: 6px; }
+.osr-sub[hidden] { display: none; }
+.osr-sub p { margin: 2px 0 0; }
+
+/* ---------- reviewer: the More panel (Onigiri's) */
+.osr-more { --om-bg: #f3f3f5; --om-box: #ffffff; --om-btn: #ececef; --om-btn-h: #e2e2e6; --om-line: #e1e1e6; --om-ink: #1d1d1f; --om-dim: #8a8a90; --om-kbd: #ececef;
+  --om-flag1: #f05f5f; --om-flag2: #f6a55a; --om-flag3: #57c98a; --om-flag4: #4d97f0; --om-flag5: #e88ae2; --om-flag6: #34c9b7; --om-flag7: #9d6cf0;
+  position: fixed; z-index: 9100; width: 356px; box-sizing: border-box; padding: 10px; display: grid; gap: 8px;
+  background: var(--om-bg); color: var(--om-ink); border: 1px solid var(--om-line); border-radius: 26px; box-shadow: 0 18px 50px rgba(0,0,0,.28);
+  font: 14.5px/1.2 var(--rf-sans, system-ui); }
+:root[data-rf-theme="dark"] .osr-more, .nightMode .osr-more { --om-bg: #1c1c1e; --om-box: #2a2a2c; --om-btn: #39393c; --om-btn-h: #444448; --om-line: #3a3a3d; --om-ink: #ececee; --om-dim: #8e8e93; --om-kbd: #3b3b3e;
+  --om-flag1: #ff6b6b; --om-flag2: #ffb36b; --om-flag3: #78e3a4; --om-flag4: #5aa8ff; --om-flag5: #f6a8f0; --om-flag6: #5ee8d4; --om-flag7: #b48cff; }
+@media (prefers-color-scheme: dark) { :root:not([data-rf-theme="light"]) .osr-more { --om-bg: #1c1c1e; --om-box: #2a2a2c; --om-btn: #39393c; --om-btn-h: #444448; --om-line: #3a3a3d; --om-ink: #ececee; --om-dim: #8e8e93; --om-kbd: #3b3b3e;
+  --om-flag1: #ff6b6b; --om-flag2: #ffb36b; --om-flag3: #78e3a4; --om-flag4: #5aa8ff; --om-flag5: #f6a8f0; --om-flag6: #5ee8d4; --om-flag7: #b48cff; } }
+.osr-more button { font: inherit; color: inherit; border: 0; cursor: pointer; background: none; }
+.osr-more kbd { font: 500 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--om-dim); background: var(--om-kbd); border: 0; box-shadow: none; border-radius: 7px; padding: 4px 7px; white-space: nowrap; }
+.osr-more .om-ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.om-box { background: var(--om-box); border-radius: 18px; padding: 10px 12px; }
+.om-head { display: flex; align-items: center; gap: 9px; font-weight: 600; padding: 2px 2px 8px; }
+.om-head kbd { margin-left: auto; }
+.om-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--f); }
+.om-flagrow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.osr-more .om-flag { aspect-ratio: 1; display: grid; place-items: center; border-radius: 12px; color: var(--f); border: 2px solid transparent !important; }
+.om-flag .om-ic { width: 22px; height: 22px; stroke-width: 1.2; }
+.osr-more .om-flag:hover, .osr-more .om-flag:focus-visible { background: var(--om-btn); outline: none; }
+.osr-more .om-flag.on { border-color: #3b82f6 !important; background: color-mix(in srgb, #3b82f6 10%, transparent); }
+.om-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.om-tile { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 12px 10px 12px 12px; border-radius: 16px; background: var(--om-box) !important; text-align: left; }
+.om-tile span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.om-tile:hover, .om-tile:focus-visible { background: var(--om-btn) !important; outline: none; }
+.osr-more .om-tile.on { color: var(--rf-accent, #3b82f6); }
+.om-tile.on .om-ic { fill: currentColor; fill-opacity: .18; }
+.om-list { padding: 6px 8px; display: grid; }
+.om-row, .om-item { display: flex; align-items: center; gap: 12px; padding: 9px 6px; border-radius: 12px; text-align: left; width: 100%; box-sizing: border-box; }
+.om-item:hover, .om-item:focus-visible { background: var(--om-btn) !important; outline: none; }
+.om-lbl { flex: 1; }
+.om-pair { display: flex; gap: 6px; }
+.om-pair button { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 11px; background: var(--om-btn) !important; }
+.om-pair button:hover, .om-pair button:focus-visible { background: var(--om-btn-h) !important; outline: none; }
+.om-pair kbd { background: none; padding: 0; }
+.om-list hr { border: 0; border-top: 1px solid var(--om-line); margin: 4px 6px; }
+.osr-more .om-danger:hover { color: #e5484d; }
+.om-audio { display: grid; gap: 8px; padding: 10px; }
+.om-four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.om-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.om-four button, .om-two button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px; border-radius: 12px; background: var(--om-btn) !important; min-width: 0; white-space: nowrap; }
+.om-four button:hover, .om-two button:hover, .om-four button:focus-visible, .om-two button:focus-visible { background: var(--om-btn-h) !important; outline: none; }
+.om-four .om-ic, .om-two .om-ic { width: 17px; height: 17px; }
+.om-k { color: var(--om-dim); font-size: 13px; }
+.osr-more .om-two button.on { color: #e5484d; }
+.osr-more.om-sheet { left: 8px !important; right: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); top: auto !important; max-height: calc(100vh - 24px); overflow: auto; }
+@media (max-width: 380px) { .om-four span:not(.om-k) { display: none; } }
+
+/* Anki's own reviewer rules (aqt reviewer.css), for cards shown in the
+   note type's own style. :where() keeps Anki's low specificity, so a note
+   type's CSS overrides them exactly as it does in Anki. */
+:where(html[data-rf-cardstyle="native"]) #qa { overflow-wrap: break-word; }
+:where(html[data-rf-cardstyle="native"]) img { max-width: 100%; max-height: 95vh; }
+:where(html[data-rf-cardstyle="native"]) li { text-align: start; }
+:where(html[data-rf-cardstyle="native"]) pre { text-align: left; }
+:where(html[data-rf-cardstyle="native"]) hr { background-color: #737373; margin: 1em 0; border: none; height: 1px; }
+:where(html[data-rf-cardstyle="native"]) #qa button { margin: 1em .5em; }
+:where(html[data-rf-cardstyle="native"]) .nightMode .latex { filter: invert(100%); }

@@ -49,6 +49,14 @@
       return "#" + h(bg[0], r) + h(bg[1], g) + h(bg[2], b);
     });
   }
+  // Card text: the note type's own styling (as AnkiMobile and Anki without
+  // Onigiri's card styling show it), or Onigiri's serif, centred style.
+  function cardStyle(col) {
+    var st = col.d.settings || {}, oni = st.useOnigiri === false ? null : st.onigiri;
+    if (st.cardStyle) return st.cardStyle === "onigiri" ? "onigiri" : "native";
+    if (oni && oni.reviewer_card_styling != null) return oni.reviewer_card_styling ? "onigiri" : "native";
+    return "native";
+  }
   function style(c, accentMode) {
     var decl = [];
     ["light", "dark"].forEach(function (mode) {
@@ -237,7 +245,7 @@
   }
   function reviewer(col, c, theme, deckName, counts) {
     return {
-      page: "review", theme: theme, style: style(c, theme),
+      page: "review", cardStyle: cardStyle(col), theme: theme, style: style(c, theme),
       css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", OSR_CSS]),
       js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js", "js/tabsx.js"],
       globals: { __baOpts: c.opts },

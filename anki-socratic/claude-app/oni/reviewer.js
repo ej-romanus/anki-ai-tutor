@@ -135,7 +135,7 @@
       var t = e.target;
       while (t && t !== qa) {
         var tag = (t.tagName || "").toLowerCase();
-        if (tag === "a" || tag === "button" || tag === "input"
+        if (tag === "a" || tag === "button" || tag === "input" || tag === "summary" || tag === "details"
             || tag === "textarea" || tag === window.onigiriText("select") || tag === "audio"
             || tag === "video" || t.isContentEditable) {
           return;  // let the user actually interact with that thing

@@ -88,9 +88,17 @@ opens a page where you:
    look-alikes. A second pass checks every card against the sources and
    rewrites or drops weak ones (you can turn it off).
 4. Tick the cards you want and add them. They use a "Socratic Card" note
-   type (Front, Answer, Elaboration, Visual, Mnemonic, Hook, Source), with
-   tags for level, card type, cluster and sibling group that the tutor
-   reads. It questions you on one sibling per session.
+   type (Front, Answer, Elaboration, Visual, Mnemonic, Hook, Source, Spec,
+   Command, Steps), with tags for level, card type, cluster and sibling
+   group that the tutor reads. It questions you on one sibling per session.
+   The card front reads like an exam question: the topic and spec point
+   (`Biological membranes › (c)(i) …`), a coloured badge for the command
+   word (Explain, Describe, State …, filled in from the question when left
+   empty), the question, and a collapsible "▸ N steps" list of the marking
+   points. Each part shows only when its field has something in it. The
+   tutor gets the same parts, credits each marking point you make, and
+   tells you how many of N you got. Older Socratic Cards gain the new
+   fields; templates you haven't edited are updated.
 
 ### Speaking and recordings
 
@@ -218,7 +226,13 @@ open again.
   `c1,2`) and Image Occlusion in Anki's own format, plus your own types.
   Cards render as Anki renders them: `{{type:}}` answer comparison,
   `{{tts}}` and `[sound:]` audio, `\(…\)` and `\[…\]` maths (with `\ce`),
-  `{{hint:}}`, conditionals and the special fields.
+  `{{hint:}}`, conditionals and the special fields. Cards look as they do
+  in Anki: the note type's own styling and background (Settings ▸ Card
+  text; or Onigiri's card styling), Anki's `nightMode` classes in dark
+  mode, Anki's base reviewer rules, and the note type's own scripts
+  (Settings ▸ Studying; turn them off for a shared deck you don't trust).
+  This was checked against Anki's own rendering of the same cards after a
+  sync, at desktop and phone sizes.
 - **Note types** (Browse ▸ … ▸ Note types, or Settings): add, clone, rename
   and delete types; add, rename, reorder and delete fields; choose the sort
   field; edit the front, back and styling of each card type with a live
@@ -247,6 +261,10 @@ open again.
 - **Reviewer**: show answer, grade 1–4 with interval previews, undo, edit
   in place, seven flags, mark, bury, suspend, set due date, card info,
   replay audio (`R`), auto advance (`Shift+A`), an optional pass/fail mode,
+  Onigiri's **More** panel (flags, mark, auto advance, options, card info,
+  bury and suspend card or note, set due date, reset, create copy, delete,
+  audio −5s / replay / pause / +5s, record and replay your voice, each with
+  its Anki shortcut),
   read-aloud for cards with no audio, custom study, and the **Socratic
   tutor** on `T` (or on every card, in Settings). The tutor suggests a grade;
   you still choose.
@@ -254,16 +272,24 @@ open again.
   **Stats** (today, forecast, reviews, cards added, answer buttons, card
   counts, true retention, intervals, stability, difficulty, retrievability,
   hour of day), **Import** (tab-separated or CSV text, and this app's
-  backups), and **Export** and **Backup**. The claude.ai viewer can't save
-  files, so those open as text with a Copy button.
+  backups), and **Export** and **Backup**, saved as files.
+- **Export to Anki without the Mac**: Export ▸ "Anki deck package" builds a
+  real `.apkg` in the app (note types, decks, presets, cards with their
+  FSRS scheduling and review history, pictures). The viewer saves it as
+  `NAME.apkg.zip`: rename it to `.apkg` in Files, open it in AnkiMobile (or
+  Anki), and AnkiMobile syncs it to AnkiWeb. Anki adds notes it doesn't
+  have and skips ones it has (matched by each note's guid), and it doesn't change
+  the scheduling of cards it already has, so by default the package holds
+  only notes that aren't in Anki yet.
 - **iPhone and iPad**: on a phone the sidebar becomes a tab bar at the
   bottom, the answer buttons become large touch targets with a Show answer
   button, and every page fits the screen; on an iPad it keeps the sidebar.
 - Note types you make, image occlusion notes and their pictures, preset
   options, deck descriptions, note type changes and deleted cards all go to
   Anki at the next sync. Filtered decks stay in the app.
-- What it can't do: record your voice (the claude.ai viewer blocks the
-  microphone) or open `.apkg` files (import those in Anki and sync).
+- What it can't do: open `.apkg` files (import those in Anki and sync).
+  Recording your voice works only where the claude.ai viewer allows the
+  microphone.
 - **Model**: Settings lets you choose which Claude does the tutoring:
   automatic, a speed tier, or a named model with its effort.
 - It starts with a small example deck. The first sync with Anki removes it.

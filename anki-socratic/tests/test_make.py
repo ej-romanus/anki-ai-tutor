@@ -430,3 +430,45 @@ def test_transcript_spelling():
         "Mitochondria carry out aerobic respiration, glycolysis in the cytoplasm. Proteins and a ribosome. Purkinje fibres. The mitochondrion.")
     assert T.correct("anything", [], english) == "anything"
     assert T.media_kind("A.MP4") == "video" and T.media_kind("a.m4a") == "audio" and T.media_kind("a.pdf") is None
+
+
+def test_socratic_card_exam_fields_and_upgrade():
+    """Generated cards carry the spec point, the command word (inferred when
+    missing) and the marking points; an older Socratic Card gains the fields
+    and the new layout; the tutor sees the steps as marking points, not on
+    the front."""
+    import tempfile
+    from anki.collection import Collection
+    from addon import cards as K
+    from addon import session as S
+    with tempfile.TemporaryDirectory() as tmp:
+        col = Collection(os.path.join(tmp, "c.anki2"))
+        # an older version of the note type
+        mm = col.models
+        m = mm.new(K.NOTETYPE)
+        for name in K.FIELDS[:7]:
+            mm.add_field(m, mm.new_field(name))
+        t = mm.new_template("Recall")
+        t["qfmt"], t["afmt"] = K.OLD_QFMT[0], K.OLD_AFMT[0]
+        mm.add_template(m, t)
+        m["css"] = K.OLD_CSS[0]
+        mm.add_dict(m)
+        did = col.decks.id("Biology::Biological membranes")
+        nids = K.add_cards(col, did, [
+            {"front": "How do organic solvents affect membranes?", "answer": "They dissolve the bilayer.",
+             "spec_point": "(c) (i) factors affecting membrane permeability",
+             "mark_points": ["1. solvent dissolves lipids", "bilayer loses structure", "gaps form", "more permeable"]},
+            {"front": "State the role of cholesterol.", "answer": "Regulates fluidity.", "command_word": "null"}])
+        nt = mm.by_name(K.NOTETYPE)
+        assert [f["name"] for f in nt["flds"]] == K.FIELDS
+        assert nt["tmpls"][0]["qfmt"] == K.QFMT and nt["css"] == K.CSS
+        a, b = col.get_note(nids[0]), col.get_note(nids[1])
+        assert a["Command"] == "Explain" and b["Command"] == "State"
+        assert a["Steps"] == "solvent dissolves lipids<br>bilayer loses structure<br>gaps form<br>more permeable"
+        card = a.cards()[0]
+        q = card.question()
+        assert "Biological membranes" in q and "sc-cmd" in q and "(c) (i)" in q and "sc-steps" in q
+        snap = S.snapshot_card(col, card, "new")
+        assert snap.front == "How do organic solvents affect membranes?"
+        assert "Marking points (4):" in snap.back and "4. more permeable" in snap.back and "Command word: Explain" in snap.back
+        col.close()

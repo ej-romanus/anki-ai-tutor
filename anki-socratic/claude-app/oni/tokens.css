@@ -109,7 +109,7 @@
 }
 
 html,
-body {
+body:not(.card) {
   background: var(--canvas) !important;
   color: var(--fg) !important;
 }

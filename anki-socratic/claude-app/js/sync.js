@@ -99,7 +99,7 @@
       var m = d.models[n.mid] || {};
       var cs = col.cardsOf[n.id] || [];
       if (!n.anki) {
-        notesNew.push({ id: n.id, kind: m.anki ? null : (K.NOTETYPES[n.mid] ? n.mid : null), modelKey: m.anki || K.NOTETYPES[n.mid] ? null : n.mid, ankiMid: m.anki || null, did: deckRef(cs[0] ? (cs[0].odid || cs[0].did) : 1), f: n.f, tags: n.tags,
+        notesNew.push({ id: n.id, guid: G.OSRApkg ? G.OSRApkg.guid(n) : null, kind: m.anki ? null : (K.NOTETYPES[n.mid] ? n.mid : null), modelKey: m.anki || K.NOTETYPES[n.mid] ? null : n.mid, ankiMid: m.anki || null, did: deckRef(cs[0] ? (cs[0].odid || cs[0].did) : 1), f: n.f, tags: n.tags,
           cards: cs.map(function (c) { return { id: c.id, ord: c.ord, did: deckRef(c.odid || c.did) }; }) });
       } else if (n.fdirty) notesEdit.push({ anki: n.anki, f: n.f, tags: n.tags, mod: n.mod });
       cs.forEach(function (c) {
@@ -307,8 +307,10 @@
           if (!note) {
             if (inFill >= 300) { fill++; inFill = 0; }
             note = { id: an.id, anki: an.id, mid: "a" + an.mid, f: an.f, tags: an.tags, mod: an.mod, k: fill };
+            if (an.guid) note.guid = an.guid;
             inFill++; d.notes.push(note); byAnkiNote[an.id] = note;
           } else if (!note.fdirty && !note.dirty) { note.f = an.f; note.tags = an.tags; note.mod = an.mod; note.mid = "a" + an.mid; }
+          if (an.guid) note.guid = an.guid;
           col.dirty.notes[note.k || 0] = 1;
           an.cards.forEach(function (ac) {
             var c = byAnkiCard[ac.id];

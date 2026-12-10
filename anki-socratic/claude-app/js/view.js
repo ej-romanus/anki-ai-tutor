@@ -13,6 +13,7 @@
   window.bridgeCommand = window.pycmd;
   for (var k in spec.globals) window[k] = spec.globals[k];
   if (spec.theme) d.dataset.rfTheme = spec.theme;
+  if (spec.cardStyle === "native") d.dataset.rfCardstyle = "native";
   d.dataset.rfDensity = "comfortable";
   d.dataset.page = spec.page;
   var st = document.createElement("style");

@@ -191,7 +191,7 @@ def pull_notes(col: Any, args: dict[str, Any]) -> dict[str, Any]:
             if cid in last:
                 card["lastReview"] = last[cid] // 1000
             cards.append(card)
-        notes.append({"id": nid, "mid": note.mid, "f": list(note.fields), "tags": list(note.tags),
+        notes.append({"id": nid, "guid": note.guid, "mid": note.mid, "f": list(note.fields), "tags": list(note.tags),
                       "mod": note.mod, "cards": cards})
     return {"notes": notes, "offset": offset, "next": offset + len(nids) if len(nids) == limit else None}
 
@@ -501,8 +501,28 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
     # notes made in the app
     card_map: dict[str, int] = {}
     for n in (args.get("notesNew") or [])[:MAX_PUSH]:
+        guid = str(n.get("guid") or "")[:64]
+        known = col.db.scalar("select id from notes where guid = ?", guid) if guid else None
+        if known:
+            # already in Anki (from a package the app exported, or a push whose
+            # answer was lost): map it, never add it twice
+            cards = {}
+            for lc in (n.get("cards") or []):
+                ord_ = _int(lc.get("ord"))
+                cid = col.db.scalar("select id from cards where nid = ? and ord = ?", known, ord_)
+                if not cid:
+                    col.after_note_updates([known], mark_modified=False, generate_cards=True)
+                    cid = col.db.scalar("select id from cards where nid = ? and ord = ?", known, ord_)
+                if cid:
+                    cards[str(lc.get("id"))] = cid
+                    card_map[str(lc.get("id"))] = cid
+            out["notes"][str(n.get("id"))] = {"nid": known, "cards": cards}
+            out["notesKnown"] = out.get("notesKnown", 0) + 1
+            continue
         m = _model_for(col, n)
         note = col.new_note(m)
+        if guid:
+            note.guid = guid
         fields = list(n.get("f") or [])
         for i in range(min(len(fields), len(note.fields))):
             note.fields[i] = str(fields[i])

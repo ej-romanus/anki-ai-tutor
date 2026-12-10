@@ -198,7 +198,7 @@
 }
 
 /* ============================== BASE ============================== */
-html, body {
+html, body:not(.card) {
   background: var(--rf-paper) !important;
   color: var(--rf-ink);
 }

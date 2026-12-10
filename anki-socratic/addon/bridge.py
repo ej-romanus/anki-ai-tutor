@@ -123,15 +123,20 @@ def answer_card(col: Any, card_id: Any, grade: Any, seconds: Any = None) -> dict
 
 
 def add_cards(col: Any, deck_id: Any, cards: Any) -> dict[str, Any]:
-    """Add cards as Socratic Card notes (Front, Answer, Elaboration) to a deck."""
+    """Add cards as Socratic Card notes (Front, Answer, Elaboration, and optionally the spec point,
+    command word and marking points) to a deck."""
     did = _deck_id(col, deck_id)
     if not isinstance(cards, list) or not cards:
         raise BridgeError("cards must be a list of {front, answer, elaboration}.")
     clean = []
     for c in cards[:MAX_ADD]:
         if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("answer") or "").strip():
+            steps = c.get("steps") or c.get("mark_points") or []
             clean.append({"front": str(c["front"])[:2000], "answer": str(c["answer"])[:2000],
-                          "elaboration": str(c.get("elaboration") or c.get("elab") or "")[:4000]})
+                          "elaboration": str(c.get("elaboration") or c.get("elab") or "")[:4000],
+                          "spec_point": str(c.get("spec") or c.get("spec_point") or "")[:300],
+                          "command_word": str(c.get("command") or c.get("command_word") or "")[:40],
+                          "mark_points": [str(x)[:300] for x in steps][:12] if isinstance(steps, list) else str(steps)[:3000]})
     ids = deck_cards.add_cards(col, did, clean, ["socratic::claude-app"])
     return {"added": len(ids), "deck": col.decks.name(did), "skipped": len(cards) - len(ids)}
 

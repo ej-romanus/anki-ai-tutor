@@ -335,15 +335,16 @@
     var nx = r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
     if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast("Custom session done."); } app.go("congrats", { did: did }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
-    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.html = app.col.renderCard(nx.card); r.typed = null;
+    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
     var qa = w.document.getElementById("qa");
+    w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (auto.on ? " osr-auto" : "");
     qa.innerHTML = app.wrapFields(r.card, r.html.q, false);
+    runScripts(qa, w);
     app.stopAudio();
     r.qSounds = app.media(qa, { side: "q", onEnter: function () { app.showAnswer(); } });
     r.qKeys = r.qSounds.map(soundKey);
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.qSounds); else if (!r.qSounds.length) readAloud(r.html.qText);
-    w.document.body.className = "card card" + (r.card.ord + 1) + (app.settings().passFail ? " osr-passfail" : "") + (auto.on ? " osr-auto" : "");
     startTimer(); armAuto("q", played);
     var fl = w.document.getElementById("_flag"); if (fl) { fl.hidden = !r.card.flags; fl.dataset.flag = r.card.flags || 0; }
     var mk = w.document.getElementById("_mark"); if (mk) mk.hidden = (app.col.note[r.card.nid].tags.indexOf("marked") < 0);
@@ -393,12 +394,46 @@
     upd(); auto.tick = setInterval(upd, 1000);
   }
   app.wrapFields = function (card, html) { return html; };
+  // Anki marks the reviewer body "nightMode night_mode" in dark mode, and
+  // note types style their dark variant from it (.nightMode .card, ...).
+  function nightMode(w) {
+    var t = w.document.documentElement.dataset.rfTheme;
+    return t === "dark" || (t !== "light" && !!w.matchMedia && w.matchMedia("(prefers-color-scheme: dark)").matches);
+  }
+  function scriptsOn() { return app.settings().cardScripts !== false; }
+  // A note type's own scripts, run as Anki's reviewer runs them: in order,
+  // after the card is on the page, then the hooks they registered.
+  function runScripts(root, w) {
+    if (!scriptsOn()) return;
+    var list = [].slice.call(root.querySelectorAll("script"));
+    w.onUpdateHook = []; w.onShownHook = [];
+    if (!w.anki) w.anki = {};
+    // the app draws image occlusions itself
+    if (!w.anki.imageOcclusion) w.anki.imageOcclusion = { setup: function () {}, drawShapes: function () {} };
+    var chain = Promise.resolve();
+    list.forEach(function (old) {
+      chain = chain.then(function () {
+        return new Promise(function (res) {
+          var s = w.document.createElement("script");
+          for (var i = 0; i < old.attributes.length; i++) s.setAttribute(old.attributes[i].name, old.attributes[i].value);
+          if (old.src) { s.onload = s.onerror = function () { res(); }; }
+          else s.textContent = old.textContent;
+          if (old.parentNode) old.parentNode.replaceChild(s, old);
+          if (!old.src) res();
+        });
+      });
+    });
+    chain.then(function () {
+      (w.onUpdateHook || []).concat(w.onShownHook || []).forEach(function (fn) { try { fn(); } catch (e) {} });
+    });
+  }
   app.showAnswer = function () {
     var r = app.review, w = app.win; if (!r || !r.card || r.state === "answer") return;
     r.state = "answer";
     var qa = w.document.getElementById("qa"), ti = qa.querySelector("input#typeans");
     if (ti) r.typed = ti.value;
-    qa.innerHTML = app.col.renderCardEditable(r.card, { typed: r.typed });
+    qa.innerHTML = app.col.renderCardEditable(r.card, { typed: r.typed, scripts: scriptsOn() });
+    runScripts(qa, w);
     app.stopAudio();
     var all = app.media(qa, { side: "a" }), qk = r.qKeys || [];
     r.aSounds = all; r.aOnly = all.filter(function (b) { return qk.indexOf(soundKey(b)) < 0; });
@@ -435,9 +470,9 @@
     var note = app.col.note[r.card.nid], m = app.col.d.models[note.mid], f = note.f.slice();
     Object.keys(data).forEach(function (name) { var i = m.fields.indexOf(name); if (i >= 0) f[i] = data[name]; });
     app.col.updateNote(note, f); note.fdirty = 1; app.save();
-    r.html = app.col.renderCard(r.card);
+    r.html = app.col.renderCard(r.card, { scripts: scriptsOn() });
     var st = r.state; r.state = "question";
-    if (st === "answer") app.showAnswer(); else { var q = app.win.document.getElementById("qa"); q.innerHTML = r.html.q; app.media(q, { side: "q", onEnter: function () { app.showAnswer(); } }); }
+    if (st === "answer") app.showAnswer(); else { var q = app.win.document.getElementById("qa"); q.innerHTML = r.html.q; runScripts(q, app.win); app.media(q, { side: "q", onEnter: function () { app.showAnswer(); } }); }
     app.toast("Saved.");
   };
 
@@ -490,6 +525,47 @@
     app.stopAudio();
     var tok = player.token;
     return (list || []).reduce(function (p, b) { return p.then(function () { if (tok === player.token) return playOne(b); }); }, Promise.resolve());
+  };
+  // Audio controls from the More panel: pause and skip, as Anki's 5, 6 and 7.
+  app.audioToggle = function () {
+    var a = player.audio;
+    if (a) { if (a.paused) { var p = a.play(); if (p && p.catch) p.catch(function () {}); } else a.pause(); return true; }
+    var ss = G.speechSynthesis;
+    if (ss && (ss.speaking || ss.paused)) { if (ss.paused) ss.resume(); else ss.pause(); return true; }
+    return false;
+  };
+  app.audioSeek = function (secs) {
+    var a = player.audio; if (!a) return false;
+    try { a.currentTime = Math.max(0, Math.min((a.duration || 1e9) - 0.05, a.currentTime + secs)); } catch (e) { return false; }
+    return true;
+  };
+  // Record your own voice and play it back (Anki's Shift+V and V).
+  var voice = { rec: null, url: null, chunks: [] };
+  app.recordVoice = function () {
+    if (voice.rec && voice.rec.state === "recording") { voice.rec.stop(); return Promise.resolve("stopped"); }
+    var md = G.navigator && G.navigator.mediaDevices;
+    if (!md || !md.getUserMedia || !G.MediaRecorder) return Promise.reject(new Error("Recording isn't available in this browser."));
+    return md.getUserMedia({ audio: true }).then(function (stream) {
+      voice.chunks = [];
+      var rec = voice.rec = new G.MediaRecorder(stream);
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) voice.chunks.push(e.data); };
+      rec.onstop = function () {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        if (voice.url) URL.revokeObjectURL(voice.url);
+        voice.url = voice.chunks.length ? URL.createObjectURL(new Blob(voice.chunks, { type: rec.mimeType || "audio/webm" })) : null;
+        app.toast(voice.url ? "Recorded. Press V to hear it." : "Nothing was recorded.");
+        app.changed();
+      };
+      rec.start();
+      return "recording";
+    }, function () { throw new Error("Recording needs the microphone, and this view doesn't allow it."); });
+  };
+  app.recording = function () { return !!(voice.rec && voice.rec.state === "recording"); };
+  app.playVoice = function () {
+    if (!voice.url) return false;
+    app.stopAudio(); var a = new Audio(voice.url); player.audio = a;
+    var p = a.play(); if (p && p.catch) p.catch(function () {});
+    return true;
   };
   app.replay = function () {
     var r = app.review; if (!r) return;
@@ -597,11 +673,21 @@
     var mode = app.settings().tutorMode, h = app.col.renderCard(card), note = app.col.note[card.nid];
     var src = mode === "card" ? "" : app.sourcesFor(card.did).map(function (s) { return "## " + s.name + "\n" + String(s.text || "").slice(0, 12000); }).join("\n\n").slice(0, 30000);
     var rules = { card: "Use only the card. Do not bring in facts beyond it.", sources: "Use the card, and the student's sources below where they help. Do not add facts from elsewhere.", open: "Use the card, the sources, and your own reliable knowledge for context, but the card stays the answer key." }[mode];
-    var front = h.qText, answer = h.aText;
+    var front = h.qText, answer = h.aText, m = app.col.d.models[note.mid] || {}, fi = function (n) { var i = (m.fields || []).indexOf(n); return i < 0 ? "" : K.stripHtml(note.f[i] || "").trim(); };
+    if (fi("Front") && (m.fields || []).indexOf("Answer") >= 0) {
+      // a Socratic Card: its parts, labelled
+      var deck = (app.col.deck[card.odid || card.did] || {}).name || "", stepsI = m.fields.indexOf("Steps");
+      var pts = stepsI < 0 ? [] : String(note.f[stepsI] || "").split(/<br\s*\/?>|<\/div>|<\/p>|<\/li>|\n/i).map(function (x) { return K.stripHtml(x).replace(/^\s*(\d+[.)]|[-*\u2022])\s*/, "").trim(); }).filter(Boolean);
+      front = (deck ? "Topic: " + deck.split("::").pop() + "\n" : "") + (fi("Spec") ? "Spec point: " + fi("Spec") + "\n" : "") + (fi("Command") ? "Command word: " + fi("Command") + "\n" : "") + "Question: " + fi("Front");
+      answer = ["Answer", "Elaboration", "Mnemonic", "Source"].filter(fi).map(function (n) { return (n === "Mnemonic" ? "Memory aid" : n) + ": " + fi(n); }).join("\n") +
+        (pts.length ? "\nMarking points (" + pts.length + "):\n" + pts.map(function (p, i) { return (i + 1) + ". " + p; }).join("\n") : "");
+    }
+    var marks = /Marking points \((\d+)\)/.exec(answer);
     return "You are a Socratic tutor running one spaced-repetition flashcard review. The card's answer is the answer key.\n" +
       "Method: ask one question at a time and let the student retrieve the answer themselves. Never reveal the answer before the student has made two genuine attempts, unless they ask for it. After a wrong or partial attempt, give the smallest useful hint (a cue, a first step, a contrast), not the answer. When they have produced the key idea, confirm it in one sentence, add the one-line reason or link that makes it stick, and finish. If they ask for the answer or fail twice after hints, give it with the reason, and finish. Correct misconceptions explicitly. Be warm and brief: under 70 words, plain text, no markdown.\n" +
       "Grade when you finish: 1 = couldn't recall or the answer was given, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate.\n" + rules + "\n" +
-      "On your first turn, ask the card's question in your own words, or a question that tests understanding of its answer rather than its wording. Don't give the answer.\n\n" +
+      "On your first turn, ask the card's question in your own words, or a question that tests understanding of its answer rather than its wording. Don't give the answer.\n" +
+      (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       "CARD\nFront: " + front + "\nBack: " + answer + "\nTags: " + note.tags.join(" ") + "\n" + (src ? "\nSTUDENT'S SOURCES\n" + src + "\n" : "") +
       "\nCONVERSATION SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : "Student: ") + t.text; }).join("\n") : "(none: this is your first turn)") +
       '\n\nReply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, or null"}';

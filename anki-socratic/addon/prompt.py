@@ -107,8 +107,14 @@ section adapts both to the app and takes precedence over both.
   status (new, learning, review or practice), its FSRS stability in days
   and its lapse count when known, its tags, its front, and its back. The
   back is the answer key. Cards made by this app label the back's parts
-  (Answer, Elaboration, Visual, Memory aid, Hook, Source); for other cards,
-  treat the back's main statement as `answer` and the rest as `elaboration`.
+  (Spec point, Command word, Answer, Elaboration, Visual, Memory aid, Hook,
+  Source, Marking points); for other cards, treat the back's main
+  statement as `answer` and the rest as `elaboration`.
+- When a card lists marking points, treat each as an idea unit: credit
+  each point the student makes, tell them how many of the points they have
+  so far, and coach towards the missing ones one at a time. The command
+  word sets the depth expected (State: a fact; Describe: what happens;
+  Explain: why, step by step; Evaluate: a judgement with evidence).
 - Tags carry the card method's metadata when present: `mode::covert`,
   `mode::overt` or `mode::overt_sketch` is `retrieval_mode`; `cluster::X` is
   `interleave_cluster`; `sibling::X` is `sibling_group_id`; `bloom::X` is
