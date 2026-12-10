@@ -247,7 +247,7 @@
       var r = d.revlog[i]; (this.revByCard[r.cid] = this.revByCard[r.cid] || []).push(r);
     }
   };
-  P.touch = function (note) { if (note) { note.dirty = 1; this.dirty.notes[note.k || 0] = 1; } this.dirty.meta = true; };
+  P.touch = function (note) { if (note) { note.dirty = 1; this.dirty.notes[note.k || 0] = 1; } this.dirty.meta = true; this.gen = (this.gen || 0) + 1; };
   P.confFor = function (did) {
     var dk = this.deck[did]; if (dk && dk.dyn) dk = null;
     var id = dk ? dk.conf : 1;

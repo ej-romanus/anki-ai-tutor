@@ -286,7 +286,7 @@
     next.src = "view.html";
     document.getElementById("views").appendChild(next);
   }
-  app.spec = function (win) { return win.frameElement === app.pendingFrame ? app.pendingSpec : app.pendingSpec; };
+  app.spec = function () { return app.pendingSpec; };
   app.mounted = function (w, page, args) {
     if (!app.mounts) T("opened " + page);
     var frame = w.frameElement;
@@ -384,7 +384,7 @@
     if (action === "move") { if (w.OSRTabs && w.OSRTabs.moveDeck) w.OSRTabs.moveDeck(did); return; }
     if (action === "export") { if (w.OSRTabs) w.OSRTabs.exportDeck(did); return; }
     if (action === "delete") {
-      var n = app.col.d.cards.filter(function (c) { return app.col.subtreeIds(did)[c.did]; }).length;
+      var sub = app.col.subtreeIds(did), n = app.col.d.cards.filter(function (c) { return sub[c.did]; }).length;
       w.OSRTabs.confirm("Delete “" + dk.name + "”?", n ? "Its " + n.toLocaleString() + " card" + (n === 1 ? "" : "s") + " go too" + (dk.anki ? ", from Anki as well when you next sync." : ".") : "It has no cards.", "Delete deck", function () {
         app.col.deleteDeck(did); app.save(); app.go("home"); app.toast("Deck deleted.");
       }, true);
@@ -485,9 +485,10 @@
     var tabs = w.OSRTabs;
     if (r.shownOnce && tabs && tabs.fx && !(tabs.tutorOpen && tabs.tutorOpen())) tabs.fx(qa, [{ opacity: 0, transform: "translateX(18px)" }, { opacity: 1, transform: "none" }], 280);
     r.shownOnce = true;
-    runScripts(qa, w);
     app.stopAudio();
+    // media first: it can rewrite the card's HTML, which would drop the scripts
     r.qSounds = app.media(qa, { side: "q", onEnter: function () { app.showAnswer(); } });
+    runScripts(qa, w);
     r.qKeys = r.qSounds.map(soundKey);
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.qSounds); else if (!r.qSounds.length) readAloud(r.html.qText);
@@ -574,14 +575,14 @@
     });
   }
   app.showAnswer = function () {
-    var r = app.review, w = app.win; if (!r || !r.card || r.state === "answer") return;
+    var r = app.review, w = app.win; if (!r || !r.card || r.state !== "question") return;
     r.state = "answer";
     var qa = w.document.getElementById("qa"), ti = qa.querySelector("input#typeans");
     if (ti) r.typed = ti.value;
     qa.innerHTML = app.col.renderCardEditable(r.card, { typed: r.typed, scripts: scriptsOn() });
-    runScripts(qa, w);
     app.stopAudio();
     var all = app.media(qa, { side: "a" }), qk = r.qKeys || [];
+    runScripts(qa, w);
     r.aSounds = all; r.aOnly = all.filter(function (b) { return qk.indexOf(soundKey(b)) < 0; });
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.aOnly); else if (!all.length) readAloud(app.col.renderCard(r.card, { typed: r.typed }).aText);
@@ -593,12 +594,13 @@
     if (w.OSRTabs) w.OSRTabs.answerShown(r.card);
   };
   app.answer = function (ease) {
-    var r = app.review, w = app.win; if (!r || !r.card) return;
+    var r = app.review, w = app.win; if (!r || !r.card || r.state === "answered") return;
     if (r.state !== "answer") { app.showAnswer(); return; }
     if (app.settings().passFail && (ease === 2 || ease === 4)) ease = 3;
     clearTimeout(auto.timer);
     if (w.__baEaseFx) { try { w.__baEaseFx(ease); } catch (e) {} }
     var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt);
+    r.state = "answered"; // until the next card shows: a second key or click is ignored
     // what the tutor sees of the session so far
     (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
     if (r.history.length > 30) r.history.shift();
@@ -621,17 +623,17 @@
     app.col.updateNote(note, f); note.fdirty = 1; app.save();
     r.html = app.col.renderCard(r.card, { scripts: scriptsOn() });
     var st = r.state; r.state = "question";
-    if (st === "answer") app.showAnswer(); else { var q = app.win.document.getElementById("qa"); q.innerHTML = r.html.q; runScripts(q, app.win); app.media(q, { side: "q", onEnter: function () { app.showAnswer(); } }); }
+    if (st === "answer") app.showAnswer(); else { var q = app.win.document.getElementById("qa"); q.innerHTML = r.html.q; app.media(q, { side: "q", onEnter: function () { app.showAnswer(); } }); runScripts(q, app.win); }
     app.toast("Saved.");
   };
 
   // Images and sounds: Anki's media, fetched through the link and kept in this browser.
-  var mediaCache = {};
+  var mediaCache = {}, idbP = null;
   function idb() {
-    return new Promise(function (res) {
+    return idbP || (idbP = new Promise(function (res) {
       try { var rq = indexedDB.open("osr-media", 1); rq.onupgradeneeded = function () { rq.result.createObjectStore("m"); }; rq.onsuccess = function () { res(rq.result); }; rq.onerror = function () { res(null); }; }
       catch (e) { res(null); }
-    });
+    }));
   }
   function mediaGet(name) {
     if (mediaCache[name]) return Promise.resolve(mediaCache[name]);
@@ -761,12 +763,12 @@
     if (G.OSRCardX) G.OSRCardX.enhance(root, opts);
     Array.prototype.slice.call(root.querySelectorAll("img")).forEach(function (img) {
       var src = img.getAttribute("src") || "";
-      if (/^(data:|blob:)/.test(src)) return;
-      var name = decodeURIComponent(src.split("/").pop());
+      if (/^(data:|blob:|https?:)/i.test(src)) return;
+      var name = src.split("/").pop();
+      try { name = decodeURIComponent(name); } catch (e) {}
       img.removeAttribute("src"); img.classList.add("osr-img-wait"); img.alt = img.alt || name;
       mediaGet(name).then(function (url) { if (url) { img.src = url; img.classList.remove("osr-img-wait"); } else { img.classList.add("osr-img-missing"); img.title = name + " is in Anki's media. Link to Anki in the Claude desktop app once and it's kept here."; } });
     });
-    root.innerHTML.replace(/\[sound:([^\]]+)\]/g, function () { return ""; });
     var walker = root.ownerDocument.createTreeWalker(root, 4), nodes = [];
     while (walker.nextNode()) if (/\[sound:[^\]]+\]/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
     nodes.forEach(function (tn) {
@@ -902,6 +904,6 @@
     var h = location.hash.slice(1); if (h === "preferences") h = "settings";
     if (h && h !== app.page && /^(add|browse|stats|settings|import|notetypes)$/.test(h)) app.go(h, {});
   });
-  G.addEventListener("beforeunload", function () { if (app.col) Store.flush(app.col); });
+  G.addEventListener("beforeunload", function () { if (app.col && !app.col.d.sample) Store.flush(app.col); });
   document.addEventListener("visibilitychange", function () { if (document.hidden && app.col && !app.col.d.sample) Store.flush(app.col); });
 })(window);

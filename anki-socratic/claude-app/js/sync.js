@@ -127,7 +127,15 @@
       cardsDelete: (d.sync.deletedCards || []).slice(), modelsDelete: (d.sync.deletedModels || []).slice(),
       notesDelete: (d.sync.deletedNotes || []).slice(), decksDelete: (d.sync.deletedDecks || []).slice() };
   };
+  // counted again only once the collection has changed (col.touch) or a sync has run
   P.pendingCount = function () {
+    var col = this.app.col, pc = this.pendCache;
+    if (pc && pc.col === col && pc.gen === col.gen && !this.busy) return pc.n;
+    var n = this.countPending();
+    this.pendCache = this.busy ? null : { col: col, gen: col.gen, n: n };
+    return n;
+  };
+  P.countPending = function () {
     var col = this.app.col, c = this.changes(), ex = {};
     col.d.notes.forEach(function (n) { if (n.example) ex[n.id] = 1; });
     function real(x) { return !ex[x.nid != null ? x.nid : x.id]; }
@@ -386,8 +394,8 @@
       .then(function () {
         if (opts.ankiweb) return self.call("sync", {}).then(function (s) { report.ankiweb = s && s.status; }, function () { report.ankiweb = "AnkiWeb sync didn't start."; });
       })
-      .then(function () { self.busy = false; self.app.changed(); return report; },
-        function (e) { self.busy = false; self.app.changed(); throw e; });
+      .then(function () { self.busy = false; self.pendCache = null; self.app.changed(); return report; },
+        function (e) { self.busy = false; self.pendCache = null; self.app.changed(); throw e; });
   };
   P.media = function (name) { return this.call("media", { name: name }); };
 

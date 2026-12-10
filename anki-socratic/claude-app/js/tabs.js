@@ -310,6 +310,7 @@
         if (tutor.view === "chat" && k.length === 1) focusTutor();
         return;
       }
+      if (e.repeat && (k === " " || k === "Enter" || /^[1-4]$/.test(k))) { e.preventDefault(); return; }
       if (k === " " || k === "Enter") { if (r.state === "question") O.showAnswer(); else O.answer(r.suggest || 3); e.preventDefault(); return; }
       if (/^[1-4]$/.test(k)) { if (r.state === "answer") O.answer(+k); e.preventDefault(); return; }
       if (k === "A") { toggleAuto(); e.preventDefault(); return; }
@@ -1273,7 +1274,7 @@
     var rows = res.slice(0, br.limit);
     var tw = $('[data-x="tw"]', body);
     tw.innerHTML = '<table class="osr-table osr-cards"><thead><tr><th class="ck"><input type="checkbox" data-x="all" aria-label="Select all"></th>' +
-      cols.map(function (cc) { return '<th data-k="' + cc + '" class="' + (k === cc ? "sorted " + (dir > 0 ? "asc" : "desc") : "") + '">' + BCOLS[cc][0] + "</th>"; }).join("") + '<th class="colpick"><button type="button" class="osr-link" data-x="cols" title="Choose columns" aria-label="Choose columns">&#9776;</button></th></tr></thead><tbody>' +
+      cols.map(function (cc) { return '<th data-k="' + cc + '" class="' + (k === cc ? "sorted " + (dir > 0 ? "asc" : "desc") : "") + '" aria-sort="' + (k === cc ? (dir > 0 ? "ascending" : "descending") : "none") + '"><button type="button" style="font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit">' + BCOLS[cc][0] + "</button></th>"; }).join("") + '<th class="colpick"><button type="button" class="osr-link" data-x="cols" title="Choose columns" aria-label="Choose columns">&#9776;</button></th></tr></thead><tbody>' +
       rows.map(function (c) {
         var n = C.note[c.nid], cs = notesMode ? C.cardsOf[c.nid] : null;
         var cls = (br.sel[c.id] ? "sel " : "") + (c.queue === -1 ? "susp " : "") + (c.queue < -1 ? "buried " : "") + (c.flags ? "flag" + c.flags + " " : "") + (n.tags.indexOf("marked") >= 0 ? "marked " : "") + (br.active === c.id ? "active" : "");
@@ -1282,7 +1283,7 @@
       }).join("") + "</tbody></table>" +
       (res.length > rows.length ? '<div class="osr-pad"><button type="button" class="osr-btn" data-x="more">Show more (' + (res.length - rows.length).toLocaleString() + " left)</button></div>" : "") +
       (!res.length ? '<p class="osr-pad dim">Nothing matches. <button type="button" class="osr-link" data-x="help">Search help</button></p>' : "");
-    $$("th[data-k]", tw).forEach(function (th) { th.onclick = function () { if (br.sort === th.dataset.k) br.dir = -br.dir; else { br.sort = th.dataset.k; br.dir = 1; } run(body); }; });
+    $$("th[data-k]", tw).forEach(function (th) { th.onclick = function () { var kk = th.dataset.k; if (br.sort === kk) br.dir = -br.dir; else { br.sort = kk; br.dir = 1; } run(body); var nb = $('th[data-k="' + kk + '"] button', $('[data-x="tw"]', body)); if (nb) nb.focus(); }; });
     var more = $('[data-x="more"]', tw); if (more) more.onclick = function () { br.limit += 500; run(body); };
     var hb = $('[data-x="help"]', tw); if (hb) hb.onclick = searchHelp;
     $('[data-x="cols"]', tw).onclick = function () { columnPicker(this, body); };
