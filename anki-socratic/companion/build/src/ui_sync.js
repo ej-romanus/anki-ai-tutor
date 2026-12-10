@@ -1186,6 +1186,9 @@
             if (p.notesNew) parts.push(localPlural(p.notesNew, "new note") + " sent");
             if (p.notesEdit) parts.push(localPlural(p.notesEdit, "edited note") + " sent");
             if (p.reviews) parts.push(localPlural(p.reviews, "review") + " sent");
+            if (p.pulledNotes) parts.push(localPlural(p.pulledNotes, "note") + " brought in from Anki");
+            if (res.droppedExample) parts.push("the example deck was removed now that your Anki decks are here");
+            if (p.unsentNote) parts.push(p.unsentNote);
             if (res.ankiweb) parts.push(res.ankiweb);
             if (!opts.quiet || parts.length) app.toast(parts.length ? parts.join(" \xB7 ") : "Up to date with Anki.");
             app.win && app.win.__baSetSyncResult && app.win.__baSetSyncResult(parts.length ? "ok" : "noop");
