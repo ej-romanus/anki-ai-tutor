@@ -548,7 +548,12 @@ const singleHtml = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- An opaque status bar: with black-translucent the app runs under it, and
+     iOS 26 blurs and swallows taps on whatever sits in that top edge (the
+     review screen's back, tutor and edit buttons). -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eeeeee" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-title" content="Socratic Review">
 <title>Socratic Review</title>
 <meta name="description" content="Socratic Review — standalone offline flashcards with FSRS scheduling, Anki .colpkg two-way sync, AnkiConnect (localhost:8765) sync, and Onigiri UI.">

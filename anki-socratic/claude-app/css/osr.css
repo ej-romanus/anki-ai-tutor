@@ -829,3 +829,17 @@ body.card .osr-modal { font: 16px/1.45 var(--osr-ui-font, "Poppins", -apple-syst
   .ba-side-actions-grid .ba-side-newdeck-swap { flex: none; height: 16px; line-height: 14px; }
   .ba-side-actions-grid .ba-side-newdeck-label { line-height: 14px; }
 }
+
+/* Added to the Home Screen on iPhone or iPad, the page runs under the status bar
+   (apple-mobile-web-app-status-bar-style black-translucent, viewport-fit=cover),
+   so each screen's top row has to start below it, or its buttons sit under
+   the clock where they can't be tapped. env() is 0 everywhere else. */
+.ba-rv-head { padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important; }
+/* iPad, and anything wider than a phone: the page beside the sidebar, and
+   the sidebar itself (fixed at the top of the screen) */
+body.ba-with-side { padding-top: env(safe-area-inset-top, 0px) !important; }
+body.ba-with-side .ba-side { padding-top: calc(24px + env(safe-area-inset-top, 0px)); }
+@media (max-width: 700px) {
+  .ba-rv-head { padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important; }
+  body.ba-with-side { padding-top: env(safe-area-inset-top, 0px) !important; }
+}
