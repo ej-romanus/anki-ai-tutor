@@ -142,7 +142,22 @@
     });
   }
 
+  // Read the account's documents. "unknown" when only an empty offline cache answered.
+  function readAccount() {
+    return S.db.collection(S.base).get().then(function (snap) {
+      T("collection received: " + snap.docs.length + " documents" + (snap.metadata && snap.metadata.fromCache ? " (from cache)" : ""));
+      if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return { data: "unknown", map: null };
+      var map = {};
+      snap.docs.forEach(function (doc) { map[doc.id] = own(doc.data()); });
+      takeImages(map);
+      return { data: map.meta ? assemble(map) : "empty", map: map };
+    });
+  }
+
   // Load the collection: the browser copy first (fast), then the account's.
+  // If the account is there but its documents couldn't be read, the mode is
+  // "unread": nothing is written to the account (what's open may be the
+  // example decks or an old browser copy) until retry() has read it.
   // onSlow runs once if the account hasn't answered after a few seconds, so the
   // app can open anyway; the account's answer is still taken if it comes later.
   function load(onLocal, onSlow) {
@@ -152,7 +167,7 @@
       var done = false;
       function finish(mode, data, map) { if (done) return; done = true; clearTimeout(slow); S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local, map: map || null }); }
       var slow = setTimeout(function () { if (!done && onSlow) onSlow(S.step); }, SLOW_MS);
-      var timer = setTimeout(function () { T("gave up waiting for the account"); finish("local", null); }, GIVE_UP_MS);
+      var timer = setTimeout(function () { T("gave up waiting for the account"); finish(S.db ? "unread" : "local", S.db ? "unknown" : null); }, GIVE_UP_MS);
       S.step = "storage";
       Promise.all([G.claudeUse("db"), G.claudeUse("user")]).then(function (r) {
         var db = r[0], user = r[1];
@@ -162,18 +177,31 @@
         return user.id().then(function (id) {
           T("user id received");
           S.db = db; S.base = "data/users/" + id + "/lists/osr"; S.step = "collection";
-          return db.collection(S.base).get().then(function (snap) {
-            T("collection received: " + snap.docs.length + " documents" + (snap.metadata && snap.metadata.fromCache ? " (from cache)" : ""));
+          return readAccount().then(function (r) {
             clearTimeout(timer);
-            if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return finish("db", "unknown");
-            var map = {};
-            snap.docs.forEach(function (doc) { map[doc.id] = own(doc.data()); });
-            takeImages(map);
-            finish("db", map.meta ? assemble(map) : "empty", map);
+            finish(r.data === "unknown" ? "unread" : "db", r.data, r.map);
           });
         });
-      }).catch(function (e) { T("account failed: " + ((e && (e.message || e.code)) || e)); clearTimeout(timer); finish(S.db ? "db" : "local", S.db ? "unknown" : null); });
+      }).catch(function (e) { T("account failed: " + ((e && (e.message || e.code)) || e)); clearTimeout(timer); finish(S.db ? "unread" : "local", S.db ? "unknown" : null); });
     });
+  }
+
+  // Read the account again after "unread". Resolves { data, map } with data an
+  // assembled collection, "empty" or "unknown"; writes stay off until the app
+  // has opened what was read and calls allow().
+  function retry() {
+    if (S.mode !== "unread" || !S.db || !S.base) return Promise.resolve({ data: "unknown", map: null });
+    if (S.retrying) return S.retrying;
+    T("reading the account again");
+    S.retrying = readAccount().catch(function (e) { T("account failed again: " + ((e && (e.message || e.code)) || e)); return { data: "unknown", map: null }; })
+      .then(function (r) { S.retrying = null; return r; });
+    return S.retrying;
+  }
+  // The account has been read and its collection is open: save to it from now on.
+  // A save still waiting belongs to what was open before, so it's dropped.
+  function allow() {
+    clearTimeout(S.timer); S.timer = null; S.col = null;
+    S.mode = "db"; S.error = null; S.onStatus();
   }
 
   // The previous version of the app kept decks, cards and sources here.
@@ -186,6 +214,7 @@
   }
 
   function write(key, value) {
+    if (S.mode !== "db" || !S.db) return; // never before the account has been read
     if (S.writing[key]) { S.queued[key] = value; return; }
     S.writing[key] = true;
     var ref = S.db.collection(S.base).doc(key);
@@ -234,6 +263,6 @@
   function remove(key) { lsRemove(key); if (S.mode === "db" && S.db) write(key, null); }
   function pending() { return Object.keys(S.writing).some(function (k) { return S.writing[k]; }); }
 
-  G.OSRStore = { S: S, load: load, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
+  G.OSRStore = { S: S, load: load, retry: retry, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
     remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
 })(window);

@@ -219,7 +219,10 @@
     var tag = $(".osr-sidebar-note");
     if (tag) {
       var s = O.sync, txt = !s ? "" : s.state === "on" ? (s.busy ? "Syncing with Anki…" : s.pendingCount() ? plural(s.pendingCount(), "change") + " to send to Anki" : "Linked to Anki") : col().d.sync.lastAt ? "Last synced " + fmtDate(col().d.sync.lastAt) : "Working offline";
-      if (col().d.sample) {
+      if (O.accountUnread && O.accountUnread()) {
+        tag.innerHTML = 'Couldn’t load your account. Changes stay on this device until it loads. <button type="button" class="osr-link">Retry</button>';
+        tag.querySelector("button").onclick = function () { O.retryAccount(); };
+      } else if (col().d.sample) {
         tag.innerHTML = 'Example deck · <button type="button" class="osr-link">Link to Anki</button>';
         tag.querySelector("button").onclick = function () { O.go("settings", {}); };
       } else tag.textContent = txt;
