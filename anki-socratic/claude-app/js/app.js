@@ -360,7 +360,7 @@
   // ------------------------------------------------------------ commands
   // "#settings" is reserved by the claude.ai viewer, so that page uses "#preferences".
   var HASH = { settings: "preferences" };
-  var NAV = { decks: "home", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "notetypes", profile: "profile", appearance: "appearance" };
+  var NAV = { decks: "home", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "notetypes", profile: "profile", appearance: "appearance", exam: "exam" };
   app.cmd = function (cmd, w) {
     var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
@@ -388,7 +388,7 @@
       try { app.col.renameDeck(dk.id, parts.join("::")); app.save(); } catch (e) { app.toast(e.message); }
       app.go(app.page === "congrats" ? "home" : app.page, app.args); return true;
     }
-    if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty|move|hidden|hide-deck|unhide-deck):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
+    if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty|move|hidden|hide-deck|unhide-deck|exam):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
     if (cmd.indexOf("onigiri_ctx_change_icon:") === 0) { app.toast("Deck icons are set in Onigiri in Anki."); return true; }
     if ((m = /^cmdk-search:(\d+):(.*)$/.exec(cmd))) { app.cmdkSearch(+m[1], decodeURIComponent(m[2]), w); return true; }
     if ((m = /^cmdk-do:(.*)$/.exec(cmd))) { app.cmdkDo(m[1]); return true; }
@@ -441,6 +441,7 @@
       else app.toast("“" + short + "” is back in the deck list.");
       return;
     }
+    if (action === "exam") { app.go("exam", { did: did }); return; }
     if (action === "hidden") { app.go("browse", { q: '"deck:' + dk.name.replace(/[\\"*_]/g, function (x) { return "\\" + x; }) + '" (is:suspended OR is:buried)' }); return; }
     if (action === "delete") {
       var sub = app.col.subtreeIds(did), n = app.col.d.cards.filter(function (c) { return sub[c.did]; }).length;
@@ -456,7 +457,7 @@
   app.cmdkSearch = function (seq, q, w) {
     var col = app.col, ql = q.toLowerCase().trim(), sections = [];
     var acts = [["decks", "Decks", "Go to your deck list", "home"], ["add", "Add cards", "Write a note or make cards with Claude", "add"], ["browse", "Browse", "Search and edit cards", "browse"],
-      ["stats", "Statistics", "Reviews, forecast and retention", "stats"], ["sync", "Sync with Anki", "Send reviews, get Anki's changes", "sync"], ["settings", "Settings", "Model, studying, Anki link", "settings"], ["profile", "Profile", "Your name, photo, level and milestones", "user"], ["appearance", "Appearance", "Colours, wallpaper and fonts", "palette"],
+      ["stats", "Statistics", "Reviews, forecast and retention", "stats"], ["exam", "Exam practice", "A timed OCR-style paper from your cards", "card"], ["sync", "Sync with Anki", "Send reviews, get Anki's changes", "sync"], ["settings", "Settings", "Model, studying, Anki link", "settings"], ["profile", "Profile", "Your name, photo, level and milestones", "user"], ["appearance", "Appearance", "Colours, wallpaper and fonts", "palette"],
       ["import", "Import", "Text, CSV or a backup", "import"], ["undo", "Undo", "Undo the last answer", "undo"],
       ["filtered", "Create filtered deck", "Study cards from a search", "deck"], ["notetypes", "Note types", "Fields, card templates and styling", "settings"], ["checkdb", "Check database", "Find and fix problems", "settings"]];
     var items = acts.filter(function (a) { return !ql || (a[1] + " " + a[2]).toLowerCase().indexOf(ql) >= 0; }).slice(0, 6)
