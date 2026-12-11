@@ -239,6 +239,7 @@
             '<div class="osr-tt-prog-track"><div class="osr-tt-prog-fill" data-x="ttProgFill"></div></div>' +
             '<span class="osr-tt-prog-txt" data-x="ttProgTxt">0%</span>' +
           '</div>' +
+          '<button type="button" class="osr-tt-q-btn osr-tt-hide-btn" data-x="hideCard" title="Hide this card" aria-haspopup="menu">Hide</button>' +
           '<button type="button" class="osr-tt-q-btn" data-x="qToggle" title="Current card &amp; upcoming cards"></button>' +
           '<button type="button" class="osr-tt-fb-btn" data-x="fbToggle" hidden title="Open card feedback"></button>' +
           '<span class="osr-tt-model">' + esc(activeModelLabel()) + '</span>' +
@@ -270,6 +271,11 @@
       '</div>';
 
     $('[data-x="close"]', el).onclick = function () { tabs.toggleTutor(false); };
+    var hideBtn = $('[data-x="hideCard"]', el);
+    if (hideBtn) {
+      if (!tabs.hideMenu) hideBtn.hidden = true;
+      else hideBtn.onclick = function () { tabs.hideMenu(hideBtn); };
+    }
 
     var progEl = $('[data-x="ttProg"]', el);
     if (progEl) {

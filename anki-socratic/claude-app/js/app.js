@@ -388,7 +388,7 @@
       try { app.col.renameDeck(dk.id, parts.join("::")); app.save(); } catch (e) { app.toast(e.message); }
       app.go(app.page === "congrats" ? "home" : app.page, app.args); return true;
     }
-    if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty|move):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
+    if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty|move|hidden):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
     if (cmd.indexOf("onigiri_ctx_change_icon:") === 0) { app.toast("Deck icons are set in Onigiri in Anki."); return true; }
     if ((m = /^cmdk-search:(\d+):(.*)$/.exec(cmd))) { app.cmdkSearch(+m[1], decodeURIComponent(m[2]), w); return true; }
     if ((m = /^cmdk-do:(.*)$/.exec(cmd))) { app.cmdkDo(m[1]); return true; }
@@ -399,6 +399,7 @@
     if (cmd === "ans") { app.showAnswer(); return true; }
     if ((m = /^ease([1-4])$/.exec(cmd))) { app.answer(+m[1]); return true; }
     if (cmd === "edit") { if (w.__baEnterEdit) w.__baEnterEdit(); return true; }
+    if (cmd === "hide") { if (w.OSRTabs && w.OSRTabs.hideMenu) w.OSRTabs.hideMenu(); return true; }
     if (cmd === "more") { if (w.OSRTabs) w.OSRTabs.moreMenu(); return true; }
     if (cmd === "osr:tutor") { if (w.OSRTabs) w.OSRTabs.toggleTutor(); return true; }
     if ((m = /^edit-save:([\s\S]*)$/.exec(cmd))) { app.saveInlineEdit(m[1]); return true; }
@@ -416,6 +417,7 @@
     if (action === "empty" && dk.dyn) { app.col.emptyDyn(did); app.col.touch(); app.save(); app.go("home"); app.toast("Filtered deck emptied."); return; }
     if (action === "move") { if (w.OSRTabs && w.OSRTabs.moveDeck) w.OSRTabs.moveDeck(did); return; }
     if (action === "export") { if (w.OSRTabs) w.OSRTabs.exportDeck(did); return; }
+    if (action === "hidden") { app.go("browse", { q: '"deck:' + dk.name.replace(/[\\"*_]/g, function (x) { return "\\" + x; }) + '" (is:suspended OR is:buried)' }); return; }
     if (action === "delete") {
       var sub = app.col.subtreeIds(did), n = app.col.d.cards.filter(function (c) { return sub[c.did]; }).length;
       w.OSRTabs.confirm("Delete “" + dk.name + "”?", n ? "Its " + n.toLocaleString() + " card" + (n === 1 ? "" : "s") + " go too" + (dk.anki ? ", from Anki as well when you next sync." : ".") : "It has no cards.", "Delete deck", function () {
@@ -509,7 +511,8 @@
   };
   app.showQuestion = function () {
     var r = app.review, w = app.win; if (!r || !w) return;
-    var nx = r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
+    var fc = r.front && app.col.card[r.front]; r.front = null;
+    var nx = fc && fc.queue >= 0 && !K.isBuried(fc, K.today()) ? { card: fc } : r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
     if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast("Custom session done."); } app.go("congrats", { did: did }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
     r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
@@ -645,10 +648,23 @@
     setTimeout(function () { if (app.review === r) app.showQuestion(); }, 140);
   };
   app.undo = function () {
-    var c = app.col.undoLast();
+    var u = app.col.undo[app.col.undo.length - 1], c = app.col.undoLast();
     if (!c) { app.toast("Nothing to undo."); return; }
-    app.save(); app.toast("Undid the last answer.");
-    if (app.review) { app.review.state = "question"; app.showQuestion(); } else app.study(c.did);
+    app.save(); app.toast(u.kind === "hide" ? (u.before.length === 1 ? "Card is back." : u.before.length + " cards are back.") : "Undid the last answer.");
+    // the card comes straight back, not wherever the queue would put it
+    if (app.review) { app.review.front = c.id; app.review.state = "question"; app.showQuestion(); } else if (u.kind !== "hide") app.study(c.did);
+  };
+  // Hide the card being studied: "today" (bury) or "always" (suspend), the
+  // note's other cards too when note is set. Undo brings it back.
+  app.hideCard = function (mode, note) {
+    var r = app.review, card = r && r.card; if (!card) return;
+    var ids = note ? (app.col.cardsOf[card.nid] || []).map(function (x) { return x.id; }) : [card.id];
+    var n = app.col.hide(ids, mode); app.save();
+    var what = note && n > 1 ? n + " cards" : "Card";
+    var msg = mode === "always" ? what + " hidden until you unhide " + (note && n > 1 ? "them" : "it") + "." : what + " hidden until tomorrow.";
+    var w = app.win;
+    if (w && w.OSRTabs && w.OSRTabs.toast) w.OSRTabs.toast(msg, "", { label: "Undo", fn: app.undo }); else app.toast(msg);
+    r.state = "question"; app.showQuestion();
   };
   app.saveInlineEdit = function (payload) {
     var r = app.review; if (!r || !r.card) return;

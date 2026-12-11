@@ -235,6 +235,8 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-menu hr { border: 0; border-top: 1px solid var(--rf-line); margin: 5px 4px; }
 .osr-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 9200; max-width: min(560px, calc(100vw - 40px)); background: var(--rf-ink); color: var(--rf-panel); padding: 10px 16px; border-radius: 10px; font: 500 13.5px/1.4 var(--rf-sans); transition: opacity .18s, transform .18s; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
 .osr-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.osr-toast.on.has-act { display: flex; align-items: center; gap: 14px; }
+.osr-toast-act { pointer-events: auto; margin-left: auto; background: none; border: 0; padding: 4px 2px; color: inherit; font: 700 13.5px/1.4 var(--rf-sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; flex: none; }
 
 /* ---------- home additions */
 .osr-sidebar-note .osr-link { font-size: 11.5px; }

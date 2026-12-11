@@ -1050,6 +1050,16 @@
       this.touch(this.note[c.nid]); this.dirty.revlog = true;
       return c;
     }
+    if (u.kind === "hide") {
+      var first = null;
+      u.before.forEach(function (b) {
+        var h = self.card[b.id]; if (!h) return;
+        h.queue = b.queue; h.mod = b.mod; h.dirty = 1;
+        if (b.buriedDay == null) delete h.buriedDay; else h.buriedDay = b.buriedDay;
+        self.touch(self.note[h.nid]); first = first || h;
+      });
+      return first;
+    }
     return null;
   };
 
@@ -1088,6 +1098,32 @@
   P.bury = function (cids) {
     var self = this, t = today();
     cids.forEach(function (id) { var c = self.card[id]; if (!c) return; c.queue = -2; c.buriedDay = t; c.dirty = 1; self.touch(self.note[c.nid]); });
+  };
+  // Hide cards from review: "today" buries them until tomorrow, "always"
+  // suspends them (Anki's suspend, so it reaches Anki on sync) until unhidden.
+  // Undo (Z) puts them back as they were.
+  P.hide = function (cids, mode) {
+    var self = this, before = [];
+    cids.forEach(function (id) { var c = self.card[id]; if (c) before.push({ id: id, queue: c.queue, buriedDay: c.buriedDay, mod: c.mod }); });
+    if (!before.length) return 0;
+    if (mode === "always") this.suspend(cids, true); else this.bury(cids);
+    this.undo.push({ kind: "hide", before: before });
+    if (this.undo.length > 50) this.undo.shift();
+    return before.length;
+  };
+  // Back into review: unsuspends and unburies.
+  P.unhide = function (cids) {
+    var self = this, n = 0;
+    cids.forEach(function (id) {
+      var c = self.card[id]; if (!c || c.queue >= 0) return;
+      c.queue = c.type === 3 ? 1 : c.type; delete c.buriedDay; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); n++;
+    });
+    return n;
+  };
+  P.isHidden = function (c) { return c.queue === -1 || c.queue === -2 || c.queue === -3; };
+  P.hiddenIn = function (did) {
+    var ids = this.subtreeIds(did), self = this;
+    return this.d.cards.filter(function (c) { return ids[c.did] && self.isHidden(c); });
   };
   P.forget = function (cids) {
     var self = this;
