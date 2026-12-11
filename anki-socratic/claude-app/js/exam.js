@@ -278,7 +278,7 @@
     body.innerHTML =
       '<section class="osr-card-panel osr-exam-setup">' +
         '<h3>Sit a practice paper</h3>' +
-        '<p class="dim">The tutor writes OCR A Level Biology questions from your cards, with marks in brackets as on the real paper. When you finish or time runs out, it marks each answer against a mark scheme. Your cards’ schedules don’t change.</p>' +
+        '<p class="dim small">The tutor writes OCR A Level Biology questions from your cards, with marks in brackets as on the real paper. When you finish or time runs out, it marks each answer against a mark scheme. Your cards’ schedules don’t change.</p>' +
         '<label class="osr-field"><span>Questions from</span><select data-x="deck"><option value="0">All decks</option>' + decks.map(function (d) {
           var depth = d.name.split("::").length - 1;
           return '<option value="' + d.id + '"' + (d.id === opt.did ? " selected" : "") + ">" + " ".repeat(depth) + esc(d.name.split("::").pop()) + "</option>";
