@@ -12,10 +12,11 @@
   function status() {
     var O = window.OSR, K = window.OSRCore;
     if (!O || !O.col || !O.col.d || !K) return null;
-    var col = O.col, t = K.today(), dueNow = 0, newNow = 0;
+    var col = O.col, t = K.today(), dueNow = 0, newNow = 0, hid = {};
+    try { hid = col.hiddenDeckIds ? col.hiddenDeckIds() : {}; } catch (e) {}
     try {
       // Top-level decks with limits applied, as the deck list shows them.
-      var tree = col.treeCounts(), hid = col.hiddenDeckIds ? col.hiddenDeckIds() : {};
+      var tree = col.treeCounts();
       col.d.decks.forEach(function (dk) {
         if (String(dk.name).indexOf("::") >= 0 || hid[dk.id] || dk.dyn) return;
         var c = tree[dk.id]; if (c) { dueNow += (c.learn || 0) + (c.review || 0); newNow += c.new || 0; }
@@ -24,7 +25,7 @@
     // Review cards due by the end of each of the next 7 days (no limits; an estimate).
     var byDay = [0, 0, 0, 0, 0, 0, 0];
     col.d.cards.forEach(function (c) {
-      if ((c.queue !== 2 && c.queue !== 3) || c.odid) return;
+      if ((c.queue !== 2 && c.queue !== 3) || c.odid || hid[c.did]) return;
       var d = c.due - t;
       for (var k = Math.max(1, d); k <= 7; k++) byDay[k - 1]++;
     });

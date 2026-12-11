@@ -73,24 +73,31 @@
     if (f) setTimeout(function () { f.focus(); }, 20);
     return m.firstElementChild;
   }
-  // Phone bottom sheets: drag the top edge (the handle) down to close.
+  // Phone bottom sheets: drag the top edge (the handle) down to close. A real grab
+  // strip with touch-action:none, so a finger drag isn't taken over by scrolling;
+  // the pointer is captured only once it moves, so taps still reach controls.
   function sheetDrag(m) {
-    var d = m.firstElementChild, y0 = 0, t0 = 0, dy = 0, on = false;
-    d.addEventListener("pointerdown", function (e) {
-      if (m.classList.contains("osr-center") || W.innerWidth > 700 || e.button > 0) return;
-      if (e.clientY - d.getBoundingClientRect().top > 28 || reduced()) return;
-      on = true; y0 = e.clientY; t0 = e.timeStamp; dy = 0; d.style.transition = "none";
-      try { d.setPointerCapture(e.pointerId); } catch (x) {}
+    var d = m.firstElementChild, y0 = 0, t0 = 0, dy = 0, on = false, cap = false;
+    var g = el('<div class="osr-grab" aria-hidden="true"></div>');
+    d.insertBefore(g, d.firstChild);
+    g.addEventListener("pointerdown", function (e) {
+      if (m.classList.contains("osr-center") || W.innerWidth > 700 || e.button > 0 || reduced()) return;
+      on = true; cap = false; y0 = e.clientY; t0 = e.timeStamp; dy = 0;
     });
-    d.addEventListener("pointermove", function (e) {
-      if (!on) return; dy = Math.max(0, e.clientY - y0); d.style.transform = "translateY(" + dy + "px)";
+    g.addEventListener("pointermove", function (e) {
+      if (!on) return;
+      dy = Math.max(0, e.clientY - y0);
+      if (!cap && dy > 4) { cap = true; d.style.transition = "none"; try { g.setPointerCapture(e.pointerId); } catch (x) {} }
+      if (cap) d.style.transform = "translateY(" + dy + "px)";
     });
     function end(e) {
-      if (!on) return; on = false; d.style.transition = "";
+      if (!on) return; on = false;
+      if (!cap) return;
+      d.style.transition = "";
       if (dy > 90 || (dy > 30 && dy / Math.max(1, e.timeStamp - t0) > 0.5)) { d.style.transform = "translateY(100%)"; closeModal(); }
       else d.style.transform = "";
     }
-    d.addEventListener("pointerup", end); d.addEventListener("pointercancel", end);
+    g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
   }
   // Numbers count up from zero when a stats or results screen opens.
   function countUp(root, sel) {
