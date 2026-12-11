@@ -30,7 +30,7 @@ await esbuild.build({
   entryPoints: [path.join(HERE, "src/sync_adapters.js")],
   outfile: adaptersBundle, bundle: true, format: "esm", platform: "browser", target: ["es2020"], logLevel: "error",
 });
-const { OSRAnkiConnect, OSRAnkiMCP, unsentNote, fitFields, quotaError } = await import(pathToFileURL(adaptersBundle).href);
+const { OSRAnkiConnect, OSRAnkiMCP, unsentNote, fitFields, quotaError, ankiOfflineError } = await import(pathToFileURL(adaptersBundle).href);
 
 // ---- a small AnkiConnect ----
 function mockAnki() {
@@ -409,6 +409,31 @@ async function main() {
       const r4 = await OSRAnkiMCP.pushAndSync(m.app, mcp, "AnkiMCP", { ankiweb: false });
       check(calls[0].indexOf("find_notes:") === 0 && /edited:\d+ OR rated:\d+/.test(calls[0]) && !calls.some((c) => c.indexOf("list_decks") === 0), "after that, a sync asks only for what changed (" + calls.join(", ") + ")");
       check(m.col.note[3].f[1] === "edited" && m.col.card[30].ivl === 7 && m.col.card[30].type === 2, "changed notes and their cards' schedules come in (" + r4.calls + " calls)");
+    }
+    // Anki not linked to AnkiMCP (the add-on's tunnel is down)
+    {
+      const offline = "AnkiMCP: Your Anki addon/CLI is not connected. Start it, then refresh the tools list in your MCP client.";
+      check(ankiOfflineError(new Error(offline)).code === "anki-offline", "AnkiMCP's \"addon not connected\" reply is recognised");
+      check(!ankiOfflineError(new Error("Deck not found")), "other errors aren't taken for it");
+      let n = 0;
+      const thrower = { async callTool() { n++; throw new Error(offline); } };
+      let err = null;
+      try { await OSRAnkiMCP.detect(thrower, null); } catch (e) { err = e; }
+      check(err && err.code === "anki-offline" && n === 1, "finding AnkiMCP stops at the first \"not connected\" instead of trying every server name (" + n + " calls)");
+      n = 0;
+      const replier = { async callTool() { n++; return { error: offline, needsLogin: false }; } };
+      err = null;
+      try { await OSRAnkiMCP.detect(replier, null); } catch (e) { err = e; }
+      check(err && err.code === "anki-offline" && /Tools \u203a AnkiMCP Server Settings/.test(err.message) && n === 1, "the same when the bridge answers with an error body, and the message says how to reconnect");
+      n = 0; err = null;
+      try { await OSRAnkiMCP.detect({ async callTool() { n++; throw new Error("AnkiMCP sign-in expired. Tap Connect AnkiMCP to sign in again."); } }, null); } catch (e) { err = e; }
+      check(err && err.code === "signin" && /Connect AnkiMCP/.test(err.message) && n === 1, "an expired bridge sign-in stops at once and says to reconnect");
+      const col = new OSRCore.Col(); col.d.settings = {};
+      const app = { col, changed() {}, mediaData: async () => null }; app.sync = new OSRSync(app);
+      col.addNote("basic", ["Q", "A"], col.deckId("D", true));
+      n = 0; err = null;
+      try { await OSRAnkiMCP.pushAndSync(app, thrower, "AnkiMCP", { ankiweb: false }); } catch (e) { err = e; }
+      check(err && err.code === "anki-offline" && n === 1 && app.sync.changes().notesNew.length === 1, "a sync stops on it after one call and keeps the note waiting (" + n + " calls)");
     }
     const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
     check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");

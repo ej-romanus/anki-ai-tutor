@@ -122,6 +122,29 @@ export function quotaError(err) {
   };
 }
 
+// AnkiMCP answering that Anki itself isn't linked to it (the add-on's cloud
+// tunnel is down, e.g. Anki closed, the Mac asleep or the add-on's sign-in
+// lapsed): its own error, so sync says what to do instead of guessing.
+export function ankiOfflineError(err) {
+  const msg = String((err && (err.message || err.text || err.error)) || err || "");
+  if (!/addon\/CLI is not connected|anki (?:add-?on )?is not connected|anki not connected|tunnel (?:is )?(?:not connected|disconnected|offline)/i.test(msg)) return null;
+  return {
+    code: "anki-offline",
+    message: "Anki isn't connected to AnkiMCP right now, so sync can't reach your cards. On the computer that runs Anki, open Anki, " +
+      "go to Tools \u203a AnkiMCP Server Settings and press Connect, then sync again. Your changes stay here until then.",
+  };
+}
+
+// An AnkiMCP error that ends the sync where it is: trying again, another
+// server name or another route would only spend more of the call quota.
+function stopError(err) {
+  if (err && (err.code === "quota" || err.code === "anki-offline" || err.code === "signin")) return err;
+  const msg = String((err && (err.message || err.text || err.error)) || err || "");
+  // The bridge's own AnkiMCP sign-in is missing or lapsed: its message already says what to tap.
+  if (/AnkiMCP sign-in expired|AnkiMCP isn't connected yet/i.test(msg)) return { code: "signin", message: msg };
+  return quotaError(err) || ankiOfflineError(err);
+}
+
 // Runs fn over items, at most n at a time; results keep the items' order.
 async function pool(items, n, fn) {
   const out = new Array(items.length);
@@ -834,7 +857,7 @@ export const OSRAnkiMCP = {
     try {
       res = await mcp.callTool(serverName, toolName, args || {});
     } catch (err) {
-      throw quotaError(err) || err;
+      throw stopError(err) || err;
     }
     const isErr = !!(res && res.isError);
     let payload = res && (res.payload || res.structuredContent || res);
@@ -848,7 +871,7 @@ export const OSRAnkiMCP = {
     }
     if (isErr || (payload && (payload.isError || payload.error))) {
       const e = new Error(String((payload && (payload.error || payload.text || payload.message)) || "AnkiMCP tool error (" + toolName + ")"));
-      throw quotaError(e) || e;
+      throw stopError(e) || e;
     }
     return payload;
   },
@@ -908,7 +931,7 @@ export const OSRAnkiMCP = {
     // Decks
     progress("Reading your decks from Anki…");
     const dres = await this.call(mcp, serverName, "list_decks", { include_stats: true }).catch((e) => {
-      if (e && (e.code === "quota" || e.code === "budget")) throw e;
+      if (e && (e.code === "quota" || e.code === "budget" || e.code === "anki-offline")) throw e;
       return this.call(mcp, serverName, "list_decks", {});
     });
     const ankiDecks = ((dres && dres.decks) || []).filter((d) => d && d.name && !d.is_filtered);
@@ -941,8 +964,8 @@ export const OSRAnkiMCP = {
       try {
         const [flds, tres, sres] = await Promise.all([
           this.call(mcp, serverName, "model_field_names", { model_name: name }).then(fieldNamesFrom),
-          this.call(mcp, serverName, "model_templates", { model_name: name }).catch((e) => { if (e && (e.code === "quota" || e.code === "budget")) throw e; return null; }),
-          this.call(mcp, serverName, "model_styling", { model_name: name }).catch((e) => { if (e && (e.code === "quota" || e.code === "budget")) throw e; return null; }),
+          this.call(mcp, serverName, "model_templates", { model_name: name }).catch((e) => { if (e && (e.code === "quota" || e.code === "budget" || e.code === "anki-offline")) throw e; return null; }),
+          this.call(mcp, serverName, "model_styling", { model_name: name }).catch((e) => { if (e && (e.code === "quota" || e.code === "budget" || e.code === "anki-offline")) throw e; return null; }),
         ]);
         const tobj = (tres && tres.templates) || {};
         const tmpls = Object.keys(tobj).map((t) => ({ name: t, q: tobj[t].Front || "", a: tobj[t].Back || "" }));
@@ -958,7 +981,7 @@ export const OSRAnkiMCP = {
           fieldOrds: fields.map((_, i) => i),
           tmplOrds: tmpls.map((_, i) => i),
         };
-      } catch (e) { if (e && (e.code === "quota" || e.code === "budget")) throw e; }
+      } catch (e) { if (e && (e.code === "quota" || e.code === "budget" || e.code === "anki-offline")) throw e; }
       return (modelDone[name] = key);
     };
 
@@ -1051,7 +1074,7 @@ export const OSRAnkiMCP = {
         for (let offset = 0; ; offset += 1000) {
           let r;
           try { r = await this.call(mcp, serverName, "cards_stats", { deck: d.name, limit: 1000, offset }); }
-          catch (err) { if (err && (err.code === "quota" || err.code === "budget")) throw err; break; }
+          catch (err) { if (err && (err.code === "quota" || err.code === "budget" || err.code === "anki-offline")) throw err; break; }
           out.push(...((r && r.cards) || []));
           if (!(r && r.hasMore)) break;
         }
@@ -1153,7 +1176,7 @@ export const OSRAnkiMCP = {
       if (left-- <= 0) break;
       let pc;
       try { pc = await this.call(mcp, serverName, "present_card", { card_id: cc.cid }); }
-      catch (err) { if (err && (err.code === "quota" || err.code === "budget")) throw err; continue; }
+      catch (err) { if (err && (err.code === "quota" || err.code === "budget" || err.code === "anki-offline")) throw err; continue; }
       const card = (pc && (pc.card || pc)) || {};
       const deckObj = card.deck_name ? col.deckByName[String(card.deck_name).toLowerCase()] : null;
       const ivl = Number(card.interval || 0);
@@ -1187,7 +1210,7 @@ export const OSRAnkiMCP = {
         if (decks != null) return { server, decks };
       } catch (err) {
         const code = err && err.code;
-        if (code === "cancelled" || code === "quota") throw err;
+        if (code === "cancelled" || code === "quota" || code === "anki-offline" || code === "signin") throw err;
       }
     }
     return null;
@@ -1222,7 +1245,7 @@ export const OSRAnkiMCP = {
         let names = null;
         try {
           names = fieldNamesFrom(await this.callFirst(mcp, serverName, "model_field_names", [{ model_name: modelName }, { model: modelName }, { modelName }]));
-        } catch (e) { if (e && (e.code === "quota" || e.code === "budget")) throw e; }
+        } catch (e) { if (e && (e.code === "quota" || e.code === "budget" || e.code === "anki-offline")) throw e; }
         ankiFieldCache[modelName] = names;
       }
       return ankiFieldCache[modelName];
@@ -1444,7 +1467,7 @@ export function installSyncAdapters() {
             }
             self.backend = "ankimcp";
             self.state = "unreachable";
-            self.note = "AnkiMCP connector not found. Make sure Anki is open with the AnkiMCP tunnel connected and added in Claude Plugins.";
+            self.note = "AnkiMCP didn't answer. Make sure Anki is open with AnkiMCP connected (Tools \u203a AnkiMCP Server Settings \u203a Connect), then sync again.";
             self.app.changed();
             return false;
           },
