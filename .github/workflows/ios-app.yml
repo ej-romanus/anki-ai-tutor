@@ -1,0 +1,38 @@
+# Builds the Socrates iPad / iPhone app as an UNSIGNED .ipa (artifact "Socrates-ipa").
+# Sign and install it with your own Apple ID using Sideloadly or AltStore
+# (see ios-app/README.md). Runs when ios-app/ or the study recorder changes, or by hand.
+name: iOS app
+on:
+  push:
+    paths: ["ios-app/**", "mac-app/StudyRecorder.js", ".github/workflows/ios-app.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: ios-app
+        run: xcodegen
+      - name: Build (unsigned)
+        working-directory: ios-app
+        run: |
+          xcodebuild -project Socrates.xcodeproj -scheme Socrates -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          test -d build/Build/Products/Release-iphoneos/Socrates.app
+      - name: Package .ipa
+        working-directory: ios-app
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Socrates.app Payload/
+          zip -qry Socrates-unsigned.ipa Payload
+          ls -la Socrates-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Socrates-ipa
+          path: ios-app/Socrates-unsigned.ipa
+          retention-days: 30

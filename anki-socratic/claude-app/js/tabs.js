@@ -68,10 +68,41 @@
     var m = el('<div class="osr-modal" role="dialog" aria-modal="true"><div class="osr-dialog' + (opts.wide ? " wide" : "") + '">' + html + "</div></div>");
     D.body.appendChild(m);
     m.addEventListener("mousedown", function (e) { if (e.target === m) closeModal(); });
+    sheetDrag(m);
     var f = m.querySelector("[autofocus], input, select, textarea, button.primary");
     if (f) setTimeout(function () { f.focus(); }, 20);
     return m.firstElementChild;
   }
+  // Phone bottom sheets: drag the top edge (the handle) down to close.
+  function sheetDrag(m) {
+    var d = m.firstElementChild, y0 = 0, t0 = 0, dy = 0, on = false;
+    d.addEventListener("pointerdown", function (e) {
+      if (m.classList.contains("osr-center") || W.innerWidth > 700 || e.button > 0) return;
+      if (e.clientY - d.getBoundingClientRect().top > 28 || reduced()) return;
+      on = true; y0 = e.clientY; t0 = e.timeStamp; dy = 0; d.style.transition = "none";
+      try { d.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    d.addEventListener("pointermove", function (e) {
+      if (!on) return; dy = Math.max(0, e.clientY - y0); d.style.transform = "translateY(" + dy + "px)";
+    });
+    function end(e) {
+      if (!on) return; on = false; d.style.transition = "";
+      if (dy > 90 || (dy > 30 && dy / Math.max(1, e.timeStamp - t0) > 0.5)) { d.style.transform = "translateY(100%)"; closeModal(); }
+      else d.style.transform = "";
+    }
+    d.addEventListener("pointerup", end); d.addEventListener("pointercancel", end);
+  }
+  // Numbers count up from zero when a stats or results screen opens.
+  function countUp(root, sel) {
+    if (reduced()) return;
+    $$(sel || ".osr-tile b", root).forEach(function (b) {
+      var m = /^(\d[\d,]*)(\D.*)?$/.exec(b.textContent.trim()); if (!m) return;
+      var n = +m[1].replace(/,/g, ""), rest = m[2] || ""; if (n < 2) return;
+      var t0 = performance.now();
+      (function step(t) { var k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3); b.textContent = Math.round(n * e).toLocaleString() + rest; if (k < 1) requestAnimationFrame(step); })(t0);
+    });
+  }
+  T.countUp = countUp;
   // Closing eases out; the old dialog stops counting as open at once.
   function closeModal() {
     $$(".osr-modal").forEach(function (m) {
@@ -260,7 +291,7 @@
   T.habit = function () { return habit(col()); };
   function ring(pct, size) {
     var r = 15.5, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
-    return '<svg class="osr-ring" viewBox="0 0 36 36" width="' + size + '" height="' + size + '" aria-hidden="true"><circle cx="18" cy="18" r="' + r + '" class="bg"/><circle cx="18" cy="18" r="' + r + '" class="fg" stroke-dasharray="' + (c * p).toFixed(2) + " " + c.toFixed(2) + '" transform="rotate(-90 18 18)"/></svg>';
+    return '<svg class="osr-ring" viewBox="0 0 36 36" width="' + size + '" height="' + size + '" aria-hidden="true"><circle cx="18" cy="18" r="' + r + '" class="bg"/><circle cx="18" cy="18" r="' + r + '" class="fg"' + (p > 0 ? "" : ' stroke-opacity="0"') + ' stroke-dasharray="' + (c * p).toFixed(2) + " " + c.toFixed(2) + '" transform="rotate(-90 18 18)"/></svg>';
   }
   // The home screen's Today card: goal ring, streak and minutes.
   function todayCard() {
@@ -270,7 +301,7 @@
     var html = '<div class="osr-today-ring">' + ring(pct, 64) + '<b>' + (done ? "✓" : Math.round(Math.min(1, pct) * 100) + "%") + '</b></div><div class="osr-today-txt">' +
       '<div class="osr-today-h">' + (done ? "Daily goal reached" : h.today ? (h.goal - h.today) + " reviews to today's goal" : "Today's goal: " + h.goal + " reviews") + "</div>" +
       '<div class="osr-today-s"><span><b>' + h.cur + "</b> day streak" + (h.atRisk ? " · study today to keep it" : "") + '</span><span>Best <b>' + h.best + '</b></span><span><b>' + h.mins + "</b> min today</span></div></div>";
-    if (!card) { card = el('<section class="osr-todaycard" aria-label="Today"></section>'); var t = $("#decktree", home); home.insertBefore(card, t || home.firstChild); }
+    if (!card) { card = el('<section class="osr-todaycard" aria-label="Today"></section>'); var t = $(".ad-list--home", home) || $("#decktree", home); (t ? t.parentNode : home).insertBefore(card, t || home.firstChild); }
     var was = card.dataset.v; card.innerHTML = html; card.dataset.v = h.today + "/" + h.goal;
     var fg = $(".osr-ring .fg", card);
     if (fg && was !== card.dataset.v && fg.animate) fx(fg, [{ strokeDasharray: "0 100" }, { strokeDasharray: fg.getAttribute("stroke-dasharray") }], 700);
@@ -804,6 +835,7 @@
       '<div class="osr-choices">' +
       ['<label><input type="radio" name="cs" value="new" checked> Increase today\'s new card limit by</label>',
        '<label><input type="radio" name="cs" value="rev"> Increase today\'s review limit by</label>',
+       (O.mistakes ? '<label><input type="radio" name="cs" value="mistakes"> Fix my mistakes from the last … days, with the tutor aiming at what went wrong</label>' : ""),
        '<label><input type="radio" name="cs" value="forgot"> Review cards forgotten in the last … days</label>',
        '<label><input type="radio" name="cs" value="ahead"> Review ahead by … days</label>',
        '<label><input type="radio" name="cs" value="random"> Study a random selection of … cards</label>',
@@ -813,7 +845,7 @@
       '<p class="dim small">Extra sessions schedule cards normally; nothing is moved out of the deck.</p>' +
       '<div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Study</button></div>');
     var n = $('[data-x="n"]', d);
-    $$('input[name="cs"]', d).forEach(function (r) { r.onchange = function () { $('[data-x="tagf"]', d).hidden = r.value !== "tag" || !r.checked; n.parentNode.hidden = r.value === "tag"; }; });
+    $$('input[name="cs"]', d).forEach(function (r) { r.onchange = function () { $('[data-x="tagf"]', d).hidden = r.value !== "tag" || !r.checked; n.parentNode.hidden = r.value === "tag"; if (r.checked && r.value === "mistakes" && +n.value === 10) n.value = 30; }; });
     $('[data-x="no"]', d).onclick = closeModal;
     $('[data-x="go"]', d).onclick = function () {
       var kind = $('input[name="cs"]:checked', d).value, v = Math.max(1, Math.min(9999, +n.value || 10)), t = K.today();
@@ -824,6 +856,7 @@
         dk.dirtyLocal = 1; c.touch(); save(); closeModal(); O.study(did); return;
       }
       var now = Date.now();
+      if (kind === "mistakes") { closeModal(); O.mistakesSession(did, { days: v }); return; }
       if (kind === "forgot") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && c.d.revlog.some(function (r) { return r.cid === x.id && r.ease === 1 && now - r.id < v * 864e5; }); });
       else if (kind === "ahead") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue === 2 && x.due > t && x.due <= t + v; }).sort(function (a, b) { return a.due - b.due; });
       else if (kind === "random") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0; }).sort(function () { return Math.random() - 0.5; }).slice(0, v);
@@ -1535,7 +1568,7 @@
   T.preview = preview;
   function editor(body) {
     var ed = $('[data-x="ed"]', body), C = col(), c = br.active && C.card[br.active];
-    if (!c) { ed.innerHTML = '<p class="dim osr-pad">Choose a card to edit it. Double-click to preview.</p>'; return; }
+    if (!c) { ed.innerHTML = '<p class="dim osr-pad"><span class="osr-touch-only">Tap a card to edit it.</span><span class="osr-kbd-hint">Choose a card to edit it. Double-click to preview.</span></p>'; return; }
     var n = C.note[c.nid], m = C.d.models[n.mid];
     ed.innerHTML = '<div class="osr-ed-head"><b>' + esc(m.name) + '</b><span class="dim small">' + esc((C.deck[c.did] || {}).name) + '</span><button type="button" class="osr-link" data-x="pvw">Preview</button><button type="button" class="osr-link" data-x="info">Card info</button></div>' +
       (m.io && T.ioEditor ? '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="io">Edit occlusions…</button></div>' : "") +
@@ -1668,7 +1701,7 @@
     // The first panels show at once; the charts follow once the screen has
     // slid in, so a big collection doesn't hold up the animation.
     body.innerHTML = '<div class="osr-stats">' + html + "</div>";
-    wireCharts(body);
+    wireCharts(body); countUp(body);
     var token = T.statsToken = (T.statsToken || 0) + 1;
     setTimeout(function () {
       if (token !== T.statsToken || !body.isConnected) return;
@@ -1871,7 +1904,7 @@
     return bars(counts.map(function (v, i) { return { v: v, label: labels[i] }; }), color, [labels[0], "", labels[labels.length - 1]]);
   }
   function svgWrap(Wd, H, marks, axis, rows, heads) {
-    return '<div class="osr-plot"><svg viewBox="0 0 ' + Wd + " " + H + '" preserveAspectRatio="none" role="img"><line class="base" x1="0" x2="' + Wd + '" y1="' + (H - 0.5) + '" y2="' + (H - 0.5) + '"/>' + marks + '</svg><div class="osr-axis">' + (axis || []).map(function (a) { return "<span>" + esc(a) + "</span>"; }).join("") + '</div><div class="osr-tip" hidden></div></div>' +
+    return '<div class="osr-plot' + (/<rect (?!class="hit")|<path /.test(marks) ? "" : " is-empty") + '"><svg viewBox="0 0 ' + Wd + " " + H + '" preserveAspectRatio="none" role="img"><line class="base" x1="0" x2="' + Wd + '" y1="' + (H - 0.5) + '" y2="' + (H - 0.5) + '"/>' + marks + '</svg><div class="osr-axis">' + (axis || []).map(function (a) { return "<span>" + esc(a) + "</span>"; }).join("") + '</div><div class="osr-tip" hidden></div></div>' +
       '<table class="osr-table compact osr-datatable" hidden><thead><tr><th>' + esc(heads[0]) + "</th><th>" + esc(heads[1]) + "</th></tr></thead><tbody>" + rows.map(function (r) { return "<tr><td>" + esc(r[0]) + '</td><td class="num">' + esc(String(r[1])) + "</td></tr>"; }).join("") + "</tbody></table>";
   }
   function wireCharts(root) {
@@ -2021,7 +2054,7 @@
       '<label class="osr-field' + (named ? "" : " off") + '" data-x="effortf"><span>Thinking effort</span><select data-x="effort">' + ["low", "medium", "high"].map(function (e) { return '<option value="' + e + '"' + (s.effort === e ? " selected" : "") + ">" + e.charAt(0).toUpperCase() + e.slice(1) + "</option>"; }).join("") + "</select></label>" +
       '<p class="dim small" data-x="applied">' + (O.lastModel ? "Last answer came from " + esc(O.lastModel) + "." : "") + "</p>" +
       '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and Claude's own knowledge</option></select></label>" +
-      '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card (otherwise press T)</label></section>" +
+      '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card<span class='osr-kbd-hint'> (otherwise press T)</span></label></section>" +
       voiceSettings(s) +
 
       '<section class="osr-card-panel"><h3>Studying</h3>' +
@@ -2106,7 +2139,8 @@
   T._ = { copyText: copyText, saveFile: saveFile, $: $, $$: $$, el: el, plural: plural, fmtDate: fmtDate, dueText: dueText, ivlText: ivlText, deckOptions: deckOptions, save: save,
     modal: modal, closeModal: closeModal, ask: ask, menu: menu, closeMenu: closeMenu, download: download, TABS: TABS, TITLES: TITLES,
     editorToolbar: editorToolbar, wireEditor: wireEditor, fieldsHtml: fieldsHtml, readFields: readFields, sanitize: sanitize,
-    cardInfo: cardInfo, setDueDialog: setDueDialog, br: br, addState: addState, run: run, typing: typing };
+    cardInfo: cardInfo, setDueDialog: setDueDialog, br: br, addState: addState, run: run, typing: typing,
+    charts: { bars: bars, chartBox: chartBox, wireCharts: wireCharts, legend: legend, tile: tile, ring: ring, habit: habit, isDark: isDark, reduced: reduced } };
   T.refreshSettings = function () {
     var box = $('main.osr-tab [data-x="sync"]'); if (!box) return;
     var sy = O.sync, C = col(), s = O.settings();
