@@ -815,6 +815,7 @@
       '<div class="osr-choices">' +
       ['<label><input type="radio" name="cs" value="new" checked> Increase today\'s new card limit by</label>',
        '<label><input type="radio" name="cs" value="rev"> Increase today\'s review limit by</label>',
+       (O.mistakes ? '<label><input type="radio" name="cs" value="mistakes"> Fix my mistakes from the last … days, with the tutor aiming at what went wrong</label>' : ""),
        '<label><input type="radio" name="cs" value="forgot"> Review cards forgotten in the last … days</label>',
        '<label><input type="radio" name="cs" value="ahead"> Review ahead by … days</label>',
        '<label><input type="radio" name="cs" value="random"> Study a random selection of … cards</label>',
@@ -824,7 +825,7 @@
       '<p class="dim small">Extra sessions schedule cards normally; nothing is moved out of the deck.</p>' +
       '<div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Study</button></div>');
     var n = $('[data-x="n"]', d);
-    $$('input[name="cs"]', d).forEach(function (r) { r.onchange = function () { $('[data-x="tagf"]', d).hidden = r.value !== "tag" || !r.checked; n.parentNode.hidden = r.value === "tag"; }; });
+    $$('input[name="cs"]', d).forEach(function (r) { r.onchange = function () { $('[data-x="tagf"]', d).hidden = r.value !== "tag" || !r.checked; n.parentNode.hidden = r.value === "tag"; if (r.checked && r.value === "mistakes" && +n.value === 10) n.value = 30; }; });
     $('[data-x="no"]', d).onclick = closeModal;
     $('[data-x="go"]', d).onclick = function () {
       var kind = $('input[name="cs"]:checked', d).value, v = Math.max(1, Math.min(9999, +n.value || 10)), t = K.today();
@@ -835,6 +836,7 @@
         dk.dirtyLocal = 1; c.touch(); save(); closeModal(); O.study(did); return;
       }
       var now = Date.now();
+      if (kind === "mistakes") { closeModal(); O.mistakesSession(did, { days: v }); return; }
       if (kind === "forgot") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && c.d.revlog.some(function (r) { return r.cid === x.id && r.ease === 1 && now - r.id < v * 864e5; }); });
       else if (kind === "ahead") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue === 2 && x.due > t && x.due <= t + v; }).sort(function (a, b) { return a.due - b.due; });
       else if (kind === "random") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0; }).sort(function () { return Math.random() - 0.5; }).slice(0, v);
@@ -2087,7 +2089,8 @@
   T._ = { copyText: copyText, saveFile: saveFile, $: $, $$: $$, el: el, plural: plural, fmtDate: fmtDate, dueText: dueText, ivlText: ivlText, deckOptions: deckOptions, save: save,
     modal: modal, closeModal: closeModal, ask: ask, menu: menu, closeMenu: closeMenu, download: download, TABS: TABS, TITLES: TITLES,
     editorToolbar: editorToolbar, wireEditor: wireEditor, fieldsHtml: fieldsHtml, readFields: readFields, sanitize: sanitize,
-    cardInfo: cardInfo, setDueDialog: setDueDialog, br: br, addState: addState, run: run, typing: typing };
+    cardInfo: cardInfo, setDueDialog: setDueDialog, br: br, addState: addState, run: run, typing: typing,
+    charts: { bars: bars, chartBox: chartBox, wireCharts: wireCharts, legend: legend, tile: tile, ring: ring, habit: habit, isDark: isDark, reduced: reduced } };
   T.refreshSettings = function () {
     var box = $('main.osr-tab [data-x="sync"]'); if (!box) return;
     var sy = O.sync, C = col(), s = O.settings();
