@@ -148,21 +148,22 @@
   function deckTree(col, current) {
     var tc = col.treeCounts(), doneToday = {}, t = K.today();
     col.d.revlog.forEach(function (r) { if (K.dayKey(r.id) === t) { var c = col.card[r.cid]; if (c) doneToday[c.did] = (doneToday[c.did] || 0) + 1; } });
-    var rows = [];
+    var rows = [], hid = col.hiddenDeckIds(), showHid = !!col.d.conf.showHiddenDecks;
     col.decksSorted().forEach(function (dk) {
+      if (hid[dk.id] && !showHid) return;
       var parts = dk.name.split("::"), n = tc[dk.id] || { new: 0, learn: 0, review: 0 };
       var done = 0, sub = col.subtreeIds(dk.id);
       for (var k in sub) done += doneToday[k] || 0;
       if (dk.id === 1 && dk.name === "Default" && col.d.decks.length > 1 && !col.d.cards.some(function (c) { return c.did === 1; })) return;
       rows.push({ did: dk.id, name: parts[parts.length - 1], path: dk.name, depth: parts.length - 1,
-        new: n.new, learn: n.learn, review: n.review, done: done, current: dk.id === current, filtered: !!dk.dyn,
+        new: n.new, learn: n.learn, review: n.review, done: done, current: dk.id === current, filtered: !!dk.dyn, hidden: !!hid[dk.id],
         collapsed: !!(col.d.conf.collapsed || {})[dk.id] && col.children(dk.id).length > 0 });
     });
     return rows;
   }
   function standing(col, c) {
     var byDay = col.reviewsByDay(), t = K.today(), tree = deckTree(col), n = 0, l = 0, r = 0;
-    tree.forEach(function (x) { if (x.depth === 0) { n += x.new; l += x.learn; r += x.review; } });
+    tree.forEach(function (x) { if (x.depth === 0 && !x.hidden) { n += x.new; l += x.learn; r += x.review; } });
     var rt = col.revToday(), total = 0;
     for (var k in byDay) total += byDay[k];
     var hs = c.opts.sidebar.heroStat;
@@ -290,7 +291,8 @@
   function home(col, c, theme) {
     return {
       page: "home", theme: theme, bg: c.image ? "image" : "", style: style(c, theme), css: ASSETS.home.css, js: ASSETS.home.js,
-      globals: { __baDeckIconBase: assetUrl("deck-icons"), __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
+      globals: { __baDeckIconBase: assetUrl("deck-icons"), __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks,
+        __baHiddenDecks: { n: Object.keys(col.d.conf.hiddenDecks || {}).filter(function (k) { return col.d.conf.hiddenDecks[k] && col.deck[k]; }).length, shown: !!col.d.conf.showHiddenDecks } },
       bodyClass: "deckbrowser",
       body: '<center class="ba-home ba-multi"><table id="decktree" cellspacing="0" cellpadding="3"></table>' + practice(col, c) + "</center>"
     };

@@ -303,6 +303,28 @@
       return n.indexOf(pre) === 0 && (all || n.slice(pre.length).indexOf("::") < 0);
     });
   };
+  // Decks hidden from the deck list and from studying their parents (the
+  // app's own setting, kept in the collection's local conf, never sent to
+  // Anki). A hidden deck hides its subdecks too.
+  P.hiddenDeckIds = function () {
+    var set = (this.d.conf && this.d.conf.hiddenDecks) || {}, out = {}, self = this;
+    Object.keys(set).forEach(function (k) { if (set[k] && self.deck[k]) Object.assign(out, self.subtreeIds(+k)); });
+    return out;
+  };
+  P.setDeckHidden = function (did, on) {
+    var c = this.d.conf, h = c.hiddenDecks || (c.hiddenDecks = {}), self = this;
+    if (on) h[did] = 1;
+    else {
+      // unhiding a deck also unhides whatever hid it from above or below
+      var sub = this.subtreeIds(did), dk = this.deck[did];
+      Object.keys(h).forEach(function (k) {
+        var x = self.deck[k];
+        if (sub[k] || (x && dk && dk.name.toLowerCase().indexOf(x.name.toLowerCase() + "::") === 0)) delete h[k];
+      });
+      if (!Object.keys(h).length) c.showHiddenDecks = false;
+    }
+    this.touch();
+  };
   P.subtreeIds = function (did) {
     var ids = {}; ids[did] = 1;
     this.children(did, true).forEach(function (x) { ids[x.id] = 1; });
@@ -766,6 +788,8 @@
     var rd = this.deck[root];
     if (rd && rd.dyn) return this.dynQueue(root);
     var self = this, t = today(), now = nowS(), cf = this.confFor(root), lim = this.limits(root), ids = this.subtreeIds(root);
+    var hid = this.hiddenDeckIds();
+    if (!hid[root]) Object.keys(hid).forEach(function (k) { delete ids[k]; });
     var learn = [], dayLearn = [], rev = [], neu = [];
     var cut = now + 20 * 60;
     this.d.cards.forEach(function (c) {
@@ -888,9 +912,9 @@
       else if (c.queue === 1) { if (c.due < end) r.learn++; }
       else if ((c.queue === 2 || c.queue === 3) && c.due <= t) { if (c.queue === 3) r.learn++; else r.review++; }
     });
-    var sorted = this.decksSorted(), out = {};
+    var sorted = this.decksSorted(), out = {}, hid = this.hiddenDeckIds();
     for (var i = sorted.length - 1; i >= 0; i--) {
-      var dk = sorted[i], r = raw[dk.id], kids = this.children(dk.id, false).filter(function (k) { return !k.dyn; });
+      var dk = sorted[i], r = raw[dk.id], kids = this.children(dk.id, false).filter(function (k) { return !k.dyn && (!hid[k.id] || hid[dk.id]); });
       if (dk.dyn) { var dq = this.dynQueue(dk.id).counts; out[dk.id] = { new: dq.new, learn: dq.learn, review: dq.review, doneNew: 0, doneRev: 0 }; continue; }
       var n = r.new, l = r.learn, v = r.review, dn = r.doneNew, dr = r.doneRev;
       kids.forEach(function (k) { var o = out[k.id]; if (!o) return; n += o.new; l += o.learn; v += o.review; dn += o.doneNew; dr += o.doneRev; });

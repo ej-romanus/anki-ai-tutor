@@ -85,6 +85,17 @@
       // behaviour.
       onStudy: function (did) { bridge('open:' + did); },
     });
+    // Hidden decks: a quiet line under the list to show or hide them again
+    var hd = window.__baHiddenDecks;
+    var old = document.querySelector('.ad-hidden-decks'); if (old) old.remove();
+    if (hd && hd.n && !single) {
+      var line = document.createElement('div');
+      line.className = 'ad-hidden-decks';
+      var label = hd.n + (hd.n === 1 ? ' hidden deck' : ' hidden decks');
+      line.innerHTML = '<button type="button">' + (hd.shown ? 'Stop showing ' + label : 'Show ' + label) + '</button>';
+      line.firstChild.onclick = function () { bridge(hd.shown ? 'ba:hidden-decks:hide' : 'ba:hidden-decks:show'); };
+      container.parentNode.insertBefore(line, container.nextSibling);
+    }
   }
 
   function init() {

@@ -433,3 +433,11 @@
   color: var(--rf-ink-faint);
   text-align: left;
 }
+
+/* Decks hidden with "Hide deck", while "Show hidden decks" is on */
+.ad-list-row[data-deck-hidden="true"] .ad-list-tree, .ad-list-row[data-deck-hidden="true"] .ad-list-new, .ad-list-row[data-deck-hidden="true"] .ad-list-learn, .ad-list-row[data-deck-hidden="true"] .ad-list-due { opacity: .5; }
+.ad-list-hidden-tag { flex: none; margin-left: 8px; padding: 1px 7px; border-radius: 6px; border: 1px solid currentColor; font-size: 11px; line-height: 16px; opacity: .7; }
+.ad-hidden-decks { display: flex; justify-content: center; padding: 10px 0 2px; }
+.ad-hidden-decks button { background: none; border: 0; padding: 6px 10px; border-radius: 8px; color: inherit; opacity: .6; font: inherit; font-size: 13px; cursor: pointer; }
+.ad-hidden-decks button:hover, .ad-hidden-decks button:focus-visible { opacity: 1; background: rgba(127,127,127,.12); }
+.ad-list-row[data-deck-hidden="true"] .ad-list-name { display: inline-flex; align-items: center; min-width: 0; }

@@ -35,6 +35,7 @@
            + '0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5h0a1.6 1.6 0 0 0 1.8-.3l.1-.1a2 '
            + '2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v0a1.6 1.6 0 0 0 1.5 '
            + '1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
+    show:    '<path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8z"/><circle cx="12" cy="12" r="3"/>',
     hidden:  '<path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M2 2l20 20"/>',
     export:  '<path d="M12 16V4"/><path d="M6 10l6-6 6 6"/><path d="M4 20h16"/>',
     rebuild: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
@@ -53,6 +54,8 @@
     { cmd: "options", label: window.onigiriText("Options…"),         icon: "options" },
     { cmd: "addon-actions", label: window.onigiriText("Add-on actions") + "…", icon: "options" },
     { cmd: "hidden",  label: window.onigiriText("Hidden cards…"),     icon: "hidden" },
+    { cmd: "hide-deck", label: window.onigiriText("Hide deck"),      icon: "hidden", shownOnly: true },
+    { cmd: "unhide-deck", label: window.onigiriText("Unhide deck"),  icon: "show", hiddenOnly: true },
     { cmd: "export",  label: window.onigiriText("Export deck…"),     icon: "export" },
     { cmd: "rebuild", label: window.onigiriText("Rebuild"),           icon: "rebuild", filteredOnly: true },
     { cmd: "empty",   label: window.onigiriText("Empty"),             icon: "empty", filteredOnly: true },
@@ -108,14 +111,24 @@
     return false;
   }
 
+  function isHiddenDeck(did) {
+    var decks = window.__baDeckTree || [];
+    for (var i = 0; i < decks.length; i++) {
+      if (String(decks[i].did) === String(did)) return !!decks[i].hidden;
+    }
+    return false;
+  }
+
   function build(did) {
     var menu = document.createElement("div");
     menu.className = "ad-menu";
     menu.setAttribute("role", "menu");
     var html = "";
-    var filtered = isFilteredDeck(did);
+    var filtered = isFilteredDeck(did), deckHidden = isHiddenDeck(did);
     ITEMS.forEach(function (it) {
       if (it.filteredOnly && !filtered) return;
+      if (it.shownOnly && deckHidden) return;
+      if (it.hiddenOnly && !deckHidden) return;
       if (it.sep_before) html += '<div class="ad-menu-sep" role="separator"></div>';
       var cls = "ad-menu-item" + (it.danger ? " ad-menu-danger" : "");
       html += '<button type="button" class="' + cls + '" role="menuitem" '
