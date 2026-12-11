@@ -48,12 +48,19 @@
   T.fx = fx;
 
   var toastTimer;
-  T.toast = function (msg, kind) {
+  // action: { label, fn } adds a button (Undo) to the toast
+  T.toast = function (msg, kind, action) {
     var t = $("#osr-toast");
     if (!t) { t = el('<div id="osr-toast" class="osr-toast" role="status" aria-live="polite"></div>'); D.body.appendChild(t); }
     t.textContent = msg; t.dataset.kind = kind || ""; t.classList.add("on");
+    t.classList.toggle("has-act", !!action);
+    if (action) {
+      var b = el('<button type="button" class="osr-toast-act"></button>'); b.textContent = action.label;
+      b.onclick = function () { clearTimeout(toastTimer); t.classList.remove("on", "has-act"); action.fn(); };
+      t.appendChild(b);
+    }
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove("on"); }, kind === "progress" ? 15000 : 4200);
+    toastTimer = setTimeout(function () { t.classList.remove("on", "has-act"); }, kind === "progress" ? 15000 : action ? 6000 : 4200);
   };
   function modal(html, opts) {
     opts = opts || {};
@@ -377,7 +384,7 @@
       if (k === "7") { audioSeek(5); e.preventDefault(); return; }
       if (k === "o") { deckOptionsHere(); e.preventDefault(); return; }
       var acts = { e: function () { W.__baEnterEdit && W.__baEnterEdit(); }, m: function () { T.moreMenu(); }, t: function () { T.toggleTutor(); },
-        z: O.undo, "-": buryCard, "=": buryNote, "@": suspendCard, "!": suspendNote, "*": markNote, i: cardInfo, u: O.undo, r: replay };
+        z: O.undo, h: buryCard, H: suspendCard, "-": buryCard, "=": buryNote, "@": suspendCard, "!": suspendNote, "*": markNote, i: cardInfo, u: O.undo, r: replay };
       if (acts[k.toLowerCase()] || acts[k]) { (acts[k] || acts[k.toLowerCase()])(); e.preventDefault(); }
       return;
     }
@@ -392,10 +399,27 @@
   // ------------------------------------------------------------ reviewer
   function rc() { return O.review && O.review.card; }
   function next(msg) { save(); if (msg) T.toast(msg); O.review.state = "question"; O.showQuestion(); }
-  function buryCard() { var c = rc(); if (!c) return; col().bury([c.id]); next("Card buried until tomorrow."); }
-  function buryNote() { var c = rc(); if (!c) return; col().bury(col().cardsOf[c.nid].map(function (x) { return x.id; })); next("Note buried until tomorrow."); }
-  function suspendCard() { var c = rc(); if (!c) return; col().suspend([c.id], true); next("Card suspended."); }
-  function suspendNote() { var c = rc(); if (!c) return; col().suspend(col().cardsOf[c.nid].map(function (x) { return x.id; }), true); next("Note suspended."); }
+  // Bury = hide until tomorrow, suspend = hide until unhidden; both undoable.
+  function hide(mode, note) { if (rc() && O.hideCard) O.hideCard(mode, note); }
+  function buryCard() { hide("today", false); }
+  function buryNote() { hide("today", true); }
+  function suspendCard() { hide("always", false); }
+  function suspendNote() { hide("always", true); }
+  T.hideMenu = function (anchor) {
+    var c = rc(); if (!c) return;
+    if ($(".osr-menu.osr-hide-menu:not(.closing)")) { closeMenu(); return; }
+    var sibs = (col().cardsOf[c.nid] || []).length;
+    menu(anchor || $(".ba-rv-hide") || D.body, [
+      { label: "Hide until tomorrow", key: keyLabel("H"), fn: buryCard },
+      { label: "Hide until I unhide it", key: keyLabel("Shift+H"), fn: suspendCard }
+    ].concat(sibs > 1 ? ["-",
+      { label: "Hide this note’s " + sibs + " cards until tomorrow", fn: buryNote },
+      { label: "Hide this note’s " + sibs + " cards until I unhide them", fn: suspendNote }
+    ] : []).concat(["-",
+      { label: "Show hidden cards in this deck", fn: function () { var r = O.review; if (r && O.deckAction) O.deckAction("hidden", r.did != null && col().deck[r.did] ? r.did : c.odid || c.did); } }
+    ]));
+    var m = $(".osr-menu:not(.closing)"); if (m) { m.classList.add("osr-hide-menu"); m.setAttribute("aria-label", "Hide card"); }
+  };
   function flagCard(n) {
     var c = rc(); if (!c) return;
     col().flag([c.id], c.flags === n ? 0 : n); save();
@@ -508,8 +532,8 @@
       '<button type="button" class="om-tile" data-a="options">' + ic("sliders") + "<span>Options</span>" + kb("O") + "</button>" +
       '<button type="button" class="om-tile" data-a="info">' + ic("info") + "<span>Card Info</span>" + kb("I") + "</button></div>" +
       '<section class="om-box om-list">' +
-      '<div class="om-row">' + ic("bury") + '<span class="om-lbl">Bury</span><span class="om-pair"><button type="button" data-a="buryCard">Card ' + kb("-") + '</button><button type="button" data-a="buryNote">Note ' + kb("=") + "</button></span></div>" +
-      '<div class="om-row">' + ic("pause") + '<span class="om-lbl">Suspend</span><span class="om-pair"><button type="button" data-a="suspendCard">Card ' + kb("@") + '</button><button type="button" data-a="suspendNote">Note ' + kb("!") + "</button></span></div>" +
+      '<div class="om-row">' + ic("bury") + '<span class="om-lbl" title="Hide until tomorrow">Bury</span><span class="om-pair"><button type="button" data-a="buryCard">Card ' + kb("-") + '</button><button type="button" data-a="buryNote">Note ' + kb("=") + "</button></span></div>" +
+      '<div class="om-row">' + ic("pause") + '<span class="om-lbl" title="Hide until you unhide it">Suspend</span><span class="om-pair"><button type="button" data-a="suspendCard">Card ' + kb("@") + '</button><button type="button" data-a="suspendNote">Note ' + kb("!") + "</button></span></div>" +
       '<hr><button type="button" class="om-item" data-a="due">' + ic("cal") + '<span class="om-lbl">Set Due Date</span>' + kb("Ctrl+Shift+D") + "</button>" +
       '<button type="button" class="om-item" data-a="reset">' + ic("reset") + '<span class="om-lbl">Reset Card</span>' + kb("Ctrl+Alt+N") + "</button>" +
       '<button type="button" class="om-item" data-a="copy">' + ic("copy") + '<span class="om-lbl">Create Copy</span>' + kb("Ctrl+Alt+E") + "</button>" +
@@ -1258,7 +1282,7 @@
     side.innerHTML =
       (saved.length ? "<h4>Saved searches</h4>" + saved.map(function (x, i) { return '<div class="osr-bside-row">' + item(esc(x.name), x.q) + '<button type="button" class="osr-bside-x" data-unsave="' + i + '" aria-label="Forget this search">&times;</button></div>'; }).join("") : "") +
       "<h4>Today</h4>" + item("Due today", "prop:due=0") + item("Added today", "added:1") + item("Edited today", "edited:1") + item("Studied today", "rated:1") + item("Again today", "rated:1:1") + item("Overdue", "prop:due<0") +
-      "<h4>Card state</h4>" + item("New", "is:new") + item("Learning", "is:learn") + item("Review", "is:review") + item("Suspended", "is:suspended") + item("Buried", "is:buried") + item("Marked", "tag:marked") + item("Leeches", "tag:leech") +
+      "<h4>Card state</h4>" + item("New", "is:new") + item("Learning", "is:learn") + item("Review", "is:review") + item("Hidden", "is:suspended OR is:buried") + item("Suspended", "is:suspended") + item("Buried", "is:buried") + item("Marked", "tag:marked") + item("Leeches", "tag:leech") +
       "<h4>Flags</h4>" + FLAGS.map(function (f) { return item('<i class="osr-flagdot" style="background:' + f[2] + '"></i>' + f[1], "flag:" + f[0]); }).join("") + item("No flag", "flag:0") +
       "<h4>Decks</h4>" + item("Whole collection", "") + C.decksSorted().map(function (d) { var dp = d.name.split("::").length - 1; return item((d.dyn ? "&#9881; " : "") + esc(d.name.split("::").pop()), quoteTerm("deck", d.name), ' style="padding-left:' + (10 + dp * 12) + 'px"'); }).join("") +
       "<h4>Note types</h4>" + C.models().map(function (x) { return item(esc(x.m.name), quoteTerm("note", x.m.name)); }).join("") +
@@ -1399,15 +1423,20 @@
     if (!O.settings().browseNotes) return ids;
     var out = []; selNotes(ids).forEach(function (n) { (col().cardsOf[n] || []).forEach(function (c) { out.push(c.id); }); }); return out;
   }
+  // All selected hidden: unhide them all. Otherwise hide (suspend) them.
+  function toggleHidden(C, ids, done) {
+    if (ids.every(function (i) { return C.isHidden(C.card[i]); })) { var n = C.unhide(ids); done(n === 1 ? "Card unhidden." : n + " cards unhidden."); }
+    else { C.suspend(ids, true); done(ids.length === 1 ? "Card hidden until you unhide it." : ids.length + " cards hidden until you unhide them."); }
+  }
   function bulk(body) {
     var rowIds = selected(), b = $('[data-x="bulk"]', body), C = col();
     var ids = selCards(rowIds);
     b.innerHTML = '<button type="button" class="osr-btn icon osr-bside-tog" data-b="side" title="Filters" aria-label="Show filters">&#9776;</button><span class="dim">' + (br.res ? plural(br.res.length, O.settings().browseNotes ? "note" : "card") + (rowIds.length ? " · " + rowIds.length + " selected" : "") : "") + "</span>" +
-      (rowIds.length ? '<button type="button" class="osr-btn" data-b="deck">Change deck</button><button type="button" class="osr-btn" data-b="susp">' + (ids.every(function (i) { return C.card[i].queue === -1; }) ? "Unsuspend" : "Suspend") + '</button><button type="button" class="osr-btn" data-b="more">More…</button>' : "");
+      (rowIds.length ? '<button type="button" class="osr-btn" data-b="deck">Change deck</button><button type="button" class="osr-btn" data-b="susp" title="' + (ids.every(function (i) { return C.isHidden(C.card[i]); }) ? "Put back into review (unsuspend and unbury) (" + esc(keyLabel("Ctrl+J")) + ")" : "Suspend: hidden from review until you unhide (" + esc(keyLabel("Ctrl+J")) + ")") + '">' + (ids.every(function (i) { return C.isHidden(C.card[i]); }) ? "Unhide" : "Hide") + '</button><button type="button" class="osr-btn" data-b="more">More…</button>' : "");
     $('[data-b="side"]', b).onclick = function () { br.side = !br.side; $(".osr-browse", body).classList.toggle("with-side", br.side); };
     if (!rowIds.length) return;
     function done(msg) { save(); T.toast(msg); run(body); }
-    $('[data-b="susp"]', b).onclick = function () { var on = !ids.every(function (i) { return C.card[i].queue === -1; }); C.suspend(ids, on); done(on ? "Suspended." : "Unsuspended."); };
+    $('[data-b="susp"]', b).onclick = function () { toggleHidden(C, ids, done); };
     $('[data-b="deck"]', b).onclick = function () {
       var d = modal('<h2>Change deck</h2><label class="osr-field"><span>Move ' + plural(ids.length, "card") + ' to</span><select data-x="did">' + deckOptions(C.d.conf.curDeck) + '</select></label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Move</button></div>');
       $('[data-x="no"]', d).onclick = closeModal;
@@ -1422,7 +1451,7 @@
         { label: "Remove tags…", fn: function () { ask("Remove tags", "Tags (space-separated)", "", "Remove", function (v) { var tg = v.split(/\s+/).filter(Boolean).map(function (t) { return t.toLowerCase(); }); nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, nt.tags.filter(function (t) { return tg.indexOf(t.toLowerCase()) < 0; })); }); done("Tags removed."); }); } },
         { label: "Find and replace…", key: "Ctrl+Alt+F", fn: function () { findReplace(nids, body); } },
         { label: "Change note type…", key: "Ctrl+Shift+M", fn: function () { if (T.changeNotetype) T.changeNotetype(nids, function () { br.sel = {}; done("Note type changed."); }); } }, "-",
-        { label: "Bury until tomorrow", fn: function () { C.bury(ids); done("Buried."); } },
+        { label: "Hide until tomorrow (bury)", fn: function () { C.bury(ids); done("Hidden until tomorrow."); } },
         { label: "Set due date…", key: "Ctrl+Shift+D", fn: function () { setDueDialog(ids, function () { run(body); T.toast("Due date set."); }); } },
         { label: "Reposition new cards…", key: "Ctrl+Shift+S", fn: function () { reposition(ids, body); } },
         { label: "Forget (reset to new)…", key: "Ctrl+Alt+N", fn: function () { T.confirm("Reset " + plural(ids.length, "card") + " to new?", "Their review history stays, but they start again as new cards.", "Reset", function () { C.forget(ids); done("Reset to new."); }); } },
@@ -1563,7 +1592,7 @@
     if (/^[1-7]$/.test(e.key)) { e.preventDefault(); var all = ids.every(function (i) { return C.card[i].flags === +e.key; }); C.flag(ids, all ? 0 : +e.key); save(); run(body); return; }
     if (e.shiftKey && k === "p") { e.preventDefault(); preview(br.active || ids[0]); return; }
     if (e.shiftKey && k === "i") { e.preventDefault(); cardInfo(br.active || ids[0]); return; }
-    if (k === "j" && !T._.typing(e)) { e.preventDefault(); var on = !ids.every(function (i) { return C.card[i].queue === -1; }); C.suspend(ids, on); save(); run(body); return; }
+    if (k === "j" && !T._.typing(e)) { e.preventDefault(); toggleHidden(C, ids, function (msg) { save(); T.toast(msg); run(body); }); return; }
     if (e.altKey && k === "f") { e.preventDefault(); findReplace(selNotes(selected()), body); return; }
     if (e.shiftKey && k === "m" && T.changeNotetype) { e.preventDefault(); T.changeNotetype(selNotes(selected()), function () { br.sel = {}; save(); run(body); }); return; }
     if (e.shiftKey && k === "d") { e.preventDefault(); setDueDialog(ids, function () { run(body); }); return; }

@@ -253,6 +253,7 @@
   // ------------------------------------------------------------ reviewer
   var EDIT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   var MORE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+  var HIDE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M2 2l20 20"/></svg>';
   var TUTOR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
   function reviewerHead(name, counts) {
     var segs = name.split("::").filter(Boolean), leaf = esc(segs[segs.length - 1] || "Studying");
@@ -264,6 +265,7 @@
       '<span class="ba-rv-count ba-rv-c-learn" title="Cards in learning"><b id="ba-rv-c-learn">' + counts.learn + "</b><i>learning</i></span>" +
       '<span class="ba-rv-count ba-rv-c-due" title="Review cards due today"><b id="ba-rv-c-due">' + counts.review + "</b><i>due</i></span></span>" +
       '<button class="ba-rv-icon-btn osr-tutor-btn" type="button" onclick="pycmd(\'osr:tutor\')" title="Ask the tutor (T)" aria-label="Ask the tutor">' + TUTOR_SVG + "</button>" +
+      '<button class="ba-rv-icon-btn ba-rv-hide" type="button" onclick="pycmd(\'hide\')" title="Hide this card (H)" aria-label="Hide this card" aria-haspopup="menu">' + HIDE_SVG + "</button>" +
       '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'edit\')" title="Edit card (E)" aria-label="Edit card">' + EDIT_SVG + "</button>" +
       '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'more\')" title="More options (M)" aria-label="More options">' + MORE_SVG + "</button></div></header>";
   }
