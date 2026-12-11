@@ -388,7 +388,7 @@
       try { app.col.renameDeck(dk.id, parts.join("::")); app.save(); } catch (e) { app.toast(e.message); }
       app.go(app.page === "congrats" ? "home" : app.page, app.args); return true;
     }
-    if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty|move|hidden):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
+    if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty|move|hidden|hide-deck|unhide-deck):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
     if (cmd.indexOf("onigiri_ctx_change_icon:") === 0) { app.toast("Deck icons are set in Onigiri in Anki."); return true; }
     if ((m = /^cmdk-search:(\d+):(.*)$/.exec(cmd))) { app.cmdkSearch(+m[1], decodeURIComponent(m[2]), w); return true; }
     if ((m = /^cmdk-do:(.*)$/.exec(cmd))) { app.cmdkDo(m[1]); return true; }
@@ -399,6 +399,7 @@
     if (cmd === "ans") { app.showAnswer(); return true; }
     if ((m = /^ease([1-4])$/.exec(cmd))) { app.answer(+m[1]); return true; }
     if (cmd === "edit") { if (w.__baEnterEdit) w.__baEnterEdit(); return true; }
+    if (cmd === "hidden-decks:show" || cmd === "hidden-decks:hide") { app.col.d.conf.showHiddenDecks = cmd === "hidden-decks:show"; app.col.touch(); app.save(); app.go("home"); return true; }
     if (cmd === "hide") { if (w.OSRTabs && w.OSRTabs.hideMenu) w.OSRTabs.hideMenu(); return true; }
     if (cmd === "more") { if (w.OSRTabs) w.OSRTabs.moreMenu(); return true; }
     if (cmd === "osr:tutor") { if (w.OSRTabs) w.OSRTabs.toggleTutor(); return true; }
@@ -417,6 +418,14 @@
     if (action === "empty" && dk.dyn) { app.col.emptyDyn(did); app.col.touch(); app.save(); app.go("home"); app.toast("Filtered deck emptied."); return; }
     if (action === "move") { if (w.OSRTabs && w.OSRTabs.moveDeck) w.OSRTabs.moveDeck(did); return; }
     if (action === "export") { if (w.OSRTabs) w.OSRTabs.exportDeck(did); return; }
+    if (action === "hide-deck" || action === "unhide-deck") {
+      var on = action === "hide-deck"; app.col.setDeckHidden(did, on); app.save(); app.go("home");
+      var short = dk.name.split("::").pop();
+      if (on) { var wt = app.win && app.win.OSRTabs; var m = "“" + short + "” is hidden. It won’t show in the deck list or when you study its parent deck.";
+        if (wt) wt.toast(m, "", { label: "Undo", fn: function () { app.col.setDeckHidden(did, false); app.save(); app.go("home"); } }); else app.toast(m); }
+      else app.toast("“" + short + "” is back in the deck list.");
+      return;
+    }
     if (action === "hidden") { app.go("browse", { q: '"deck:' + dk.name.replace(/[\\"*_]/g, function (x) { return "\\" + x; }) + '" (is:suspended OR is:buried)' }); return; }
     if (action === "delete") {
       var sub = app.col.subtreeIds(did), n = app.col.d.cards.filter(function (c) { return sub[c.did]; }).length;

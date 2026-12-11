@@ -240,6 +240,7 @@
         progressPct: progressPct,
         current: !!d.current,
         filtered: !!d.filtered,
+        hidden: !!d.hidden,
         collapsed: !!d.collapsed,
         icon: d.icon || null,
         isParent: !!(next && (next.depth || 0) > depth),
@@ -338,6 +339,7 @@
       + (collapsed ? 'true' : 'false') + '"';
     if (node.current)  attrs += ' data-current="true"';
     if (node.filtered) attrs += ' data-filtered="true"';
+    if (node.hidden) attrs += ' data-deck-hidden="true"';
     return ''
       + '<div class="ad-list-row"' + attrs + '>'
       +   '<div class="ad-list-tree">'
@@ -346,6 +348,7 @@
       +       deckIconHTML(node)
       +       '<button class="ad-list-name" type="button" data-did="' + did + '">'
       +         '<span class="ad-list-name-text">' + escapeHTML(name) + '</span>'
+      +         (node.hidden ? '<span class="ad-list-hidden-tag">' + escapeHTML(window.onigiriText ? window.onigiriText('hidden') : 'hidden') + '</span>' : '')
       +       '</button>'
       +     '</span>'
       +   '</div>'
