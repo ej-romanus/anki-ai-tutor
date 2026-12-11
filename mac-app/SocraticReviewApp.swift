@@ -1,4 +1,4 @@
-// Socratic Review for Mac: a small native window around the Socratic Review page.
+// Socrates for Mac: a small native window around the Socratic Review page.
 //
 // On launch it checks whether the companion bridge (socratic-bridge.mjs) answers on
 // http://127.0.0.1:18765/. If it does not, it starts the bridge with Node from the
@@ -14,7 +14,8 @@
 import AppKit
 import WebKit
 
-let appName = "Socratic Review"
+let appName = "Socrates"
+let dataDir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Socrates Study Data")
 let defaults = UserDefaults.standard
 
 func bridgeDirectory() -> String {
@@ -120,7 +121,7 @@ func startBridge() async throws {
     throw BridgeError.didNotStart(logPath)
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var webView: WKWebView!
 
@@ -131,7 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         config.websiteDataStore = .default()  // keeps the page's saved data between launches
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15 SocraticReviewMac/1.0"
+        config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15 SocratesMac/1.1"
+        // Study recorder: saves a lasting record of study activity to dataDir.
+        if let js = Bundle.main.url(forResource: "StudyRecorder", withExtension: "js").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) {
+            config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        config.userContentController.add(self, name: "socrates")
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
@@ -153,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        showMessage("Starting Socratic Review…", detail: "Waking up the companion bridge.")
+        showMessage("Starting Socrates…", detail: "Waking up the companion bridge.")
         Task { await self.connect() }
     }
 
@@ -195,6 +201,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Open Study Data Folder", action: #selector(openDataFolder), keyEquivalent: "")
+        appMenu.addItem(withTitle: "Save Study Data Now", action: #selector(saveNow), keyEquivalent: "s")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Open Bridge Log", action: #selector(openLog), keyEquivalent: "")
         appMenu.addItem(withTitle: "Show Bridge Folder", action: #selector(showBridgeFolder), keyEquivalent: "")
@@ -263,6 +272,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc func zoomIn() { webView.pageZoom = min(webView.pageZoom + 0.1, 3) }
     @objc func zoomOut() { webView.pageZoom = max(webView.pageZoom - 0.1, 0.5) }
     @objc func zoomReset() { webView.pageZoom = 1 }
+    @objc func openDataFolder() {
+        try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dataDir)
+    }
+    @objc func saveNow() {
+        webView.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in }
+    }
+
+    // Writes from StudyRecorder.js. Only plain relative paths inside dataDir are allowed.
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "socrates", message.frameInfo.isMainFrame,
+              let host = message.frameInfo.securityOrigin.host as String?, host == "127.0.0.1" || host == "localhost",
+              let body = message.body as? [String: Any], body["op"] as? String == "write",
+              let rel = body["path"] as? String, let content = body["content"] as? String else { return }
+        let parts = rel.split(separator: "/").map(String.init)
+        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.hasPrefix(".") }) else { return }
+        let append = body["append"] as? Bool ?? false
+        let url = parts.reduce(dataDir) { $0.appendingPathComponent($1) }
+        let data = Data(content.utf8)
+        DispatchQueue.global(qos: .utility).async {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if append, let h = try? FileHandle(forWritingTo: url) {
+                    defer { try? h.close() }
+                    try h.seekToEnd(); try h.write(contentsOf: data)
+                } else {
+                    try data.write(to: url, options: .atomic)
+                }
+            } catch { NSLog("Socrates: couldn't save \(rel): \(error)") }
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard webView?.url?.host == "127.0.0.1" else { return .terminateNow }
+        webView.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { sender.reply(toApplicationShouldTerminate: true) }
+        }
+        return .terminateLater
+    }
+
     @objc func openLog() { NSWorkspace.shared.open(URL(fileURLWithPath: logPath)) }
     @objc func showBridgeFolder() { NSWorkspace.shared.open(URL(fileURLWithPath: bridgeDirectory())) }
 

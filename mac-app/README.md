@@ -1,7 +1,7 @@
-# Socratic Review for Mac
+# Socrates (Socratic Review for Mac)
 
 A small native Mac app (Swift + WKWebView, no Xcode project needed) that gives
-Socratic Review its own Dock icon and window.
+Socratic Review its own Dock icon and window, under the name Socrates.
 
 What it does when you open it:
 
@@ -30,7 +30,7 @@ Needs the Xcode Command Line Tools (`xcode-select --install`).
 ./build.sh --install
 ```
 
-This builds `build/Socratic Review.app`, ad-hoc signs it, and copies it to
+This builds `build/Socrates.app`, ad-hoc signs it, and copies it to
 `/Applications` (or `~/Applications` if that is not writable).
 
 ## Settings
@@ -44,6 +44,22 @@ defaults write com.socraticreview.mac BridgeDirectory "/path/to/folder"
 defaults write com.socraticreview.mac Port -int 18765
 defaults write com.socraticreview.mac NodePath /path/to/node
 ```
+
+## Study data saved to the Mac
+
+`StudyRecorder.js` is injected into the page and, through the app, keeps a
+lasting record in `~/Documents/Socrates Study Data` (App menu, Open Study Data
+Folder; Cmd-S saves now). It only reads the page's data.
+
+- `study-log.jsonl`: one line per card answered in the app: question, answer,
+  rating, right or wrong, time on card, and the tutor's verdict and conversation.
+- `tutor-log.jsonl`: every prompt sent to the AI tutor and its reply.
+- `review-history.csv`: the app's full review log, rewritten on each save.
+- `backup-latest.json` and `backups/DATE.json`: full backups in the app's own
+  format, usable with Restore a backup.
+
+Saves happen after each answer, every 2 minutes when something changed, when
+the window is hidden, and on quit.
 
 ## Note on saved data
 
