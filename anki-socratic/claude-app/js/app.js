@@ -913,6 +913,22 @@
     else { try { list = col.queue(r.did).list; } catch (e) { list = []; } }
     return list.filter(function (c) { return c.id !== card.id; }).slice(0, n || 3).map(function (c) { return app.cardFront(c); });
   };
+  // A diagram (image occlusion) card: what's hidden on this card, as the
+  // labels written when the boxes were drawn (Anki ignores the label=
+  // property), and the note's header and back extra.
+  app.ioInfo = function (card) {
+    var note = app.col.note[card.nid], m = note && app.col.d.models[note.mid];
+    if (!m || !m.io) return null;
+    var fs = m.fields || [], fi = function (n, d) { var i = fs.indexOf(n); i = i < 0 ? d : i; return i == null || i < 0 ? "" : String(note.f[i] || ""); };
+    var occl = fi("Occlusion", 0), n = card.ord + 1, labels = [], all = 0, re = /\{\{c(\d+(?:,\d+)*)::image-occlusion:([^}]*)\}\}/g, x;
+    while ((x = re.exec(occl))) {
+      var ords = x[1].split(",").map(Number), lab = /(?:^|:)label=([^:]*)/.exec(x[2]);
+      if (/^text:/.test(x[2])) continue;
+      all++;
+      if (ords.indexOf(n) >= 0 && lab && lab[1].trim() && labels.indexOf(lab[1].trim()) < 0) labels.push(K.stripHtml(lab[1]).trim());
+    }
+    return { labels: labels, header: K.stripHtml(fi("Header", 2)).trim(), extra: K.stripHtml(fi("Back Extra", 3)).trim(), shapes: all };
+  };
   app.tutorPrompt = function (card, turns) {
     var mode = app.settings().tutorMode, h = app.col.renderCard(card), note = app.col.note[card.nid];
     var src = mode === "card" ? "" : app.sourcesFor(card.did).map(function (s) { return "## " + s.name + "\n" + String(s.text || "").slice(0, 12000); }).join("\n\n").slice(0, 30000);
@@ -926,6 +942,15 @@
       answer = ["Answer", "Elaboration", "Mnemonic", "Source"].filter(fi).map(function (n) { return (n === "Mnemonic" ? "Memory aid" : n) + ": " + fi(n); }).join("\n") +
         (pts.length ? "\nMarking points (" + pts.length + "):\n" + pts.map(function (p, i) { return (i + 1) + ". " + p; }).join("\n") : "");
     }
+    var io = app.ioInfo(card), ioRule = "";
+    if (io) {
+      front = "A labelled diagram with part of it covered (an image occlusion card). You can't see the picture; the student can." + (io.header ? "\nDiagram: " + io.header : "") + "\nThe student must name the covered part.";
+      answer = io.labels.length ? "The covered part is: " + io.labels.join(" / ") + (io.extra ? "\nMore: " + io.extra : "") : "(The covered part's name wasn't written down when the card was made.)" + (io.extra ? "\nMore: " + io.extra : "");
+      ioRule = io.labels.length ? "This is a diagram card: ask the student to name the covered part, and you may ask what it does or how it connects to the parts around it. Don't give away the name.\n"
+        : "This is a diagram card and you don't know the covered part's name. Ask the student to name it and say what it does, then have them press Show answer to check against the picture; take their word for whether they were right, and grade from that.\n";
+    }
+    var spokenRule = (turns.some(function (t) { return t.voice; }) ? "Student turns marked (spoken) were dictated, and speech recognition can mis-hear technical words (\"sito plasm\" for cytoplasm). If a word looks like a mis-hearing of the right term, ask them to confirm it rather than marking it wrong, and never comment on spelling.\n" : "") +
+      (app.settings().voiceMode ? "Your replies are read aloud: write them to be heard, with no symbols, formulas or abbreviations that don't read well aloud.\n" : "");
     var marks = /Marking points \((\d+)\)/.exec(answer);
     var r = app.review || {}, hist = (r.history || []).slice(-6), next = app.upcoming(card, 3), G = ["", "Again", "Hard", "Good", "Easy"];
     var session = (hist.length ? "EARLIER IN THIS SESSION (oldest first)\n" + hist.map(function (h, i) {
@@ -948,10 +973,11 @@
       "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the scene if there was one), and finish the card.\n" +
       "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
       "Grade when you finish: 1 = couldn't recall or the answer had to be given, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure.\n" + rules + "\n" +
+      ioRule + spokenRule +
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       session + "\n" + (app.mistakeBrief ? app.mistakeBrief(card) : "") +
       "THIS CARD\nFront: " + front + "\nBack: " + answer + "\nTags: " + note.tags.join(" ") + "\n" + (src ? "\nSTUDENT'S SOURCES\n" + src + "\n" : "") +
-      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : "Student: ") + t.text; }).join("\n") : "(none: this is your first turn on this card)") +
+      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : t.voice ? "Student (spoken): " : "Student: ") + t.text; }).join("\n") : "(none: this is your first turn on this card)") +
       '\n\nReply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
   };
 

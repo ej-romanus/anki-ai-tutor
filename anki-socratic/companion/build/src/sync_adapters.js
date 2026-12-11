@@ -1258,6 +1258,37 @@ export const OSRAnkiMCP = {
       return true;
     };
 
+    // 0. Pictures made here (pasted images, diagram cards) go to Anki's media
+    // folder first, so the notes that show them don't arrive with a broken
+    // image: one store_media_file call per picture, never per card. To keep
+    // to the AnkiMCP quota, only pictures a note in Anki (or going there now)
+    // shows are sent, at most MEDIA_PER_SYNC a sync; the rest wait for the
+    // next. An AnkiMCP without the tool is remembered and not asked again.
+    const sentMedia = [];
+    let mediaLeft = 0;
+    const MEDIA_PER_SYNC = 15;
+    const pendingAll = (changes.media || []).slice();
+    if (pendingAll.length && app.mediaData && !(S.sync && S.sync.mcpNoMedia)) {
+      const shown = new Set(collectMediaNames({ notesNew: S.notes.filter((n) => !n.example) }));
+      const pendingMedia = pendingAll.filter((nm) => shown.has(nm));
+      mediaLeft = pendingMedia.length;
+      const batch = pendingMedia.slice(0, MEDIA_PER_SYNC);
+      if (batch.length) progress("Sending " + batch.length + " picture" + (batch.length === 1 ? "" : "s") + " to Anki\u2026");
+      for (const name of batch) {
+        const data = await app.mediaData(name);
+        if (!data) continue;
+        try {
+          await this.callFirst(mcp, serverName, "store_media_file", [{ filename: name, data }, { filename: name, data_base64: data }]);
+          sentMedia.push(name);
+          mediaLeft--;
+        } catch (e) {
+          if (e && (e.code === "quota" || e.code === "budget" || e.code === "anki-offline" || e.code === "signin" || e.code === "cancelled")) throw e;
+          if (/unknown tool|not found|no such tool|tool .*not/i.test(String((e && e.message) || ""))) { S.sync.mcpNoMedia = 1; break; }
+          // anything else: this picture waits for the next sync
+        }
+      }
+    }
+
     let dupSkipped = 0;
     // 1. Add new notes via AnkiMCP add_note
     const newNotes = changes.notesNew || [];
@@ -1340,10 +1371,10 @@ export const OSRAnkiMCP = {
       (changes.decks || []).length + (changes.presets || []).length + (changes.retype || []).length +
       (changes.models || []).filter((m) => S.models[m.key] && S.models[m.key].mdirty).length +
       (changes.notesDelete || []).length + (changes.decksDelete || []).length + (changes.cardsDelete || []).length +
-      (changes.modelsDelete || []).length;
+      (changes.modelsDelete || []).length + mediaLeft;
     summary.fieldsNote = [missingFieldsNote(missingByModel, ""),
       dupSkipped ? dupSkipped + " note" + (dupSkipped === 1 ? " is" : "s are") + " already in Anki but couldn\u2019t be matched, so " + (dupSkipped === 1 ? "it was" : "they were") + " left out" : ""].filter(Boolean).join(" \u00b7 ");
-    app.sync.applyPush({ notesNew: [], notesEdit: sentEdits, cards: [] }, notePushRes);
+    app.sync.applyPush({ notesNew: [], notesEdit: sentEdits, cards: [], media: sentMedia }, notePushRes);
     col.touch();
 
     // 3. Bring Anki's decks, notes and cards here

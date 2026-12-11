@@ -290,6 +290,59 @@ async function main() {
       check(!dup2.anki && fresh.anki, "an unmatched duplicate is left out and the sync carries on");
       check(/1 note is already in Anki/.test(s2.fieldsNote || ""), "the report says so (" + s2.fieldsNote + ")");
     }
+    // Diagram cards: a new picture goes to Anki's media folder once, before its note
+    {
+      const colM = new OSRCore.Col(); colM.d.settings = { syncDecks: [] };
+      const appM = { col: colM, changed() {}, mediaData: async (n) => (n === "paste-abc.jpg" ? "QUJD" : null) };
+      appM.sync = new OSRSync(appM);
+      const dM = colM.deckId("Bio", true);
+      colM.d.sync.mediaPending = ["paste-abc.jpg"];
+      colM.addNote("io", ["{{c1::image-occlusion:rect:left=.1:top=.1:width=.2:height=.1:oi=1:label=Nucleus}}", '<img src="paste-abc.jpg">', "Animal cell", "", ""], dM);
+      const order = [];
+      const mcpM = { async callTool(sv, tool, args) {
+        order.push(tool + (tool === "store_media_file" ? ":" + args.filename + ":" + args.data : ""));
+        const txt = (o) => ({ content: [{ type: "text", text: JSON.stringify(o) }] });
+        if (tool === "model_field_names") return txt({ field_names: ["Occlusion", "Image", "Header", "Back Extra", "Comments"] });
+        if (tool === "add_note") return txt({ note_id: 4242 });
+        return txt({});
+      } };
+      const sM = await OSRAnkiMCP.pushAndSync(appM, mcpM, "AnkiMCP", { ankiweb: false, pull: false });
+      const stores = order.filter((t) => t.startsWith("store_media_file"));
+      check(stores.length === 1 && stores[0] === "store_media_file:paste-abc.jpg:QUJD", "the picture is stored once with its data (" + stores.join() + ")");
+      check(order.indexOf(stores[0]) < order.indexOf("add_note"), "before the note that shows it");
+      check(!(colM.d.sync.mediaPending || []).length, "and is no longer waiting");
+      check(order.includes("add_note"), "and the diagram note itself is added");
+      order.length = 0;
+      await OSRAnkiMCP.pushAndSync(appM, mcpM, "AnkiMCP", { ankiweb: false, pull: false });
+      check(!order.some((t) => t.startsWith("store_media_file")), "a second sync sends no picture again");
+      // an AnkiMCP without store_media_file: the picture waits, the note still goes
+      const colN = new OSRCore.Col(); colN.d.settings = { syncDecks: [] };
+      const appN = { col: colN, changed() {}, mediaData: async () => "QUJD" }; appN.sync = new OSRSync(appN);
+      colN.d.sync.mediaPending = ["paste-x.jpg"];
+      const mcpN = { async callTool(sv, tool) {
+        if (tool === "store_media_file") return { isError: true, content: [{ type: "text", text: "Unknown tool: store_media_file" }] };
+        return { content: [{ type: "text", text: "{}" }] };
+      } };
+      colN.addNote("basic", ['<img src="paste-x.jpg">', "A"], colN.deckId("Bio", true));
+      let storeCalls = 0;
+      const mcpN2 = { async callTool(sv, tool, a) { if (tool === "store_media_file") storeCalls++; return mcpN.callTool(sv, tool, a); } };
+      const sN = await OSRAnkiMCP.pushAndSync(appN, mcpN2, "AnkiMCP", { ankiweb: false, pull: false });
+      check(colN.d.sync.mediaPending.length === 1 && sN.unsent >= 1, "without the tool the picture keeps waiting and counts as unsent");
+      await OSRAnkiMCP.pushAndSync(appN, mcpN2, "AnkiMCP", { ankiweb: false, pull: false });
+      check(storeCalls === 1, "and the tool isn't asked for again (" + storeCalls + " calls)");
+      // a backlog: only pictures a note shows, and at most 15 a sync
+      const colB = new OSRCore.Col(); colB.d.settings = { syncDecks: [] };
+      const appB = { col: colB, changed() {}, mediaData: async () => "QUJD" }; appB.sync = new OSRSync(appB);
+      const dB = colB.deckId("Bio", true);
+      colB.d.sync.mediaPending = [];
+      for (let i = 0; i < 40; i++) { colB.d.sync.mediaPending.push("p" + i + ".jpg"); if (i < 20) colB.addNote("basic", ['<img src="p' + i + '.jpg">', "A"], dB); }
+      let nB = 0;
+      const mcpB = { async callTool(sv, tool) { if (tool === "store_media_file") nB++; return { content: [{ type: "text", text: tool === "add_note" ? JSON.stringify({ note_id: 7000 + Math.floor(Math.random() * 1e6) }) : "{}" }] }; } };
+      await OSRAnkiMCP.pushAndSync(appB, mcpB, "AnkiMCP", { ankiweb: false, pull: false });
+      check(nB === 15, "a backlog goes 15 pictures a sync (" + nB + ")");
+      await OSRAnkiMCP.pushAndSync(appB, mcpB, "AnkiMCP", { ankiweb: false, pull: false });
+      check(nB === 20, "then the rest that notes show; pictures no note shows are never sent (" + nB + ")");
+    }
     // AnkiWeb: a sync tool that never answers doesn't hang the app
     {
       const col3 = new OSRCore.Col(); col3.d.settings = {};
