@@ -387,7 +387,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   }
   .osr-btn, .osr-seg button, .osr-menu button { min-height: 40px; }
-  input, select, textarea, [contenteditable="true"] { font-size: 16px !important; } /* stops iOS zooming in on focus */
+  input, select, textarea { font-size: 16px !important; } /* stops iOS zooming in on focus */
+  [contenteditable="true"] { font-size: max(16px, 1em) !important; } /* same, without shrinking big card text */
   .osr-tablewrap { -webkit-overflow-scrolling: touch; }
 }
 
@@ -903,4 +904,127 @@ body.ba-editing .osr-show { display: none !important; }
   }
   body.osr-labels .ba-rv-ease[hidden] + .osr-show:hover { background: var(--rf-row-hover); border-color: var(--rf-line-2, var(--rf-line)); }
   body.osr-labels .ba-rv-ease[hidden] + .osr-show:focus-visible { outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent); outline-offset: 2px; }
+}
+
+/* =====================================================================
+   Polish pass (Dec 11): motion tokens, touch feedback, empty states,
+   dark-mode fixes, chart and number animations. Every animation here has
+   a prefers-reduced-motion fallback at the end of this block.
+   See project file design/motion-language.md.
+   ===================================================================== */
+:root {
+  --osr-ease-out: cubic-bezier(.2, .8, .2, 1);   /* entrances, settles */
+  --osr-ease-in: cubic-bezier(.4, 0, 1, 1);      /* exits */
+  --osr-ease-spring: cubic-bezier(.34, 1.56, .64, 1); /* small pops only */
+  --osr-dur-1: .12s;  /* press, hover */
+  --osr-dur-2: .18s;  /* fades, small moves */
+  --osr-dur-3: .26s;  /* dialogs, toasts */
+  --osr-dur-4: .36s;  /* screen and list entrances */
+  --osr-dur-5: .6s;   /* chart draw-ins, count-ups */
+}
+
+/* Dark: empty heatmap cells match the card instead of a blue-black. */
+:root[data-rf-theme="dark"] { --rf-hm-l0: rgba(255, 255, 255, .06); }
+@media (prefers-color-scheme: dark) { :root:not([data-rf-theme="light"]) { --rf-hm-l0: rgba(255, 255, 255, .06); } }
+
+/* Hints that only make sense with a mouse/keyboard, or only on touch. */
+.osr-touch-only { display: none; }
+@media (hover: none), (pointer: coarse) {
+  .osr-kbd-hint { display: none !important; }
+  .osr-touch-only { display: inline; }
+}
+
+/* Card text and tutor replies can be selected and copied (as in Anki). */
+#qa, .osr-tt-log, .ba-rv-answer { -webkit-user-select: text; user-select: text; }
+
+/* iOS: no rubber-band drag of the whole reviewer / tutor. */
+html:has(body.card), body.card { overscroll-behavior: none; }
+
+/* --- Touch: no grey tap flash, real press feedback instead ----------- */
+@media (hover: none), (pointer: coarse) {
+  html { -webkit-tap-highlight-color: transparent; }
+  .ad-list-row:active { background: var(--rf-row-hover, rgba(127,127,127,.08)); }
+  .ba-side-pager-dot { width: 32px !important; height: 28px !important; }
+  .ba-side-pager-dots { gap: 0 !important; padding-top: 4px; }
+}
+.osr-show, .ba-side-actions-grid > .ba-side-item, .osr-sheet-row, .osr-prof, .ba-side-cmdk, .ba-cmdk-item {
+  transition: transform var(--osr-dur-1) var(--osr-ease-out), background-color .15s, border-color .2s, color .2s;
+}
+.ba-side-actions-grid > .ba-side-item .ba-side-icon { transition: transform var(--osr-dur-1) var(--osr-ease-out); }
+.osr-show:active, .osr-prof:active, .ba-side-cmdk:active { transform: scale(.98); }
+.ba-side-actions-grid > .ba-side-item:active .ba-side-icon { transform: scale(.88); }
+.osr-sheet-row:active, .ba-cmdk-item:active { transform: scale(.985); }
+
+/* Phone command palette: the "Action" chip squeezed out the subtitles. */
+@media (max-width: 700px) { .ba-cmdk-chip { display: none !important; } }
+
+/* --- Reviewer in-place edit bar on phones ---------------------------- */
+.ba-edit-actions button { white-space: nowrap; }
+@media (max-width: 700px) {
+  #ba-edit-bar { left: 8px; right: 8px; transform: translateY(8px); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); justify-content: space-between; gap: 8px; }
+  #ba-edit-bar.ba-edit-bar--open { transform: none; }
+}
+
+/* --- Deck list: the gear shows when reached by keyboard -------------- */
+.ad-list-row:focus-within .ad-list-gear { opacity: .85; }
+.ad-list-gear:focus-visible { opacity: 1 !important; outline: 2px solid var(--rf-accent, #0077c8); outline-offset: 1px; }
+
+/* --- Desktop sidebar: Sync and Settings stay in reach on short windows - */
+@media (min-width: 701px) {
+  :root:not([data-rf-background="image"]) body.ba-with-side .ba-side-foot {
+    position: sticky; bottom: -16px; margin: auto -18px -16px; padding: 8px 18px 16px;
+    background: var(--rf-sidebar-bg, var(--rf-paper)); z-index: 2;
+  }
+}
+
+/* --- Toast: centred on the content column, eased ---------------------- */
+.osr-toast { transition: opacity var(--osr-dur-2) var(--osr-ease-out), transform var(--osr-dur-3) var(--osr-ease-out); }
+@media (min-width: 701px) { body.ba-with-side .osr-toast { left: calc(50% + var(--rf-side-w, 264px) / 2); } }
+
+/* --- Dialogs: soft blur behind, like the command palette -------------- */
+.osr-modal, .osr-modal-out { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+@media (max-width: 700px) { .osr-dialog { touch-action: pan-y; } }
+
+/* --- Browse: the selected row keeps its highlight under the mouse ----- */
+.osr-cards tbody tr.sel, .osr-cards tbody tr.sel:hover { background: color-mix(in srgb, var(--rf-accent) 11%, transparent); }
+.osr-cards tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--rf-accent); }
+
+/* --- Small labels readable at 1x ------------------------------------- */
+.ba-side-progress-days { font-size: 9.5px !important; }
+.ba-chart-labels { font-size: 10px !important; }
+.ba-home .rf-hm-stats { font-size: 10.5px !important; }
+.rf-hm-wds { font-size: 10px !important; }
+
+/* --- Stats page type and empty charts --------------------------------- */
+.osr-chart-head .osr-link { font-size: 12.5px; font-weight: 600; }
+.osr-tiles + p.dim { margin-top: 14px; }
+.osr-plot { position: relative; }
+.osr-plot.is-empty::after { content: "Nothing to show yet"; position: absolute; inset: 0 0 22px; display: grid; place-items: center; font: 500 13px var(--rf-sans); color: var(--rf-ink-faint); pointer-events: none; }
+.ba-side-progress-chart { position: relative; }
+.ba-side-progress-chart.is-blank::after { content: "No reviews in the last 14 days"; position: absolute; inset: 0 0 6px; display: grid; place-items: center; font: 500 11px/1.3 var(--rf-sans); color: var(--rf-ink-faint); pointer-events: none; }
+
+/* --- Chart animations: bars grow, lines and heatmap wipe in ----------- */
+.osr-plot svg .osr-bar rect:not(.hit) { transform-box: fill-box; transform-origin: 50% 100%; animation: osr-bar-grow var(--osr-dur-5) .08s var(--osr-ease-out) both; }
+@keyframes osr-bar-grow { from { transform: scaleY(0); } }
+.ba-review-chart-svg, .ba-home .rf-hm-scroll { animation: osr-wipe .8s .25s var(--osr-ease-out) both; }
+@keyframes osr-wipe { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px -4px -4px -4px); } }
+.ba-cg-bar { animation: osr-bar-in .7s .15s var(--osr-ease-out) both; }
+@keyframes osr-bar-in { from { clip-path: inset(0 100% 0 0 round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
+
+/* --- Congrats title on phones ----------------------------------------- */
+@media (max-width: 700px) {
+  .ba-cg-title { font-size: 30px !important; line-height: 1.15 !important; text-wrap: balance; }
+  .ba-cg { padding: 28px 18px 48px !important; }
+}
+
+/* --- Custom thin scrollbars in Safari / WebKit ------------------------ */
+.ba-side::-webkit-scrollbar, .osr-dialog::-webkit-scrollbar, .osr-tablewrap::-webkit-scrollbar, .osr-editor::-webkit-scrollbar, .osr-tt-log::-webkit-scrollbar { width: 8px; height: 8px; }
+.ba-side::-webkit-scrollbar-thumb, .osr-dialog::-webkit-scrollbar-thumb, .osr-tablewrap::-webkit-scrollbar-thumb, .osr-editor::-webkit-scrollbar-thumb, .osr-tt-log::-webkit-scrollbar-thumb { background: var(--rf-line-2, rgba(127,127,127,.3)); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+.ba-side::-webkit-scrollbar-track, .osr-dialog::-webkit-scrollbar-track, .osr-tablewrap::-webkit-scrollbar-track, .osr-editor::-webkit-scrollbar-track, .osr-tt-log::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .osr-show:active, .osr-prof:active, .ba-side-cmdk:active, .osr-sheet-row:active, .ba-cmdk-item:active,
+  .ba-side-actions-grid > .ba-side-item:active .ba-side-icon { transform: none; }
+  .osr-plot svg .osr-bar rect, .ba-review-chart-svg, .ba-home .rf-hm-scroll, .ba-cg-bar { animation: none !important; }
+  #ba-edit-bar { transition: opacity .12s; }
 }
