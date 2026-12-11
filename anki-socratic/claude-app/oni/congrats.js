@@ -24,16 +24,16 @@
     var parts = [];
     if (s >= 3600) {
       var h = Math.floor(s / 3600);
-      parts.push([h, 'h']);
+      parts.push([h, 'hr']);
       var rm = Math.floor((s % 3600) / 60);
-      if (rm) parts.push([rm, 'm']);
+      if (rm) parts.push([rm, 'min']);
     } else if (s >= 60) {
       var m = Math.floor(s / 60);
-      parts.push([m, 'm']);
+      parts.push([m, 'min']);
       var rs = s % 60;
-      if (rs) parts.push([rs, window.onigiriText('s')]);
+      if (rs) parts.push([rs, 'sec']);
     } else {
-      parts.push([s, window.onigiriText('s')]);
+      parts.push([s, 'sec']);
     }
     return parts.map(function (p) {
       return '<span class="ba-cg-result-n">' + p[0] + '</span>'
@@ -221,6 +221,25 @@
     return wrap;
   }
 
+  // The result numbers count up from zero as the screen settles in.
+  function countUp(root) {
+    try { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (_) {}
+    var els = root.querySelectorAll('.ba-cg-result-n, .ba-cg-key-n');
+    Array.prototype.forEach.call(els, function (b) {
+      var m = /^(\d[\d,]*)$/.exec(b.textContent.trim()); if (!m) return;
+      var n = +m[1].replace(/,/g, ''); if (n < 2) return;
+      var t0 = 0;
+      function step(t) {
+        if (!t0) t0 = t;
+        var k = Math.min(1, (t - t0) / 650), e = 1 - Math.pow(1 - k, 3);
+        b.textContent = Math.round(n * e).toLocaleString();
+        if (k < 1) requestAnimationFrame(step);
+      }
+      b.textContent = '0';
+      setTimeout(function () { requestAnimationFrame(step); }, 120);
+    });
+  }
+
   function mount() {
     if (document.querySelector('.ba-cg')) return;
     if (!document.body) {
@@ -229,7 +248,9 @@
     }
     var stock = document.querySelector('.congrats');
     if (stock) stock.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(build());
+    var built = build();
+    document.body.appendChild(built);
+    countUp(built);
     try {
       window.scrollTo(0, 0);
       document.documentElement.scrollTop = 0;

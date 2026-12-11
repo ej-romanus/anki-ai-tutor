@@ -460,10 +460,15 @@ body.ba-with-side {
   box-shadow: none;
   transition: border-color 200ms ease, color 200ms ease, background 200ms ease;
 }
-:root:not([data-rf-theme="dark"]) .ba-side-cmdk,
 :root[data-rf-theme="light"] .ba-side-cmdk {
   background: rgba(31, 29, 24, 0.05) !important;
   border-color: rgba(31, 29, 24, 0.12) !important;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-rf-theme="dark"]) .ba-side-cmdk {
+    background: rgba(31, 29, 24, 0.05) !important;
+    border-color: rgba(31, 29, 24, 0.12) !important;
+  }
 }
 .ba-side-cmdk:hover {
   color: var(--rf-ink-dim);
@@ -520,9 +525,13 @@ body.ba-with-side {
   padding: 0 5px;
   letter-spacing: 0.02em;
 }
-:root:not([data-rf-theme="dark"]) .ba-side-cmdk-key,
 :root[data-rf-theme="light"] .ba-side-cmdk-key {
   background: rgba(0, 0, 0, 0.04);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-rf-theme="dark"]) .ba-side-cmdk-key {
+    background: rgba(0, 0, 0, 0.04);
+  }
 }
 
 /* ---------------------------- NAV / QUICK ---------------------------- */

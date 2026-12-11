@@ -175,7 +175,7 @@
   var AV_COLORS = ["#8cacb4", "#4f7cff", "#2e9d6a", "#d06a1f", "#c94f79", "#7a5cd6", "#c69142", "#5f6b7a"];
   function avatar(size, pct) {
     var p = profile(), photo = O.image("avatar"), ini = initials(p.name), r = 47, c = 2 * Math.PI * r;
-    var ring = pct == null ? "" : '<svg class="osr-av-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="' + r + '" class="bg"/><circle cx="50" cy="50" r="' + r + '" class="fg" stroke-dasharray="' + (c * Math.max(0.02, Math.min(1, pct))).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 50 50)"/></svg>';
+    var ring = pct == null ? "" : !(pct > 0) ? '<svg class="osr-av-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="' + r + '" class="bg"/></svg>' : '<svg class="osr-av-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="' + r + '" class="bg"/><circle cx="50" cy="50" r="' + r + '" class="fg" stroke-dasharray="' + (c * Math.max(0.02, Math.min(1, pct))).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 50 50)"/></svg>';
     var face = photo ? '<img src="' + esc(photo) + '" alt="">' : ini ? "<b>" + esc(ini) + "</b>" :
       '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
     return '<span class="osr-av" style="--av-size:' + size + "px;--av:" + esc(p.color || AV_COLORS[0]) + '">' + ring + '<span class="osr-av-face">' + face + "</span></span>";

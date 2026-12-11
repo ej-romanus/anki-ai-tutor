@@ -384,6 +384,8 @@
       bars[i].classList.toggle("is-empty", count === 0);
       bars[i].title = fmtNum(count) + " cards reviewed";
     }
+    var chart = document.querySelector(".ba-side-progress-chart");
+    if (chart) chart.classList.toggle("is-blank", !values.some(function (v) { return +v > 0; }));
   }
 
   // ---- tasks checklist ---------------------------------------------------- //
@@ -525,7 +527,10 @@
         var delta = track.scrollLeft - drag.left;
         go(Math.abs(delta) > track.clientWidth * 0.2 ? (delta > 0 ? 1 : 0) : from);
         // swallow the click that ends a drag
-        track.addEventListener("click", function stop(ev) { ev.stopPropagation(); ev.preventDefault(); track.removeEventListener("click", stop, true); }, true);
+        var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); track.removeEventListener("click", stop, true); };
+        track.addEventListener("click", stop, true);
+        // a drag released outside the track sends no click: don't eat the next real one
+        setTimeout(function () { track.removeEventListener("click", stop, true); }, 0);
       }
       drag = null;
     });
