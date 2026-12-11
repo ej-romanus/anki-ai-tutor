@@ -1,0 +1,301 @@
+/* Socratic Review — the Progress dashboard: streak and study calendar,
+   accuracy per deck and topic (drill into a deck for its topics), the
+   reviews coming up, and the mistakes waiting to be fixed. It is the first
+   view of Statistics; "Details" keeps the full stats. Reads only the local
+   collection (review log and tutor log): no sync or AnkiMCP calls.
+   Runs in each tab screen after tabs.js. */
+(function (W) {
+  "use strict";
+  var O = (W.OSRHostWin || W.parent).OSR, T = W.OSRTabs; if (!O || !T || !T._ || !T._.charts) return;
+  var K = O.K, esc = K.esc, D = W.document, H = T._, CH = H.charts, TABS = H.TABS;
+  var $ = H.$, $$ = H.$$, plural = H.plural;
+  var col = function () { return O.col; };
+  var DAY = 864e5, WINDOW = 30;
+  var pv = { view: "progress", path: "" };
+  var details = TABS.stats;
+
+  TABS.stats = function (body, args, tools) {
+    if (args && args.view) pv.view = args.view;
+    if (pv.view === "details") {
+      details(body, args, tools);
+      tools.insertBefore(switcher(), tools.firstChild);
+      return;
+    }
+    tools.innerHTML = "";
+    tools.appendChild(switcher());
+    render(body);
+  };
+  function switcher() {
+    var s = D.createElement("div");
+    s.className = "osr-seg osr-pg-switch";
+    s.setAttribute("role", "group"); s.setAttribute("aria-label", "Statistics view");
+    s.innerHTML = [["progress", "Progress"], ["details", "Details"]].map(function (v) {
+      return '<button type="button" data-pv="' + v[0] + '"' + (pv.view === v[0] ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + v[1] + "</button>";
+    }).join("");
+    $$("[data-pv]", s).forEach(function (b) { b.onclick = function () { if (pv.view === b.dataset.pv) return; pv.view = b.dataset.pv; T.mount("stats", {}); }; });
+    return s;
+  }
+
+  // ------------------------------------------------------------ data
+  function isReview(r) { return r.type === 1 || r.type === 3; } // answers on learned cards
+  function pct(ok, n) { return n ? Math.round(ok * 100 / n) : null; }
+  function deckOf(C, c) { return C.deck[c.odid || c.did]; }
+
+  function gather() {
+    var C = col(), t = K.today(), hid = C.hiddenDeckIds ? C.hiddenDeckIds() : {};
+    var path = pv.path && Object.keys(C.deck).some(function (k) { return C.deck[k].name === pv.path; }) ? pv.path : "";
+    pv.path = path;
+    var depth = path ? path.split("::").length : 0, groups = {}, hiddenN = 0;
+    function groupOf(c) {
+      var dk = deckOf(C, c); if (!dk) return null;
+      if (hid[dk.id]) return null;
+      var n = dk.name;
+      if (path && n !== path && n.indexOf(path + "::") !== 0) return null;
+      var seg = n.split("::"), key = seg.slice(0, Math.min(seg.length, depth + 1)).join("::");
+      return groups[key] || (groups[key] = { key: key, name: seg[Math.min(seg.length, depth + 1) - 1], kids: false, cards: 0, cur: [0, 0], prev: [0, 0], due7: 0, fix: 0, own: key === n && key === path });
+    }
+    Object.keys(hid).forEach(function () { hiddenN++; });
+    var cg = {};
+    C.d.cards.forEach(function (c) {
+      var g = groupOf(c); if (!g) return;
+      cg[c.id] = g; g.cards++;
+      var dn = deckOf(C, c).name;
+      if (dn.split("::").length > depth + 1) g.kids = true;
+      if (c.queue === 2 || c.queue === 3) { var dd = c.due - t; if (dd <= 6) g.due7++; }
+    });
+    var all = { cur: [0, 0], prev: [0, 0] }, week = { n: 0, ms: 0 }, msN = 0, msSum = 0;
+    C.d.revlog.forEach(function (r) {
+      var k = t - K.dayKey(r.id); if (k < 0) return;
+      if (k < 7) { week.n++; week.ms += Math.min(r.time || 0, 60000); }
+      if (k < WINDOW) { msN++; msSum += Math.min(r.time || 0, 60000); }
+      if (k >= 2 * WINDOW || !isReview(r)) return;
+      var g = cg[r.cid], ok = r.ease > 1 ? 1 : 0, b = k < WINDOW ? "cur" : "prev";
+      all[b][0]++; all[b][1] += ok;
+      if (g) { g[b][0]++; g[b][1] += ok; }
+    });
+    var mistakes = O.mistakes ? O.mistakes({}) : [];
+    mistakes.forEach(function (m) { var c = C.card[m.cid], g = c && cg[c.id]; if (g) g.fix++; });
+    var list = Object.keys(groups).map(function (k) { return groups[k]; });
+    list.forEach(function (g) {
+      g.acc = pct(g.cur[1], g.cur[0]); g.accPrev = pct(g.prev[1], g.prev[0]);
+      g.did = (Object.keys(C.deck).map(function (k) { return C.deck[k]; }).filter(function (d) { return d.name === g.key; })[0] || {}).id;
+    });
+    // weakest first; decks with no reviews in the window go last, by size
+    list.sort(function (a, b) {
+      if ((a.acc == null) !== (b.acc == null)) return a.acc == null ? 1 : -1;
+      if (a.acc == null) return b.cards - a.cards;
+      return (a.acc - b.acc) || (b.cur[0] - a.cur[0]);
+    });
+    // forecast: the next 14 days, overdue counted today
+    var fut = [], i, overdue = 0;
+    for (i = 0; i < 14; i++) fut.push(0);
+    C.d.cards.forEach(function (c) {
+      var dk = deckOf(C, c); if (!dk || hid[dk.id]) return;
+      if (c.queue === 2 || c.queue === 3) { var dd = c.due - t; if (dd < 0) overdue++; else if (dd < 14) fut[dd]++; }
+      else if (c.queue === 1) fut[0]++;
+    });
+    fut[0] += overdue;
+    return { C: C, t: t, path: path, groups: list, all: all, week: week, secs: msN ? msSum / msN / 1000 : 8, fut: fut, overdue: overdue, mistakes: mistakes, hiddenN: hiddenN, hid: hid };
+  }
+
+  // ------------------------------------------------------------ view
+  function render(body) {
+    css();
+    var d = gather(), hb = CH.habit(d.C), html = "";
+    html += hero(d, hb);
+    html += calendar(d, hb);
+    html += mistakesPanel(d);
+    html += decksPanel(d);
+    html += forecastPanel(d);
+    body.innerHTML = '<div class="osr-pg">' + html + "</div>";
+    CH.wireCharts(body);
+    wire(body, d);
+  }
+
+  function trend(cur, prev) {
+    if (cur == null || prev == null) return "";
+    var dlt = cur - prev;
+    if (Math.abs(dlt) < 1) return '<span class="osr-pg-trend flat">no change</span>';
+    return '<span class="osr-pg-trend ' + (dlt > 0 ? "up" : "down") + '"><span aria-hidden="true">' + (dlt > 0 ? "▲" : "▼") + "</span> " + Math.abs(dlt) + " pts</span>";
+  }
+
+  function hero(d, hb) {
+    var acc = pct(d.all.cur[1], d.all.cur[0]), accPrev = pct(d.all.prev[1], d.all.prev[0]);
+    var goalPct = hb.today / hb.goal, done = hb.today >= hb.goal;
+    return '<section class="osr-card-panel osr-pg-hero" aria-label="Summary">' +
+      '<div class="osr-pg-stat osr-pg-streak"><span class="osr-pg-k">Streak</span><b>' + hb.cur.toLocaleString() + '<small> day' + (hb.cur === 1 ? "" : "s") + "</small></b>" +
+        '<span class="osr-pg-s">' + (hb.atRisk ? "Study today to keep it" : hb.cur && hb.cur >= hb.best ? "Your best yet" : "Best " + hb.best.toLocaleString()) + "</span></div>" +
+      '<div class="osr-pg-stat osr-pg-goal"><div class="osr-pg-ring">' + CH.ring(goalPct, 52) + "<i>" + (done ? "✓" : Math.round(Math.min(1, goalPct) * 100) + "%") + '</i></div><div><span class="osr-pg-k">Today</span><b>' + hb.today.toLocaleString() + "<small> / " + hb.goal + "</small></b>" +
+        '<span class="osr-pg-s">' + (done ? "Daily goal reached" : (hb.goal - hb.today) + " to your goal") + "</span></div></div>" +
+      '<div class="osr-pg-stat"><span class="osr-pg-k">Accuracy</span><b>' + (acc == null ? "—" : acc + "<small>%</small>") + "</b>" +
+        '<span class="osr-pg-s">' + (acc == null ? "No reviews in " + WINDOW + " days" : "Last " + WINDOW + " days " + trend(acc, accPrev)) + "</span></div>" +
+      '<div class="osr-pg-stat"><span class="osr-pg-k">This week</span><b>' + d.week.n.toLocaleString() + "<small> reviews</small></b>" +
+        '<span class="osr-pg-s">' + fmtMin(d.week.ms) + " studying</span></div>" +
+      "</section>";
+  }
+  function fmtMin(ms) { var m = ms / 60000; return m < 1 ? (ms ? "under a minute" : "no time") : m < 90 ? Math.round(m) + " min" : (m / 60).toFixed(1) + " h"; }
+
+  // Study calendar: the last 16 weeks, one square a day, darker = more reviews.
+  function calendar(d, hb) {
+    var weeks = 20, t = d.t, by = hb.by, today = new Date();
+    var dow = (today.getDay() + 6) % 7; // Monday first
+    var start = t - dow - (weeks - 1) * 7, i, vals = [];
+    for (i = start; i <= t; i++) if (by[i] > 0) vals.push(by[i]);
+    // four shades by quartile of the days you studied, so a heavy week doesn't flatten the rest
+    vals.sort(function (a, b) { return a - b; });
+    var q = [0.25, 0.5, 0.75].map(function (f) { return vals.length ? vals[Math.min(vals.length - 1, Math.floor(f * vals.length))] : 0; });
+    var cell = 12, gap = 3, Wd = weeks * (cell + gap) - gap, Hh = 7 * (cell + gap) - gap, marks = "", studied = 0;
+    for (i = start; i <= t; i++) {
+      var k = i - start, x = Math.floor(k / 7) * (cell + gap), y = (k % 7) * (cell + gap), n = by[i] || 0;
+      if (n) studied++;
+      var lv = !n ? 0 : n < q[0] ? 1 : n < q[1] ? 2 : n < q[2] ? 3 : 4;
+      var day = new Date(today.getTime() - (t - i) * DAY);
+      var lab = day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) + " · " + (n ? plural(n, "review") : "no reviews");
+      marks += '<g class="osr-bar" data-tip="' + esc(lab) + '"><rect class="hit" x="' + (x - 1) + '" y="' + (y - 1) + '" width="' + (cell + 2) + '" height="' + (cell + 2) + '"/>' +
+        '<rect class="osr-pg-day l' + lv + (i === t ? " today" : "") + '" x="' + x + '" y="' + y + '" width="' + cell + '" height="' + cell + '" rx="3"/></g>';
+    }
+    var rows = [];
+    for (i = t; i >= start; i--) if (by[i]) rows.push("<tr><td>" + esc(new Date(today.getTime() - (t - i) * DAY).toLocaleDateString()) + '</td><td class="num">' + by[i] + "</td></tr>");
+    return '<section class="osr-card-panel osr-chart osr-pg-cal"><div class="osr-chart-head"><h3>Study calendar</h3><span class="dim small">' + studied + " of the last " + (t - start + 1) + ' days</span><button type="button" class="osr-link small" data-x="tbl">Table</button></div>' +
+      '<div class="osr-plot osr-pg-calplot"><div class="osr-pg-dows" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>' +
+      '<svg viewBox="-1 -1 ' + (Wd + 2) + " " + (Hh + 2) + '" role="img" aria-label="Reviews per day, last ' + weeks + ' weeks">' + marks + '</svg><div class="osr-tip" hidden></div></div>' +
+      '<table class="osr-table compact osr-datatable" hidden><thead><tr><th>Day</th><th>Reviews</th></tr></thead><tbody>' + (rows.join("") || '<tr><td colspan="2" class="dim">No reviews yet</td></tr>') + "</tbody></table>" +
+      '<div class="osr-pg-scale" aria-hidden="true"><span>Less</span>' + [0, 1, 2, 3, 4].map(function (l) { return '<i class="l' + l + '"></i>'; }).join("") + "<span>More</span></div></section>";
+  }
+
+  function mistakesPanel(d) {
+    var C = d.C, list = d.mistakes, ready = list.filter(function (m) { return !m.passedToday; });
+    var gaps = [], seen = {};
+    list.slice().sort(function (a, b) { return b.last - a.last; }).forEach(function (m) { m.gaps.forEach(function (g) { if (!seen[g] && gaps.length < 4) { seen[g] = 1; gaps.push({ g: g, cid: m.cid }); } }); });
+    var top = list.slice(0, 5);
+    var html = '<section class="osr-card-panel osr-pg-fix"><div class="osr-pg-head"><h3>Mistakes to fix</h3>' +
+      (ready.length ? '<button type="button" class="osr-btn primary" data-fix="">Review ' + plural(ready.length > 60 ? 60 : ready.length, "mistake") + "</button>" : "") + "</div>";
+    if (!list.length) return html + '<p class="dim">Nothing to fix: no card has slipped in the last ' + WINDOW + " days.</p></section>";
+    html += '<p class="dim small">' + plural(list.length, "card") + " you got wrong in the last " + WINDOW + " days and haven’t passed on two separate days since." +
+      (list.length > ready.length ? " " + (list.length - ready.length) + " passed today wait until tomorrow." : "") + " The tutor starts each one at what went wrong before.</p>";
+    html += '<ol class="osr-pg-cards">' + top.map(function (m) {
+      var c = C.card[m.cid], dk = c && deckOf(C, c);
+      return '<li><button type="button" class="osr-pg-card" data-cid="' + m.cid + '"><span class="osr-pg-front">' + esc(O.cardFront(c) || "(card)") + '</span><span class="dim small">' + esc(dk ? dk.name.split("::").pop() : "") + "</span></button>" +
+        '<span class="osr-pg-miss" title="Times missed">' + m.n + "×</span></li>";
+    }).join("") + "</ol>";
+    if (gaps.length) html += '<h4 class="osr-sub">What went wrong</h4><ul class="osr-gaps">' + gaps.map(function (x) { return "<li>" + esc(x.g) + "</li>"; }).join("") + "</ul>";
+    return html + "</section>";
+  }
+
+  function decksPanel(d) {
+    var C = d.C, title = d.path ? "Topics in " + d.path.split("::").pop() : "Accuracy by deck";
+    var crumbs = "";
+    if (d.path) {
+      var seg = d.path.split("::");
+      crumbs = '<nav class="osr-pg-crumbs" aria-label="Deck path"><button type="button" class="osr-link" data-path="">All decks</button>' +
+        seg.map(function (s, i) { var p = seg.slice(0, i + 1).join("::"); return '<span aria-hidden="true">›</span>' + (i === seg.length - 1 ? "<b>" + esc(s) + "</b>" : '<button type="button" class="osr-link" data-path="' + esc(p) + '">' + esc(s) + "</button>"); }).join("") + "</nav>";
+    }
+    var rows = d.groups.filter(function (g) { return g.cards; }).slice(0, 40);
+    var html = '<section class="osr-card-panel osr-pg-decks"><div class="osr-pg-head"><h3>' + esc(title) + "</h3></div>" + crumbs +
+      '<p class="dim small">Share of reviews you got right (anything but Again) in the last ' + WINDOW + " days, weakest first, with the change from the " + WINDOW + " days before." + (d.path ? "" : " Open a deck for its topics.") +
+      (d.hiddenN && !d.path ? " Hidden decks are left out." : "") + "</p>";
+    if (!rows.length) return html + '<p class="dim">No cards here yet.</p></section>';
+    html += '<ul class="osr-pg-rows">' + rows.map(function (g) {
+      var a = g.acc, lvl = a == null ? "" : a >= 90 ? "hi" : a >= 75 ? "mid" : "lo";
+      var name = g.own ? g.name + " (cards here)" : g.name;
+      return '<li class="osr-pg-row">' +
+        (g.kids && !g.own ? '<button type="button" class="osr-pg-name drill" data-path="' + esc(g.key) + '"><span>' + esc(name) + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' : '<span class="osr-pg-name">' + esc(name) + "</span>") +
+        '<span class="osr-pg-acc"><span class="osr-pg-meter" role="img" aria-label="' + (a == null ? "No reviews" : a + "% right") + '"><i class="' + lvl + '" style="width:' + (a == null ? 0 : a) + '%"></i></span><b>' + (a == null ? "—" : a + "%") + "</b></span>" +
+        '<span class="osr-pg-meta">' + (a == null ? '<span class="dim">no reviews</span>' : trend(a, g.accPrev) + '<span class="dim">' + plural(g.cur[0], "review") + "</span>") + "</span>" +
+        '<span class="osr-pg-act">' + (g.fix && g.did ? '<button type="button" class="osr-btn small" data-fix="' + g.did + '" title="Review the mistakes in this deck">Fix ' + g.fix + "</button>" : "") + "</span></li>";
+    }).join("") + "</ul></section>";
+    return html;
+  }
+
+  function forecastPanel(d) {
+    var fut = d.fut, wk = fut.slice(0, 7).reduce(function (a, b) { return a + b; }, 0), today = new Date();
+    var items = fut.map(function (v, i) {
+      var lab = i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(today.getTime() + i * DAY).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+      return { v: v, label: lab, tip: lab + ": " + plural(v, "card") + (i === 0 && d.overdue ? " (" + d.overdue + " overdue)" : "") + " · about " + fmtMin(v * d.secs * 1000) };
+    });
+    var sub = plural(wk, "review") + " in the next 7 days · about " + fmtMin(wk * d.secs * 1000);
+    return CH.chartBox("Coming up", sub, CH.bars(items, "var(--rf-accent)", ["Today", "+1 week", "+2 weeks"])).replace('osr-chart"', 'osr-chart osr-pg-fc"') +
+      "";
+  }
+
+  function wire(body, d) {
+    $$("[data-path]", body).forEach(function (b) { b.onclick = function () { pv.path = b.dataset.path; render(body); var p = $(".osr-pg-decks", body); if (p && p.scrollIntoView) p.scrollIntoView({ block: "nearest" }); }; });
+    $$("[data-fix]", body).forEach(function (b) { b.onclick = function () { O.mistakesSession(b.dataset.fix ? +b.dataset.fix : null); }; });
+    $$(".osr-pg-card[data-cid]", body).forEach(function (b) { b.onclick = function () { O.go("browse", { q: "cid:" + b.dataset.cid }); }; });
+  }
+
+  // ------------------------------------------------------------ styles
+  function css() {
+    if (D.getElementById("osr-pg-css")) return;
+    var s = D.createElement("style"); s.id = "osr-pg-css";
+    s.textContent = [
+      ".osr-pg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'hero hero' 'cal fix' 'fc fix' 'decks decks'; grid-template-rows: auto auto 1fr auto; gap: 16px; align-items: start; }",
+      ".osr-pg-hero { grid-area: hero; } .osr-pg-cal { grid-area: cal; } .osr-pg-fix { grid-area: fix; align-self: stretch; } .osr-pg-fc { grid-area: fc; } .osr-pg-decks { grid-area: decks; }",
+      ".osr-pg-hero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }",
+      ".osr-pg-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }",
+      ".osr-pg-goal { flex-direction: row; align-items: center; gap: 12px; }",
+      ".osr-pg-goal > div:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }",
+      ".osr-pg-ring { position: relative; width: 52px; height: 52px; flex: none; }",
+      ".osr-pg-ring i { position: absolute; inset: 0; display: grid; place-items: center; font: 600 12px/1 var(--rf-sans); font-style: normal; color: var(--rf-ink-strong); font-variant-numeric: tabular-nums; }",
+      ".osr-pg-k { font: 600 11.5px/1.2 var(--rf-sans); letter-spacing: .04em; text-transform: uppercase; color: var(--rf-ink-dim); }",
+      ".osr-pg-stat b { font: 650 30px/1.1 var(--rf-sans); color: var(--rf-ink-strong); font-variant-numeric: tabular-nums; }",
+      ".osr-pg-stat b small { font-size: 14px; font-weight: 500; color: var(--rf-ink-dim); }",
+      ".osr-pg-s { font-size: 12.5px; color: var(--rf-ink-dim); }",
+      ".osr-pg-trend { font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--rf-ink-dim); }",
+      ".osr-pg-trend.up { color: var(--rf-good, #2e8b57); } .osr-pg-trend.down { color: var(--rf-again, #c8435f); }",
+      ".osr-pg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }",
+      ".osr-pg-head h3 { margin: 0; }",
+      ".osr-pg-calplot { display: flex; gap: 6px; align-items: flex-start; }",
+      ".osr-pg-calplot svg { flex: 1 1 0; min-width: 0; width: 100%; max-width: 560px; height: auto; display: block; }",
+      ".osr-pg-dows { display: grid; grid-template-rows: repeat(7, 1fr); font-size: 10px; color: var(--rf-ink-faint, var(--rf-ink-dim)); align-self: stretch; }",
+      ".osr-pg-day { fill: var(--rf-accent); }",
+      ".osr-pg-day.l0, .osr-pg-scale i.l0 { fill: var(--rf-line); background: var(--rf-line); }",
+      ".osr-pg-day.l1 { opacity: .3 } .osr-pg-day.l2 { opacity: .5 } .osr-pg-day.l3 { opacity: .75 } .osr-pg-day.l4 { opacity: 1 }",
+      ".osr-pg-day.today { stroke: var(--rf-ink-strong); stroke-width: 1.5; }",
+      ".osr-pg-calplot .osr-bar .hit { fill: transparent; }",
+      ".osr-pg-scale { display: flex; align-items: center; gap: 3px; margin-top: 8px; font-size: 11px; color: var(--rf-ink-dim); }",
+      ".osr-pg-scale span:first-child { margin-right: 3px; } .osr-pg-scale span:last-child { margin-left: 3px; }",
+      ".osr-pg-scale i { width: 10px; height: 10px; border-radius: 2px; background: var(--rf-accent); }",
+      ".osr-pg-scale i.l1 { opacity: .3 } .osr-pg-scale i.l2 { opacity: .5 } .osr-pg-scale i.l3 { opacity: .75 }",
+      ".osr-pg-cards { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }",
+      ".osr-pg-cards li { display: flex; align-items: center; gap: 10px; }",
+      ".osr-pg-card { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 0; background: none; padding: 7px 8px; margin: 0 -8px; border-radius: 8px; cursor: pointer; color: inherit; font: inherit; }",
+      ".osr-pg-card:hover { background: var(--rf-row-hover); }",
+      ".osr-pg-front { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }",
+      ".osr-pg-miss { flex: none; font: 600 12px/1 var(--rf-sans); color: var(--rf-ink-dim); font-variant-numeric: tabular-nums; padding: 4px 7px; border-radius: 6px; background: var(--rf-row-hover); }",
+      ".osr-pg-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; margin: 0 0 6px; }",
+      ".osr-pg-crumbs span { color: var(--rf-ink-faint, var(--rf-ink-dim)); }",
+      ".osr-pg-rows { list-style: none; margin: 8px 0 0; padding: 0; }",
+      ".osr-pg-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(120px, 1fr) minmax(0, .9fr) auto; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--rf-line); min-height: 44px; box-sizing: border-box; }",
+      ".osr-pg-row:first-child { border-top: 0; }",
+      ".osr-pg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }",
+      ".osr-pg-name.drill { display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 6px 8px; margin: -6px -8px; border-radius: 8px; color: inherit; font: inherit; font-size: 14px; cursor: pointer; text-align: left; min-height: 36px; }",
+      ".osr-pg-name.drill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+      ".osr-pg-name.drill:hover { background: var(--rf-row-hover); }",
+      ".osr-pg-name.drill svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--rf-ink-dim); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }",
+      ".osr-pg-name:focus-visible, .osr-pg-card:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: 2px; }",
+      ".osr-pg-acc { display: flex; align-items: center; gap: 8px; }",
+      ".osr-pg-acc b { font: 600 13.5px/1 var(--rf-sans); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }",
+      ".osr-pg-meter { flex: 1 1 auto; height: 8px; border-radius: 4px; background: var(--rf-line); overflow: hidden; }",
+      ".osr-pg-meter i { display: block; height: 100%; border-radius: 4px; background: var(--rf-accent); }",
+      ".osr-pg-meter i.lo { opacity: .55; }",
+      ".osr-pg-meta { display: flex; gap: 10px; align-items: baseline; font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; }",
+      ".osr-btn.small { padding: 5px 10px; font-size: 12.5px; min-height: 30px; }",
+      "@media (max-width: 900px) { .osr-pg { grid-template-columns: 1fr; grid-template-areas: 'hero' 'fix' 'cal' 'decks' 'fc'; grid-template-rows: none; } .osr-pg-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; } }",
+      "@media (max-width: 560px) {",
+      "  .osr-pg-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'n x' 'b b' 'm m'; row-gap: 6px; }",
+      "  .osr-pg-name { grid-area: n; } .osr-pg-act { grid-area: x; } .osr-pg-acc { grid-area: b; } .osr-pg-meta { grid-area: m; }",
+      "  .osr-pg-stat b { font-size: 26px; }",
+      "  .osr-pg-head { flex-wrap: wrap; }",
+      "  .osr-btn.small { min-height: 36px; }",
+      "}",
+      ".osr-pg-card, .osr-pg-name.drill { transition: transform var(--osr-dur-1, 120ms) var(--osr-ease-out, cubic-bezier(.2,.8,.2,1)), background-color var(--osr-dur-1, 120ms); -webkit-tap-highlight-color: transparent; }",
+      ".osr-pg-card:active, .osr-pg-name.drill:active { transform: scale(.98); }",
+      "@media (hover: none), (pointer: coarse) { .osr-pg-card { min-height: 44px; } .osr-pg-name.drill { min-height: 44px; } }",
+      "@media (prefers-reduced-motion: reduce) { .osr-pg-card, .osr-pg-name.drill { transition: none; } .osr-pg-card:active, .osr-pg-name.drill:active { transform: none; } }",
+      "@media (prefers-reduced-motion: no-preference) { .osr-pg > section { animation: osr-pg-in var(--osr-dur-4, 360ms) var(--osr-ease-out, cubic-bezier(.2,.8,.2,1)) both; } .osr-pg > section:nth-child(2) { animation-delay: .03s } .osr-pg > section:nth-child(3) { animation-delay: .06s } .osr-pg > section:nth-child(4) { animation-delay: .09s } .osr-pg > section:nth-child(5) { animation-delay: .12s } }",
+      "@keyframes osr-pg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }"
+    ].join("\n");
+    D.head.appendChild(s);
+  }
+})(window);
