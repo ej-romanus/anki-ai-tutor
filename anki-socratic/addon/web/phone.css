@@ -107,3 +107,28 @@ body.phone {
 .phone img.diagram { max-height: 300px; }
 .phone .zoom { padding: 12px; }
 .phone .mask { font-size: 11px; }
+
+/* Landscape on iPhone, and iPad with the page under the camera housing
+   (viewport-fit=cover): keep content inside the side insets too. env() is 0
+   everywhere else. */
+.decks-view {
+  padding-left: calc(env(safe-area-inset-left, 0px) + 16px);
+  padding-right: calc(env(safe-area-inset-right, 0px) + 16px);
+}
+.make-view { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.phone .side { padding-left: calc(env(safe-area-inset-left, 0px) + 16px); padding-right: calc(env(safe-area-inset-right, 0px) + 16px); }
+.phone .composer .col, .phone .log .col {
+  padding-left: calc(env(safe-area-inset-left, 0px) + 14px);
+  padding-right: calc(env(safe-area-inset-right, 0px) + 14px);
+}
+
+/* Touch: buttons at least 44px tall (Apple's minimum), so End, Send, the
+   mode buttons and the sub-deck arrows aren't missed with a thumb. */
+@media (pointer: coarse) {
+  .phone .side-foot .btn, .phone .send, .phone .mic, .phone .setting .link,
+  .phone .setting .seg button, .phone .mut .btn { min-height: 44px; }
+  .phone .side-foot .btn { padding: 6px 14px; }
+  .phone .mic { min-width: 44px; }
+  .deck { min-height: 44px; }
+  .twisty { align-self: stretch; }  /* the whole row's height */
+}

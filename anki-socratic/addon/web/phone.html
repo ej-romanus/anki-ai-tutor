@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- An opaque status bar: with black-translucent the page runs under it, and
+     iOS 26 blurs the top edge and swallows taps there (the End button and the
+     deck list's first row on the Home Screen app). -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Socratic">
 <meta name="theme-color" content="#f7f7f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1d1d1d" media="(prefers-color-scheme: dark)">
@@ -20,7 +23,13 @@
   // Follow the phone's light/dark setting.
   (function () {
     var m = window.matchMedia("(prefers-color-scheme: dark)");
-    var set = function () { document.documentElement.classList.toggle("night-mode", m.matches); };
+    var set = function () {
+      document.documentElement.classList.toggle("night-mode", m.matches);
+      // The bar above the page takes the page's top colour, Onigiri's included.
+      var side = getComputedStyle(document.documentElement).getPropertyValue("--side").trim();
+      var metas = document.querySelectorAll('meta[name="theme-color"]');
+      if (side) for (var i = 0; i < metas.length; i++) metas[i].setAttribute("content", side);
+    };
     set(); m.addEventListener && m.addEventListener("change", set);
   })();
 </script>

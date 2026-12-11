@@ -103,6 +103,12 @@ class Handler(BaseHTTPRequestHandler):
         given = self.headers.get("X-Token") or (query.get("t") or [""])[0]
         return bool(given) and secrets.compare_digest(given, self.server.backend.token)
 
+    def _loopback(self) -> bool:
+        host = str(self.client_address[0] or "")
+        if host.startswith("::ffff:"):
+            host = host[7:]
+        return host == "::1" or host.startswith("127.")
+
     def _body(self, limit: int = MAX_BODY) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > limit:
@@ -161,6 +167,12 @@ class Handler(BaseHTTPRequestHandler):
                 args = body.get("args")
                 self._json(backend.make(str(body.get("name") or ""), args if isinstance(args, dict) else {}))
             elif url.path == "/api/bridge":  # the claude.ai app, through mcp_bridge.py
+                # The connector runs on this computer. The phone link's token
+                # must not also open full read/write sync of the collection
+                # (push can delete notes) to anything else on the Wi-Fi.
+                if not self._loopback():
+                    self._json({"error": "The link to Anki only answers this computer."}, 403)
+                    return
                 args = body.get("args")
                 self._json(backend.bridge(str(body.get("name") or ""), args if isinstance(args, dict) else {}))
             elif url.path == "/api/start":
