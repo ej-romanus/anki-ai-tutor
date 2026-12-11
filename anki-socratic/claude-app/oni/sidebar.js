@@ -446,6 +446,87 @@
     return wrap;
   }
 
+  // The action grid is page 1 of a sideways pager; page 2 holds Onigiri's
+  // four "Ready to go" decks. Swipe (touch or trackpad) or use the dots;
+  // it always opens on page 1. Phones keep the grid as the bottom tab bar
+  // (CSS flattens the pager there).
+  function buildActionPager(actions) {
+    var pager = document.createElement("div");
+    pager.className = "ba-side-pager";
+    var track = document.createElement("div");
+    track.className = "ba-side-pager-track";
+    track.setAttribute("aria-roledescription", "carousel");
+    actions.classList.add("ba-side-pager-page");
+    var ready = document.createElement("nav");
+    ready.className = "ba-side-ready-actions ba-side-pager-page";
+    ready.setAttribute("aria-label", window.onigiriText("Ready to go"));
+    [
+      { cmd: "ready:inbox", label: window.onigiriText("Inbox"), icon: "ready_inbox" },
+      { cmd: "ready:warm_up", label: window.onigiriText("Warm up"), icon: "ready_warm_up" },
+      { cmd: "ready:today", label: window.onigiriText("Today"), icon: "ready_today" },
+      { cmd: "ready:cool_down", label: window.onigiriText("Cool-Down"), icon: "ready_cool_down" }
+    ].forEach(function (it) { ready.appendChild(makeRow(it)); });
+    track.appendChild(actions);
+    track.appendChild(ready);
+    pager.appendChild(track);
+
+    var dots = document.createElement("div");
+    dots.className = "ba-side-pager-dots";
+    var names = [window.onigiriText("Actions"), window.onigiriText("Ready to go")];
+    names.forEach(function (n, i) {
+      var d = document.createElement("button");
+      d.type = "button";
+      d.className = "ba-side-pager-dot";
+      d.setAttribute("aria-label", n);
+      d.addEventListener("click", function () { go(i); });
+      dots.appendChild(d);
+    });
+    pager.appendChild(dots);
+
+    function page() { return track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : 0; }
+    function paint() {
+      var p = page();
+      Array.prototype.forEach.call(dots.children, function (d, i) { d.setAttribute("aria-current", i === p ? "true" : "false"); });
+      actions.inert = p !== 0; ready.inert = p !== 1;
+    }
+    function go(i) {
+      var smooth = !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      track.scrollTo({ left: i * track.clientWidth, behavior: smooth ? "smooth" : "auto" });
+    }
+    var t = null;
+    track.addEventListener("scroll", function () { clearTimeout(t); t = setTimeout(paint, 60); }, { passive: true });
+    // a mouse with no sideways scroll: drag the page across
+    var drag = null;
+    track.addEventListener("pointerdown", function (e) {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      drag = { x: e.clientX, left: track.scrollLeft, moved: false };
+    });
+    window.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x;
+      if (Math.abs(dx) > 6) { drag.moved = true; track.classList.add("is-dragging"); track.scrollLeft = drag.left - dx; }
+    });
+    window.addEventListener("pointerup", function () {
+      if (!drag) return;
+      var moved = drag.moved, from = Math.round(drag.left / (track.clientWidth || 1));
+      track.classList.remove("is-dragging");
+      if (moved) {
+        var delta = track.scrollLeft - drag.left;
+        go(Math.abs(delta) > track.clientWidth * 0.2 ? (delta > 0 ? 1 : 0) : from);
+        // swallow the click that ends a drag
+        track.addEventListener("click", function stop(ev) { ev.stopPropagation(); ev.preventDefault(); track.removeEventListener("click", stop, true); }, true);
+      }
+      drag = null;
+    });
+    pager.addEventListener("keydown", function (e) {
+      if (e.target.closest && e.target.closest(".ba-side-newdeck-input")) return;
+      if (e.key === "ArrowRight" && page() === 0) { go(1); e.preventDefault(); }
+      else if (e.key === "ArrowLeft" && page() === 1) { go(0); e.preventDefault(); }
+    });
+    setTimeout(paint, 0);
+    return pager;
+  }
+
   function renderTasks(tasks) {
     var list = document.querySelector(".ba-side-tasks-list");
     if (!list) return;
@@ -566,7 +647,7 @@
     ].forEach(function (it) { actions.appendChild(makeRow(it)); });
     actions.appendChild(makeNewDeckRow());
     actions.appendChild(makeRow({ cmd: "import", label: window.onigiriText("Import file"), cls: "ba-side-act" }));
-    aside.appendChild(actions);
+    aside.appendChild(buildActionPager(actions));
 
     // Personal planning and study charts follow the navigation, mirroring
     // Things' information-dense but calm sidebar hierarchy.

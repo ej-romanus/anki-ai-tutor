@@ -1143,3 +1143,66 @@ body.ba-with-side .ba-cog { display: none; }
 /* .ba-back styling lives in reviewer.css — it's only used on the reviewer
    webview, and that's where the relevant base context (paper, ink, line)
    is set up. */
+
+/* ---------------------- ACTIONS / READY PAGER ----------------------- */
+.ba-side-pager {
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--rf-line);
+  min-width: 0;
+}
+.ba-side-pager-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.ba-side-pager-track::-webkit-scrollbar { display: none; }
+.ba-side-pager-track.is-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.ba-side-pager-page {
+  scroll-snap-align: start;
+  min-width: 0;
+  align-content: start;
+}
+.ba-side-pager .ba-side-actions-grid {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.ba-side-pager-dots {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  padding-top: 8px;
+}
+.ba-side-pager-dot {
+  width: 18px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.ba-side-pager-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rf-ink-faint);
+  opacity: .35;
+  transition: opacity .15s, width .15s;
+}
+.ba-side-pager-dot[aria-current="true"]::before { opacity: .9; width: 14px; border-radius: 3px; }
+.ba-side-pager-dot:focus-visible { outline: 2px solid var(--rf-accent, #0077c8); outline-offset: 1px; border-radius: 4px; }
+/* Phones: the action grid is the bottom tab bar, so the pager steps aside */
+@media (max-width: 700px) {
+  .ba-side-pager, .ba-side-pager-track { display: contents !important; }
+  .ba-side-pager > .ba-side-pager-dots, .ba-side-pager .ba-side-ready-actions { display: none !important; }
+}

@@ -406,8 +406,23 @@
     if ((m = /^edit-save:([\s\S]*)$/.exec(cmd))) { app.saveInlineEdit(m[1]); return true; }
     if (cmd.indexOf("edit-full") === 0) { var rc = app.review && app.review.card; if (rc) app.go("browse", { q: "nid:" + rc.nid, edit: rc.id, back: "review" }); return true; }
     if (cmd.indexOf("edit-state") === 0 || cmd === "embed-ready") return true;
+    if ((m = /^ready:(inbox|warm_up|today|cool_down)$/.exec(cmd))) { app.studyReady(m[1]); return true; }
     if (cmd.indexOf("ready:") === 0) return true;
     return false;
+  };
+  // Onigiri's "Ready to go" shortcuts: study the deck named like
+  // "Onigiri Ready — Warm up" (any dash, any parent deck). A filtered one is
+  // rebuilt first, as Onigiri does.
+  var READY = { inbox: "inbox", warm_up: "warm ?-?up", today: "today", cool_down: "cool ?-?down" };
+  app.studyReady = function (key) {
+    var re = new RegExp("^onigiri ready\\s*[\u2014\u2013:-]+\\s*" + READY[key] + "$", "i"), loose = new RegExp("^" + READY[key] + "$", "i");
+    var decks = app.col.d.decks, dk = null;
+    decks.forEach(function (d) { if (!dk && re.test(d.name.split("::").pop().trim())) dk = d; });
+    if (!dk) decks.forEach(function (d) { if (!dk && loose.test(d.name.split("::").pop().trim()) && /onigiri ready/i.test(d.name)) dk = d; });
+    var label = { inbox: "Inbox", warm_up: "Warm up", today: "Today", cool_down: "Cool-Down" }[key];
+    if (!dk) { app.toast("There’s no “Onigiri Ready — " + label + "” deck yet. Sync it from Anki, or make one with that name."); return; }
+    if (dk.dyn) { app.col.rebuildDyn(dk.id); app.save(); }
+    app.study(dk.id);
   };
   app.pushTasks = function () { if (app.win && app.win.__baSetTasks) app.win.__baSetTasks(app.col.d.tasks); };
   app.deckAction = function (action, did) {
