@@ -22,6 +22,8 @@ targets:
       - path: Resources/LaunchScreen.storyboard
       - path: ../mac-app/StudyRecorder.js
         buildPhase: resources
+      - path: Resources/Reminders.js
+        buildPhase: resources
     info:
       path: Info.plist
       properties:

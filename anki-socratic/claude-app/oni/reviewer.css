@@ -658,7 +658,7 @@ body.ba-editing #qa { cursor: text; }
    only persistent cue that something is editable; it turns solid + accent-
    coloured when the field has the caret, so the user can always tell which
    one they're typing into. */
-body.ba-editing .ba-rv-field {
+body.ba-editing [data-ba-field] {
   cursor: text;
   caret-color: var(--rf-accent);
   text-decoration: underline dashed var(--rf-ink-faint);
@@ -666,10 +666,10 @@ body.ba-editing .ba-rv-field {
   text-underline-offset: 6px;
   outline: none;
 }
-body.ba-editing .ba-rv-field:hover {
+body.ba-editing [data-ba-field]:hover {
   text-decoration-color: var(--rf-ink-dim);
 }
-body.ba-editing .ba-rv-field:focus {
+body.ba-editing [data-ba-field]:focus {
   outline: none;
   text-decoration: underline solid var(--rf-accent);
   text-decoration-thickness: 1.5px;
