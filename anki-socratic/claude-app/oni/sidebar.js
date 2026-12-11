@@ -17,6 +17,8 @@
   // Each icon is structured so the parts most worth animating on hover are
   // wrapped in groups with stable class hooks (see sidebar.css).
   var ICONS = {
+    exam:
+      '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5"/><path d="M9.5 2.5h5"/><path d="M12 2.5v3.5"/>',
     decks:
       '<g class="ba-i-decks-top"><path d="M3 7l9-4 9 4-9 4-9-4z"/></g>' +
       '<g class="ba-i-decks-mid"><path d="M3 12l9 4 9-4"/></g>' +
@@ -662,6 +664,9 @@
     actions.appendChild(makeNewDeckRow());
     actions.appendChild(makeRow({ cmd: "import", label: window.onigiriText("Import file"), cls: "ba-side-act" }));
     aside.appendChild(buildActionPager(actions));
+    // Socratic Review: exam practice, a full-width row under the grid
+    // (phones reach it from More; the tab bar has no room).
+    aside.appendChild(makeRow({ cmd: "exam", label: window.onigiriText("Exam practice"), cls: "ba-side-exam" }));
 
     // Personal planning and study charts follow the navigation, mirroring
     // Things' information-dense but calm sidebar hierarchy.

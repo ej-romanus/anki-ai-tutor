@@ -994,7 +994,11 @@ html:has(body.card), body.card { overscroll-behavior: none; }
 
 /* --- Dialogs: soft blur behind, like the command palette -------------- */
 .osr-modal, .osr-modal-out { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
-@media (max-width: 700px) { .osr-dialog { touch-action: pan-y; } }
+.osr-grab { display: none; }
+@media (max-width: 700px) {
+  .osr-modal:not(.osr-center) > .osr-dialog { position: relative; }
+  .osr-modal:not(.osr-center) .osr-grab { display: block; position: absolute; top: 0; left: 0; right: 0; height: 20px; z-index: 3; touch-action: none; cursor: grab; }
+}
 
 /* --- Browse: the selected row keeps its highlight under the mouse ----- */
 .osr-cards tbody tr.sel, .osr-cards tbody tr.sel:hover { background: color-mix(in srgb, var(--rf-accent) 11%, transparent); }
