@@ -19,6 +19,7 @@
       <key>AutocapitalizationType</key><string>None</string>
       <key>AutocorrectionType</key><string>No</string>
     </dict>
+<<<<<<< HEAD
     <dict>
       <key>Type</key><string>PSGroupSpecifier</string>
       <key>Title</key><string>Reminders</string>
@@ -44,6 +45,8 @@
       <key>Key</key><string>Badge</string>
       <key>DefaultValue</key><true/>
     </dict>
+=======
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
   </array>
 </dict>
 </plist>

@@ -14,6 +14,7 @@
 // tutor-log.jsonl, review-history.csv and daily backups into the app's Documents folder,
 // which shows in the Files app under On My iPad > Socrates.
 //
+<<<<<<< HEAD
 // Reminders: Reminders.js reports due cards, today's reviews and the daily goal; the
 // app schedules local notifications from them (a study reminder at your chosen time,
 // a streak nudge in the evening) and shows the due count on the app icon.
@@ -22,6 +23,11 @@
 
 import UIKit
 import UserNotifications
+=======
+// Change the server in the Settings app > Socrates > Server address.
+
+import UIKit
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
 import WebKit
 
 let defaultServer = "https://socratic-bridge.tail536ea7.ts.net/"
@@ -40,8 +46,12 @@ let dataDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainM
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ app: UIApplication, didFinishLaunchingWithOptions opts: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+<<<<<<< HEAD
         UserDefaults.standard.register(defaults: ["ServerURL": "", "Reminders": true, "ReminderHour": 17, "Badge": true])
         UNUserNotificationCenter.current().delegate = Reminders.shared
+=======
+        UserDefaults.standard.register(defaults: ["ServerURL": ""])
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
         return true
     }
     func application(_ app: UIApplication, configurationForConnecting session: UISceneSession,
@@ -61,9 +71,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         w.makeKeyAndVisible()
         window = w
     }
+<<<<<<< HEAD
     func sceneWillEnterForeground(_ scene: UIScene) {
         (window?.rootViewController as? WebViewController)?.retryIfOffline()
     }
+=======
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
     func sceneDidEnterBackground(_ scene: UIScene) {
         (window?.rootViewController as? WebViewController)?.saveStudyData()
     }
@@ -73,7 +86,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     var webView: WKWebView!
     private var loadedServer: URL?
     private var triedCache = false
+<<<<<<< HEAD
     private var offline = false
+=======
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
     private var downloadURLs: [ObjectIdentifier: URL] = [:]
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .default }
@@ -89,10 +105,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.applicationNameForUserAgent = "Mobile/15E148 Safari/604.1 SocratesiOS/1.0"
+<<<<<<< HEAD
         for name in ["StudyRecorder", "Reminders"] {
             if let js = Bundle.main.url(forResource: name, withExtension: "js").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) {
                 config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
             }
+=======
+        if let js = Bundle.main.url(forResource: "StudyRecorder", withExtension: "js").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) {
+            config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
         }
         config.userContentController.add(self, name: "socrates")
 
@@ -121,7 +142,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func load() {
         triedCache = false
+<<<<<<< HEAD
         offline = false
+=======
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
         loadedServer = serverURL()
         var req = URLRequest(url: loadedServer!)
         req.cachePolicy = .reloadRevalidatingCacheData
@@ -129,6 +153,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.load(req)
     }
 
+<<<<<<< HEAD
     /// Where the last good copy of the page is kept for offline use.
     var offlineCopy: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -171,6 +196,16 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard resp is HTTPURLResponse else { return }
             DispatchQueue.main.async { self.load() }
         }.resume()
+=======
+    /// Offline: show the last copy of the page this app loaded.
+    func loadFromCache() -> Bool {
+        guard !triedCache, let u = loadedServer else { return false }
+        triedCache = true
+        var req = URLRequest(url: u)
+        req.cachePolicy = .returnCacheDataDontLoad
+        webView.load(req)
+        return true
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
     }
 
     @objc func settingsChanged() {
@@ -180,7 +215,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func saveStudyData() {
+<<<<<<< HEAD
         webView?.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow(); window.__socratesReport && window.__socratesReport()") { _, _ in }
+=======
+        webView?.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in }
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
     }
 
     func showMessage(_ title: String, detail: String) {
@@ -218,12 +257,16 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "socrates", message.frameInfo.isMainFrame,
               message.frameInfo.securityOrigin.host == loadedServer?.host,
+<<<<<<< HEAD
               let body = message.body as? [String: Any] else { return }
         if body["op"] as? String == "status", let st = body["status"] as? [String: Any] {
             Reminders.shared.update(with: st)
             return
         }
         guard body["op"] as? String == "write",
+=======
+              let body = message.body as? [String: Any], body["op"] as? String == "write",
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
               let rel = body["path"] as? String, let content = body["content"] as? String else { return }
         let parts = rel.split(separator: "/").map(String.init)
         guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.hasPrefix(".") }) else { return }
@@ -257,11 +300,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             decisionHandler(.cancel)
             if url.host == "server", let u = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "u" })?.value {
+<<<<<<< HEAD
                 let value = u == defaultServer ? "" : u
                 if value != (UserDefaults.standard.string(forKey: "ServerURL") ?? "") {
                     UserDefaults.standard.set(value, forKey: "ServerURL")  // settingsChanged() reloads
                     return
                 }
+=======
+                UserDefaults.standard.set(u == defaultServer ? "" : u, forKey: "ServerURL")
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
             }
             load()
             return
@@ -295,10 +342,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func webView(_ webView: WKWebView, didFinish nav: WKNavigation!) {
+<<<<<<< HEAD
         guard let u = loadedServer, webView.url?.host == u.host else { return }
         if !triedCache { saveOfflineCopy(from: u) }
         triedCache = false
         Reminders.shared.askPermissionOnce()
+=======
+        if webView.url?.host == loadedServer?.host { triedCache = false }
+>>>>>>> 4fe0dc9de9de16c828d543527969a154fdab09a0
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
