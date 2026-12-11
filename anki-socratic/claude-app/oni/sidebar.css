@@ -1190,16 +1190,19 @@ body.ba-with-side .ba-cog { display: none; }
   display: grid;
   place-items: center;
 }
+/* --p (0 → 1, set from the scroll position) moves the long pill from the
+   first dot to the second in step with the swipe. */
+.ba-side-pager-dots { --p: 0; }
+.ba-side-pager-dot { --on: calc(1 - var(--p)); }
+.ba-side-pager-dot + .ba-side-pager-dot { --on: var(--p); }
 .ba-side-pager-dot::before {
   content: "";
-  width: 6px;
+  width: calc(6px + 8px * var(--on));
   height: 6px;
-  border-radius: 50%;
+  border-radius: 3px;
   background: var(--rf-ink-faint);
-  opacity: .35;
-  transition: opacity .15s, width .15s;
+  opacity: calc(.35 + .55 * var(--on));
 }
-.ba-side-pager-dot[aria-current="true"]::before { opacity: .9; width: 14px; border-radius: 3px; }
 .ba-side-pager-dot:focus-visible { outline: 2px solid var(--rf-accent, #0077c8); outline-offset: 1px; border-radius: 4px; }
 /* Phones: the action grid is the bottom tab bar, so the pager steps aside */
 @media (max-width: 700px) {
