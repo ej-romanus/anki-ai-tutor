@@ -323,8 +323,25 @@ async function main() {
         if (tool === "store_media_file") return { isError: true, content: [{ type: "text", text: "Unknown tool: store_media_file" }] };
         return { content: [{ type: "text", text: "{}" }] };
       } };
-      const sN = await OSRAnkiMCP.pushAndSync(appN, mcpN, "AnkiMCP", { ankiweb: false, pull: false });
+      colN.addNote("basic", ['<img src="paste-x.jpg">', "A"], colN.deckId("Bio", true));
+      let storeCalls = 0;
+      const mcpN2 = { async callTool(sv, tool, a) { if (tool === "store_media_file") storeCalls++; return mcpN.callTool(sv, tool, a); } };
+      const sN = await OSRAnkiMCP.pushAndSync(appN, mcpN2, "AnkiMCP", { ankiweb: false, pull: false });
       check(colN.d.sync.mediaPending.length === 1 && sN.unsent >= 1, "without the tool the picture keeps waiting and counts as unsent");
+      await OSRAnkiMCP.pushAndSync(appN, mcpN2, "AnkiMCP", { ankiweb: false, pull: false });
+      check(storeCalls === 1, "and the tool isn't asked for again (" + storeCalls + " calls)");
+      // a backlog: only pictures a note shows, and at most 15 a sync
+      const colB = new OSRCore.Col(); colB.d.settings = { syncDecks: [] };
+      const appB = { col: colB, changed() {}, mediaData: async () => "QUJD" }; appB.sync = new OSRSync(appB);
+      const dB = colB.deckId("Bio", true);
+      colB.d.sync.mediaPending = [];
+      for (let i = 0; i < 40; i++) { colB.d.sync.mediaPending.push("p" + i + ".jpg"); if (i < 20) colB.addNote("basic", ['<img src="p' + i + '.jpg">', "A"], dB); }
+      let nB = 0;
+      const mcpB = { async callTool(sv, tool) { if (tool === "store_media_file") nB++; return { content: [{ type: "text", text: tool === "add_note" ? JSON.stringify({ note_id: 7000 + Math.floor(Math.random() * 1e6) }) : "{}" }] }; } };
+      await OSRAnkiMCP.pushAndSync(appB, mcpB, "AnkiMCP", { ankiweb: false, pull: false });
+      check(nB === 15, "a backlog goes 15 pictures a sync (" + nB + ")");
+      await OSRAnkiMCP.pushAndSync(appB, mcpB, "AnkiMCP", { ankiweb: false, pull: false });
+      check(nB === 20, "then the rest that notes show; pictures no note shows are never sent (" + nB + ")");
     }
     // AnkiWeb: a sync tool that never answers doesn't hang the app
     {

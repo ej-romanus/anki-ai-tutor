@@ -1260,21 +1260,31 @@ export const OSRAnkiMCP = {
 
     // 0. Pictures made here (pasted images, diagram cards) go to Anki's media
     // folder first, so the notes that show them don't arrive with a broken
-    // image: one store_media_file call per new picture, never per card.
+    // image: one store_media_file call per picture, never per card. To keep
+    // to the AnkiMCP quota, only pictures a note in Anki (or going there now)
+    // shows are sent, at most MEDIA_PER_SYNC a sync; the rest wait for the
+    // next. An AnkiMCP without the tool is remembered and not asked again.
     const sentMedia = [];
     let mediaLeft = 0;
-    const pendingMedia = (changes.media || []).slice();
-    if (pendingMedia.length && app.mediaData) {
-      progress("Sending " + pendingMedia.length + " picture" + (pendingMedia.length === 1 ? "" : "s") + " to Anki\u2026");
-      for (const name of pendingMedia) {
+    const MEDIA_PER_SYNC = 15;
+    const pendingAll = (changes.media || []).slice();
+    if (pendingAll.length && app.mediaData && !(S.sync && S.sync.mcpNoMedia)) {
+      const shown = new Set(collectMediaNames({ notesNew: S.notes.filter((n) => !n.example) }));
+      const pendingMedia = pendingAll.filter((nm) => shown.has(nm));
+      mediaLeft = pendingMedia.length;
+      const batch = pendingMedia.slice(0, MEDIA_PER_SYNC);
+      if (batch.length) progress("Sending " + batch.length + " picture" + (batch.length === 1 ? "" : "s") + " to Anki\u2026");
+      for (const name of batch) {
         const data = await app.mediaData(name);
-        if (!data) { mediaLeft++; continue; }
+        if (!data) continue;
         try {
           await this.callFirst(mcp, serverName, "store_media_file", [{ filename: name, data }, { filename: name, data_base64: data }]);
           sentMedia.push(name);
+          mediaLeft--;
         } catch (e) {
           if (e && (e.code === "quota" || e.code === "budget" || e.code === "anki-offline" || e.code === "signin" || e.code === "cancelled")) throw e;
-          mediaLeft++; // an older AnkiMCP without the tool: the add-on or a .colpkg sync carries it
+          if (/unknown tool|not found|no such tool|tool .*not/i.test(String((e && e.message) || ""))) { S.sync.mcpNoMedia = 1; break; }
+          // anything else: this picture waits for the next sync
         }
       }
     }
