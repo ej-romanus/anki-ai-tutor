@@ -123,3 +123,18 @@ def test_connector_speaks_mcp_to_the_addon():
         finally:
             server.stop()
             col.close()
+
+
+def test_sync_link_only_answers_this_computer():
+    """The phone link's token reaches the tutor from the Wi-Fi, but the
+    claude.ai app's full sync (pull and push, which can delete notes) only
+    answers mcp_bridge.py on the same computer."""
+    from addon.phone import Handler
+
+    def loopback(host):
+        h = Handler.__new__(Handler)
+        h.client_address = (host, 50000)
+        return h._loopback()
+
+    assert loopback("127.0.0.1") and loopback("::1") and loopback("::ffff:127.0.0.1")
+    assert not loopback("192.168.1.20") and not loopback("100.64.0.7") and not loopback("::ffff:10.0.0.2")

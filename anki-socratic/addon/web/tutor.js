@@ -6,6 +6,9 @@
   const $ = (id) => document.getElementById(id);
   const RATINGS = ["again", "hard", "good", "easy"];
   let busy = false;
+  // An answer is on its way but the session hasn't said "busy" yet: a
+  // double tap on Send, or a held Return key, must not send it twice.
+  let sending = false, sendingTimer = 0;
   let mode = "web", sourceCount = 0;
   let micState = "idle";
   const PLACEHOLDER = "Type your answer…";
@@ -187,7 +190,7 @@
           <div class="mut-text"><b>${esc(m.label)}</b>${m.reason ? " · " + esc(m.reason) : ""}
             ${(m.cards || []).map((c) => `<div class="mut-card"><span>${esc(c.front)}</span><span>${esc(c.answer)}</span></div>`).join("")}
             ${m.hook ? `<div class="mut-card"><span>${esc(m.hook)}</span></div>` : ""}</div>
-          <button class="btn small" onclick="tutor.cmd('mutation', '${esc(m.id)}')">Apply</button>
+          <button class="btn small" onclick="this.disabled = true; tutor.cmd('mutation', '${esc(m.id)}')">Apply</button>
         </div>`).join("");
       el.innerHTML = `
         <div class="top"><span class="chev">›</span><span class="r">${esc(g.rating)}</span>
@@ -242,6 +245,8 @@
 
     setBusy(on) {
       busy = on;
+      sending = false;
+      clearTimeout(sendingTimer);
       $("typing").classList.toggle("on", on);
       $("send").disabled = on;
       if (on) scrollDown();
@@ -249,6 +254,9 @@
     },
 
     notice(text, isError) {
+      if (sending) { sending = false; clearTimeout(sendingTimer); $("send").disabled = busy; }
+      // An Apply that failed can be tried again.
+      document.querySelectorAll(".mut:not(.done) button:disabled").forEach((b) => { b.disabled = false; });
       const el = document.createElement("div");
       el.className = "notice" + (isError ? " err" : "");
       el.textContent = text;
@@ -260,9 +268,15 @@
     send() {
       const box = $("input");
       const text = box.value.trim();
-      if (!text || busy) return;
+      if (!text || busy || sending) return;
       box.value = "";
       autosize();
+      sending = true;
+      $("send").disabled = true;
+      // The session answers with "busy" (or a notice); if neither comes, let
+      // the student try again rather than leave Send dead.
+      clearTimeout(sendingTimer);
+      sendingTimer = setTimeout(() => { sending = false; $("send").disabled = busy; }, 4000);
       tutor.cmd("send", text);
     },
 
@@ -321,7 +335,10 @@
     box.addEventListener("input", autosize);
     box.addEventListener("keydown", (e) => {
       // On a phone, Return makes a new line; the Send button sends.
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !window.tutorTransport) { e.preventDefault(); tutor.send(); }
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !window.tutorTransport) {
+        e.preventDefault();
+        if (!e.repeat) tutor.send();
+      }
     });
     $("mic").addEventListener("click", () => { if (micState !== "working") tutor.cmd("mic"); });
     document.addEventListener("keydown", (e) => {

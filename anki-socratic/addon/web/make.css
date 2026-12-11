@@ -5,7 +5,7 @@ body.make-page { overflow: auto; background: var(--side) !important; }
 .mk-title { font-size: 26px; font-weight: 700; letter-spacing: -.02em; flex: 1; }
 .mk-deck { display: flex; align-items: center; gap: 10px; color: var(--muted); font: 600 10px/1 var(--font); letter-spacing: .12em; text-transform: uppercase; }
 .mk-deck select { max-width: 320px; text-transform: none; letter-spacing: 0; }
-.mk-back { background: none; border: 0; color: var(--accent); font: inherit; font-size: 16px; font-weight: 500; padding: 4px 0; cursor: pointer; }
+.mk-back { background: none; border: 0; color: var(--accent-text); font: inherit; font-size: 16px; font-weight: 500; padding: 4px 0; cursor: pointer; }
 
 .make select, .make input[type=url], .make input[type=number], .make input:not([type]), .make textarea {
   font: inherit; font-size: 14px; color: var(--text); background: var(--panel);
@@ -42,14 +42,14 @@ body.make-page { overflow: auto; background: var(--side) !important; }
 .kind.k-data { color: var(--hard); background: color-mix(in srgb, var(--hard) 14%, transparent); }
 .kind.k-image { color: var(--new); background: color-mix(in srgb, var(--new) 13%, transparent); }
 .kind.k-audio, .kind.k-video { color: var(--good); background: color-mix(in srgb, var(--good) 13%, transparent); }
-.kind.k-text { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.kind.k-text { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 .mk-add { display: grid; gap: 10px; padding-top: 4px; }
 .mk-add > .btn { justify-self: start; }
 .mk-url { display: flex; gap: 8px; }
 .mk-url .btn { flex: none; }
 .mk-paste summary, .mk-opts summary, .mk-map summary {
-  cursor: pointer; color: var(--accent); font-size: 13.5px; font-weight: 500; list-style: none; display: flex; align-items: center; gap: 6px;
+  cursor: pointer; color: var(--accent-text); font-size: 13.5px; font-weight: 500; list-style: none; display: flex; align-items: center; gap: 6px;
 }
 .mk-paste summary::-webkit-details-marker, .mk-opts summary::-webkit-details-marker, .mk-map summary::-webkit-details-marker { display: none; }
 .mk-paste summary::before, .mk-opts summary::before, .mk-map summary::before {
