@@ -493,8 +493,17 @@
       var smooth = !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
       track.scrollTo({ left: i * track.clientWidth, behavior: smooth ? "smooth" : "auto" });
     }
-    var t = null;
-    track.addEventListener("scroll", function () { clearTimeout(t); t = setTimeout(paint, 60); }, { passive: true });
+    // The dots follow the swipe as it happens: --p runs 0 → 1 with the scroll.
+    var t = null, raf = 0;
+    function follow() {
+      raf = 0;
+      var w = track.clientWidth, p = w ? Math.max(0, Math.min(1, track.scrollLeft / w)) : 0;
+      dots.style.setProperty("--p", p.toFixed(4));
+    }
+    track.addEventListener("scroll", function () {
+      if (!raf) raf = requestAnimationFrame(follow);
+      clearTimeout(t); t = setTimeout(paint, 60);
+    }, { passive: true });
     // a mouse with no sideways scroll: drag the page across
     var drag = null;
     track.addEventListener("pointerdown", function (e) {
@@ -523,7 +532,7 @@
       if (e.key === "ArrowRight" && page() === 0) { go(1); e.preventDefault(); }
       else if (e.key === "ArrowLeft" && page() === 1) { go(0); e.preventDefault(); }
     });
-    setTimeout(paint, 0);
+    setTimeout(function () { follow(); paint(); }, 0);
     return pager;
   }
 
