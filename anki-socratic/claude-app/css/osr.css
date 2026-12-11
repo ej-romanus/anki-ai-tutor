@@ -1043,3 +1043,13 @@ html:has(body.card), body.card { overscroll-behavior: none; }
   .osr-plot svg .osr-bar rect, .ba-review-chart-svg, .ba-home .rf-hm-scroll, .ba-cg-bar { animation: none !important; }
   #ba-edit-bar { transition: opacity .12s; }
 }
+
+/* Grade colours (Again / Hard / Good / Easy) on every screen, not only the
+   reviewer: Progress trends, Exam marks and anything else that shows a
+   grade reads them. Same values as oni/reviewer.css (light about 4.5:1 on
+   paper; dark lifted so they read on the dark panels). */
+:root { --rf-again: #a63a2b; --rf-hard: #82590f; --rf-good: #2a6646; --rf-easy: #285e8e; }
+:root[data-rf-theme="dark"], :root.night-mode { --rf-again: #ee8577; --rf-hard: #d4a35d; --rf-good: #79b69b; --rf-easy: #6fa9d8; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-rf-theme="light"]) { --rf-again: #ee8577; --rf-hard: #d4a35d; --rf-good: #79b69b; --rf-easy: #6fa9d8; }
+}
