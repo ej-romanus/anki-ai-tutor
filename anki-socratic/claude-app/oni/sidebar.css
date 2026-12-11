@@ -1218,3 +1218,8 @@ body.ba-with-side .ba-cog { display: none; }
   .ba-side-pager, .ba-side-pager-track { display: contents !important; }
   .ba-side-pager > .ba-side-pager-dots, .ba-side-pager .ba-side-ready-actions { display: none !important; }
 }
+
+/* Socratic Review: the Exam practice row under the action grid (desktop;
+   phones reach it from More, the tab bar has no room) */
+.ba-side > .ba-side-exam { margin-top: 6px; }
+@media (max-width: 700px) { .ba-side > .ba-side-exam { display: none !important; } }
