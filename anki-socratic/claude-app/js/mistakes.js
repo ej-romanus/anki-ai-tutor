@@ -8,8 +8,9 @@
 
   // A mistake is an Again on a card you had already learned (a review,
   // relearn or filtered answer), or a tutored card graded Again or Hard.
-  // A card is fixed once you have passed it on two different days since its
-  // last mistake. Cards you already passed today wait for another day, so a
+  // A card is fixed once you have passed it on two different days after the
+  // day of its last mistake (same-day relearning steps don't count, nor the
+  // rating pressed right after a tutored Hard). Cards you already passed today wait for another day, so a
   // second Mistakes session doesn't ask the same cards again.
   //   opts.days: how far back to look (default 30)
   //   opts.dids: only cards in these decks ({did: 1}); null for all
@@ -30,7 +31,7 @@
       // a tutored Again usually has its own revlog Again a moment later: count it once
       if (!(x.g === 1 && m.last && Math.abs(m.last - x.t) < 15 * 60000)) m.n++;
       if (x.t > m.last) m.last = x.t;
-      m.tutorG = x.g;
+      m.tutorG = x.g; m.tutorAt = x.t;
       if (x.m && m.gaps.indexOf(x.m) < 0) m.gaps.push(x.m);
     });
     var out = [];
@@ -40,7 +41,11 @@
       if (!dids && hid[c.odid || c.did]) return;
       if (K.isBuried && K.isBuried(c, t)) return;
       var revs = col.revByCard[c.id] || [], passDays = {}, passedToday = false;
-      revs.forEach(function (r) { if (r.id > m.last && r.ease > 1) { var dk = K.dayKey(r.id); passDays[dk] = 1; if (dk === t) passedToday = true; } });
+      var mDay = K.dayKey(m.last), skipTo = m.tutorG === 2 && m.tutorAt === m.last ? m.last + 15 * 60000 : 0;
+      revs.forEach(function (r) {
+        if (r.id <= m.last || r.ease < 2 || r.id < skipTo) return;
+        var dk = K.dayKey(r.id); if (dk === t) passedToday = true; if (dk > mDay) passDays[dk] = 1;
+      });
       if (Object.keys(passDays).length >= 2) return;
       m.did = c.odid || c.did; m.passedToday = passedToday; m.gaps = m.gaps.slice(-3);
       out.push(m);

@@ -135,10 +135,12 @@
   }
   function fmtMin(ms) { var m = ms / 60000; return m < 1 ? (ms ? "under a minute" : "no time") : m < 90 ? Math.round(m) + " min" : (m / 60).toFixed(1) + " h"; }
 
-  // Study calendar: the last 16 weeks, one square a day, darker = more reviews.
+  // Study calendar: the last 20 weeks, one square a day, darker = more reviews.
+  // Days are study days (they start at Anki's rollover hour), so dates come
+  // from the day key, not the clock.
   function calendar(d, hb) {
-    var weeks = 20, t = d.t, by = hb.by, today = new Date();
-    var dow = (today.getDay() + 6) % 7; // Monday first
+    var weeks = 20, t = d.t, by = hb.by, today = new Date(Date.now() - ((K.clock && K.clock.rollover) || 0) * 3600000);
+    var dow = K.weekday(t); // Monday first
     var start = t - dow - (weeks - 1) * 7, i, vals = [];
     for (i = start; i <= t; i++) if (by[i] > 0) vals.push(by[i]);
     // four shades by quartile of the days you studied, so a heavy week doesn't flatten the rest
@@ -242,7 +244,10 @@
       ".osr-pg-stat b small { font-size: 14px; font-weight: 500; color: var(--rf-ink-dim); }",
       ".osr-pg-s { font-size: 12.5px; color: var(--rf-ink-dim); }",
       ".osr-pg-trend { font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--rf-ink-dim); }",
-      ".osr-pg-trend.up { color: var(--rf-good, #2e8b57); } .osr-pg-trend.down { color: var(--rf-again, #c8435f); }",
+      ".osr-pg { --osr-pg-up: #1f7a45; --osr-pg-down: #b8324f; }",
+      ":root[data-rf-theme=\"dark\"] .osr-pg { --osr-pg-up: #5fd08f; --osr-pg-down: #f38aa0; }",
+      "@media (prefers-color-scheme: dark) { :root:not([data-rf-theme=\"light\"]) .osr-pg { --osr-pg-up: #5fd08f; --osr-pg-down: #f38aa0; } }",
+      ".osr-pg-trend.up { color: var(--osr-pg-up); } .osr-pg-trend.down { color: var(--osr-pg-down); }",
       ".osr-pg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }",
       ".osr-pg-head h3 { margin: 0; }",
       ".osr-pg-calplot { display: flex; gap: 6px; align-items: flex-start; }",
@@ -292,9 +297,7 @@
       ".osr-pg-card, .osr-pg-name.drill { transition: transform var(--osr-dur-1, 120ms) var(--osr-ease-out, cubic-bezier(.2,.8,.2,1)), background-color var(--osr-dur-1, 120ms); -webkit-tap-highlight-color: transparent; }",
       ".osr-pg-card:active, .osr-pg-name.drill:active { transform: scale(.98); }",
       "@media (hover: none), (pointer: coarse) { .osr-pg-card { min-height: 44px; } .osr-pg-name.drill { min-height: 44px; } }",
-      "@media (prefers-reduced-motion: reduce) { .osr-pg-card, .osr-pg-name.drill { transition: none; } .osr-pg-card:active, .osr-pg-name.drill:active { transform: none; } }",
-      "@media (prefers-reduced-motion: no-preference) { .osr-pg > section { animation: osr-pg-in var(--osr-dur-4, 360ms) var(--osr-ease-out, cubic-bezier(.2,.8,.2,1)) both; } .osr-pg > section:nth-child(2) { animation-delay: .03s } .osr-pg > section:nth-child(3) { animation-delay: .06s } .osr-pg > section:nth-child(4) { animation-delay: .09s } .osr-pg > section:nth-child(5) { animation-delay: .12s } }",
-      "@keyframes osr-pg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }"
+      "@media (prefers-reduced-motion: reduce) { .osr-pg-card, .osr-pg-name.drill { transition: none; } .osr-pg-card:active, .osr-pg-name.drill:active { transform: none; } }"
     ].join("\n");
     D.head.appendChild(s);
   }
