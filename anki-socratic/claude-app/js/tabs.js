@@ -599,6 +599,7 @@
     var want = on == null ? !tutor.open : !!on;
     if (want === tutor.open) { if (want) focusTutor(); return; }
     tutor.open = want;
+    if (!want && tutor.vc) tutor.vc.quiet();
     D.body.classList.toggle("osr-tutoring", want);
     if (want) {
       shell(p); p.hidden = false;
@@ -615,6 +616,7 @@
   };
   T.newCard = function (c) {
     var was = tutor.open, keep = tutor.keep || O.settings().tutorAuto;
+    if (tutor.vc) tutor.vc.next();
     tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false; tutor.grade = 0; tutor.missed = ""; tutor.summary = ""; tutor.shown = 0;
     var p = $("#osr-tutor");
     if (keep && was && p) {
@@ -627,17 +629,19 @@
   T.answerShown = function () { if (tutor.open) syncChat(); };
   T.tutorOpen = function () { return tutor.open; };
   function focusTutor() { if (tutor.view !== "chat") return; var i = $("#osr-tutor textarea"); if (i && !tutor.busy) try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } }
+  var SPEAKER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   var MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   var SEND_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   function shell(p) {
     if (p.querySelector(".osr-tt-top")) { $(".osr-tt-model", p).textContent = modelLabel(); return; }
     p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Tutor");
     p.innerHTML = '<header class="osr-tt-top"><button type="button" class="osr-tt-back" data-x="close" title="Back to the card (Esc)" aria-label="Back to the card"><span aria-hidden="true">‹</span> Card</button>' +
-      '<span class="osr-tt-title">Tutor</span><span class="osr-tt-model">' + esc(modelLabel()) + "</span></header>" +
+      '<span class="osr-tt-title">Tutor</span><div class="osr-tt-end"><span class="osr-tt-model">' + esc(modelLabel()) + "</span>" +
+      (O.voice && O.voice.canSpeak() ? '<button type="button" class="osr-icon-btn osr-tt-voice" data-x="voice" aria-label="Read the tutor aloud">' + SPEAKER_SVG + "</button>" : "") + "</div></header>" +
       '<div class="osr-tt-stage">' +
       '<div class="osr-tt-chat" data-view="chat"><div class="osr-tt-log" aria-live="polite"></div>' +
       '<form class="osr-tt-in"><div class="osr-tt-field"><textarea rows="1" placeholder="Your answer…" aria-label="Your answer"></textarea>' +
-      (O.hasDictation ? '<button type="button" class="osr-icon-btn" data-x="mic" title="Speak your answer" aria-label="Speak your answer">' + MIC_SVG + "</button>" : "") +
+      (O.voice && O.voice.canListen() ? '<button type="button" class="osr-icon-btn osr-tt-mic" data-x="mic" title="Speak your answer" aria-label="Speak your answer">' + MIC_SVG + "</button>" : "") +
       '<button type="submit" class="osr-tt-send" aria-label="Send" title="Send (Enter)">' + SEND_SVG + "</button></div>" +
       '<div class="osr-tt-hints"><button type="button" class="osr-link" data-x="dunno">I don\'t know</button><span class="osr-tt-kbd">Enter sends · Shift+Enter for a new line</span></div></form></div>' +
       '<div class="osr-tt-res" data-view="result" hidden></div></div>';
@@ -649,10 +653,10 @@
     form.onsubmit = function (e) { e.preventDefault(); send(); };
     function send() {
       var v = ta.value.trim(); if (!v || tutor.busy || !rc()) return;
-      ta.value = ""; grow(); tutor.turns.push({ who: "s", text: v }); tutorTurn();
+      ta.value = ""; grow(); tutor.turns.push({ who: "s", text: v, voice: !!(tutor.vc && tutor.vc.spoken()) }); tutorTurn();
     }
     $('[data-x="dunno"]', p).onclick = function () { if (tutor.busy || !rc()) return; tutor.turns.push({ who: "s", text: "I don't know. Please tell me the answer." }); tutorTurn(); };
-    var mb = $('[data-x="mic"]', p); if (mb) mb.onclick = function () { dictate(ta, mb); };
+    if (O.voice) tutor.vc = O.voice.attach({ root: p, ta: ta, mic: $('[data-x="mic"]', p), speaker: $('[data-x="voice"]', p), send: send, resize: grow, open: function () { return tutor.open && tutor.view === "chat"; }, toast: function (m) { T.toast(m); } });
   }
   // Show the chat or the result, sliding one out and the other in.
   function setView(v, instant, dir) {
@@ -712,6 +716,8 @@
       var si = fs.indexOf("Steps"), pts = si < 0 ? [] : String(note.f[si] || "").split(/<br\s*\/?>|<\/div>|<\/p>|<\/li>|\n/i).map(function (x) { return K.stripHtml(x).replace(/^\s*(\d+[.)]|[-*•])\s*/, "").trim(); }).filter(Boolean);
       return { q: fi("Front"), a: fi("Answer"), more: [["Why", fi("Elaboration")], ["Memory aid", fi("Mnemonic")]].filter(function (x) { return x[1]; }), points: pts };
     }
+    var io = O.ioInfo && O.ioInfo(c);
+    if (io) return { q: io.header || "Diagram", a: io.labels.length ? io.labels.join(" / ") : "(See the picture on the card.)", more: io.extra ? [["More", io.extra]] : [], points: [] };
     var r = col().renderCard(c), q = K.stripHtml(r.qText || "").replace(/\s+/g, " ").trim();
     var a = K.stripHtml(r.aText || "").replace(/\s+/g, " ").trim();
     if (q && a.indexOf(q) === 0) a = a.slice(q.length).trim();
@@ -764,6 +770,7 @@
       tutor.busy = false;
       tutor.turns.push({ who: "t", text: String(r.message || "").trim() || "…" });
       var finished = r.done && !tutor.done;
+      if (tutor.vc) tutor.vc.reply(tutor.turns[tutor.turns.length - 1].text, !!r.done);
       if (r.done) {
         tutor.done = true; tutor.grade = [1, 2, 3, 4].indexOf(+r.grade) >= 0 ? +r.grade : (tutor.grade || 3);
         O.review.suggest = tutor.grade;
@@ -788,24 +795,6 @@
       tutor.busy = false; tutor.err = O.askError(e); syncChat();
     });
   }
-  var listening = false;
-  function dictate(ta, btn) {
-    var d = O.dict; if (!d) return;
-    if (listening) { d.stop().catch(function () {}); return; }
-    var base = ta.value ? ta.value.replace(/\s*$/, " ") : "", said = "";
-    O.dictSink = function (kind, v) {
-      if (!ta.isConnected) return;
-      if (kind === "partial") ta.value = base + said + v;
-      else if (kind === "final") { said += v + " "; ta.value = base + said; }
-      else { listening = v === "listening"; btn.classList.toggle("rec", listening); if (!listening) ta.focus(); }
-    };
-    listening = true; btn.classList.add("rec");
-    d.start().catch(function (e) {
-      listening = false; btn.classList.remove("rec");
-      if (e && e.code === "not_granted") { O.hasDictation = false; btn.remove(); }
-    });
-  }
-
   // ------------------------------------------------------------ congrats: custom study
   T.customStudy = function (did) {
     did = did || col().d.conf.curDeck;
@@ -2002,6 +1991,24 @@
   }
 
   // ------------------------------------------------------------ Settings
+  // Voice answers (js/voice.js): the tutor reads aloud and listens.
+  function voiceSettings(s) {
+    var V = O.voice; if (!V || !(V.canSpeak() || V.canListen())) return "";
+    return '<section class="osr-card-panel"><h3>Voice</h3><p class="dim small">Answer the tutor out loud and hear its replies. ' +
+      (V.canListen() ? "Press the microphone in the tutor to speak; it sends when you stop talking." : "This browser can’t listen by itself: use the keyboard’s microphone key (on a Mac, press the Globe or Fn key twice).") + " The speaker button in the tutor turns voice on and off.</p>" +
+      '<label class="osr-check"><input type="checkbox" data-x="voiceMode"' + (s.voiceMode ? " checked" : "") + "> Voice on: the tutor reads its replies aloud</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="voiceHandsFree"' + (s.voiceHandsFree !== false ? " checked" : "") + (V.canListen() ? "" : " disabled") + "> Listen again after the tutor has spoken (hands-free)</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="voiceAutoSend"' + (s.voiceAutoSend !== false ? " checked" : "") + (V.canListen() ? "" : " disabled") + "> Send my answer when I stop talking</label>" +
+      '<div class="osr-row"><label class="osr-field"><span>Tutor’s voice</span><select data-x="tutorVoice"><option value="">Automatic</option></select></label>' +
+      '<label class="osr-field narrow"><span>Language</span><input type="text" data-x="voiceLang" value="' + esc(s.voiceLang || "") + '" placeholder="' + esc(s.readLang || (navigator.language || "en-GB")) + '"></label>' +
+      '<label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="tutorRate" value="' + (+s.tutorRate || 1) + '"></label></div>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="voiceTest">Hear the voice</button></div></section>';
+  }
+  function fillVoices(root, s) {
+    var sel = $('[data-x="tutorVoice"]', root); if (!sel || !O.voice) return;
+    var vs = O.voice.voices();
+    sel.innerHTML = '<option value="">Automatic</option>' + vs.map(function (v) { return '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === s.tutorVoice ? " selected" : "") + ">" + esc(v.name + " (" + v.lang + ")") + "</option>"; }).join("");
+  }
   TABS.settings = function (body) {
     var C = col(), s = O.settings(), sy = O.sync || {};
     var named = s.model && s.model.indexOf("claude-") === 0;
@@ -2015,6 +2022,7 @@
       '<p class="dim small" data-x="applied">' + (O.lastModel ? "Last answer came from " + esc(O.lastModel) + "." : "") + "</p>" +
       '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and Claude's own knowledge</option></select></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card (otherwise press T)</label></section>" +
+      voiceSettings(s) +
 
       '<section class="osr-card-panel"><h3>Studying</h3>' +
       '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
@@ -2063,6 +2071,17 @@
     $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
     bind("tutorMode", function (v) { s.tutorMode = v; });
     bind("tutorAuto", function (v) { s.tutorAuto = v; });
+    if ($('[data-x="voiceMode"]', body)) {
+      bind("voiceMode", function (v) { s.voiceMode = v; if (O.voice) { if (v) O.voice.unlock(); else O.voice.hush(); } });
+      bind("voiceHandsFree", function (v) { s.voiceHandsFree = v; });
+      bind("voiceAutoSend", function (v) { s.voiceAutoSend = v; });
+      bind("tutorVoice", function (v) { if (v) s.tutorVoice = v; else delete s.tutorVoice; });
+      bind("tutorRate", function (v) { s.tutorRate = Math.max(0.5, Math.min(2, +v || 1)); });
+      bind("voiceLang", function (v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; fillVoices(body, s); });
+      $('[data-x="voiceTest"]', body).onclick = function () { O.voice.unlock(); O.voice.say("Here's how I'll sound. What does the mitochondrion do, and why does a muscle cell need so many?"); };
+      fillVoices(body, s);
+      var HW = W.OSRHostWin || W.parent; if (HW.speechSynthesis && !fillVoices._w) { fillVoices._w = 1; try { HW.speechSynthesis.addEventListener("voiceschanged", function () { fillVoices(D, O.settings()); }); } catch (e) {} }
+    }
     bind("dailyGoal", function (v) { s.dailyGoal = Math.max(1, Math.min(2000, Math.round(+v) || 50)); });
     bind("autoSync", function (v) { s.autoSync = v; });
     bind("ankiweb", function (v) { s.ankiweb = v; });

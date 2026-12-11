@@ -245,7 +245,7 @@
         var common = ' fill="' + esc(fill) + '" stroke="' + esc(b.c) + '" stroke-width="' + b.w * Math.max(W, H) / 600 + '"';
         var left = num(d.left) * sx, top = num(d.top) * sy, rot = d.angle ? ' transform="rotate(' + num(d.angle) + " " + left + " " + top + ')"' : "";
         if (d.shape === "rect") parts.push('<rect x="' + left + '" y="' + top + '" width="' + num(d.width) * sx + '" height="' + num(d.height) * sy + '"' + common + rot + "/>");
-        else if (d.shape === "ellipse") { var rx = num(d.rx) * sx, ry = num(d.ry) * sy; parts.push('<ellipse cx="' + (left + rx) + '" cy="' + (top + ry) + '" rx="' + rx + '" ry="' + ry + '"' + common + rot + "/>"); }
+        else if (d.shape === "ellipse") { var rx = (d.rx != null ? num(d.rx) : num(d.width) / 2) * sx, ry = (d.ry != null ? num(d.ry) : num(d.height) / 2) * sy; parts.push('<ellipse cx="' + (left + rx) + '" cy="' + (top + ry) + '" rx="' + rx + '" ry="' + ry + '"' + common + rot + "/>"); }
         else if (d.shape === "polygon" && d.points) {
           var pts = d.points.trim().split(/\s+/).map(function (p) { var xy = p.split(","); var x = num(xy[0]), y = num(xy[1]); return (frac ? x * W : x) + "," + (frac ? y * H : y); }).join(" ");
           parts.push('<polygon points="' + pts + '"' + common + "/>");
@@ -254,8 +254,28 @@
           parts.push('<text x="' + left + '" y="' + (top + fs) + '" font-size="' + fs + '" fill="#212121" font-family="Arial, sans-serif">' + esc(d.text || "") + "</text>");
         }
       });
+      // On the answer side, the revealed part's name (the editor's label=)
+      // sits over it, as a teacher writes it in.
+      shapes.forEach(function (el) {
+        var d = el.dataset; if (!d.label || !/cloze-highlight/.test(el.className)) return;
+        var frac = ["left", "top", "width", "height", "rx", "ry"].every(function (k) { return d[k] == null || num(d[k]) <= 1; }), sx = frac ? W : 1, sy = frac ? H : 1;
+        var ell = d.shape === "ellipse", w = (ell ? 2 * num(d.rx != null ? d.rx : num(d.width) / 2) : num(d.width)) * sx, h = (ell ? 2 * num(d.ry != null ? d.ry : num(d.height) / 2) : num(d.height)) * sy;
+        var cx = num(d.left) * sx + w / 2, cy = num(d.top) * sy + h / 2, fs = Math.max(Math.max(W, H) / 48, Math.min(Math.max(W, H) / 30, h * 0.7));
+        var tw = Math.min(W, d.label.length * fs * 0.56 + fs * 0.8), th = fs * 1.45;
+        var bx = Math.max(0, Math.min(W - tw, cx - tw / 2)), by = Math.max(0, Math.min(H - th, cy - th / 2));
+        parts.push('<g class="osr-io-label"><rect x="' + bx + '" y="' + by + '" width="' + tw + '" height="' + th + '" rx="' + th / 2 + '" fill="#fffdf6" stroke="' + esc(border(colors.highlightBorder).c) + '" stroke-width="' + Math.max(W, H) / 500 + '"/>' +
+          '<text x="' + (bx + tw / 2) + '" y="' + (by + th / 2) + '" font-size="' + fs + '" fill="#212121" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, Segoe UI, Arial, sans-serif" font-weight="600">' + esc(d.label) + "</text></g>");
+      });
       var svg = '<svg class="osr-io-masks" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true">' + parts.join("") + "</svg>";
       img.insertAdjacentHTML("afterend", svg);
+      // fit each label's pill to its text, now that the text can be measured
+      Array.prototype.slice.call(box.querySelectorAll("svg.osr-io-masks .osr-io-label")).forEach(function (g) {
+        try {
+          var t = g.querySelector("text"), r = g.querySelector("rect"), bb = t.getBBox(); if (!bb.width) return;
+          var pad = bb.height * 0.45, w = Math.min(W, bb.width + 2 * pad), cx = +t.getAttribute("x"), x = Math.max(0, Math.min(W - w, cx - w / 2));
+          r.setAttribute("x", x); r.setAttribute("width", w); t.setAttribute("x", x + w / 2);
+        } catch (e) {}
+      });
     }
     if (img.complete && img.naturalWidth) draw();
     img.addEventListener("load", draw);

@@ -29,6 +29,8 @@
 
   var MIC_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  var SPEAKER_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   var SEND_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 
@@ -73,7 +75,10 @@
       return idx < 0 ? "" : decodeEntities(K.stripHtml(note.f[idx] || "")).replace(/\s+/g, " ").trim();
     };
     var res;
-    if (getF("Front") && fields.indexOf("Answer") >= 0) {
+    var io = app.ioInfo ? app.ioInfo(card) : null;
+    if (io) {
+      res = { q: io.header || "Diagram", a: io.labels.length ? io.labels.join(" / ") : "(See the picture on the card.)" };
+    } else if (getF("Front") && fields.indexOf("Answer") >= 0) {
       res = { q: getF("Front"), a: getF("Answer") };
     } else {
       var r = col.renderCard(card);
@@ -219,6 +224,7 @@
     return $("#osr-tutor");
   }
 
+  var voiceCtl = null;
   function buildShell(el) {
     if (el.dataset.osrContinuous) {
       var mEl = $(".osr-tt-model", el);
@@ -243,6 +249,9 @@
           '<button type="button" class="osr-tt-q-btn" data-x="qToggle" title="Current card &amp; upcoming cards"></button>' +
           '<button type="button" class="osr-tt-fb-btn" data-x="fbToggle" hidden title="Open card feedback"></button>' +
           '<span class="osr-tt-model">' + esc(activeModelLabel()) + '</span>' +
+          (app.voice && app.voice.canSpeak()
+            ? '<button type="button" class="osr-icon-btn osr-tt-voice" data-x="voice" aria-label="Read the tutor aloud">' + SPEAKER_SVG + '</button>'
+            : '') +
         '</div>' +
       '</header>' +
       '<div class="osr-tt-stage osr-tt-cont-stage">' +
@@ -252,8 +261,8 @@
           '<form class="osr-tt-in">' +
             '<div class="osr-tt-field">' +
               '<textarea rows="1" placeholder="Your answer\u2026" aria-label="Your answer"></textarea>' +
-              (app.hasDictation
-                ? '<button type="button" class="osr-icon-btn" data-x="mic" title="Speak your answer" aria-label="Speak your answer">' + MIC_SVG + '</button>'
+              (app.voice && app.voice.canListen()
+                ? '<button type="button" class="osr-icon-btn osr-tt-mic" data-x="mic" title="Speak your answer" aria-label="Speak your answer">' + MIC_SVG + '</button>'
                 : '') +
               '<button type="submit" class="osr-tt-send" aria-label="Send" title="Send (Enter)">' + SEND_SVG + '</button>' +
             '</div>' +
@@ -344,7 +353,8 @@
       clearAutoTimer(tt);
       ta.value = "";
       resize();
-      tt.cur.turns.push({ who: "s", text: txt });
+      var spoken = !!(voiceCtl && voiceCtl.spoken());
+      tt.cur.turns.push({ who: "s", text: txt, voice: spoken });
       tt.thread.push({ kind: "s", text: txt });
       askTutor();
     }
@@ -359,28 +369,14 @@
       askTutor();
     };
 
-    // Dictation mic support if present
-    var micBtn = $('[data-x="mic"]', el);
-    if (micBtn && app.dict) {
-      var listening = false;
-      micBtn.onclick = function () {
-        if (listening) {
-          app.dict.stop().catch(function () {});
-          return;
-        }
-        var base = ta.value ? ta.value.replace(/\s*$/, " ") : "";
-        var fin = "";
-        app.dictSink = function (kind, txt) {
-          if (!ta.isConnected) return;
-          if (kind === "partial") ta.value = base + fin + txt;
-          else if (kind === "final") { fin += txt + " "; ta.value = base + fin; }
-          else { listening = txt === "listening"; micBtn.classList.toggle("rec", listening); if (!listening) ta.focus(); }
-          resize();
-        };
-        listening = true;
-        micBtn.classList.add("rec");
-        app.dict.start().catch(function () { listening = false; micBtn.classList.remove("rec"); });
-      };
+    // Voice: the mic for spoken answers and the speaker that reads replies (js/voice.js)
+    if (app.voice) {
+      voiceCtl = app.voice.attach({
+        root: el, ta: ta, mic: $('[data-x="mic"]', el), speaker: $('[data-x="voice"]', el),
+        send: sendStudentInput, resize: resize,
+        open: function () { var t = ensureSession(); return !!(t && t.open); },
+        toast: function (m) { if (tabs.toast) tabs.toast(m); }
+      });
     }
   }
 
@@ -902,6 +898,7 @@
         var replyText = String((res && res.message) || "").trim() || "\u2026";
         cur.turns.push({ who: "t", text: replyText });
         tt.thread.push({ kind: "t", text: replyText });
+        if (voiceCtl) voiceCtl.reply(replyText, !!(res && res.done));
 
         var firstDone = !!(res && res.done) && !cur.done;
         if (res && res.done) {
@@ -1064,10 +1061,7 @@
       clearAutoTimer(tt);
       abortInFlight(tt);
       if (tt.cur && tt.cur.busy) tt.cur.busy = false;
-      if (app.dict && app.dict.stop) {
-        try { app.dict.stop().catch(function () {}); } catch {}
-      }
-      app.dictSink = null;
+      if (voiceCtl) voiceCtl.quiet();
       tt.keepOpen = false;
       tt.drawerOpen = false;
       tt.queueOpen = false;
@@ -1079,6 +1073,7 @@
   tabs.newCard = function (card) {
     var tt = ensureSession();
     if (!tt) return;
+    if (voiceCtl) voiceCtl.next();
     clearAutoTimer(tt);
     abortInFlight(tt);
     var shouldBeOpen = tt.keepOpen || tt.open || !!app.settings().tutorAuto;

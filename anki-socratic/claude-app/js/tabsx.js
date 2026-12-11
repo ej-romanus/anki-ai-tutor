@@ -22,7 +22,11 @@
     var out = [], m; SHAPE_RE.lastIndex = 0;
     while ((m = SHAPE_RE.exec(text || ""))) {
       var p = {}; m[3].split(":").filter(Boolean).forEach(function (kv) { var i = kv.indexOf("="); p[kv.slice(0, i)] = kv.slice(i + 1); });
-      if (m[2] === "rect" || m[2] === "ellipse") out.push({ ord: +m[1], type: m[2], left: +p.left || 0, top: +p.top || 0, width: +p.width || 0, height: +p.height || 0, oi: p.oi });
+      if (m[2] === "rect" || m[2] === "ellipse") {
+        // Anki gives an ellipse its radii (rx, ry) from the top-left corner
+        var ell = m[2] === "ellipse" && p.rx != null;
+        out.push({ ord: +m[1], type: m[2], left: +p.left || 0, top: +p.top || 0, width: ell ? 2 * (+p.rx || 0) : +p.width || 0, height: ell ? 2 * (+p.ry || 0) : +p.height || 0, oi: p.oi, label: p.label || "" });
+      }
       else out.push({ ord: +m[1], type: m[2], raw: m[0] });
     }
     return out;
@@ -35,7 +39,8 @@
       '<label class="osr-btn"><input type="file" accept="image/*" data-x="pick" hidden>' + (st.image ? "Change image…" : "Choose image…") + "</label>" +
       '<div class="osr-seg small" role="radiogroup" aria-label="Shape"><button type="button" data-tool="rect" class="on" title="Rectangle (R)">&#9645; Box</button><button type="button" data-tool="ellipse" title="Ellipse (E)">&#9711; Ellipse</button><button type="button" data-tool="select" title="Select and move (V)">&#8598; Select</button></div>' +
       '<button type="button" class="osr-btn" data-x="group" title="Hide the selected shapes together on one card (G)">Group</button><button type="button" class="osr-btn" data-x="ungroup" title="One card per selected shape (Shift+G)">Ungroup</button><button type="button" class="osr-btn" data-x="del" title="Delete the selected shapes (Delete)">Delete</button>' +
-      '<label class="osr-field inline"><span>Mode</span>' + sel("mode", [["1", "Hide all, guess one"], ["0", "Hide one, guess one"]], st.mode) + "</label></div>" +
+      '<label class="osr-field inline"><span>Mode</span>' + sel("mode", [["1", "Hide all, guess one"], ["0", "Hide one, guess one"]], st.mode) + "</label>" +
+      '<label class="osr-field inline osr-ioed-label"><span>Label</span><input type="text" data-x="label" placeholder="What the box hides" autocomplete="off" disabled title="The name under the selected box: shown on the answer side, and what the tutor asks for"></label></div>' +
       '<div class="osr-ioed-stage" data-x="stage" tabindex="0" aria-label="Image: drag to draw a box over each label"><p class="dim osr-pad">Choose, paste or drop an image, then drag over each label to hide it.</p></div>' +
       '<p class="dim small" data-x="info"></p></div>';
     var stage = $('[data-x="stage"]', box);
@@ -49,14 +54,36 @@
       var wrap = $(".osr-ioed-wrap", stage);
       st.shapes.forEach(function (s, i) {
         if (s.raw) return;
-        var d = el('<div class="osr-ioed-shape ' + s.type + (st.sel[i] ? " sel" : "") + '" data-i="' + i + '"><b>' + s.ord + '</b><i class="osr-ioed-h" data-h="1"></i></div>');
+        var d = el('<div class="osr-ioed-shape ' + s.type + (st.sel[i] ? " sel" : "") + '" data-i="' + i + '"><b>' + s.ord + '</b>' + (s.label ? '<span class="osr-ioed-lab">' + esc(s.label) + "</span>" : "") + '<i class="osr-ioed-h" data-h="1"></i></div>');
         d.style.left = s.left * 100 + "%"; d.style.top = s.top * 100 + "%"; d.style.width = s.width * 100 + "%"; d.style.height = s.height * 100 + "%";
         wrap.appendChild(d);
       });
       var n = st.shapes.filter(function (s) { return !s.raw; }).length, ords = {}, kept = st.shapes.length - n;
       st.shapes.forEach(function (s) { ords[s.ord] = 1; });
-      $('[data-x="info"]', box).textContent = n ? plural(Object.keys(ords).length, "card") + " from " + plural(n, "shape") + (kept ? " (and " + kept + " shapes drawn in Anki, kept as they are)" : "") + ". Click a shape to select it; drag to move; drag its corner to resize." : "";
+      $('[data-x="info"]', box).textContent = n ? plural(Object.keys(ords).length, "card") + " from " + plural(n, "shape") + (kept ? " (and " + kept + " shapes drawn in Anki, kept as they are)" : "") + ". Click a shape to select it; drag to move; drag its corner to resize. Give each box a label so the answer side and the tutor can name it." : "";
+      // the label box follows the selection
+      var li = $('[data-x="label"]', box), ix = selIdx().filter(function (j) { return !st.shapes[j].raw; });
+      li.disabled = !ix.length;
+      if (D.activeElement !== li) {
+        var labs = ix.map(function (j) { return st.shapes[j].label || ""; }), same = labs.every(function (x) { return x === labs[0]; });
+        li.value = ix.length && same ? labs[0] : ""; li.placeholder = ix.length && !same ? "Several labels" : "What the box hides";
+      }
     }
+    // Anki keeps a property it doesn't know in the field and ignores it; a
+    // colon or brace would end the property early, so they're left out.
+    function cleanLabel(v) { return String(v || "").replace(/[:{}\\<>\n\r]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80); }
+    var labIn = $('[data-x="label"]', box);
+    labIn.addEventListener("input", function () {
+      var v = cleanLabel(labIn.value);
+      selIdx().forEach(function (j) { if (!st.shapes[j].raw) st.shapes[j].label = v; });
+      $$(".osr-ioed-shape", stage).forEach(function (d) {
+        var s = st.shapes[+d.dataset.i]; if (!s || !st.sel[+d.dataset.i]) return;
+        var sp = d.querySelector(".osr-ioed-lab"); if (!sp && v) { sp = el('<span class="osr-ioed-lab"></span>'); d.insertBefore(sp, d.querySelector(".osr-ioed-h")); }
+        if (sp) { if (v) sp.textContent = v; else sp.remove(); }
+      });
+    });
+    labIn.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); stage.focus(); draw(); } e.stopPropagation(); });
+    labIn.addEventListener("blur", function () { draw(); });
     function nextOrd() { var m = 0; st.shapes.forEach(function (s) { m = Math.max(m, s.ord); }); return m + 1; }
     function renumber() {
       var map = {}, k = 0;
@@ -114,7 +141,7 @@
         var oi = st.mode;
         var parts = st.shapes.slice().sort(function (a, b) { return a.ord - b.ord; }).map(function (s) {
           if (s.raw) return s.raw;
-          return "{{c" + s.ord + "::image-occlusion:" + s.type + ":left=" + f4(s.left) + ":top=" + f4(s.top) + ":width=" + f4(s.width) + ":height=" + f4(s.height) + ":oi=" + oi + "}}";
+          return "{{c" + s.ord + "::image-occlusion:" + s.type + ":left=" + f4(s.left) + ":top=" + f4(s.top) + (s.type === "ellipse" ? ":rx=" + f4(s.width / 2) + ":ry=" + f4(s.height / 2) : ":width=" + f4(s.width) + ":height=" + f4(s.height)) + ":oi=" + oi + (s.label ? ":label=" + cleanLabel(s.label) : "") + "}}";
         });
         return { image: st.image, occl: parts.join("<br>") };
       },

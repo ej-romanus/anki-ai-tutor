@@ -1258,6 +1258,27 @@ export const OSRAnkiMCP = {
       return true;
     };
 
+    // 0. Pictures made here (pasted images, diagram cards) go to Anki's media
+    // folder first, so the notes that show them don't arrive with a broken
+    // image: one store_media_file call per new picture, never per card.
+    const sentMedia = [];
+    let mediaLeft = 0;
+    const pendingMedia = (changes.media || []).slice();
+    if (pendingMedia.length && app.mediaData) {
+      progress("Sending " + pendingMedia.length + " picture" + (pendingMedia.length === 1 ? "" : "s") + " to Anki\u2026");
+      for (const name of pendingMedia) {
+        const data = await app.mediaData(name);
+        if (!data) { mediaLeft++; continue; }
+        try {
+          await this.callFirst(mcp, serverName, "store_media_file", [{ filename: name, data }, { filename: name, data_base64: data }]);
+          sentMedia.push(name);
+        } catch (e) {
+          if (e && (e.code === "quota" || e.code === "budget" || e.code === "anki-offline" || e.code === "signin" || e.code === "cancelled")) throw e;
+          mediaLeft++; // an older AnkiMCP without the tool: the add-on or a .colpkg sync carries it
+        }
+      }
+    }
+
     let dupSkipped = 0;
     // 1. Add new notes via AnkiMCP add_note
     const newNotes = changes.notesNew || [];
@@ -1340,10 +1361,10 @@ export const OSRAnkiMCP = {
       (changes.decks || []).length + (changes.presets || []).length + (changes.retype || []).length +
       (changes.models || []).filter((m) => S.models[m.key] && S.models[m.key].mdirty).length +
       (changes.notesDelete || []).length + (changes.decksDelete || []).length + (changes.cardsDelete || []).length +
-      (changes.modelsDelete || []).length;
+      (changes.modelsDelete || []).length + mediaLeft;
     summary.fieldsNote = [missingFieldsNote(missingByModel, ""),
       dupSkipped ? dupSkipped + " note" + (dupSkipped === 1 ? " is" : "s are") + " already in Anki but couldn\u2019t be matched, so " + (dupSkipped === 1 ? "it was" : "they were") + " left out" : ""].filter(Boolean).join(" \u00b7 ");
-    app.sync.applyPush({ notesNew: [], notesEdit: sentEdits, cards: [] }, notePushRes);
+    app.sync.applyPush({ notesNew: [], notesEdit: sentEdits, cards: [], media: sentMedia }, notePushRes);
     col.touch();
 
     // 3. Bring Anki's decks, notes and cards here

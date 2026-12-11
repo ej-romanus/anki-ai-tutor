@@ -52,6 +52,15 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-icon-btn:hover { background: var(--rf-row-hover); color: var(--rf-ink); }
 .osr-icon-btn svg { width: 18px; height: 18px; }
 .osr-icon-btn.rec { color: #c8435f; animation: osr-pulse 1.2s infinite; }
+/* voice answers (js/voice.js): the mic listens, the speaker reads replies aloud */
+.osr-tt-end { justify-self: end; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.osr-tt-voice .w1, .osr-tt-voice .w2 { opacity: 0; transition: opacity .2s; }
+.osr-tt-voice.on { color: var(--rf-accent); }
+.osr-tt-voice.on .w1 { opacity: 1; }
+.osr-tt-voice.talking .w2 { opacity: 1; animation: osr-voice-wave 1.1s ease-in-out infinite; }
+.osr-tt-mic.kbd { opacity: .55; }
+@keyframes osr-voice-wave { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .osr-tt-voice.talking .w2 { animation: none; } }
 @keyframes osr-pulse { 50% { opacity: .45; } }
 
 .osr-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--rf-row-hover); border: 1px solid var(--rf-line); }
@@ -521,6 +530,8 @@ math.osr-math[display="block"] { margin: .5em auto; }
 .osr-ioed-shape.ellipse { border-radius: 50%; }
 .osr-ioed-shape.sel { border-color: var(--rf-accent, #1a73e8); box-shadow: 0 0 0 2px color-mix(in srgb, var(--rf-accent) 40%, transparent); }
 .osr-ioed-shape b { position: absolute; left: 3px; top: 3px; font: 700 11px/1 var(--rf-sans); color: #212121; }
+.osr-ioed-lab { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 11px/1.2 var(--rf-sans); color: #212121; pointer-events: none; }
+.osr-ioed-label input { min-width: 0; width: 15em; }
 .osr-ioed-h { position: absolute; right: -5px; bottom: -5px; width: 12px; height: 12px; border-radius: 3px; background: var(--rf-accent, #1a73e8); cursor: nwse-resize; display: none; }
 .osr-ioed-shape.sel .osr-ioed-h { display: block; }
 
