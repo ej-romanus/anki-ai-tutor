@@ -339,6 +339,7 @@
     try { w.focus(); } catch (e) {}
     if (w.OSRTabs) w.OSRTabs.mount(page, args || {});
     if (page === "review") app.showQuestion();
+    if (page === "congrats" && args.drill) app.studyLab.finish(w.document,args.drill);
     app.refreshChrome();
   };
   // Live bits on whatever screen is showing.
@@ -540,7 +541,7 @@
     var r = app.review, w = app.win; if (!r || !w) return;
     var fc = r.front && app.col.card[r.front]; r.front = null;
     var nx = fc && fc.queue >= 0 && !K.isBuried(fc, K.today()) ? { card: fc } : r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
-    if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast(r.mistakes ? "Mistakes session done." : "Custom session done."); } app.go("congrats", { did: did }); return; }
+    if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast(r.mistakes ? "Mistakes session done." : "Custom session done."); } app.go("congrats", { did: did, drill:(r.drill || []).map(function (x) { return x.cid; }) }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
     r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
     var qa = w.document.getElementById("qa");
@@ -665,6 +666,7 @@
     clearTimeout(auto.timer);
     if (w.__baEaseFx) { try { w.__baEaseFx(ease); } catch (e) {} }
     var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt);
+    if (res.revlog && ease <= 2) (r.drill || (r.drill = [])).push(res.revlog);
     r.state = "answered"; // until the next card shows: a second key or click is ignored
     // what the tutor sees of the session so far
     (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
@@ -679,6 +681,7 @@
     if (!c) { app.toast("Nothing to undo."); return; }
     app.save(); app.toast(u.kind === "hide" ? (u.before.length === 1 ? "Card is back." : u.before.length + " cards are back.") : "Undid the last answer.");
     // the card comes straight back, not wherever the queue would put it
+    if (app.review && app.review.drill) app.review.drill = app.review.drill.filter(function (x) { return x.id !== u.rid; });
     if (app.review) { app.review.front = c.id; app.review.state = "question"; app.showQuestion(); } else if (u.kind !== "hide") app.study(c.did);
   };
   // Hide the card being studied: "today" (bury) or "always" (suspend), the

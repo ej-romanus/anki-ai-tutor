@@ -1173,6 +1173,7 @@
   // ---- Make with Claude
   function genPrompt(material, n, deckName, existing, style) {
     return "You write spaced-repetition flashcards for a student, to be reviewed with a Socratic tutor.\n" +
+      O.studyLab.rules + "\n" +
       "Write " + n + " cards from the material below. Rules:\n" +
       "- One idea per card. The front is a question that makes the student retrieve or reason, not recognise; prefer why/how/what-happens-if over bare definitions where the material supports it.\n" +
       "- The answer is the shortest complete answer (one sentence or a short phrase). The elaboration (optional, under 30 words) gives the reason or link that makes it stick.\n" +
@@ -1214,8 +1215,9 @@
         if (!cards.length) { out.innerHTML = '<p class="osr-pad">Claude didn\'t find enough in that to make cards.</p>'; return; }
         out.innerHTML = '<div class="osr-card-panel"><h3>' + plural(cards.length, "card") + ' to review</h3><p class="dim small">Untick any you don\'t want. Click a field to edit it.</p><ul class="osr-gen">' +
           cards.map(function (x, i) {
-            var extra = (x.command ? '<span class="osr-chip">' + esc(x.command) + "</span> " : "") + (x.spec ? esc(x.spec) + " " : "") + (x.steps && x.steps.length ? "· " + plural(x.steps.length, "step") : "");
-            return '<li><label class="osr-check"><input type="checkbox" checked data-i="' + i + '"></label><div>' + (extra ? '<div class="dim small">' + extra + "</div>" : "") + '<div class="osr-g-f" contenteditable="true">' + esc(x.front) + '</div><div class="osr-g-a" contenteditable="true">' + esc(x.answer) + '</div><div class="osr-g-e dim" contenteditable="true">' + esc(x.elaboration || "") + "</div></div></li>";
+            var warnings = O.studyLab.lint(x.front,x.answer,existing.map(function (q) { return q.slice(2); }).concat(cards.filter(function (_,j) { return j !== i; }).map(function (y) { return y.front; })));
+            var extra = (warnings.length ? '<b style="color:var(--rf-hard)">' + esc(warnings.join(" · ")) + '</b> ' : '') + (x.command ? '<span class="osr-chip">' + esc(x.command) + "</span> " : "") + (x.spec ? esc(x.spec) + " " : "") + (x.steps && x.steps.length ? "· " + plural(x.steps.length, "step") : "");
+            return '<li><label class="osr-check"><input type="checkbox" ' + (warnings.length ? "" : "checked") + ' data-i="' + i + '"></label><div>' + (extra ? '<div class="dim small">' + extra + "</div>" : "") + '<div class="osr-g-f" contenteditable="true">' + esc(x.front) + '</div><div class="osr-g-a" contenteditable="true">' + esc(x.answer) + '</div><div class="osr-g-e dim" contenteditable="true">' + esc(x.elaboration || "") + "</div></div></li>";
           }).join("") + '</ul><div class="osr-actions"><button type="button" class="osr-btn primary" data-x="keep">Add the ticked cards</button></div></div>';
         $('[data-x="keep"]', out).onclick = function () {
           var k = 0;
