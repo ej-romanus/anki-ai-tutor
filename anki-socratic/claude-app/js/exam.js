@@ -1,6 +1,6 @@
-/* Socratic Review — exam practice. A timed paper in the style of OCR A
-   Level Biology A (H420), written by the tutor from your own cards and
-   marked against a mark scheme. It never answers cards, so nothing here
+/* Socratic Review — exam practice. A timed practice paper for whatever
+   subject your cards cover (or the exam you name), written by the tutor
+   from your own cards and marked against a mark scheme. It never answers cards, so nothing here
    changes the review schedule; only "Study these cards" at the end starts
    an ordinary review session. It makes no Anki calls of its own (no AnkiMCP
    quota is used). Runs in each screen after tabs.js and tabsx.js. */
@@ -12,28 +12,8 @@
   H.TITLES.exam = "Exam practice";
   var col = function () { return O.col; };
 
-  // ------------------------------------------------------------ the spec
-  // OCR A Level Biology A (H420). Module 1 (practical skills) is assessed
-  // inside questions on every paper, so it isn't a topic of its own here.
-  var SPEC = [
-    ["2.1.1", "Cell structure"], ["2.1.2", "Biological molecules"], ["2.1.3", "Nucleotides and nucleic acids"], ["2.1.4", "Enzymes"],
-    ["2.1.5", "Biological membranes"], ["2.1.6", "Cell division, cell diversity and cellular organisation"],
-    ["3.1.1", "Exchange surfaces"], ["3.1.2", "Transport in animals"], ["3.1.3", "Transport in plants"],
-    ["4.1.1", "Communicable diseases, disease prevention and the immune system"], ["4.2.1", "Biodiversity"], ["4.2.2", "Classification and evolution"],
-    ["5.1.1", "Communication and homeostasis"], ["5.1.2", "Excretion as an example of homeostatic control"], ["5.1.3", "Neuronal communication"],
-    ["5.1.4", "Hormonal communication"], ["5.1.5", "Plant and animal responses"], ["5.2.1", "Photosynthesis"], ["5.2.2", "Respiration"],
-    ["6.1.1", "Cellular control"], ["6.1.2", "Patterns of inheritance"], ["6.1.3", "Manipulating genomes"], ["6.2.1", "Cloning and biotechnology"],
-    ["6.3.1", "Ecosystems"], ["6.3.2", "Populations and sustainability"]
-  ];
-  var SPEC_NAME = {}; SPEC.forEach(function (s) { SPEC_NAME[s[0]] = s[1]; });
-  var PAPERS = {
-    p1: { name: "Paper 1", title: "Biological processes", mods: [2, 3, 5], mcq: true },
-    p2: { name: "Paper 2", title: "Biological diversity", mods: [2, 4, 6], mcq: true },
-    p3: { name: "Paper 3", title: "Unified biology", mods: [2, 3, 4, 5, 6], mcq: false },
-    all: { name: "Mixed", title: "Any topic", mods: [2, 3, 4, 5, 6], mcq: true }
-  };
   var LENGTHS = { short: { q: 6, marks: 20, label: "Short" }, standard: { q: 10, marks: 35, label: "Standard" }, long: { q: 15, marks: 55, label: "Long" } };
-  // OCR's papers give 135 minutes for 100 marks: 81 seconds a mark.
+  // A common written-exam pace: 135 minutes for 100 marks, 81 seconds a mark.
   var PACE = { exam: { f: 1, label: "Exam pace" }, extra: { f: 1.25, label: "25% extra time" }, none: { f: 0, label: "Untimed" } };
   var SEC_PER_MARK = 81;
   var KEEP_FULL = 5, KEEP_ALL = 60;
@@ -45,8 +25,9 @@
     return x;
   }
   function commit() { col().touch(); save(); }
-  function topicsFor(paper) { var mods = PAPERS[paper].mods; return SPEC.filter(function (s) { return mods.indexOf(+s[0][0]) >= 0; }); }
-  function refName(ref) { return SPEC_NAME[ref] || "Practical skills"; }
+  // older papers kept a spec reference in place of a topic
+  function topicOf(q) { return q.topic || q.ref || "General"; }
+  function titleOf(h) { return h.subject || "Practice paper"; }
   function fmtClock(s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
   function fmtMins(s) { var m = Math.round(s / 60); return m < 1 ? "under a minute" : plural(m, "minute"); }
   function clean(s) { return K.stripHtml(String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<\/(div|p|li)>/gi, " ")).replace(/\[sound:[^\]]*\]/g, "").replace(/\s+/g, " ").trim(); }
@@ -86,33 +67,29 @@
     return seen.concat(fresh).slice(0, n);
   }
   function defaultDeck() {
-    var C = col(), hid = C.hiddenDeckIds(), bio = null;
-    C.decksSorted().forEach(function (d) { if (!bio && !hid[d.id] && /biolog/i.test(d.name) && d.name.indexOf("::") < 0) bio = d.id; });
-    return bio || 0;
+    var C = col(), hid = C.hiddenDeckIds(), cur = C.d.conf.curDeck;
+    return cur && C.deck[cur] && !hid[cur] && !C.deck[cur].dyn ? cur : 0;
   }
 
   // ------------------------------------------------------------ writing the paper
-  function genPrompt(paper, cards, n, marks, mcqN, extended) {
-    var P = PAPERS[paper];
+  function genPrompt(style, cards, n, marks, mcqN, extended) {
     return [
-      "You are a senior OCR examiner writing questions for OCR A Level Biology A (H420), " + P.name + (paper === "all" ? " (questions from across the course)" : ": " + P.title) + ".",
-      "Write " + n + " exam questions that test the ideas in the student's flashcards below, in the style, wording and difficulty of real OCR H420 papers. Together they should be worth about " + marks + " marks.",
-      "",
-      "Specification topics you may use (give the reference in \"ref\"):",
-      topicsFor(paper).map(function (s) { return s[0] + " " + s[1]; }).join("\n"),
-      "Module 1 practical skills (planning, data, graphs, calculations, evaluating methods) can be woven into any question; use ref \"1.1.1\" when a question is mainly practical.",
+      "You are an experienced examiner writing a practice exam paper" + (style ? " for " + style : "") + ".",
+      "Write " + n + " exam questions that test the ideas in the student's flashcards below, " + (style ? "in the style, wording and difficulty of real " + style + " exams." : "in the style, wording and difficulty of real exams for this subject and level. Work out the subject and level from the cards.") + " Together they should be worth about " + marks + " marks.",
       "",
       "Rules:",
-      "- Base every question on one or more flashcards and list their labels (like \"c4\") in \"cards\". Skip flashcards that aren't OCR A Biology content for these topics. If fewer good questions are possible, write fewer: never pad with questions the cards don't support.",
-      "- Use OCR command words as OCR does: State, Name, Identify, Describe, Explain, Suggest, Outline, Compare, Calculate, Evaluate, Discuss. Put the one you used in \"command\".",
-      mcqN ? "- Make " + mcqN + " of them multiple choice, as in Section A: four options (no letters in the option text), exactly one correct, plausible distractors based on common misconceptions, 1 mark, \"answer\" is the letter A–D." : "- Do not write multiple-choice questions.",
-      "- Write the rest as structured questions worth 1 to 4 marks. Vary the demand: some recall, some application to an unfamiliar context, some data or calculation." + (extended ? " Make exactly one of them an extended response worth 6 marks, marked by levels of response, with type \"extended\"." : ""),
-      "- When a question needs a scenario, experiment or data, put it in \"context\" as plain text. A small table may be written one row per line with cells separated by \" | \". No images or diagrams.",
-      "- Mark schemes: \"scheme\" is a list of marking points, each worth 1 mark, written like an OCR mark scheme: \"/\" between alternatives and notes in brackets such as (ALLOW ...), (IGNORE ...), (DO NOT ALLOW ...). Give at least as many points as the question has marks. For a calculation give the correct answer with units, and a point for the working.",
-      extended ? "- For the 6-mark question, \"levels\" holds descriptors for Level 3 (5–6 marks), Level 2 (3–4 marks) and Level 1 (1–2 marks), and \"scheme\" holds the indicative scientific points." : "",
-      "- Never give away the answer in the question or the context. Keep each question self-contained. Use British spelling and plain text only.",
+      "- Base every question on one or more flashcards and list their labels (like \"c4\") in \"cards\". Skip flashcards that don't belong to " + (style ? "this exam" : "the subject most of the cards are about") + ". If fewer good questions are possible, write fewer: never pad with questions the cards don't support.",
+      "- Give each question a short \"topic\" (two to five words) naming the part of the course it tests. Use the same wording for questions on the same topic. Where a flashcard gives a [spec] point, name the topic from it.",
+      "- Use the command words this kind of exam uses (for example State, Describe, Explain, Suggest, Compare, Calculate, Evaluate, Discuss). Put the one you used in \"command\".",
+      mcqN ? "- Make " + mcqN + " of them multiple choice: four options (no letters in the option text), exactly one correct, plausible distractors based on common misconceptions, 1 mark, \"answer\" is the letter A–D." : "- Do not write multiple-choice questions.",
+      "- Write the rest as structured questions worth 1 to 4 marks. Vary the demand: some recall, some application to an unfamiliar context, and data, sources or calculations where the subject uses them." + (extended ? " Make exactly one of them an extended response worth 6 marks, marked by levels of response, with type \"extended\"." : ""),
+      "- When a question needs a scenario, source, extract, experiment or data, put it in \"context\" as plain text. A small table may be written one row per line with cells separated by \" | \". No images or diagrams.",
+      "- Mark schemes: \"scheme\" is a list of marking points, each worth 1 mark, written like a real mark scheme: \"/\" between alternatives and notes in brackets such as (ALLOW ...), (IGNORE ...), (DO NOT ALLOW ...). Give at least as many points as the question has marks. For a calculation give the correct answer with units, and a point for the working.",
+      extended ? "- For the 6-mark question, \"levels\" holds descriptors for Level 3 (5–6 marks), Level 2 (3–4 marks) and Level 1 (1–2 marks), and \"scheme\" holds the indicative content." : "",
+      "- Never give away the answer in the question or the context. Keep each question self-contained. Write in the language and spelling of the flashcards, in plain text only.",
+      "- \"subject\" names the exam in a few words, for example \"A Level Chemistry\" or \"GCSE History\"" + (style ? " (here: " + style + ")" : "") + ".",
       "",
-      "Reply with JSON only: {\"questions\": [{\"ref\": \"5.1.3\", \"type\": \"mcq\" | \"short\" | \"extended\", \"command\": \"Explain\", \"context\": \"\", \"q\": \"the question\", \"marks\": 3, \"options\": [\"...\", \"...\", \"...\", \"...\"] or null, \"answer\": \"B\" or null, \"scheme\": [\"...\"], \"levels\": {\"3\": \"...\", \"2\": \"...\", \"1\": \"...\"} or null, \"cards\": [\"c4\"]}]}",
+      "Reply with JSON only: {\"subject\": \"...\", \"questions\": [{\"topic\": \"...\", \"type\": \"mcq\" | \"short\" | \"extended\", \"command\": \"Explain\", \"context\": \"\", \"q\": \"the question\", \"marks\": 3, \"options\": [\"...\", \"...\", \"...\", \"...\"] or null, \"answer\": \"B\" or null, \"scheme\": [\"...\"], \"levels\": {\"3\": \"...\", \"2\": \"...\", \"1\": \"...\"} or null, \"cards\": [\"c4\"]}]}",
       "",
       "Flashcards:",
       cards.map(function (c, i) { return "c" + (i + 1) + ". " + (c.t.spec ? "[spec " + c.t.spec + "] " : "") + "Q: " + c.t.q + " | A: " + c.t.a; }).join("\n")
@@ -121,7 +98,7 @@
   function tidyQ(x, cards) {
     if (!x || typeof x !== "object" || !String(x.q || "").trim()) return null;
     var type = x.type === "mcq" ? "mcq" : x.type === "extended" ? "extended" : "short";
-    var q = { ref: /^\d\.\d\.\d$/.test(String(x.ref || "").trim()) ? String(x.ref).trim() : "1.1.1", type: type, command: cut(String(x.command || ""), 20),
+    var q = { topic: cut(String(x.topic || "").replace(/\s+/g, " ").trim(), 60) || "General", type: type, command: cut(String(x.command || ""), 20),
       context: cut(String(x.context || "").trim(), 1500), q: cut(String(x.q).trim(), 800), cards: [] };
     (Array.isArray(x.cards) ? x.cards : []).forEach(function (l) { var m = /(\d+)/.exec(String(l)), c = m && cards[+m[1] - 1]; if (c && q.cards.indexOf(c.c.id) < 0) q.cards.push(c.c.id); });
     if (type === "mcq") {
@@ -144,10 +121,10 @@
   // A few calls side by side, each writing up to five questions from its own
   // cards, so a long paper doesn't wait on one slow reply.
   function writePaper(opt, onStep) {
-    var L = LENGTHS[opt.len], n = L.q, mcqTotal = opt.mcq && PAPERS[opt.paper].mcq ? Math.round(n / 4) : 0;
+    var L = LENGTHS[opt.len], n = L.q, mcqTotal = opt.mcq ? Math.round(n / 4) : 0;
     var picked = pick(opt.did, Math.min(150, n * 7)).map(function (c) { return { c: c, t: cardText(c) }; }).filter(function (x) { return x.t && x.t.q; });
     if (picked.length < 3) return Promise.reject({ message: picked.length ? "That deck has too few cards to write an exam from. Pick a bigger deck." : "That deck has no cards the exam can use (hidden cards are left out)." });
-    var batches = Math.max(1, Math.ceil(n / 5)), per = Math.ceil(picked.length / batches), jobs = [], left = n, mcqLeft = mcqTotal, done = 0;
+    var batches = Math.max(1, Math.ceil(n / 5)), per = Math.ceil(picked.length / batches), jobs = [], left = n, mcqLeft = mcqTotal, done = 0, subject = "";
     for (var b = 0; b < batches; b++) {
       var bn = Math.ceil(left / (batches - b)), bm = Math.ceil(mcqLeft / (batches - b));
       left -= bn; mcqLeft -= bm;
@@ -156,8 +133,9 @@
     onStep(0, jobs.length);
     return limit(jobs.map(function (j) {
       return function () {
-        return O.ask(genPrompt(opt.paper, j.cards, j.n, j.marks, j.mcq, j.extended), "complex").then(function (r) {
+        return O.ask(genPrompt(opt.style, j.cards, j.n, j.marks, j.mcq, j.extended), "complex").then(function (r) {
           done++; onStep(done, jobs.length);
+          if (r && r.subject && !subject) subject = cut(String(r.subject).trim(), 60);
           return (r && Array.isArray(r.questions) ? r.questions : []).map(function (x) { return tidyQ(x, j.cards); }).filter(Boolean).slice(0, j.n + 1);
         }, function (e) { done++; onStep(done, jobs.length); return { error: e }; });
       };
@@ -165,11 +143,12 @@
       var qs = [], err = null, seenQ = {}, ext = 0;
       res.forEach(function (r) { if (r && r.error) err = err || r.error; else qs = qs.concat(r); });
       qs = qs.filter(function (q) { var k = q.q.toLowerCase().slice(0, 80); if (seenQ[k]) return false; seenQ[k] = 1; if (q.type === "extended" && ext++) return false; return true; });
-      if (!qs.length) throw err || { message: "The tutor couldn't write questions from these cards for " + PAPERS[opt.paper].name + ". Try another deck or Mixed." };
-      // Section A (multiple choice) first, then by topic, the long answer last.
-      var rank = function (q) { return q.type === "mcq" ? 0 : q.type === "extended" ? 2 : 1; };
-      qs.sort(function (a, b) { return rank(a) - rank(b) || (rank(a) === 1 ? a.ref.localeCompare(b.ref) : 0); });
-      return qs;
+      if (!qs.length) throw err || { message: "The tutor couldn't write questions from these cards" + (opt.style ? " for " + opt.style : "") + ". Try another deck" + (opt.style ? " or clear the exam name" : "") + "." };
+      // multiple choice first, then grouped by topic, the long answer last
+      var rank = function (q) { return q.type === "mcq" ? 0 : q.type === "extended" ? 2 : 1; }, first = {};
+      qs.forEach(function (q, i) { if (!(q.topic in first)) first[q.topic] = i; });
+      qs = qs.map(function (q, i) { return { q: q, i: i }; }).sort(function (a, b) { return rank(a.q) - rank(b.q) || (rank(a.q) === 1 ? first[a.q.topic] - first[b.q.topic] : 0) || a.i - b.i; }).map(function (x) { return x.q; });
+      return { qs: qs, subject: opt.style || subject };
     });
   }
   function limit(fns, k) {
@@ -180,22 +159,22 @@
   }
 
   // ------------------------------------------------------------ marking
-  function markPrompt(q, answer) {
+  function markPrompt(q, answer, subject) {
     var C = col(), cards = q.cards.map(function (id) { var c = C.card[id], t = c && cardText(c); return t ? "- " + t.q + " → " + t.a : ""; }).filter(Boolean).join("\n");
     return [
-      "You are an experienced OCR A Level Biology A (H420) examiner. Mark one student answer strictly against the mark scheme, the way OCR examiners do.",
+      "You are an experienced examiner" + (subject ? " for " + subject : "") + ". Mark one student answer strictly against the mark scheme, the way real examiners do.",
       "",
       (q.context ? "Context: " + q.context + "\n" : "") + "Question (" + plural(q.marks, "mark") + "): " + q.q,
       "",
       q.type === "extended"
-        ? "This is a levels-of-response question. Level 3 (5–6 marks): " + q.levels[3] + "\nLevel 2 (3–4 marks): " + q.levels[2] + "\nLevel 1 (1–2 marks): " + q.levels[1] + "\n0 marks: no response or nothing worthy of credit.\nIndicative scientific points:\n" + q.scheme.map(function (s, i) { return (i + 1) + ". " + s; }).join("\n")
+        ? "This is a levels-of-response question. Level 3 (5–6 marks): " + q.levels[3] + "\nLevel 2 (3–4 marks): " + q.levels[2] + "\nLevel 1 (1–2 marks): " + q.levels[1] + "\n0 marks: no response or nothing worthy of credit.\nIndicative content:\n" + q.scheme.map(function (s, i) { return (i + 1) + ". " + s; }).join("\n")
         : "Mark scheme (1 mark a point, " + q.marks + " marks at most):\n" + q.scheme.map(function (s, i) { return (i + 1) + ". " + s; }).join("\n"),
       cards ? "\nThe flashcards it was written from, for reference only:\n" + cards : "",
       "",
       "Student's answer:\n\"\"\"\n" + answer + "\n\"\"\"",
       "",
-      "Rules: credit a point only when the answer clearly makes it, in any wording that means the same thing. Follow the scheme's ALLOW, IGNORE and DO NOT ALLOW notes. A wrong statement that contradicts a correct one cancels that mark. Ignore spelling unless it changes the biology (for example glucose and glucagon). Never give more than " + q.marks + " marks." +
-        (q.type === "extended" ? " Decide the level from the scientific content first, then the mark within the level from how clear and well linked the answer is." : ""),
+      "Rules: credit a point only when the answer clearly makes it, in any wording that means the same thing. Follow the scheme's ALLOW, IGNORE and DO NOT ALLOW notes. A wrong statement that contradicts a correct one cancels that mark. Ignore spelling unless it changes the meaning (for example a different technical term) or the scheme says spelling counts. Never give more than " + q.marks + " marks." +
+        (q.type === "extended" ? " Decide the level from the content first, then the mark within the level from how clear and well linked the answer is." : ""),
       "",
       "Reply with JSON only: {\"marks\": 2, \"hit\": [1, 3], \"feedback\": \"one or two sentences to the student: what earned marks and what was missing\", \"model\": \"a short answer that would get full marks\", \"tip\": \"one exam-technique tip for this kind of question, or null\"}",
       "\"hit\" lists the numbers of the points credited."
@@ -205,7 +184,7 @@
     var q = run.qs[i], a = String(run.ans[i] || "").trim();
     if (q.type === "mcq") { var ok = a === q.answer; run.res[i] = { marks: ok ? 1 : 0, hit: ok ? [1] : [], feedback: ok ? "" : "The answer is " + q.answer + "." }; return Promise.resolve(); }
     if (!a) { run.res[i] = { marks: 0, hit: [], feedback: "No answer given.", model: "" }; return Promise.resolve(); }
-    return O.ask(markPrompt(q, cut(a, 4000)), "default").then(function (r) {
+    return O.ask(markPrompt(q, cut(a, 4000), run.subject), "default").then(function (r) {
       var m = Math.max(0, Math.min(q.marks, Math.round(+(r && r.marks)) || 0));
       var hit = (Array.isArray(r && r.hit) ? r.hit : []).map(Number).filter(function (n) { return n >= 1 && n <= q.scheme.length; });
       run.res[i] = { marks: m, hit: hit, feedback: cut(String((r && r.feedback) || ""), 600), model: cut(String((r && r.model) || ""), 1200), tip: r && r.tip ? cut(String(r.tip), 300) : "" };
@@ -227,7 +206,7 @@
     run.qs.forEach(function (q, i) {
       var r = run.res && run.res[i], g = r && !r.error ? r.marks : 0;
       got += g; max += q.marks;
-      var t = topics[q.ref] || (topics[q.ref] = [0, 0]); t[0] += g; t[1] += q.marks;
+      var k = topicOf(q), t = topics[k] || (topics[k] = [0, 0]); t[0] += g; t[1] += q.marks;
     });
     return { got: got, max: max, topics: topics };
   }
@@ -240,7 +219,7 @@
     // keep the full paper for the last few; older ones keep their scores
     X.history = X.history.slice(0, KEEP_ALL).map(function (h, i) {
       if (i < KEEP_FULL || !h.qs) return h;
-      return { id: h.id, at: h.at, paper: h.paper, len: h.len, deckName: h.deckName, used: h.used, got: h.got, max: h.max, topics: h.topics, n: h.qs.length };
+      return { id: h.id, at: h.at, subject: titleOf(h), len: h.len, deckName: h.deckName, used: h.used, got: h.got, max: h.max, topics: h.topics, n: h.qs.length };
     });
     commit();
   }
@@ -267,7 +246,7 @@
   function setup(body, tools, args) {
     var X = store(), C = col(), s = O.settings(), pref = s.exam || {};
     var did = args.did != null ? +args.did : pref.did != null && (pref.did === 0 || C.deck[pref.did]) ? pref.did : defaultDeck();
-    var opt = { did: did, paper: PAPERS[pref.paper] ? pref.paper : "all", len: LENGTHS[pref.len] ? pref.len : "standard", pace: PACE[pref.pace] ? pref.pace : "exam", mcq: pref.mcq !== false };
+    var opt = { did: did, style: String(pref.style || ""), len: LENGTHS[pref.len] ? pref.len : "standard", pace: PACE[pref.pace] ? pref.pace : "exam", mcq: pref.mcq !== false };
     var hid = C.hiddenDeckIds();
     var decks = C.decksSorted().filter(function (d) { return !hid[d.id] && !d.dyn; });
     function seg(key, map, lab) {
@@ -278,27 +257,25 @@
     body.innerHTML =
       '<section class="osr-card-panel osr-exam-setup">' +
         '<h3>Sit a practice paper</h3>' +
-        '<p class="dim small">The tutor writes OCR A Level Biology questions from your cards, with marks in brackets as on the real paper. When you finish or time runs out, it marks each answer against a mark scheme. Your cards’ schedules don’t change.</p>' +
+        '<p class="dim small">The tutor writes exam questions from your cards, with marks in brackets as on a real paper. When you finish or time runs out, it marks each answer against a mark scheme. Your cards’ schedules don’t change.</p>' +
         '<label class="osr-field"><span>Questions from</span><select data-x="deck"><option value="0">All decks</option>' + decks.map(function (d) {
           var depth = d.name.split("::").length - 1;
           return '<option value="' + d.id + '"' + (d.id === opt.did ? " selected" : "") + ">" + " ".repeat(depth) + esc(d.name.split("::").pop()) + "</option>";
         }).join("") + "</select></label>" +
-        seg("paper", PAPERS, "Paper") +
-        '<p class="dim small osr-exam-paperline" data-x="pline"></p>' +
+        '<label class="osr-field"><span>Exam or subject <i class="dim">(optional)</i></span><input type="text" data-x="style" maxlength="80" autocomplete="off" value="' + esc(opt.style) + '" placeholder="' + esc(stylePlaceholder()) + '"></label>' +
+        '<p class="dim small osr-exam-paperline">Name the exam to match its style, such as an exam board and level. Leave it empty and the tutor works out the subject from your cards.</p>' +
         seg("len", LENGTHS, "Length") +
         seg("pace", PACE, "Time") +
-        '<label class="osr-check" data-x="mcqrow"><input type="checkbox" data-x="mcq"' + (opt.mcq ? " checked" : "") + "> Start with multiple-choice questions (Section A)</label>" +
+        '<label class="osr-check" data-x="mcqrow"><input type="checkbox" data-x="mcq"' + (opt.mcq ? " checked" : "") + "> Start with multiple-choice questions</label>" +
         '<div class="osr-actions"><span class="dim small" data-x="sum"></span><button type="button" class="osr-btn primary" data-x="go">Write my paper</button></div>' +
         '<div class="osr-exam-gen" data-x="gen" hidden></div>' +
       "</section>" + past(X) + weak(X);
     var sel = $('[data-x="deck"]', body);
     if (!$('option[value="' + opt.did + '"]', sel)) { opt.did = 0; sel.value = "0"; }
     function sync() {
-      var L = LENGTHS[opt.len], P = PAPERS[opt.paper], secs = Math.round(L.marks * SEC_PER_MARK * PACE[opt.pace].f), n = pool(opt.did).length;
-      $('[data-x="pline"]', body).textContent = opt.paper === "all" ? "Questions from every topic in modules 2 to 6, with practical skills throughout." : P.title + ": modules " + P.mods.join(", ") + ", with practical skills throughout.";
-      $('[data-x="mcqrow"]', body).hidden = !P.mcq;
+      var L = LENGTHS[opt.len], secs = Math.round(L.marks * SEC_PER_MARK * PACE[opt.pace].f), n = pool(opt.did).length;
       $('[data-x="sum"]', body).textContent = "About " + L.q + " questions and " + L.marks + " marks" + (secs ? " in " + fmtMins(secs) : ", no time limit") + ". " + (n ? plural(n, "card") + " to draw on." : "No cards to draw on.");
-      s.exam = { did: opt.did, paper: opt.paper, len: opt.len, pace: opt.pace, mcq: opt.mcq };
+      s.exam = { did: opt.did, style: opt.style, len: opt.len, pace: opt.pace, mcq: opt.mcq };
     }
     sel.onchange = function () { opt.did = +sel.value; sync(); commit(); };
     $$(".osr-exam-seg", body).forEach(function (g) {
@@ -311,6 +288,9 @@
       });
     });
     $('[data-x="mcq"]', body).onchange = function (e) { opt.mcq = e.target.checked; sync(); commit(); };
+    var sty = $('[data-x="style"]', body);
+    sty.oninput = function () { opt.style = sty.value.replace(/\s+/g, " ").trim().slice(0, 80); sync(); };
+    sty.onchange = function () { sync(); commit(); };
     sync();
     var go = $('[data-x="go"]', body), gen = $('[data-x="gen"]', body);
     // A paper still being written when the page was left: show its progress.
@@ -320,11 +300,12 @@
       go.disabled = true; gen.hidden = false;
       var job = O._examGen = { step: 0, of: 1, view: gen };
       var show = function (i, n) { job.step = i; job.of = n; if (job.view && job.view.isConnected) job.view.innerHTML = genHtml(i, n); };
-      writePaper(opt, show).then(function (qs) {
+      writePaper(opt, show).then(function (paper) {
+        var qs = paper.qs;
         O._examGen = null;
         var X2 = store(), secs = Math.round(qs.reduce(function (a, q) { return a + q.marks; }, 0) * SEC_PER_MARK * PACE[opt.pace].f);
         var dk = opt.did && C.deck[opt.did];
-        X2.run = { id: uid(), at: Date.now(), did: opt.did, deckName: dk ? dk.name : "All decks", paper: opt.paper, len: opt.len, pace: opt.pace,
+        X2.run = { id: uid(), at: Date.now(), did: opt.did, deckName: dk ? dk.name : "All decks", subject: paper.subject, len: opt.len, pace: opt.pace,
           secs: secs, deadline: 0, started: 0, qs: qs, ans: {}, flags: {}, cur: 0, phase: "taking" };
         commit();
         if (live(gen)) again({}); else O.toast("Your practice paper is ready in Exam practice. The clock starts when you open it.");
@@ -335,14 +316,19 @@
       });
     };
   }
+  // what the profile says you're studying for, as an example
+  function stylePlaceholder() {
+    var p = O.settings().profile || {}, b = String(p.bio || "").trim();
+    return b ? "e.g. " + b : "e.g. A Level Chemistry, GCSE History, MCAT";
+  }
   function genHtml(i, n) {
     return '<div class="osr-exam-genbar"><i' + (i ? ' style="width:' + Math.round(i / n * 100) + '%"' : "") + '></i></div><p class="dim small">Writing your paper' + (n > 1 && i ? ": " + i + " of " + n + " parts done" : "") + ". This takes a minute or two.</p>";
   }
   function past(X) {
     if (!X.history.length) return "";
     return '<section class="osr-card-panel"><h3>Past papers</h3><div class="osr-exam-past">' + X.history.slice(0, 12).map(function (h) {
-      var pct = h.max ? Math.round(h.got / h.max * 100) : 0, P = PAPERS[h.paper] || PAPERS.all;
-      return '<button type="button" class="osr-exam-pastrow"' + (h.qs ? ' data-id="' + esc(h.id) + '"' : " disabled") + '><span class="osr-exam-pastpct">' + pct + '%</span><span class="osr-exam-pastw"><b>' + esc(P.name) + (h.paper === "all" ? "" : ": " + esc(P.title)) + "</b><small>" +
+      var pct = h.max ? Math.round(h.got / h.max * 100) : 0;
+      return '<button type="button" class="osr-exam-pastrow"' + (h.qs ? ' data-id="' + esc(h.id) + '"' : " disabled") + '><span class="osr-exam-pastpct">' + pct + '%</span><span class="osr-exam-pastw"><b>' + esc(titleOf(h)) + "</b><small>" +
         esc(new Date(h.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })) + ", " + h.got + " of " + h.max + " marks, " + esc(String(h.deckName || "").split("::").pop()) + "</small></span></button>";
     }).join("") + "</div></section>";
   }
@@ -357,7 +343,7 @@
   function topicRows(rows) {
     return '<div class="osr-exam-topics">' + rows.map(function (r) {
       var pct = r[2] ? r[1] / r[2] : 0;
-      return '<div class="osr-exam-topic"><span class="osr-exam-ref">' + esc(r[0]) + '</span><span class="osr-exam-tname">' + esc(refName(r[0])) + '</span><span class="osr-exam-tbar" aria-hidden="true"><i style="width:' + Math.round(pct * 100) + '%" class="' + (pct >= 0.7 ? "ok" : pct >= 0.4 ? "mid" : "low") + '"></i></span><b>' + r[1] + "/" + r[2] + "</b></div>";
+      return '<div class="osr-exam-topic"><span class="osr-exam-tname">' + esc(r[0]) + '</span><span class="osr-exam-tbar" aria-hidden="true"><i style="width:' + Math.round(pct * 100) + '%" class="' + (pct >= 0.7 ? "ok" : pct >= 0.4 ? "mid" : "low") + '"></i></span><b>' + r[1] + "/" + r[2] + "</b></div>";
     }).join("") + "</div>";
   }
 
@@ -365,11 +351,11 @@
   function taking(body, tools, run) {
     // the clock starts when the paper is first opened
     if (!run.started) { run.started = Date.now(); run.deadline = run.secs ? run.started + run.secs * 1000 : 0; commit(); }
-    var P = PAPERS[run.paper] || PAPERS.all, total = run.qs.reduce(function (a, q) { return a + q.marks; }, 0);
+    var total = run.qs.reduce(function (a, q) { return a + q.marks; }, 0);
     tools.innerHTML = (run.secs ? '<div class="osr-exam-clock" role="timer" aria-live="off" data-x="clock"></div>' : '<div class="osr-exam-clock untimed">Untimed</div>');
     body.innerHTML =
       '<div class="osr-exam-paper">' +
-        '<header class="osr-exam-cover"><div><b>OCR A Level Biology A</b><span>' + (run.paper === "all" ? "Mixed topics" : esc(P.name) + ": " + esc(P.title)) + "</span></div><div class=\"osr-exam-total\">" + plural(total, "mark") + "</div></header>" +
+        '<header class="osr-exam-cover"><div><b>' + esc(titleOf(run)) + "</b><span>" + esc(String(run.deckName || "").split("::").pop()) + "</span></div><div class=\"osr-exam-total\">" + plural(total, "mark") + "</div></header>" +
         '<article class="osr-exam-q" data-x="q" aria-live="polite"></article>' +
         '<nav class="osr-exam-nav"><button type="button" class="osr-btn" data-x="prev">Previous</button><button type="button" class="osr-btn" data-x="flag" aria-pressed="false">Flag</button><button type="button" class="osr-btn primary" data-x="next">Next</button></nav>' +
       "</div>" +
@@ -379,7 +365,7 @@
     function show(i) {
       run.cur = Math.max(0, Math.min(run.qs.length - 1, i));
       var q = run.qs[run.cur], n = run.cur + 1;
-      qBox.innerHTML = '<div class="osr-exam-qhead"><span class="osr-exam-qn">' + n + '</span><span class="dim small">' + esc(q.ref) + " " + esc(refName(q.ref)) + "</span></div>" +
+      qBox.innerHTML = '<div class="osr-exam-qhead"><span class="osr-exam-qn">' + n + '</span><span class="dim small">' + esc(topicOf(q)) + "</span></div>" +
         (q.context ? '<div class="osr-exam-ctx">' + ctxHtml(q.context) + "</div>" : "") +
         '<p class="osr-exam-stem"><span>' + esc(q.q) + '</span><span class="osr-exam-marks">[' + q.marks + "]</span></p>" +
         (q.type === "mcq"
@@ -498,17 +484,17 @@
 
   // ---- results
   function results(body, tools, h) {
-    var s = score(h), P = PAPERS[h.paper] || PAPERS.all, pct = s.max ? Math.round(s.got / s.max * 100) : 0;
+    var s = score(h), pct = s.max ? Math.round(s.got / s.max * 100) : 0;
     var failed = h.qs.filter(function (q, i) { return h.res[i] && h.res[i].error; }).length;
     var lost = {}; h.qs.forEach(function (q, i) { var r = h.res[i]; if (!r || r.error || r.marks < q.marks) q.cards.forEach(function (id) { if (col().card[id]) lost[id] = 1; }); });
     var lostIds = Object.keys(lost).map(Number);
-    var topics = Object.keys(s.topics).sort().map(function (r) { return [r, s.topics[r][0], s.topics[r][1]]; });
+    var topics = Object.keys(s.topics).map(function (r) { return [r, s.topics[r][0], s.topics[r][1]]; });
     tools.innerHTML = '<button type="button" class="osr-btn" data-x="new">New paper</button>';
     body.innerHTML =
       '<section class="osr-card-panel osr-exam-score">' +
         '<div class="osr-exam-big"><b>' + s.got + "</b><span>out of " + s.max + "</span></div>" +
         '<div class="osr-exam-scorew"><div class="osr-exam-pct">' + pct + "%</div>" +
-          "<p>" + (h.paper === "all" ? "Mixed topics" : esc(P.name) + ": " + esc(P.title)) + ". " + plural(h.qs.length, "question") + " from " + esc(String(h.deckName || "").split("::").pop()) + ". " +
+          "<p>" + esc(titleOf(h)) + ". " + plural(h.qs.length, "question") + " from " + esc(String(h.deckName || "").split("::").pop()) + ". " +
           (h.secs ? (h.timeUp ? "You used all " + fmtMins(h.secs) + "." : "You took " + fmtMins(h.used || 0) + " of " + fmtMins(h.secs) + ".") : "Untimed.") + "</p>" +
           (failed ? '<p class="osr-exam-err">' + plural(failed, "answer") + ' couldn’t be marked. <button type="button" class="osr-link" data-x="remark">Mark again</button></p>' : "") +
           '<div class="osr-actions left">' + (lostIds.length ? '<button type="button" class="osr-btn primary" data-x="study">Study the ' + plural(lostIds.length, "card") + " behind lost marks</button>" : "") + "</div>" +
@@ -546,7 +532,7 @@
       (r.model ? '<div class="osr-exam-model"><h4>A full-mark answer</h4><p>' + esc(r.model) + "</p></div>" : "") +
       (r.tip ? '<p class="osr-exam-tip"><b>Exam tip.</b> ' + esc(r.tip) + "</p>" : "");
     return '<details class="osr-exam-rq ' + (r.error ? "err" : full ? "full" : zero ? "zero" : "part") + '"' + (full ? "" : " open") + ">" +
-      '<summary><span class="osr-exam-qn">' + (i + 1) + '</span><span class="osr-exam-rqt">' + esc(cut(q.q, 140)) + '</span><span class="osr-exam-rqref">' + esc(q.ref) + " " + esc(refName(q.ref)) + '</span><span class="osr-exam-got">' + (r.error ? "–" : r.marks) + "/" + q.marks + "</span></summary>" +
+      '<summary><span class="osr-exam-qn">' + (i + 1) + '</span><span class="osr-exam-rqt">' + esc(cut(q.q, 140)) + '</span><span class="osr-exam-rqref">' + esc(topicOf(q)) + '</span><span class="osr-exam-got">' + (r.error ? "–" : r.marks) + "/" + q.marks + "</span></summary>" +
       '<div class="osr-exam-rqb">' + (q.context ? '<div class="osr-exam-ctx">' + ctxHtml(q.context) + "</div>" : "") +
         '<p class="osr-exam-stem"><span>' + esc(q.q) + '</span><span class="osr-exam-marks">[' + q.marks + "]</span></p>" + yours + scheme + fb +
         "</div></details>";

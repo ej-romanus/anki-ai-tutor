@@ -1,5 +1,5 @@
 /* Socratic Review — exam practice (js/exam.js). The paper borrows the look
-   of an OCR question paper: a boxed question number, marks in square
+   of a printed exam paper: a boxed question number, marks in square
    brackets at the right margin and dotted answer lines. Everything else is
    the app's own panels and buttons. */
 
@@ -92,7 +92,7 @@ button.osr-exam-opt:active { transform: scale(.99); }
 .osr-exam-scorew .osr-actions { margin-top: 10px; }
 
 .osr-exam-topics { display: flex; flex-direction: column; gap: 8px; }
-.osr-exam-topic { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) minmax(60px, 160px) 3.2em; gap: 10px; align-items: center; font-size: 14px; }
+.osr-exam-topic { display: grid; grid-template-columns: minmax(0, 1fr) minmax(60px, 160px) 3.2em; gap: 10px; align-items: center; font-size: 14px; }
 .osr-exam-ref { font-variant-numeric: tabular-nums; color: var(--rf-ink-dim); }
 .osr-exam-tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .osr-exam-tbar { height: 8px; border-radius: 999px; background: var(--rf-row-hover); overflow: hidden; }
@@ -152,8 +152,8 @@ button.osr-exam-opt:active { transform: scale(.99); }
   .osr-exam-rqb { padding: 4px 14px 14px; }
   .osr-exam-big { width: 104px; height: 104px; }
   .osr-exam-big b { font-size: 42px; }
-  .osr-exam-topic { grid-template-columns: 3em minmax(0, 1fr) 3em; }
-  .osr-exam-tbar { grid-column: 2; grid-row: 2; }
+  .osr-exam-topic { grid-template-columns: minmax(0, 1fr) 3em; }
+  .osr-exam-tbar { grid-column: 1; grid-row: 2; }
   .osr-exam-clock { font-size: 17px; padding: 7px 12px; }
 }
 @media (hover: none), (pointer: coarse) {
