@@ -146,7 +146,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 migration.start(in: webView, from: serverURL()) { [weak self] ok, note in
                     guard let self = self else { return }
                     self.migrating = false
-                    if ok { return self.webView.load(URLRequest(url: pageURL)) }
+                    if ok { self.webView.load(URLRequest(url: pageURL)); return }
                     self.migrationFailed(note)
                 }
             } else {
