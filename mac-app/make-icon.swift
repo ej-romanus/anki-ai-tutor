@@ -84,3 +84,25 @@ str.draw(in: NSRect(x: 112, y: c.y - b.height / 2 + 10, width: 800, height: b.he
 img.unlockFocus()
 let rep = NSBitmapImageRep(data: img.tiffRepresentation!)!
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+
+// Package the PNG renditions directly when iconutil is unavailable.
+if CommandLine.arguments.count == 3 {
+    func chunk(_ type:String, _ bytes:Data) -> Data {
+        var result = Data(type.utf8)
+        var length = UInt32(bytes.count + 8).bigEndian
+        withUnsafeBytes(of:&length) { result.append(contentsOf:$0) }
+        result.append(bytes)
+        return result
+    }
+    var payload = Data()
+    for (type,size) in [("icp4",16),("icp5",32),("icp6",64),("ic07",128),("ic08",256),("ic09",512),("ic10",1024)] {
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:size,pixelsHigh:size,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:bitmap)
+        NSGraphicsContext.current?.imageInterpolation = .high
+        img.draw(in:NSRect(x:0,y:0,width:size,height:size))
+        NSGraphicsContext.restoreGraphicsState()
+        payload.append(chunk(type,bitmap.representation(using:.png,properties:[:])!))
+    }
+    try chunk("icns",payload).write(to:URL(fileURLWithPath:CommandLine.arguments[2]))
+}

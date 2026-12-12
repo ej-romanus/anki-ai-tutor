@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UniformTypeIdentifiers
 
 struct BackupFile: FileDocument {
@@ -156,6 +157,9 @@ struct Studio: View {
         .animation(reduced ? nil : .easeInOut(duration:0.23),value:section)
         .animation(reduced ? nil : .easeInOut(duration:0.23),value:store.active)
         .task { guide = !seen; store.perform { try await store.refresh() } }
+        .onChange(of:store.active) { active in
+            if !active && store.queue.isEmpty { section = .today }
+        }
         .onReceive(pulse) { _ in
             if !Calendar.current.isDateInToday(lastTick) { store.perform { try await store.refresh() } }
             else { store.updateDue() }
