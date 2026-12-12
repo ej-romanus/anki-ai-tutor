@@ -7,6 +7,12 @@ extension Flash {
                 if !deck.localizedCaseInsensitiveContains(String(token.dropFirst(5))) { return false }
             } else if token.hasPrefix("tag:") {
                 if !(tags ?? []).contains(where:{ $0.localizedCaseInsensitiveContains(String(token.dropFirst(4))) }) { return false }
+            } else if token.hasPrefix("note:") {
+                if !kind.rawValue.localizedCaseInsensitiveContains(String(token.dropFirst(5))) { return false }
+            } else if token == "is:suspended" {
+                if suspended != true { return false }
+            } else if token == "is:leech" {
+                if (lapses ?? 0) < 8 { return false }
             } else if token == "is:due" {
                 if due > now || phase == 0 { return false }
             } else if token == "is:new" {
@@ -17,6 +23,7 @@ extension Flash {
     }
     func cell(_ column:String) -> String {
         switch column {
+        case "Type": return kind.rawValue
         case "Deck": return deck.components(separatedBy:"::").last ?? deck
         case "Due": return phase == 0 ? "New" : Date(timeIntervalSince1970:due).formatted(date:.numeric,time:.omitted)
         case "Interval": return "\(days)d"
@@ -54,7 +61,7 @@ extension Studio {
         }
     }
     var columns:[String] {
-        browseNotes ? ["Question","Answer","Tags"] : ["Question","Deck","Due","Interval","Difficulty","Reviews","Lapses"]
+        browseNotes ? ["Question","Answer","Type","Tags"] : ["Question","Deck","Due","Interval","Difficulty","Reviews","Lapses"]
     }
     func colWidth(_ title:String) -> CGFloat {
         switch title {

@@ -53,6 +53,9 @@ struct DeckRow:Identifiable {
     @Published var reviewLimit = UserDefaults.standard.object(forKey:"studio.reviews") as? Int ?? 200 {
         didSet { UserDefaults.standard.set(reviewLimit,forKey:"studio.reviews"); updateDue() }
     }
+    @Published var priorities = UserDefaults.standard.dictionary(forKey:"studio.priorities") as? [String:Int] ?? [:] {
+        didSet { UserDefaults.standard.set(priorities,forKey:"studio.priorities") }
+    }
     @Published var examDays = UserDefaults.standard.dictionary(forKey:"studio.examDays") as? [String:Int] ?? [:] {
         didSet { UserDefaults.standard.set(examDays,forKey:"studio.examDays") }
     }
@@ -69,8 +72,26 @@ struct DeckRow:Identifiable {
     @Published var active = false
     @Published var completed = 0
     @Published var last:(Flash,String)?
+    @Published var suggestion:Optimizer.Result?
+    private var monthlyChecked = false
     func refresh() async throws {
         state = try await db.snapshot()
+        if !monthlyChecked && UserDefaults.standard.bool(forKey:"study.monthly") {
+            monthlyChecked = true
+            let month = Calendar.current.dateComponents([.year,.month],from:Date())
+            let key = (month.year ?? 0)*12+(month.month ?? 0)
+            if UserDefaults.standard.integer(forKey:"study.fittedMonth") != key {
+                let records = state.records
+                Task {
+                    let fit = await Task.detached(priority:.utility) { try? Optimizer.fit(records) }.value
+                    if let fit {
+                        suggestion = fit
+                        UserDefaults.standard.set(key,forKey:"study.fittedMonth")
+                        notice = "Monthly FSRS fit available in Settings."
+                    }
+                }
+            }
+        }
         updateDue()
     }
     @Published var session = [StudyRecord]()
@@ -460,6 +481,7 @@ struct Studio: View {
                 #endif
                 Text("Learning steps 1m, 10m  ·  Relearning 10m  ·  Next day starts at 4 am").font(.pop(12)).foregroundStyle(ink.muted)
             }.tile()
+            FitSettings(store:store)
             CardStyle()
             toolsMenu
             ProviderSetup(store:store)

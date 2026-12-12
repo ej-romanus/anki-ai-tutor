@@ -89,6 +89,7 @@ struct Dialogue {
     }
 }
 struct StudyRecord:Codable,Identifiable {
+    var phase:Int? = nil
     var confidence:String? = nil
     var id:String
     var cardID:String

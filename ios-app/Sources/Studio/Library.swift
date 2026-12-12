@@ -220,7 +220,7 @@ struct ImportBatch {
                     let seconds = min(60,max(0,(entry["time"] as? Double ?? 0)/1000))
                     batch.reviews[event] = date
                     batch.details[event] = ReviewDetail(deck:batch.cards[i].deck,phase:phase,seconds:seconds)
-                    batch.records.append(StudyRecord(confidence:entry["confidence"] as? String,id:event,cardID:cid,date:date,rating:ease-1,assisted:false,summary:"",repair:"",first:nil))
+                    batch.records.append(StudyRecord(phase:phase,confidence:entry["confidence"] as? String,id:event,cardID:cid,date:date,rating:ease-1,assisted:false,summary:"",repair:"",first:nil))
                     if let last = batch.cards[i].memory?.last, last < date { batch.cards[i].memory?.last = date }
                 }
             }
@@ -313,7 +313,7 @@ actor LibraryDB {
         let event = UUID().uuidString
         try transaction {
             try put(updated)
-            let record = StudyRecord(confidence:dialogue.confidence,id:event,cardID:card.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first)
+            let record = StudyRecord(phase:card.phase,confidence:dialogue.confidence,id:event,cardID:card.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first)
             try run("INSERT INTO journal VALUES(?,?)",[event,try encode(record)])
             try run("INSERT INTO details VALUES(?,?,?,?)",[event,card.deck,String(card.phase),String(min(60,max(0,duration)))])
             try run("INSERT INTO reviews VALUES(?,?)",[event,String(now.timeIntervalSince1970)])

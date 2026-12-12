@@ -179,10 +179,13 @@ struct NoteEditor:View {
     }
     func field(_ name:String) -> some View {
         let key = card.noteFields?.keys.first(where:{$0.lowercased() == name.lowercased()}) ?? name
-        return TextField(name,text:Binding(get:{card.noteFields?[key] ?? ""},set:{ value in
+        return VStack(alignment:.leading,spacing:3) {
+            Text(name).font(.caption).foregroundStyle(.secondary)
+            TextField(name,text:Binding(get:{card.noteFields?[key] ?? ""},set:{ value in
             if card.noteFields == nil { card.noteFields = [:] }
             card.noteFields?[key] = value
         }),axis:.vertical)
+        }
     }
     var extraFields:some View {
         let defaults = card.kind == .socratic ? ["Elaboration","Visual","Mnemonic","Hook","Spec","Command","Steps"] : card.kind == .io ? ["Back Extra","Comments"] : []

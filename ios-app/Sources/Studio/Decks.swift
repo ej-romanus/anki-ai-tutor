@@ -287,6 +287,7 @@ extension Studio {
         let small = compact || stacked
         let rows = visibleRows
         return VStack(spacing:0) {
+            if !store.visibleDue.isEmpty { DailyPlan(store:store) }
             if compact {
                 HStack {
                     profileButton

@@ -17,6 +17,10 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: ../anki-socratic/claude-app/js/core.js
+        buildPhase: resources
+      - path: ../anki-socratic/claude-app/js/colx.js
+        buildPhase: resources
       - path: build/Decoder/zstddeclib.c
       - path: build/Decoder/ZstdLicense.txt
         buildPhase: resources

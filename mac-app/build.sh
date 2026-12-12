@@ -22,6 +22,7 @@ if [ -f "../StudyBuild/Socratic Review.html" ]; then
     mkdir -p "$APP/Contents/Resources/bridge"
     cp "../StudyBuild/Socratic Review.html" ../anki-socratic/companion/dist/socratic-bridge.mjs "$APP/Contents/Resources/bridge/"
 fi
+cp ../anki-socratic/claude-app/js/{core,colx}.js "$APP/Contents/Resources/"
 cp StudyRecorder.js "$APP/Contents/Resources/"
 cp ../anki-socratic/addon/methods/*.md "$APP/Contents/Resources/"
 cp ../anki-socratic/claude-app/oni/fonts/poppins/* "$APP/Contents/Resources/"

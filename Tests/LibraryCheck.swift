@@ -31,6 +31,25 @@ import Foundation
         precondition(capped.card.days <= 2 && capped.card.memory == FSRS.choices(card,now:now)[3].card.memory)
         precondition(FSRS.prediction(capped.card,on:soon) > FSRS.prediction(capped.card,on:soon+5))
         precondition(FSRS.target(0.9,day:soon,today:soon-3) > 0.9)
+        var overdue = (0..<14).map { Flash(deck:"Biology",front:"Cell division \($0)",back:"Answer",due:1,days:10) }
+        let later = Practice.shift(overdue,today:soon,count:2,advance:false,exam:soon+2)
+        precondition(later.count == 2 && later.allSatisfy { StudyDay.key(Date(timeIntervalSince1970:$0.due)) == soon+1 })
+        let earlier = Practice.shift(later,today:soon,count:1,advance:true,exam:nil)
+        precondition(earlier.count == 1 && earlier[0].due == StudyDay.start(soon).timeIntervalSince1970)
+        let spread = Practice.spread(overdue,today:soon,exams:[:])
+        precondition(Set(spread.map(\.due)).count == 7 && spread.allSatisfy { $0.days == 10 })
+        overdue[0].front = "What does mitosis produce?"
+        overdue[1].front = "What does meiosis produce?"
+        let error = StudyRecord(id:"attempt",cardID:overdue[0].id,date:1,rating:0,assisted:false,summary:"Confused with meiosis",repair:"",first:nil)
+        let pairs = Practice.contrasts(overdue,records:[error])
+        precondition(pairs.count == 1 && pairs[0].front.contains("meiosis"))
+        var logRows = [StudyRecord]()
+        for i in 0..<64 {
+            logRows.append(StudyRecord(phase:i == 0 ? 0 : 2,id:String(i),cardID:"synthetic",date:Double(1700000000+i*86400),rating:i%4,assisted:false,summary:"",repair:"",first:nil))
+        }
+        let fit = try Optimizer.fit(logRows,folder:URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("anki-socratic/claude-app/js"))
+        precondition(fit.items == 63 && fit.after.loss <= fit.before.loss && fit.w.count == 21)
+        print("Classic optimiser passed")
         let methods = URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("anki-socratic/addon/methods")
         for (name,section) in [("socratic_tutor","METHOD"),("flashcard_generator","GENERATOR"),("flashcard_generator","CRITIC")] {
             let body = try Methods.read(name,section,directory:methods)

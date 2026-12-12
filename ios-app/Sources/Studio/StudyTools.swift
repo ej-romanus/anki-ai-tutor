@@ -42,6 +42,7 @@ struct ReadingDesk:View {
                     TextField("Title",text:$title)
                     TextField("Source or URL",text:$source)
                     TextField("Deck",text:$deck)
+                    SourceImport(content:$content)
                     TextField("Paste text with paragraph breaks",text:$content,axis:.vertical).lineLimit(6...18)
                     Stepper("Priority \(priority) · 1 is highest",value:$priority,in:1...5)
                     Button("Save to inbox") {

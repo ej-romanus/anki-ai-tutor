@@ -19,6 +19,7 @@ struct Preparation:View {
                     ForEach(decks,id:\.self) { Text($0) }
                 }
                 let cards = store.state.cards.filter { $0.deck == deck && $0.suspended != true && ($0.buriedUntil ?? 0) <= Date().timeIntervalSince1970 }
+                Stepper("Deck priority · \(store.priorities[deck] ?? 3) · 1 is highest",value:Binding(get:{store.priorities[deck] ?? 3},set:{store.priorities[deck] = $0}),in:1...5)
                 let targetDay = store.examDays[deck]
                 Toggle("Exam date",isOn:Binding(get:{targetDay != nil},set:{ store.examDays[deck] = $0 ? today+30 : nil }))
                 if let day = targetDay {
@@ -35,6 +36,12 @@ struct Preparation:View {
                 let fresh = cards.filter { $0.phase == 0 && $0.questionImages == nil }
                 Button("Test out · \(fresh.count) new text cards") { testing = true }.disabled(fresh.isEmpty)
                     .sheet(isPresented:$testing) { TestOut(store:store,cards:fresh) }
+                Button("Confusables drill") {
+                    let pairs = Practice.contrasts(cards,records:store.state.records)
+                    if pairs.isEmpty { store.notice = "No closely related questions found in recent misses." }
+                    else { store.start(pairs,practice:true) }
+                }
+                ShiftReviews(cards:cards,deck:deck,store:store)
                 calibration(Set(cards.map(\.id)))
                 DisclosureGroup("Spec coverage") {
                     coverage(cards,day:max(today,targetDay ?? today))

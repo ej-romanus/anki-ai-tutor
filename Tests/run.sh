@@ -11,5 +11,5 @@ if [ -f "$core" ]; then
 fi
 bash ios-app/decoder.sh
 clang -O2 -c ios-app/build/Decoder/zstddeclib.c -o "$out/decoder.o"
-swiftc -import-objc-header ios-app/Decoder.h "$out/decoder.o" -O ios-app/Sources/Studio/NoteTypes.swift ios-app/Sources/Studio/Library.swift ios-app/Sources/Studio/Scheduler.swift ios-app/Sources/Studio/Tutor.swift ios-app/Sources/Studio/Teaching.swift ios-app/Sources/Studio/Package.swift Tests/LibraryCheck.swift -o "$out/check"
+swiftc -import-objc-header ios-app/Decoder.h "$out/decoder.o" -O ios-app/Sources/Studio/Optimizer.swift ios-app/Sources/Studio/NoteTypes.swift ios-app/Sources/Studio/Library.swift ios-app/Sources/Studio/Scheduler.swift ios-app/Sources/Studio/Tutor.swift ios-app/Sources/Studio/Teaching.swift ios-app/Sources/Studio/Package.swift Tests/LibraryCheck.swift -o "$out/check"
 "$out/check" "$@"

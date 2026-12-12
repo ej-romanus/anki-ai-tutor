@@ -36,13 +36,32 @@ struct Schedule {
 }
 
 enum FSRS {
-    static let w = [0.212,1.2931,2.3065,8.2956,6.4133,0.8334,3.0194,0.001,1.8722,0.1666,0.796,1.4835,0.0614,0.2629,1.6483,0.6014,1.8729,0.5425,0.0912,0.0658,0.1542]
-    static let decay = -w[20]
-    static let factor = pow(0.9,1/decay) - 1
+    static let defaults = [0.212,1.2931,2.3065,8.2956,6.4133,0.8334,3.0194,0.001,1.8722,0.1666,0.796,1.4835,0.0614,0.2629,1.6483,0.6014,1.8729,0.5425,0.0912,0.0658,0.1542]
+    static func valid(_ values:[Double]) -> Bool {
+        values.count == 21 && values.allSatisfy { $0.isFinite && abs($0) <= 100 } && (0.05...1).contains(values[20]) && values.prefix(4).allSatisfy { $0 > 0 }
+    }
+    private static let lock = NSLock()
+    private static var fitted:[Double] = {
+        guard let values = UserDefaults.standard.array(forKey:"study.weights") as? [Double],valid(values) else { return defaults }
+        return values
+    }()
+    static var w:[Double] { lock.lock(); defer { lock.unlock() }; return fitted }
+    static func use(_ weights:[Double]?) {
+        lock.lock(); defer { lock.unlock() }
+        if let weights,valid(weights) {
+            fitted = weights
+            UserDefaults.standard.set(weights,forKey:"study.weights")
+        } else {
+            fitted = defaults
+            UserDefaults.standard.removeObject(forKey:"study.weights")
+        }
+    }
     static func recall(_ days:Int,_ stability:Double) -> Double {
-        pow(1 + factor * Double(days) / stability,decay)
+        let decay = -w[20], factor = pow(0.9,1/decay) - 1
+        return pow(1 + factor * Double(days) / stability,decay)
     }
     static func advance(_ old:Memory?, _ grade:Int, elapsed:Int) -> (Double,Double) {
+        let w = Self.w
         func d0(_ grade:Int) -> Double { w[4] - exp(w[5]*Double(grade-1)) + 1 }
         func clamp(_ d:Double) -> Double { min(10,max(1,d)) }
         guard let old, old.stability > 0 else { return (w[grade-1],clamp(d0(grade))) }
@@ -66,6 +85,7 @@ enum FSRS {
         return (min(36500,max(0.001,next)),difficulty)
     }
     static func interval(_ s:Double, retention:Double, elapsed:Int, seed:UInt32, loads:[Int:Int], today:Int) -> Int {
+        let decay = -w[20], factor = pow(0.9,1/decay) - 1
         let days = min(36500,max(1,(s/factor*(pow(min(0.99,max(0.7,retention)),1/decay)-1)).rounded()))
         if days < 2.5 { return Int(days) }
         let spread = 1 + 0.15*(min(days,7)-2.5) + 0.1*max(0,min(days,20)-7) + 0.05*max(0,days-20)
