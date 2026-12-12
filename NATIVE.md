@@ -1,12 +1,14 @@
-# Socrates 2.1 native preview
+# Socrates 2.2 native preview
 
 The SwiftUI app opens on Decks. The Mac and wide iPad layout uses Classic’s sidebar. On a phone, use the bottom tabs and More. Replay the first-launch guide in Settings. The Mac version requires macOS 13 or later. The iPhone and iPad version requires iOS 16 or later. The compact navigation uses Liquid Glass on version 26 or later.
 
 ## Getting your decks back
 
-Choose **Import file → Preview Classic backup** if the app finds a local backup. Alternatively, choose a JSON backup or a UTF-8 tab-separated file. Each TSV row needs a question, an answer and optionally a deck, without a header. Separate levels of a deck with double colons.
+Choose **Import file → Preview Classic backup** if the app finds a local backup. Alternatively, choose an Anki APKG deck, a COLPKG collection, a JSON backup or a UTF-8 tab-separated file. Each TSV row needs a question, an answer and optionally a deck, without a header. Separate levels of a deck with double colons.
 
-The native importer reads Front and Back or Answer text, deck names, tags, due dates, learning state and FSRS memory when available. It reads profile name, hidden decks and collapsed branches on the first import into an empty library. Additional note fields, templates, media, cloze cards, suspended cards, Classic review logs and tutor history stay in Classic. The profile picture can be selected separately. **Keep the original backup.** Existing native cards retain their schedules when importing again.
+**Keep your original backup.** For the most complete migration, export the collection with scheduling and media. Review the import preview. An export without a review log cannot reconstruct individual answers. Repeated imports add missing IDs and preserve existing native schedules and edits.
+
+The importer understands legacy and Zstandard packages, basic text fields, simple clozes, common embedded images, tags, deck hierarchy, suspended state, intervals and FSRS memory where present. It imports scored review events for matching cards and omits administrative changes. Images are limited to 8 MB each and 64 MB total. Cards with unresolved images are suspended for inspection. Check complex notes against Classic before studying. Custom templates, audio, image occlusion and previous tutor conversations do not transfer faithfully. A Classic backup can also restore profile name, hidden decks and collapsed branches into an empty library.
 
 Use Add to create a card. Click a deck name and choose Study Now. The chevron expands sub-decks. Right-click or long-press a deck for actions. Browse supports text search, deck:Name, tag:Name, is:due and is:new. Select a column to sort. The Notes view shows the text fields on each native card. Custom study includes future cards and can change their schedules.
 
@@ -14,20 +16,28 @@ Use Add to create a card. Click a deck name and choose Study Now. The chevron ex
 
 Space shows the answer. The number keys 1 to 4 grade the card. Undo reverses the last grade in the open session. The deck screen refreshes on return. Grades are committed to SQLite immediately. Today's goal counts completed ratings, including retries. A study day rolls over at 4 am.
 
-The Swift scheduler uses Classic’s default FSRS-6 weights, seeded interval selection, load balancing and learning steps. Adjust desired retention in Settings. New cards start with one- and ten-minute learning steps. Lapses use ten-minute relearning. New cards without memory use the initial FSRS state on first rating. This preview applies a library-wide limit of 20 new cards and 200 daily review cards. Custom presets, sibling burying, learning ahead, filtered queues and per-deck limits remain in Classic. A session takes a snapshot of the current queue. Return to Decks for newly due cards.
+The Swift scheduler uses Classic’s default FSRS-6 weights, seeded interval selection, load balancing and learning steps. Adjust desired retention in Settings. New cards start with one- and ten-minute learning steps. Lapses use ten-minute relearning. New cards without memory use the initial FSRS state on first rating. Settings controls the library-wide daily limits. Custom presets, sibling burying, learning ahead, filtered queues and per-deck limits remain in Classic. A session takes a snapshot of the current queue. Return to Decks for newly due cards.
 
 ## Tutor
 
-Use the conversation button or T. Card returns to the question. See the card shows the answer. Offline mode provides initial-letter hints, word overlap and reflection prompts. It cannot judge correctness. To get AI feedback, choose a provider in Settings and enter a compatible model ID and API key. Use a chat completions model for OpenAI, a Messages model for Claude or a generateContent model for Gemini. Sending a message shares the card and up to nine recent turns with that provider and may incur charges. Keys use Keychain. On iOS these keys are shared with Classic. The native conversation ends when you leave the card.
+Use the conversation button or T. Card returns to the question. See the card shows the answer. Offline mode provides initial-letter hints, word overlap and reflection prompts. It cannot judge correctness. To get AI feedback, choose a provider in Settings and enter a compatible model ID and API key. Use a chat completions model for OpenAI, a Messages model for Claude or a generateContent model for Gemini. The selected provider receives the card, up to twelve turns, attempt information and up to three previous summaries. Provider charges may apply. Keys use Keychain. On iOS these keys are shared with Classic.
+
+The AI tutor uses the METHOD section in the repository’s socratic_tutor.md. Swift tracks the initial assessment, limits scaffolding and requires a restatement after revealing the answer. Assisted attempts count as Again. Automatic grading is optional. Model decisions can still be wrong. History and Mistakes let you revisit feedback and repair cards. Dictation requires device support for on-device recognition and microphone and speech permissions.
+
+## Reading and practice
+
+Reading adapts the small, focused prompts, cloze deletion and source tracking in [SuperMemo’s Twenty Rules](https://www.supermemo.com/en/blog/twenty-rules-of-formulating-knowledge). Paste text with a title and source, choose a deck and priority, then work through one passage at a time. Postpone a passage for a day or enter a phrase to make a cloze. Generated cards use the repository’s generator and critic prompts and send reading material to your chosen provider. Review the supporting extract before saving. A matching quote alone does not prove the answer.
+
+Exam offers self-marked practice without changing FSRS dates. The full Classic exam workflow, detailed analytics, add-on integrations and long-term tutor skill tracking are outside this preview.
 
 ## Data and compatibility
 
-The native database is in Application Support/Socrates/Native/library.sqlite. Mac and iOS libraries are independent. Sync offers native backup transfer or Classic’s Anki sync. Export from Settings to move native cards and review events. Backups contain readable text. Import merges missing IDs, ignoring identical question and answer pairs in the same deck. It does not overwrite existing edits or schedules. Use a fresh library for a full restore. Empty decks, tasks, profile and display preferences are device settings outside the native archive.
+The native database is in Application Support/Socrates/Native/library.sqlite. Mac and iOS libraries are independent. Sync offers native backup transfer or Classic’s Anki sync. Export from Settings to move native cards, readings, journal and review events. Backups contain readable text. Import merges missing IDs, deduplicating TSV rows by deck, question and answer. It does not overwrite existing edits or schedules. Use a fresh library for a full restore. Empty decks, tasks, profile and display preferences are device settings outside the native archive.
 
-Settings → Open Classic retains the original web experience for Anki sync, voice, advanced stats, package import, source tools and rich cards. The Mac bridge is only needed for Classic. Native changes do not write back to Classic. The original platform README files cover Classic functionality.
+Settings → Open Classic retains the original web experience for Anki sync, advanced stats, source tools and rich cards. The Mac bridge is only needed for Classic. Native changes do not write back to Classic. The original platform README files cover Classic functionality.
 
 ## Build and checks
 
-In the full repository run `bash mac-app/build.sh` to build for the current architecture. The build is ad hoc signed. Run `bash Tests/run.sh` on Mac. Optionally supply a Classic JSON backup path for read-only migration testing. With Node and the repository's Classic core.js present the tests compare 288 choices with the JavaScript scheduler. For a partial checkout, set CLASSIC_CORE to that file's path. Tests use a temporary database and do not transmit data.
+In the full repository run `bash mac-app/build.sh` to build for the current architecture. The first build fetches SHA-256 pinned Zstandard 1.5.7 source for the decoder. Set ZSTD_ARCHIVE to an absolute path to the corresponding source tarball to build offline. The build is ad hoc signed. Run `bash Tests/run.sh` on Mac. Optionally supply APKG, COLPKG or Classic JSON paths for read-only migration testing. With Node and the repository's Classic core.js present the tests compare 288 choices with the JavaScript scheduler. For a partial checkout, set CLASSIC_CORE to that file's path. Tests use a temporary database and do not transmit data.
 
 The iOS workflow packages unsigned and placeholder-signed IPAs. Sign with your own provisioning profile before installation. Use the same signing identity and app identifier as your previous installation if updating it. Back up before installing. Only main publishes a release.
