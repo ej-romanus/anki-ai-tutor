@@ -19,6 +19,52 @@
   var modal = _.modal;
   var closeModal = _.closeModal;
   var save = _.save;
+  // The Socrates iPad app with the page built in: no bridge; your own API keys and
+  // AnkiMCP sign-in live in the app (native_app.js).
+  var nat = host.OSRNative && host.OSRNative.active ? host.OSRNative : null;
+
+  // Native app: save the typed API keys, fetch each provider's model list, tick them.
+  function saveNativeKeys(box, st, selected) {
+    var inputs = [].slice.call(box.querySelectorAll("[data-key-p]"));
+    var jobs = inputs.filter(function (inp) { return inp.value.trim(); }).map(function (inp) {
+      var pid = inp.getAttribute("data-key-p");
+      return nat.saveKey(pid, inp.value.trim()).then(function () {
+        inp.value = "";
+        if (selected) selected[pid] = true;
+        return nat.fetchModels(pid).then(function (list) {
+          st.aiDirectModels = st.aiDirectModels || {};
+          st.aiDirectModels[pid] = list.slice(0, 40);
+        }, function () {});
+      });
+    });
+    return Promise.all(jobs).then(function () { return jobs.length; });
+  }
+
+  // Native app: one row per provider with its key status, a key box and where to get one.
+  function nativeKeyRows(health) {
+    var ai = host.OSRAI;
+    return ai.PROVIDERS.map(function (p) {
+      var link = nat.KEY_LINKS[p.id];
+      var has = !!(health && health.providers && health.providers[p.id]);
+      return '<div style="display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid rgba(127,127,127,.15);">' +
+        '<div style="display:flex;align-items:center;gap:8px;font-size:13.5px;"><b>' + esc(p.label) + '</b>' +
+          (has
+            ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;">\u25CF Key saved</span>' +
+              '<button type="button" class="osr-btn" data-key-clear="' + esc(p.id) + '" style="margin-left:auto;padding:2px 10px;font-size:12px;">Remove</button>'
+            : '<span class="dim" style="font-size:11.5px;">No key</span>') +
+        '</div>' +
+        '<label class="osr-field" style="margin:0;"><input type="password" data-key-p="' + esc(p.id) + '" aria-label="' + esc(p.label) + ' API key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + (has ? "Paste a new key to replace it" : "Paste your " + esc(p.label) + " API key") + '"></label>' +
+        '<span class="dim small">Get one at <a href="' + esc(link.url) + '" target="_blank" rel="noopener" style="color:var(--rf-accent, #0077c8);">' + esc(link.site) + '</a>' + (link.note ? " (" + esc(link.note) + ")" : "") + '</span>' +
+      '</div>';
+    }).join("");
+  }
+  function wireKeyClears(box, after) {
+    [].slice.call(box.querySelectorAll("[data-key-clear]")).forEach(function (b) {
+      b.onclick = function () {
+        nat.clearKey(b.getAttribute("data-key-clear")).then(after, function (e) { tabs.toast((e && e.message) || "Couldn't remove the key.", "error"); });
+      };
+    });
+  }
 
   // Binary download helper: uses claudeUse("downloads") inside Claude, falls back to Blob <a download> in local browsers
   function downloadBinary(filename, bytes) {
@@ -322,7 +368,10 @@
         '<label class="osr-field"><span>Claude MCP connector name</span>' +
           '<input type="text" data-x="ankiMcpServer" value="' + esc(mcpName) + '" placeholder="AnkiMCP">' +
         '</label>' +
-        '<p class="dim small" style="margin:6px 0 0;">Uses the <b>AnkiMCP</b> add-on (code <b>124672614</b>) tunnel <code>https://tunnel.ankimcp.ai/mcp</code> added under Claude Plugins &rarr; Add custom connector. Sync sends new/edited notes via AnkiMCP and triggers AnkiWeb sync; reviews and other changes wait for the Anki add-on, AnkiConnect or a .colpkg sync.</p>' +
+        (nat
+          ? '<div data-x="mcpNative" class="small" style="margin:6px 0 0;">Checking AnkiMCP sign-in\u2026</div>' +
+            '<p class="dim small" style="margin:6px 0 0;">This iPad signs in to <b>ankimcp.ai</b> itself and calls the AnkiMCP tunnel directly, with no server. Keep Anki open on your computer with the <b>AnkiMCP</b> add-on connected when you sync. Every call counts against your AnkiMCP plan.</p>'
+          : '<p class="dim small" style="margin:6px 0 0;">Uses the <b>AnkiMCP</b> add-on (code <b>124672614</b>) tunnel <code>https://tunnel.ankimcp.ai/mcp</code> added under Claude Plugins &rarr; Add custom connector. Sync sends new/edited notes via AnkiMCP and triggers AnkiWeb sync; reviews and other changes wait for the Anki add-on, AnkiConnect or a .colpkg sync.</p>') +
       '</div>' +
 
       '<div data-x="acPanel" ' + (method === "ankiconnect" || (!host.claude && method === "auto") ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
@@ -356,6 +405,29 @@
         app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); });
       }
     };
+
+    var mcpNative = $('[data-x="mcpNative"]', wrap);
+    function renderMcpNative() {
+      if (!mcpNative || !nat) return;
+      nat.ankiMcpStatus().then(function (stt) {
+        mcpNative.innerHTML = stt.connected
+          ? '<span style="color:var(--osr-g3, #237a4b);font-weight:600;">\u25CF Signed in to AnkiMCP on this iPad</span> <button type="button" class="osr-btn" data-x="mcpOut" style="margin-left:6px;">Sign out</button>'
+          : '<span class="dim">Not signed in to AnkiMCP on this iPad.</span> <button type="button" class="osr-btn primary" data-x="mcpIn" style="margin-left:6px;">Connect AnkiMCP</button>';
+        var bin = $('[data-x="mcpIn"]', mcpNative), bout = $('[data-x="mcpOut"]', mcpNative);
+        if (bin) bin.onclick = function () {
+          bin.disabled = true;
+          nat.connectAnkiMcp().then(function (ok) {
+            if (ok) {
+              tabs.toast("AnkiMCP connected.");
+              if (app.sync) app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); });
+            }
+            renderMcpNative();
+          }, function (e) { tabs.toast((e && e.message) || "AnkiMCP sign-in didn't finish.", "error"); renderMcpNative(); });
+        };
+        if (bout) bout.onclick = function () { nat.disconnectAnkiMcp().then(renderMcpNative); };
+      });
+    }
+    renderMcpNative();
 
     mcpInput.onchange = function () {
       st.ankiMcpServer = mcpInput.value.trim() || "AnkiMCP";
@@ -642,7 +714,14 @@
             : 'Choose only the AI providers you want to use. Any provider you leave unchecked will be greyed out in Settings.') +
         '</p>' +
         '<div data-x="provList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>' +
-        '<div style="border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;">' +
+        (nat
+          ? '<div style="border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;">' +
+              '<div style="font-weight:600;font-size:13px;margin-bottom:4px;">Your API keys</div>' +
+              '<p class="dim small" style="margin:0 0 4px;">This app calls the AI directly with your own key, kept in this iPad\u2019s Keychain. Each provider bills its API by use.</p>' +
+              '<div data-x="bridgeStat" class="small"></div>' +
+            '</div>'
+          : '') +
+        (nat ? '' : '<div style="border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;">' +
           '<div style="font-weight:600;font-size:13px;margin-bottom:4px;">Socratic Bridge (Mac &amp; Windows &mdash; No API key)</div>' +
           '<p class="dim small" style="margin:0 0 8px;">Runs your signed-in Claude, Gemini, or ChatGPT CLI in the background on your computer (and over Wi-Fi / Tailscale for iPhone).</p>' +
           '<div data-x="bridgeStat" class="small" style="margin-bottom:8px;">Checking Socratic Bridge\u2026</div>' +
@@ -650,7 +729,7 @@
             '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>' +
             '<button type="button" class="osr-btn" data-x="recheck">Check connection</button>' +
           '</div>' +
-        '</div>' +
+        '</div>') +
         '<div class="dim small" style="margin-bottom:10px;">' +
           '<a href="#" data-x="phoneOnly" style="color:inherit;">On iPhone without a computer? Use Copy &amp; Paste mode instead</a>' +
         '</div>' +
@@ -670,12 +749,12 @@
           var detected = bridgeHealth && bridgeHealth.providers && bridgeHealth.providers[p.id];
           var badge = bridgeHealth
             ? (detected
-                ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF Ready on bridge</span>'
-                : '<span class="dim" style="font-size:11.5px;margin-left:6px;">Not detected on bridge</span>')
+                ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF ' + (nat ? "Key saved" : "Ready on bridge") + '</span>'
+                : '<span class="dim" style="font-size:11.5px;margin-left:6px;">' + (nat ? "Needs an API key" : "Not detected on bridge") + '</span>')
             : "";
           return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;font-size:14px;line-height:20px;">' +
             '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--rf-accent);">' +
-            '<span style="flex:1;min-width:0;"><b style="font-size:14.5px;font-weight:600;">' + esc(p.label) + '</b>' + badge + '<div class="dim small">' + esc(p.cliHint) + '</div></span>' +
+            '<span style="flex:1;min-width:0;"><b style="font-size:14.5px;font-weight:600;">' + esc(p.label) + '</b>' + badge + (nat ? '' : '<div class="dim small">' + esc(p.cliHint) + '</div>') + '</span>' +
           '</label>';
         }).join("");
 
@@ -687,6 +766,15 @@
       }
 
       function checkBridge() {
+        if (nat) {
+          ai.checkBridgeHealth().then(function (h) {
+            bridgeHealth = h;
+            statEl.innerHTML = nativeKeyRows(h);
+            wireKeyClears(statEl, checkBridge);
+            renderProviders();
+          });
+          return;
+        }
         statEl.textContent = "Checking Socratic Bridge\u2026";
         ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(
           function (h) {
@@ -724,8 +812,10 @@
       renderProviders();
       checkBridge();
 
-      $('[data-x="dlBridge"]', box).onclick = downloadSocraticBridge;
-      $('[data-x="recheck"]', box).onclick = checkBridge;
+      if (!nat) {
+        $('[data-x="dlBridge"]', box).onclick = downloadSocraticBridge;
+        $('[data-x="recheck"]', box).onclick = checkBridge;
+      }
       $('[data-x="cancel"]', box).onclick = function () { finish(false); };
 
       var goSetBtn = $('[data-x="goSettings"]', box);
@@ -748,6 +838,31 @@
       };
 
       $('[data-x="save"]', box).onclick = function () {
+        if (nat && !box.__keysSaved) {
+          var btn = this;
+          btn.disabled = true;
+          saveNativeKeys(box, st, selected).then(function () {
+            box.__keysSaved = true;
+            btn.disabled = false;
+            btn.onclick();
+          }, function (e) {
+            btn.disabled = false;
+            tabs.toast((e && e.message) || "Couldn't save the key.", "error");
+          });
+          return;
+        }
+        box.__keysSaved = false;
+        if (nat && bridgeHealth) {
+          var keyless = ai.PROVIDERS.filter(function (p) { return selected[p.id] && !(bridgeHealth.providers || {})[p.id]; });
+          // keys just saved aren't in bridgeHealth yet: look again before warning
+          if (keyless.length) {
+            ai.checkBridgeHealth().then(function (h) {
+              bridgeHealth = h;
+              var still = keyless.filter(function (p) { return !(h.providers || {})[p.id]; });
+              if (still.length) tabs.toast("Paste an API key for " + still.map(function (p) { return p.label; }).join(", ") + " to use it.", "error");
+            });
+          }
+        }
         var chosen = ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!selected[id]; });
         if (!chosen.length) {
           tabs.toast("Tick at least one AI provider (Claude, Gemini, or ChatGPT).", "error");
@@ -831,7 +946,9 @@
             var pm = ai.PROVIDERS.find(function (x) { return x.id === id; });
             return pm ? pm.label : id;
           });
-          statusEl.textContent = "Socratic Bridge connected (zero API)" + (readyNames.length ? " \xB7 " + readyNames.join(", ") + " ready" : "");
+          statusEl.textContent = nat
+            ? (readyNames.length ? "Using your own API key on this iPad \xB7 " + readyNames.join(", ") + " ready" : "No API key saved for the providers you picked. Tap Edit AI setup to add one.")
+            : "Socratic Bridge connected (zero API)" + (readyNames.length ? " \xB7 " + readyNames.join(", ") + " ready" : "");
         } else if (!st.aiPhoneHandoffOnly) {
           statusEl.textContent = bridgeNeedsPairing
             ? "Socratic Bridge found but this device isn't paired. Press Test and enter the pairing code shown in the bridge's window."
@@ -840,7 +957,9 @@
       }
       var setupNote = $('[data-x="setupBridgeNote"]', wrap);
       if (setupNote) {
-        setupNote.textContent = bridgeHealthCache
+        setupNote.textContent = nat
+          ? "Uses your own API key for each provider, kept in this iPad\u2019s Keychain. Tap Enable, then paste your keys."
+          : bridgeHealthCache
           ? "Socratic Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone."
           : "Runs without API keys via Socratic Bridge on Mac or Windows (download above and double-click Start Socratic Review).";
       }
@@ -875,7 +994,7 @@
             '</div>' +
             '<div class="osr-actions left" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
               '<button type="button" class="osr-btn primary" data-x="finishSetup">Enable selected AI</button>' +
-              '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>' +
+              (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>') +
             '</div>' +
             '<div data-x="setupBridgeNote" class="dim small">' +
               (bridgeHealthCache
@@ -892,8 +1011,12 @@
         [].slice.call(wrap.querySelectorAll("[data-setup-p]")).forEach(function (cb) {
           cb.onchange = function () { draftSel[cb.getAttribute("data-setup-p")] = cb.checked; };
         });
-        $('[data-x="dlBridge"]', wrap).onclick = downloadSocraticBridge;
+        if (!nat) $('[data-x="dlBridge"]', wrap).onclick = downloadSocraticBridge;
         $('[data-x="finishSetup"]', wrap).onclick = function () {
+          if (nat) {
+            tabs.aiSetupDialog({ precheck: ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; })[0] }).then(function (ok) { if (ok) renderUI(); });
+            return;
+          }
           var chosen = ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; });
           if (!chosen.length) {
             tabs.toast("Tick at least one AI provider (Claude, Gemini, or ChatGPT) first.", "error");
@@ -962,7 +1085,9 @@
           var pm = ai.PROVIDERS.find(function (x) { return x.id === id; });
           return pm ? pm.label : id;
         });
-        statusText = 'Socratic Bridge connected (zero API)' + (readyNames.length ? ' \xB7 ' + readyNames.join(", ") + " ready" : "");
+        statusText = nat
+          ? (readyNames.length ? 'Using your own API key on this iPad \xB7 ' + readyNames.join(", ") + ' ready' : 'No API key saved for the providers you picked. Tap Edit AI setup to add one.')
+          : 'Socratic Bridge connected (zero API)' + (readyNames.length ? ' \xB7 ' + readyNames.join(", ") + " ready" : "");
       } else if (!st.aiPhoneHandoffOnly) {
         statusText = 'Socratic Bridge not detected on ' + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + '.';
       }
@@ -970,15 +1095,15 @@
       var footerHtml =
         '<div data-x="aiStatus" class="dim small" style="margin:4px 0 8px;">' + esc(statusText) + '</div>' +
         '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;margin:6px 0 8px;">' +
-          '<button type="button" class="osr-btn" data-x="editSetup">Edit AI setup\u2026</button>' +
-          '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>' +
+          '<button type="button" class="osr-btn" data-x="editSetup">' + (nat ? 'API keys &amp; providers\u2026' : 'Edit AI setup\u2026') + '</button>' +
+          (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>') +
         '</div>' +
         '<details style="margin-top:4px;">' +
-          '<summary class="dim small" style="cursor:pointer;">Phone / remote address &amp; custom models</summary>' +
+          '<summary class="dim small" style="cursor:pointer;">' + (nat ? 'Custom models' : 'Phone / remote address &amp; custom models') + '</summary>' +
           '<div style="padding:10px 12px;margin-top:8px;border:1px solid rgba(127,127,127,.22);border-radius:10px;display:flex;flex-direction:column;gap:8px;">' +
-            '<label class="osr-field"><span>Companion address (Mac / Windows / Tailscale)</span>' +
+            (nat ? '' : '<label class="osr-field"><span>Companion address (Mac / Windows / Tailscale)</span>' +
               '<input type="text" data-x="aiBridgeUrl" value="' + esc(st.aiBridgeUrl || ai.defaultBridgeUrl()) + '" placeholder="http://127.0.0.1:18765">' +
-            '</label>' +
+            '</label>') +
             (bridgeHealthCache && (bridgeHealthCache.lanUrl || bridgeHealthCache.tailscaleUrl)
               ? '<div class="dim small">' +
                   (bridgeHealthCache.lanUrl ? 'iPhone (same Wi-Fi): <code>' + esc(bridgeHealthCache.lanUrl) + '</code>' : '') +

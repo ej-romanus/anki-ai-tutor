@@ -7,3 +7,6 @@ _opam
 # Anki add-on build output
 *.ankiaddon
 __pycache__/
+
+# Built page for the iOS app (made by .github/workflows/ios-app.yml or ios-app/build-page.sh)
+ios-app/Resources/web/

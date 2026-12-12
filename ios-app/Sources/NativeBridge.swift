@@ -1,0 +1,458 @@
+// Built-in mode: the Socratic Review page ships inside the app and runs with no server.
+//
+// - PageSchemeHandler serves the page from the app bundle at socrates://app/ (plus the
+//   two small pages that carry your saved data over from the server version).
+// - NativeBridge answers the page's window.webkit.messageHandlers.socratesNative calls
+//   (see anki-socratic/companion/build/src/native_app.js):
+//     http    a request to the AI providers' or AnkiMCP's own hosts, without CORS. With a
+//             provider key name it adds that API key from the Keychain; the page never sees it.
+//     keys    save / clear an API key, and which providers have one
+//     secret  keep the AnkiMCP sign-in in the Keychain
+//     oauth   the ankimcp.ai sign-in sheet (PKCE), handing back the code
+// - LegacyDataMigration copies the cards and settings the app saved while it opened the
+//   page from the server (the Tailscale VM) into the built-in page, once.
+
+import AuthenticationServices
+import CryptoKit
+import Security
+import UIKit
+import WebKit
+
+let pageScheme = "socrates"
+let pageURL = URL(string: "socrates://app/")!
+
+// MARK: - Keychain
+
+enum Keychain {
+    static func set(_ value: String?, service: String, account: String) -> Bool {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                   kSecAttrService as String: service,
+                                   kSecAttrAccount as String: account]
+        SecItemDelete(base as CFDictionary)
+        guard let value = value, !value.isEmpty else { return true }
+        var add = base
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func get(service: String, account: String) -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: service,
+                                kSecAttrAccount as String: account,
+                                kSecReturnData as String: true,
+                                kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+}
+
+// MARK: - The page, served from the app bundle
+
+final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return task.didFailWithError(URLError(.badURL)) }
+        var path = url.path
+        if path.isEmpty || path == "/" { path = "/index.html" }
+        var data: Data?
+        var mime = "text/html"
+        if path == "/index.html" {
+            data = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web").flatMap { try? Data(contentsOf: $0) }
+            if data == nil {
+                data = Data("<!doctype html><meta charset=utf-8><p style='font:17px -apple-system;padding:40px'>This build of Socrates has no built-in page. Turn on Settings &gt; Socrates &gt; Use a server.</p>".utf8)
+            }
+        } else if path == "/__migrate.html" {
+            data = Data(LegacyDataMigration.restorePage.utf8)
+        } else if path.hasPrefix("/__migrate/"), path.hasSuffix(".json") {
+            let name = String(path.dropFirst("/__migrate/".count))
+            if !name.contains("/"), !name.hasPrefix(".") {
+                data = try? Data(contentsOf: LegacyDataMigration.dir.appendingPathComponent(name))
+                mime = "application/json"
+            }
+        }
+        guard let body = data else {
+            let r = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/plain"])!
+            task.didReceive(r)
+            task.didReceive(Data("Not found".utf8))
+            return task.didFinish()
+        }
+        let r = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                headerFields: ["Content-Type": mime + "; charset=utf-8",
+                                               "Content-Length": String(body.count),
+                                               "Cache-Control": "no-store"])!
+        task.didReceive(r)
+        task.didReceive(body)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+// MARK: - The page's requests
+
+final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthenticationPresentationContextProviding {
+    weak var controller: UIViewController?
+    private var authSession: ASWebAuthenticationSession?
+
+    static let keyService = "com.socraticreview.ios.apikeys"
+    static let secretService = "com.socraticreview.ios.secrets"
+    static let providers = ["claude", "gemini", "chatgpt"]
+    static let providerNames = ["claude": "Claude", "gemini": "Gemini", "chatgpt": "ChatGPT"]
+    /// Where each provider's key may be sent, and how.
+    static let providerHosts = ["claude": "api.anthropic.com",
+                                "gemini": "generativelanguage.googleapis.com",
+                                "chatgpt": "api.openai.com"]
+    /// Hosts the page may reach without a key (AnkiMCP sign-in and tunnel).
+    static let openHosts: Set<String> = ["tunnel.ankimcp.ai", "auth.ankimcp.ai"]
+
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == pageScheme,
+              let body = message.body as? [String: Any], let op = body["op"] as? String else {
+            return replyHandler(nil, "Not allowed")
+        }
+        let reply: ([String: Any]) -> Void = { r in DispatchQueue.main.async { replyHandler(r, nil) } }
+        switch op {
+        case "http": http(body, reply)
+        case "keys": keys(body, reply)
+        case "secret": secret(body, reply)
+        case "oauth": DispatchQueue.main.async { self.oauth(body, reply) }
+        default: replyHandler(nil, "Unknown request")
+        }
+    }
+
+    // MARK: http
+
+    private func http(_ b: [String: Any], _ reply: @escaping ([String: Any]) -> Void) {
+        guard let s = b["url"] as? String, let url = URL(string: s), url.scheme == "https", let host = url.host else {
+            return reply(["error": "Only https requests are allowed."])
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = (b["method"] as? String) ?? "GET"
+        req.timeoutInterval = TimeInterval((b["timeout"] as? NSNumber)?.doubleValue ?? 120)
+        for (k, v) in (b["headers"] as? [String: Any]) ?? [:] {
+            let lk = k.lowercased()
+            if ["x-api-key", "x-goog-api-key", "authorization"].contains(lk), b["key"] is String { continue }
+            req.setValue("\(v)", forHTTPHeaderField: k)
+        }
+        if let body = b["body"] as? String { req.httpBody = Data(body.utf8) }
+        if let provider = b["key"] as? String {
+            guard let allowed = Self.providerHosts[provider], host == allowed else {
+                return reply(["error": "That address can't receive this key."])
+            }
+            guard let key = Keychain.get(service: Self.keyService, account: provider), !key.isEmpty else {
+                let name = Self.providerNames[provider] ?? provider
+                return reply(["error": "No \(name) API key saved on this iPad yet. Add one in Settings \u{203A} AI \u{203A} API keys."])
+            }
+            switch provider {
+            case "claude": req.setValue(key, forHTTPHeaderField: "x-api-key")
+            case "gemini": req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+            default: req.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+            }
+        } else if !Self.openHosts.contains(host) {
+            return reply(["error": "This app doesn't send requests to \(host)."])
+        }
+        URLSession.shared.dataTask(with: req) { data, resp, err in
+            guard let http = resp as? HTTPURLResponse else {
+                return reply(["error": err?.localizedDescription ?? "No answer from \(host)."])
+            }
+            var headers: [String: String] = [:]
+            for (k, v) in http.allHeaderFields { headers["\(k)".lowercased()] = "\(v)" }
+            let text = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            reply(["status": http.statusCode, "headers": headers, "body": text])
+        }.resume()
+    }
+
+    // MARK: keys and secrets
+
+    private func keys(_ b: [String: Any], _ reply: @escaping ([String: Any]) -> Void) {
+        let action = b["action"] as? String ?? "status"
+        if action == "status" {
+            var have: [String: Bool] = [:]
+            for p in Self.providers { have[p] = !(Keychain.get(service: Self.keyService, account: p) ?? "").isEmpty }
+            return reply(["providers": have])
+        }
+        guard let p = b["provider"] as? String, Self.providers.contains(p) else { return reply(["error": "Unknown provider."]) }
+        let value = action == "set" ? (b["key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        if action == "set", (value ?? "").isEmpty { return reply(["error": "The key is empty."]) }
+        reply(Keychain.set(value, service: Self.keyService, account: p) ? ["ok": true] : ["error": "Couldn't save the key in the Keychain."])
+    }
+
+    private func secret(_ b: [String: Any], _ reply: @escaping ([String: Any]) -> Void) {
+        guard let name = b["name"] as? String, name == "ankimcp" else { return reply(["error": "Unknown secret."]) }
+        if b["action"] as? String == "set" {
+            return reply(Keychain.set(b["value"] as? String, service: Self.secretService, account: name) ? ["ok": true] : ["error": "Couldn't save."])
+        }
+        reply(["value": Keychain.get(service: Self.secretService, account: name) ?? ""])
+    }
+
+    // MARK: oauth (PKCE)
+
+    private static func b64url(_ d: Data) -> String {
+        d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+    private static func random(_ n: Int) -> Data {
+        var b = [UInt8](repeating: 0, count: n)
+        _ = SecRandomCopyBytes(kSecRandomDefault, n, &b)
+        return Data(b)
+    }
+
+    private func oauth(_ b: [String: Any], _ reply: @escaping ([String: Any]) -> Void) {
+        guard let authorize = b["authorizeUrl"] as? String, var comps = URLComponents(string: authorize),
+              comps.scheme == "https", comps.host == "auth.ankimcp.ai",
+              let clientId = b["clientId"] as? String, let redirect = b["redirectUri"] as? String,
+              let redirectURL = URL(string: redirect), let redirectScheme = redirectURL.scheme else {
+            return reply(["error": "Sign-in details are missing."])
+        }
+        let verifier = Self.b64url(Self.random(32))
+        let challenge = Self.b64url(Data(SHA256.hash(data: Data(verifier.utf8))))
+        let state = Self.b64url(Self.random(16))
+        comps.queryItems = (comps.queryItems ?? []) + [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "client_id", value: clientId),
+            URLQueryItem(name: "redirect_uri", value: redirect),
+            URLQueryItem(name: "scope", value: b["scope"] as? String ?? "openid"),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "resource", value: b["resource"] as? String),
+        ]
+        guard let url = comps.url else { return reply(["error": "Couldn't build the sign-in address."]) }
+
+        let finish: (URL?) -> Void = { cb in
+            guard let cb = cb, let items = URLComponents(url: cb, resolvingAgainstBaseURL: false)?.queryItems else {
+                return reply(["cancelled": true])
+            }
+            func q(_ n: String) -> String? { items.first(where: { $0.name == n })?.value }
+            if let e = q("error") { return reply(["error": "AnkiMCP sign-in: " + (q("error_description") ?? e)]) }
+            guard q("state") == state, let code = q("code") else { return reply(["error": "AnkiMCP sign-in didn't return a valid code."]) }
+            reply(["code": code, "verifier": verifier])
+        }
+
+        if redirectScheme == "http" || redirectScheme == "https" {
+            // Fallback when ankimcp.ai won't accept the app's own address: sign in inside the
+            // app and stop at the loopback address to read the code.
+            let sheet = SignInSheet(start: url, redirectPrefix: redirect, done: finish)
+            let nav = UINavigationController(rootViewController: sheet)
+            controller?.present(nav, animated: true)
+            return
+        }
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: redirectScheme) { cb, err in
+            self.authSession = nil
+            if let err = err as? ASWebAuthenticationSessionError, err.code == .canceledLogin { return reply(["cancelled": true]) }
+            if let err = err { return reply(["error": err.localizedDescription]) }
+            finish(cb)
+        }
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = false
+        authSession = session
+        if !session.start() { authSession = nil; reply(["error": "Couldn't open the sign-in sheet."]) }
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        controller?.view.window ?? ASPresentationAnchor()
+    }
+}
+
+/// An in-app sign-in page that stops at the redirect address and hands back that URL.
+final class SignInSheet: UIViewController, WKNavigationDelegate {
+    private let start: URL
+    private let redirectPrefix: String
+    private var done: ((URL?) -> Void)?
+
+    init(start: URL, redirectPrefix: String, done: @escaping (URL?) -> Void) {
+        self.start = start
+        self.redirectPrefix = redirectPrefix
+        self.done = done
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Connect AnkiMCP"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancel))
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: view.bounds, configuration: config)
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        web.navigationDelegate = self
+        view.addSubview(web)
+        web.load(URLRequest(url: start))
+    }
+
+    private func finish(_ url: URL?) {
+        let d = done
+        done = nil
+        dismiss(animated: true) { d?(url) }
+    }
+    @objc private func cancel() { finish(nil) }
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if let d = done { done = nil; d(nil) }  // swiped down
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if let u = action.request.url, u.absoluteString.hasPrefix(redirectPrefix) {
+            decisionHandler(.cancel)
+            return finish(u)
+        }
+        decisionHandler(.allow)
+    }
+}
+
+// MARK: - Carry saved data over from the server version
+
+/// The app used to open the page from the server, so the cards and settings it saved
+/// belong to the server's address. Once, before the built-in page first opens:
+///   1. a tiny page loaded with the server as its base URL (no network needed) reads that
+///      saved data (localStorage, and the images and sounds kept in IndexedDB) and hands
+///      it to the app, which writes it to Application Support/migration/;
+///   2. socrates://app/__migrate.html writes it into the built-in page's storage, unless
+///      the built-in page already has a collection of its own;
+///   3. the files are deleted and the app opens normally.
+/// The server copy is left as it was, so turning "Use a server" back on still finds it.
+final class LegacyDataMigration: NSObject, WKScriptMessageHandlerWithReply {
+    static let doneKey = "MigratedServerData"
+    static var dir: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("migration")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    static var needed: Bool { !UserDefaults.standard.bool(forKey: doneKey) }
+
+    private var mediaFiles = 0
+    private var run = 0
+    private var onFinished: (() -> Void)?
+    private weak var webView: WKWebView?
+    private var source: URL?
+
+    func start(in webView: WKWebView, from server: URL, finished: @escaping () -> Void) {
+        self.webView = webView
+        self.source = server
+        onFinished = finished
+        mediaFiles = 0
+        try? FileManager.default.removeItem(at: Self.dir)
+        webView.loadHTMLString(Self.exportPage, baseURL: server)
+        // Never leave the app stuck on "Moving your cards": give up after 3 minutes.
+        run += 1
+        let thisRun = run
+        DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
+            if let self = self, self.run == thisRun, self.onFinished != nil { self.complete("timed out") }
+        }
+    }
+
+    /// The load of the export page failed: open the app without carrying anything over.
+    func abandon(_ why: String) { if onFinished != nil { complete(why) } }
+
+    private func complete(_ note: String?) {
+        if let n = note { NSLog("Socrates migration: \(n)") }
+        UserDefaults.standard.set(true, forKey: Self.doneKey)
+        try? FileManager.default.removeItem(at: Self.dir)
+        let f = onFinished
+        onFinished = nil
+        f?()
+    }
+
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, onFinished != nil, let b = message.body as? [String: Any],
+              let kind = b["kind"] as? String else { return replyHandler(nil, "Not expected") }
+        let origin = message.frameInfo.securityOrigin
+        let fromServer = origin.host == source?.host
+        let fromPage = origin.protocol == pageScheme
+        switch kind {
+        case "ls" where fromServer:
+            let count = (b["count"] as? NSNumber)?.intValue ?? 0
+            if count == 0 { replyHandler(["stop": true], nil); return complete("nothing saved under the server address") }
+            try? Data(((b["data"] as? String) ?? "{}").utf8).write(to: Self.dir.appendingPathComponent("ls.json"))
+            replyHandler(["ok": true], nil)
+        case "media" where fromServer:
+            try? Data(((b["data"] as? String) ?? "[]").utf8).write(to: Self.dir.appendingPathComponent("media-\(mediaFiles).json"))
+            mediaFiles += 1
+            replyHandler(["ok": true], nil)
+        case "done" where fromServer:
+            replyHandler(["ok": true], nil)
+            var c = URLComponents(url: pageURL.appendingPathComponent("__migrate.html"), resolvingAgainstBaseURL: false)!
+            c.queryItems = [URLQueryItem(name: "media", value: String(mediaFiles))]
+            webView?.load(URLRequest(url: c.url!))
+        case "error" where fromServer, "restored" where fromPage, "restoreError" where fromPage:
+            replyHandler(["ok": true], nil)
+            complete("\(kind): \(b["message"] ?? "")")
+        default:
+            replyHandler(nil, "Not expected")
+        }
+    }
+
+    static let exportPage = """
+    <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+    <style>:root{color-scheme:light dark}body{font:15px -apple-system,system-ui;display:grid;place-items:center;height:100vh;margin:0;opacity:.7}</style>
+    <p>Moving your cards into the app\u{2026}</p>
+    <script>
+    (async function () {
+      var h = window.webkit.messageHandlers.socratesMigrate;
+      try {
+        var ls = {};
+        for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+        var r = await h.postMessage({ kind: "ls", data: JSON.stringify(ls), count: localStorage.length });
+        if (r && r.stop) return;
+        // Only open the media database if it exists: opening a missing one would create it empty.
+        var names = indexedDB.databases ? (await indexedDB.databases()).map(function (d) { return d.name; }) : [];
+        if (names.indexOf("osr-media") >= 0) {
+          var db = await new Promise(function (res) { var rq = indexedDB.open("osr-media"); rq.onsuccess = function () { res(rq.result); }; rq.onerror = function () { res(null); }; });
+          if (db && db.objectStoreNames.contains("m")) {
+            var all = await new Promise(function (res) {
+              var out = [], tx = db.transaction("m"), cur = tx.objectStore("m").openCursor();
+              cur.onsuccess = function () { var c = cur.result; if (c) { out.push([c.key, c.value]); c.continue(); } else res(out); };
+              cur.onerror = function () { res(out); };
+            });
+            var batch = [], size = 0;
+            for (var j = 0; j < all.length; j++) {
+              batch.push(all[j]); size += String(all[j][1]).length;
+              if (size > 4000000) { await h.postMessage({ kind: "media", data: JSON.stringify(batch) }); batch = []; size = 0; }
+            }
+            if (batch.length) await h.postMessage({ kind: "media", data: JSON.stringify(batch) });
+          }
+        }
+        await h.postMessage({ kind: "done" });
+      } catch (e) { h.postMessage({ kind: "error", message: String(e && e.message || e) }); }
+    })();
+    </script>
+    """
+
+    static let restorePage = """
+    <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+    <style>:root{color-scheme:light dark}body{font:15px -apple-system,system-ui;display:grid;place-items:center;height:100vh;margin:0;opacity:.7}</style>
+    <p>Moving your cards into the app\u{2026}</p>
+    <script>
+    (async function () {
+      var h = window.webkit.messageHandlers.socratesMigrate;
+      try {
+        var mine = localStorage.getItem("osr-col-v1:docs") || localStorage.getItem("osr-col-v1");
+        if (mine) return h.postMessage({ kind: "restored", message: "the built-in page already has its own collection; left as it is" });
+        var ls = await (await fetch("/__migrate/ls.json", { cache: "no-store" })).json();
+        Object.keys(ls).forEach(function (k) { localStorage.setItem(k, ls[k]); });
+        var n = Number(new URLSearchParams(location.search).get("media") || 0), moved = 0;
+        if (n) {
+          var db = await new Promise(function (res, rej) {
+            var rq = indexedDB.open("osr-media", 1);
+            rq.onupgradeneeded = function () { if (!rq.result.objectStoreNames.contains("m")) rq.result.createObjectStore("m"); };
+            rq.onsuccess = function () { res(rq.result); }; rq.onerror = function () { rej(rq.error); };
+          });
+          for (var i = 0; i < n; i++) {
+            var items = await (await fetch("/__migrate/media-" + i + ".json", { cache: "no-store" })).json();
+            await new Promise(function (res) {
+              var tx = db.transaction("m", "readwrite"), st = tx.objectStore("m");
+              items.forEach(function (kv) { st.put(kv[1], kv[0]); moved++; });
+              tx.oncomplete = res; tx.onerror = res; tx.onabort = res;
+            });
+          }
+        }
+        h.postMessage({ kind: "restored", message: Object.keys(ls).length + " saved items, " + moved + " media files" });
+      } catch (e) { h.postMessage({ kind: "restoreError", message: String(e && e.message || e) }); }
+    })();
+    </script>
+    """
+}
