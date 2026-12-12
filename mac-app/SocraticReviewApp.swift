@@ -11,6 +11,7 @@
 //   Port             bridge port (default 18765)
 //   NodePath         full path to node, if it is not found automatically
 
+import SwiftUI
 import AppKit
 import WebKit
 
@@ -124,6 +125,7 @@ func startBridge() async throws {
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var webView: WKWebView!
+    var classicWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
@@ -152,13 +154,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.title = appName
         window.titlebarAppearsTransparent = false
         window.minSize = NSSize(width: 420, height: 500)
-        window.contentView = webView
+        window.contentView = NSHostingView(rootView: Studio { [weak self] in self?.openClassic() })
         window.center()
         window.setFrameAutosaveName("SocraticReviewMain")
         window.isReleasedWhenClosed = false
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
+    }
+
+    func openClassic() {
+        if let existing = classicWindow { existing.makeKeyAndOrderFront(nil); return }
+        let classic = NSWindow(contentRect:NSRect(x:0,y:0,width:1100,height:760),
+            styleMask:[.titled,.closable,.miniaturizable,.resizable], backing:.buffered,defer:false)
+        classic.title = "Socrates · Classic"
+        classic.contentView = webView
+        classic.isReleasedWhenClosed = false
+        classic.center()
+        classic.makeKeyAndOrderFront(nil)
+        classicWindow = classic
         showMessage("Starting Socrates…", detail: "Waking up the companion bridge.")
         Task { await self.connect() }
     }
@@ -264,9 +278,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc func reload() {
+        if classicWindow == nil { openClassic(); return }
         if webView.url?.host == "127.0.0.1" { webView.reload() } else { Task { await connect() } }
     }
     @objc func hardReload() {
+        if classicWindow == nil { openClassic(); return }
         if webView.url?.host == "127.0.0.1" { webView.reloadFromOrigin() } else { Task { await connect() } }
     }
     @objc func zoomIn() { webView.pageZoom = min(webView.pageZoom + 0.1, 3) }

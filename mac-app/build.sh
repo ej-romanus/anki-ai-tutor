@@ -9,10 +9,10 @@ APP="build/Socrates.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
 
-swiftc -O -o "$APP/Contents/MacOS/Socrates" SocraticReviewApp.swift \
-  -framework AppKit -framework WebKit 2>&1 | grep -v "^$" || true
-[ -x "$APP/Contents/MacOS/Socrates" ] || { echo "Build failed"; exit 1; }
-
+export CLANG_MODULE_CACHE_PATH="${TMPDIR:-/tmp}/socrates-clang"
+cp SocraticReviewApp.swift build/main.swift
+if [ -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ]; then export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk; fi
+swiftc -O -whole-module-optimization -target "$(uname -m)-apple-macos13.0" -o "$APP/Contents/MacOS/Socrates" build/main.swift ../ios-app/Sources/Studio/*.swift
 swift make-icon.swift build/icon-1024.png
 for s in 16 32 128 256 512; do
   sips -z $s $s build/icon-1024.png --out build/icon.iconset/icon_${s}x${s}.png >/dev/null
@@ -21,14 +21,17 @@ done
 iconutil -c icns build/icon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 cp Info.plist "$APP/Contents/Info.plist"
 cp StudyRecorder.js "$APP/Contents/Resources/"
-codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
+codesign --force --deep -s - "$APP" 
 echo "Built $APP"
 
 if [ "${1:-}" = "--install" ]; then
   DEST=/Applications
   [ -w "$DEST" ] || DEST="$HOME/Applications"
   mkdir -p "$DEST"
-  rm -rf "$DEST/Socrates.app" "$DEST/Socratic Review.app"   # the app's old name
+  if [ -e "$DEST/Socrates.app" ]; then
+    echo "Existing installation left intact. Replace it manually after testing."
+    exit 1
+  fi
   cp -R "$APP" "$DEST/"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST/Socrates.app" || true
   echo "Installed to $DEST/Socrates.app"

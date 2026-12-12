@@ -1,0 +1,42 @@
+import Foundation
+@main struct LibraryCheck {
+    static func main() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let path = dir.appendingPathComponent("test.sqlite")
+        let db = LibraryDB(path)
+        let card = Flash(deck:"Test",front:"Why?",back:"O'Brien 🪐")
+        try await db.save(card)
+        let now = Date()
+        let event = try await db.grade(card,0,now:now)
+        let saved = try await LibraryDB(path).snapshot(now:now)
+        precondition(saved.today == 1 && saved.streak == 1 && saved.cards.first?.due == now.timeIntervalSince1970 + 300)
+        let restored = LibraryDB(dir.appendingPathComponent("copy.sqlite"))
+        let data = try await db.backup()
+        _ = try await restored.merge(ImportBatch.parse(data))
+        let copy = try await restored.snapshot(now:now)
+        precondition(copy.cards == saved.cards && copy.today == 1)
+        try await db.undo(card,event:event)
+        let undone = try await db.snapshot(now:now)
+        precondition(undone.cards == [card] && undone.today == 0)
+        try await db.delete(card.id)
+        do {
+            _ = try await db.merge(ImportBatch(cards:[card, Flash(deck:"A",front:"",back:"B")]))
+            fatalError("Invalid card accepted")
+        } catch {}
+        let empty = try await db.snapshot()
+        precondition(empty.cards.isEmpty)
+        let tsv = try ImportBatch.parse(Data("Q\tA\tDeck\nQ\tA\tDeck".utf8))
+        let count = try await db.merge(tsv)
+        precondition(count == 1)
+        if let arg = CommandLine.arguments.dropFirst().first {
+            let start = Date()
+            let batch = try await db.load(URL(fileURLWithPath:arg))
+            let added = try await db.merge(batch)
+            print("Read", batch.cards.count,"skipped",batch.skipped,"added",added,"seconds",Date().timeIntervalSince(start))
+            let again = try await db.merge(batch)
+            precondition(again == 0)
+        }
+        print("Library checks passed")
+    }
+}

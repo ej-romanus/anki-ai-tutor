@@ -24,6 +24,7 @@
 //
 // Change the mode, server, reminder time and badge in the Settings app > Socrates.
 
+import SwiftUI
 import UIKit
 import UserNotifications
 import WebKit
@@ -61,18 +62,29 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private lazy var classic = WebViewController()
+    private lazy var classicNavigation = UINavigationController(rootViewController: classic)
+    private func openClassic() {
+        classic.navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem:.done,target:self,action:#selector(closeClassic))
+        classicNavigation.modalPresentationStyle = .fullScreen
+        window?.rootViewController?.present(classicNavigation,animated:true)
+    }
+    @objc private func closeClassic() {
+        classic.saveStudyData()
+        classicNavigation.dismiss(animated:true)
+    }
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let ws = scene as? UIWindowScene else { return }
         let w = UIWindow(windowScene: ws)
-        w.rootViewController = WebViewController()
+        w.rootViewController = UIHostingController(rootView: Studio { [weak self] in self?.openClassic() })
         w.makeKeyAndVisible()
         window = w
     }
     func sceneWillEnterForeground(_ scene: UIScene) {
-        (window?.rootViewController as? WebViewController)?.retryIfOffline()
+        if window?.rootViewController?.presentedViewController != nil { classic.retryIfOffline() }
     }
     func sceneDidEnterBackground(_ scene: UIScene) {
-        (window?.rootViewController as? WebViewController)?.saveStudyData()
+        if classic.isViewLoaded { classic.saveStudyData() }
     }
 }
 
