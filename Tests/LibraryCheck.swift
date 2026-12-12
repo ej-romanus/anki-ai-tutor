@@ -55,12 +55,20 @@ import Foundation
         let tsv = try ImportBatch.parse(Data("Q\tA\tDeck\nQ\tA\tDeck".utf8))
         let count = try await db.merge(tsv)
         precondition(count == 1)
-        if let arg = CommandLine.arguments.dropFirst().first {
+        let legacy = try ImportBatch.parse(Data(#"{"col":{"cards":[{"id":1,"nid":2,"type":2,"due":20000}],"notes":[{"id":2,"f":["Q","A"]}],"decks":[],"revlog":[{"id":1700000000000,"cid":1,"ease":3,"type":1,"time":1250},{"id":1700000000001,"cid":1,"ease":0,"type":4}]}}"#.utf8))
+        precondition(legacy.records.count == 1 && legacy.records.first?.rating == 2 && legacy.details.values.first?.seconds == 1.25 && legacy.cards.first?.memory?.last == 1700000000)
+        let logDB = LibraryDB(dir.appendingPathComponent("history.sqlite"))
+        for _ in 0..<2 { _ = try await logDB.merge(legacy) }
+        let log = try await logDB.snapshot()
+        precondition(log.records.count == 1)
+        for arg in CommandLine.arguments.dropFirst() {
+            let db = LibraryDB(dir.appendingPathComponent(UUID().uuidString+".sqlite"))
             let start = Date()
+            print("Checking",URL(fileURLWithPath:arg).pathExtension); fflush(stdout)
             let batch = try await db.load(URL(fileURLWithPath:arg))
             let added = try await db.merge(batch)
             print("Suspended",batch.cards.filter { $0.suspended == true }.count,"with images",batch.cards.filter { $0.answerImages != nil || $0.questionImages != nil }.count,"missing media",batch.cards.filter { $0.missingMedia != nil }.count)
-            print("Read", batch.cards.count,"skipped",batch.skipped,"added",added,"seconds",Date().timeIntervalSince(start))
+            print("Reviews",batch.records.count,"Read", batch.cards.count,"skipped",batch.skipped,"added",added,"seconds",Date().timeIntervalSince(start))
             let again = try await db.merge(batch)
             precondition(again == 0)
         }

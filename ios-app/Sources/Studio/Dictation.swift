@@ -31,7 +31,7 @@ import SwiftUI
         }
         active = true
         let ticket = generation
-        Task {
+        Task { [self] in
             let status = await withCheckedContinuation { continuation in
                 SFSpeechRecognizer.requestAuthorization { continuation.resume(returning:$0) }
             }

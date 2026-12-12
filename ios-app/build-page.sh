@@ -4,6 +4,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
+bash "$here/decoder.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$repo/anki-socratic"

@@ -356,7 +356,7 @@ struct Studio: View {
             if FileManager.default.fileExists(atPath:backupURL.path) {
                 Button("Preview Classic backup") { store.preview(backupURL) }
             }
-            Button("Choose JSON or TSV") { picking = true }
+            Button("Choose backup, TSV or Anki package") { picking = true }
             Button("Anki package in Classic",action:classic)
         }
         .confirmationDialog("Sync",isPresented:$showSync,titleVisibility:.visible) {
@@ -375,7 +375,7 @@ struct Studio: View {
             }.interactiveDismissDisabled()
         }
         .sheet(item:$editor) { card in EditCard(card:card,store:store) }
-        .fileImporter(isPresented:$picking,allowedContentTypes:[.json,.plainText,.tabSeparatedText]) { result in
+        .fileImporter(isPresented:$picking,allowedContentTypes:[.json,.plainText,.tabSeparatedText]+["apkg","colpkg"].compactMap { UTType(filenameExtension:$0) }) { result in
             do { store.preview(try result.get()) } catch { store.error = error.localizedDescription }
         }
         .fileExporter(isPresented:$store.exporting,document:store.document,contentType:.json,defaultFilename:"Socrates Library") {
@@ -426,7 +426,7 @@ struct Studio: View {
             if FileManager.default.fileExists(atPath:backupURL.path) {
                 Button("Preview Classic backup") { store.preview(backupURL) }.buttonStyle(Press(color:lagoon))
             }
-            Button { picking = true } label: { Label("Import JSON or TSV",systemImage:"square.and.arrow.down") }
+            Button { picking = true } label: { Label("Import JSON, TSV, APKG or COLPKG",systemImage:"square.and.arrow.down") }
             Text("For TSV, put the question, answer and optional deck on each line, separated by tabs.").foregroundStyle(.secondary)
             if store.state.cards.isEmpty { Button("Try five starter cards") { store.starter() } }
         }.tile()

@@ -142,6 +142,10 @@ struct ImportBatch {
                    f.indices.contains(i),f.indices.contains(j) {
                     q = plain(f[i]); a = plain(f[j])
                     frontImages = images(f[i],missing:&missing); backImages = images(f[j],missing:&missing)
+                    for (field,value) in zip(fields,f) where !value.isEmpty {
+                        if field == "frontimage" { frontImages += images(value,missing:&missing) }
+                        if field == "backimage" { backImages += images(value,missing:&missing) }
+                    }
                     if f[i].contains("[sound:") || f[j].contains("[sound:") { missing.append("Audio") }
                     if key(c,"ord") == "1" { swap(&q,&a); swap(&frontImages,&backImages) }
                 } else if let i = fields.firstIndex(of:"text"), f.indices.contains(i) {
@@ -182,6 +186,25 @@ struct ImportBatch {
                         last:c["lastReview"] as? Double ?? 0,reps:c["reps"] as? Int ?? 0,phase:phase,step:min(1,max(0,c["left"] as? Int ?? 0)))
                 }
                 batch.cards.append(card)
+            }
+            if let history = col["revlog"] as? [[String:Any]] {
+                var indices = [String:Int](), seen = Set<String>()
+                for (i,card) in batch.cards.enumerated() { indices[card.id] = i }
+                for entry in history.sorted(by:{ key($0,"id") < key($1,"id") }) {
+                    let cid = "classic-" + key(entry,"cid"), event = "classic-review-" + key(entry,"id")
+                    guard let i = indices[cid], batch.reviews[event] == nil,
+                          let ms = Int64(key(entry,"id")), ms > 0, ms < 253402300799000,
+                          let ease = entry["ease"] as? Int, (1...4).contains(ease),
+                          let type = entry["type"] as? Int, (0...3).contains(type) else { continue }
+                    let date = Double(ms)/1000
+                    let first = seen.insert(cid).inserted && entry["notFirst"] as? Int != 1
+                    let phase = type == 0 ? (first ? 0 : 1) : type == 2 ? 3 : 2
+                    let seconds = min(60,max(0,(entry["time"] as? Double ?? 0)/1000))
+                    batch.reviews[event] = date
+                    batch.details[event] = ReviewDetail(deck:batch.cards[i].deck,phase:phase,seconds:seconds)
+                    batch.records.append(StudyRecord(id:event,cardID:cid,date:date,rating:ease-1,assisted:false,summary:"",repair:"",first:nil))
+                    if let last = batch.cards[i].memory?.last, last < date { batch.cards[i].memory?.last = date }
+                }
             }
         } else if let text = String(data:data, encoding:.utf8) {
             for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
@@ -340,6 +363,9 @@ actor LibraryDB {
     func load(_ url:URL) throws -> ImportBatch {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if ["apkg","colpkg"].contains(url.pathExtension.lowercased()) {
+            return try AnkiPackage.load(Data(contentsOf:url,options:.mappedIfSafe))
+        }
         var media:URL?
         #if os(macOS)
         let backup = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Socrates Study Data/backup-latest.json")
