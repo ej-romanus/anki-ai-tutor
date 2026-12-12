@@ -22,7 +22,16 @@ struct Flash: Codable, Identifiable, Equatable {
     var questionImages:[Data]?
     var answerImages:[Data]?
     var missingMedia:[String]?
+    var noteKind:NoteKind?
+    var family:String?
+    var variant:Int?
+    var reverseEnabled:Bool?
+    var clozeText:String?
+    var mask:Occlusion?
+    var questionTemplate:String?
+    var answerTemplate:String?
     var noteFields:[String:String]?
+    var sourceID:String?
     var source:String?
     var extract:String?
     var priority:Int?
@@ -163,6 +172,15 @@ struct ImportBatch {
                 if a.isEmpty && (!backImages.isEmpty || !missing.isEmpty) { a = "Diagram" }
                 guard !q.isEmpty,!a.isEmpty else { batch.skipped += 1; continue }
                 var card = Flash(id:"classic-"+key(c,"id"), deck:names[key(c,"did")] ?? "Imported", front:q, back:a)
+                let mid = key(n,"mid")
+                if fields.contains("spec") && fields.contains("answer") { card.noteKind = .socratic }
+                else if mid == "typein" || (models[mid]?["name"] as? String ?? "").lowercased().contains("type in") { card.noteKind = .typein }
+                else if fields.contains("text") { card.noteKind = .cloze }
+                if let evidence = n["evidence"] as? [String:Any] {
+                    card.sourceID = evidence["id"] as? String
+                    card.extract = evidence["passage"] as? String
+                    card.source = evidence["name"] as? String
+                }
                 if !frontImages.isEmpty { card.questionImages = frontImages }
                 if !backImages.isEmpty { card.answerImages = backImages }
                 if !missing.isEmpty { card.missingMedia = missing }
@@ -172,7 +190,7 @@ struct ImportBatch {
                     info[field] = plain(value)
                 }
                 if !info.isEmpty { card.noteFields = info }
-                card.source = info["source"]
+                card.source = info["source"] ?? card.source
                 card.tags = n["tags"] as? [String]
                 card.lapses = c["lapses"] as? Int
                 let phase = c["type"] as? Int ?? 0
@@ -202,7 +220,7 @@ struct ImportBatch {
                     let seconds = min(60,max(0,(entry["time"] as? Double ?? 0)/1000))
                     batch.reviews[event] = date
                     batch.details[event] = ReviewDetail(deck:batch.cards[i].deck,phase:phase,seconds:seconds)
-                    batch.records.append(StudyRecord(id:event,cardID:cid,date:date,rating:ease-1,assisted:false,summary:"",repair:"",first:nil))
+                    batch.records.append(StudyRecord(confidence:entry["confidence"] as? String,id:event,cardID:cid,date:date,rating:ease-1,assisted:false,summary:"",repair:"",first:nil))
                     if let last = batch.cards[i].memory?.last, last < date { batch.cards[i].memory?.last = date }
                 }
             }
@@ -284,15 +302,18 @@ actor LibraryDB {
         try run("INSERT OR REPLACE INTO reading VALUES(?,?)",[reading.id,try encode(reading)])
     }
     func removeReading(_ id:String) throws { try open(); try run("DELETE FROM reading WHERE id=?",[id]) }
+    func saveNote(_ cards:[Flash]) throws {
+        try transaction { for card in cards { try put(card) } }
+    }
     func save(_ card: Flash) throws { try open(); try put(card) }
     func delete(_ id: String) throws { try open(); try run("DELETE FROM cards WHERE id=?",[id]) }
-    func grade(_ card: Flash, _ rating:Int, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:], duration:Double = 0, dialogue:Dialogue = Dialogue()) throws -> String {
+    func grade(_ card: Flash, _ rating:Int, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:], duration:Double = 0, dialogue:Dialogue = Dialogue(),examDay:Int? = nil) throws -> String {
         guard (0...3).contains(rating), rating <= dialogue.cap, dialogue.grade == nil || dialogue.grade == rating else { throw StudyError("Invalid grade.") }
-        let updated = FSRS.choices(card,now:now,retention:retention,loads:loads)[rating].card
+        let updated = FSRS.choices(card,now:now,retention:retention,loads:loads,examDay:examDay)[rating].card
         let event = UUID().uuidString
         try transaction {
             try put(updated)
-            let record = StudyRecord(id:event,cardID:card.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first)
+            let record = StudyRecord(confidence:dialogue.confidence,id:event,cardID:card.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first)
             try run("INSERT INTO journal VALUES(?,?)",[event,try encode(record)])
             try run("INSERT INTO details VALUES(?,?,?,?)",[event,card.deck,String(card.phase),String(min(60,max(0,duration)))])
             try run("INSERT INTO reviews VALUES(?,?)",[event,String(now.timeIntervalSince1970)])

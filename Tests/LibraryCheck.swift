@@ -7,7 +7,30 @@ import Foundation
         let db = LibraryDB(path)
         let card = Flash(deck:"Test",front:"Why?",back:"O'Brien 🪐")
         try await db.save(card)
+        var template = Flash(deck:"Languages",front:"Paris",back:"France")
+        template.noteKind = .reversed
+        var both = try template.authored(siblings:[])
+        precondition(both.count == 2 && both[1].front == "France" && both[0].id != both[1].id)
+        both[1].due = 12345
+        template.back = "French Republic"
+        let revised = try template.authored(siblings:both)
+        precondition(revised[1].id == both[1].id && revised[1].due == 12345 && revised[1].front == template.back)
+        template.noteKind = .cloze
+        template.clozeText = "{{c1::Paris::city}} is in {{c2::France}}."
+        let blanks = try template.authored(siblings:[])
+        precondition(blanks.count == 2 && blanks[0].front == "[city] is in France." && blanks[1].front == "Paris is in […].")
+        let notes = LibraryDB(dir.appendingPathComponent("notes.sqlite"))
+        try await notes.saveNote(blanks)
+        let reloaded = try await notes.snapshot()
+        precondition(reloaded.cards.count == 2 && reloaded.cards.first?.kind == .cloze)
+        template.noteKind = .custom; template.questionTemplate = "{{Deck}} · {{Front}}"
+        precondition(template.rendered(false) == "Languages · Paris")
         let now = Date()
+        let soon = StudyDay.key(now)+3
+        let capped = FSRS.choices(card,now:now,examDay:soon)[3]
+        precondition(capped.card.days <= 2 && capped.card.memory == FSRS.choices(card,now:now)[3].card.memory)
+        precondition(FSRS.prediction(capped.card,on:soon) > FSRS.prediction(capped.card,on:soon+5))
+        precondition(FSRS.target(0.9,day:soon,today:soon-3) > 0.9)
         let methods = URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("anki-socratic/addon/methods")
         for (name,section) in [("socratic_tutor","METHOD"),("flashcard_generator","GENERATOR"),("flashcard_generator","CRITIC")] {
             let body = try Methods.read(name,section,directory:methods)

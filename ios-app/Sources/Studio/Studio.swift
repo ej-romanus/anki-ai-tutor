@@ -53,6 +53,12 @@ struct DeckRow:Identifiable {
     @Published var reviewLimit = UserDefaults.standard.object(forKey:"studio.reviews") as? Int ?? 200 {
         didSet { UserDefaults.standard.set(reviewLimit,forKey:"studio.reviews"); updateDue() }
     }
+    @Published var examDays = UserDefaults.standard.dictionary(forKey:"studio.examDays") as? [String:Int] ?? [:] {
+        didSet { UserDefaults.standard.set(examDays,forKey:"studio.examDays") }
+    }
+    @Published var specs = UserDefaults.standard.dictionary(forKey:"studio.specs") as? [String:String] ?? [:] {
+        didSet { UserDefaults.standard.set(specs,forKey:"studio.specs") }
+    }
     @Published var busy = false
     @Published var error:String?
     @Published var notice:String?
@@ -174,9 +180,9 @@ struct DeckRow:Identifiable {
                 session.append(StudyRecord(id:UUID().uuidString,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:false,summary:"",repair:"",first:nil))
                 queue.removeFirst(); completed += 1; return
             }
-            let next = FSRS.choices(c,now:now,retention:retention,loads:state.loads)[rating].card
-            let id = try await db.grade(c,rating,now:now,retention:retention,loads:state.loads,duration:now.timeIntervalSince(shownAt),dialogue:dialogue)
-            session.append(StudyRecord(id:id,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first))
+            let next = FSRS.choices(c,now:now,retention:retention,loads:state.loads,examDay:examDays[c.deck])[rating].card
+            let id = try await db.grade(c,rating,now:now,retention:retention,loads:state.loads,duration:now.timeIntervalSince(shownAt),dialogue:dialogue,examDay:examDays[c.deck])
+            session.append(StudyRecord(confidence:dialogue.confidence,id:id,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first))
             adjustLoad(c,-1)
             adjustLoad(next,1)
             lastUpdate = next
@@ -297,6 +303,7 @@ struct Studio: View {
                                     else { deckHome(compact:compact,stacked:geo.size.width < 990) }
                                 case .decks: browser(wide:geo.size.width > 1070)
                                 case .progress:
+                                    Preparation(store:store)
                                     Goal(state:store.state,goal:goal)
                                     ActivityCharts(state:store.state,stacked:geo.size.width < 990)
                                     activity
@@ -313,7 +320,7 @@ struct Studio: View {
                         if compact { mobileNav }
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
-            }.background(ink.canvas.ignoresSafeArea())
+            }.background { if section == .today && !store.active { Wallpaper() } }.background(ink.canvas.ignoresSafeArea())
             .overlay(alignment:.topTrailing) { if store.busy { ProgressView().controlSize(.small).padding() } }
         }
         .font(.pop(14)).foregroundStyle(ink.fg)
@@ -453,6 +460,7 @@ struct Studio: View {
                 #endif
                 Text("Learning steps 1m, 10m  ·  Relearning 10m  ·  Next day starts at 4 am").font(.pop(12)).foregroundStyle(ink.muted)
             }.tile()
+            CardStyle()
             toolsMenu
             ProviderSetup(store:store)
             imports

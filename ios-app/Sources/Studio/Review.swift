@@ -19,7 +19,7 @@ struct EditCard:View {
                     Button("Save") {
                         card.tags = card.tags?.filter { !$0.isEmpty }; card.deck = card.deck.clean; card.front = card.front.clean; card.back = card.back.clean
                         commit(false)
-                    }.buttonStyle(Press()).disabled([card.deck,card.front,card.back].contains { $0.clean.isEmpty } || store.busy)
+                    }.buttonStyle(Press()).disabled(card.deck.clean.isEmpty || store.busy)
                 }
                 Text("Deck").font(.headline)
                 HStack {
@@ -30,13 +30,8 @@ struct EditCard:View {
                         }
                     }
                 }
-                Text("Question").font(.headline)
-                TextField("What do you want to remember?",text:$card.front,axis:.vertical).lineLimit(3...10)
-                Text("Answer").font(.headline)
-                TextField("Write a clear answer",text:$card.back,axis:.vertical).lineLimit(4...12)
+                NoteEditor(card:$card)
                 if let missing = card.missingMedia { Text("Missing media · "+missing.joined(separator:", ")).font(.caption) }
-                StudyImages(images:card.questionImages)
-                StudyImages(images:card.answerImages)
                 Text("Tags").font(.headline)
                 TextField("Space-separated tags",text:Binding(get:{ (card.tags ?? []).joined(separator:" ") },set:{ value in card.tags = value.components(separatedBy:" ") }))
                 TextField("Source or URL",text:Binding(get:{ card.source ?? "" },set:{ card.source = $0 }))
@@ -50,6 +45,14 @@ struct EditCard:View {
                 }
             }.textFieldStyle(.roundedBorder).padding(24)
         }.frame(idealWidth:540,idealHeight:540)
+        .onAppear {
+            if card.variant == 1 && (card.kind == .reversed || card.kind == .optional) {
+                let before = card
+                card.front = before.back; card.back = before.front
+                card.questionImages = before.answerImages; card.answerImages = before.questionImages
+                card.variant = 0
+            }
+        }
         .confirmationDialog("Delete this card permanently?",isPresented:$deleting,titleVisibility:.visible) {
             Button("Delete",role:.destructive) { commit(true) }
         }
@@ -57,7 +60,11 @@ struct EditCard:View {
     func commit(_ deleting:Bool) {
         store.perform {
             do {
-                if deleting { try await store.db.delete(card.id) } else { try await store.db.save(card) }
+                if deleting { try await store.db.delete(card.id) } else {
+                    let siblings = store.state.cards.filter { $0.family != nil && $0.family == card.family }
+                    let authored = try card.authored(siblings:siblings)
+                    try await store.db.saveNote(authored)
+                }
                 try await store.refresh(); close()
             } catch { failure = error.localizedDescription }
         }
@@ -124,6 +131,12 @@ struct ReviewRoom:View {
                 Text(store.exam ? "Exam complete" : "Session complete").font(.pop(24,"Bold")).padding(.vertical,14)
                 Text("\(store.session.filter { $0.rating > 0 }.count) recalled out of \(store.completed) · \(store.session.filter(\.assisted).count) assisted")
                 Text(store.exam ? "Your schedule is unchanged." : "Which idea was hardest to explain without a cue?").foregroundStyle(Ink(mode).muted)
+                if !store.exam && store.session.contains(where:{$0.rating <= 1}) {
+                    Button("Final drill · Again and Hard") {
+                        let ids = Set(store.session.filter { $0.rating <= 1 }.map(\.cardID))
+                        store.start(store.state.cards.filter { ids.contains($0.id) },practice:true)
+                    }
+                }
                 ScrollView {
                     VStack(alignment:.leading,spacing:10) {
                         ForEach(store.session.filter { $0.rating == 0 || !$0.repair.isEmpty }) { r in
@@ -171,9 +184,21 @@ struct StudyTurn: View {
     @Environment(\.accessibilityReduceMotion) var reduced
     @Environment(\.colorScheme) var mode
     private var ink:Ink { Ink(mode) }
+    @AppStorage("card.font") var face = "Poppins"
+    @AppStorage("card.size") var size = 21.0
+    @AppStorage("card.width") var width = "Medium"
+    @AppStorage("card.left") var left = false
+    @AppStorage("card.intervals") var intervals = true
+    @AppStorage("card.passFail") var passFail = false
+    @AppStorage("card.animation") var animate = true
+    @AppStorage("card.gradePalette") var palette = "Classic"
+    @State private var typed = ""
     private let grades = ["Again","Hard","Good","Easy"]
-    private var colors:[Color] { [Color(rgb:0xd96868),Color(rgb:0xd69946),Color(rgb:0x54b477),ink.link] }
-    private var mid:Animation? { reduced ? nil : .easeOut(duration:0.24) }
+    private var colors:[Color] {
+        if palette == "Monochrome" { return Array(repeating:ink.fg,count:4) }
+        if palette == "High contrast" { return [.red,.orange,.green,.blue] }
+        return [Color(rgb:0xd96868),Color(rgb:0xd69946),Color(rgb:0x54b477),ink.link] }
+    private var mid:Animation? { reduced || !animate ? nil : .easeOut(duration:0.24) }
     var body:some View {
         Group {
             if tutor { conversation.transition(.opacity) }
@@ -205,7 +230,7 @@ struct StudyTurn: View {
                     .disabled(store.last == nil).keyboardShortcut("z").accessibilityLabel("Undo")
                 if !store.exam {
                 Menu {
-                    Button("Read aloud") { speak(revealed ? card.back : card.front) }
+                    Button("Read aloud") { speak(card.rendered(revealed)) }
                     Button("Bury until tomorrow") { store.skip(card,suspend:false) }
                     Button("Suspend") { store.skip(card,suspend:true) }
                 } label:{ Image(systemName:"ellipsis.circle") }.fixedSize()
@@ -216,11 +241,11 @@ struct StudyTurn: View {
             ProgressView(value:Double(store.completed),total:Double(max(1,store.completed+store.queue.count))).tint(iris)
             ScrollView {
                 VStack(spacing:28) {
-                    StudyImages(images:card.questionImages)
-                    Text(card.front).font(.pop(21,"Medium")).textSelection(.enabled)
+                    questionContent
+                    if !revealed && messages.isEmpty && !store.exam { confidenceBar }
                     if revealed {
                         Divider()
-                        Text(card.back).font(.pop(19)).textSelection(.enabled).transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8)))
+                        Text(card.rendered(true)).font(CardStyle.face(face,size-2)).textSelection(.enabled).transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8)))
                         StudyImages(images:card.answerImages)
                         if let fields = card.noteFields {
                             DisclosureGroup("Notes") {
@@ -229,10 +254,17 @@ struct StudyTurn: View {
                                 }
                             }
                         }
-                        if let extract = card.extract { Text(extract).font(.pop(14)).foregroundStyle(ink.muted).textSelection(.enabled) }
+                        if let extract = card.extract {
+                            DisclosureGroup("Show in notes") {
+                                Text(extract).font(.pop(14,"Medium")).textSelection(.enabled)
+                                if let id = card.sourceID,let source = store.state.readings.first(where:{$0.id == id}),source.text != extract {
+                                    Text(source.text).font(.pop(13)).textSelection(.enabled)
+                                }
+                            }
+                        }
                         if let source = card.source, !source.isEmpty { Text(source).font(.caption).foregroundStyle(ink.muted).textSelection(.enabled) }
                     }
-                }.multilineTextAlignment(.center).frame(maxWidth:800).padding(30).frame(maxWidth:.infinity).padding(.top,38)
+                }.multilineTextAlignment(left ? .leading : .center).frame(maxWidth:CardStyle.limit(width),alignment:left ? .leading : .center).padding(30).frame(maxWidth:.infinity).padding(.top,38)
             }
             if dialogue.cap == 0 { Text("Recall needs another review · Again").font(.caption).foregroundStyle(ink.muted) }
             if dialogue.first != nil && dialogue.grade == nil && !dialogue.assisted {
@@ -251,14 +283,35 @@ struct StudyTurn: View {
             }
         }
     }
+    var confidenceBar:some View {
+        Picker("Confidence",selection:Binding(get:{dialogue.confidence ?? ""},set:{dialogue.confidence = $0})) {
+            ForEach(["Sure","Unsure","Guess"],id:\.self) { Text($0) }
+            Text("Skip").tag("")
+        }.pickerStyle(.segmented).frame(maxWidth:360).labelsHidden()
+    }
+    @ViewBuilder var questionContent:some View {
+        if card.kind == .io, !revealed, let data = card.questionImages?.first {
+            MaskPicture(data:data,mask:.constant(card.mask))
+        } else { StudyImages(images:card.questionImages) }
+        Text(card.rendered(false)).font(CardStyle.face(face,size)).textSelection(.enabled)
+        if card.kind == .typein {
+            if revealed {
+                let correct = typed.clean.localizedCaseInsensitiveCompare(card.back.clean) == .orderedSame
+                Label(typed.clean.isEmpty ? "No answer entered" : typed,systemImage:correct ? "checkmark.circle" : "xmark.circle").foregroundStyle(colors[correct ? 2 : 0])
+            } else {
+                TextField("Type your answer",text:$typed,axis:.vertical).textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+            }
+        }
+    }
     var answerButtons:some View {
-        let choices = FSRS.choices(card,retention:store.retention,loads:store.state.loads)
+        let choices = FSRS.choices(card,retention:store.retention,loads:store.state.loads,examDay:store.examDays[card.deck])
         return HStack(spacing:8) {
-            ForEach(0..<4,id:\.self) { i in
+            ForEach(passFail && dialogue.first == nil ? [0,2] : [0,1,2,3],id:\.self) { i in
                 Button { grade(i) } label:{
                     VStack(spacing:3) {
                         Text(store.exam ? ["Missed","Hard","Good","Easy"][i] : grades[i]).font(.pop(14,"Medium")).foregroundStyle(colors[i])
-                        Text(store.exam ? "" : choices[i].label).font(.pop(12)).foregroundStyle(ink.muted)
+                        Text(store.exam || !intervals ? "" : choices[i].label).font(.pop(12)).foregroundStyle(ink.muted)
                     }.frame(maxWidth:.infinity,minHeight:58).background(colors[i].opacity(0.07),in:RoundedRectangle(cornerRadius:12))
                         .overlay(RoundedRectangle(cornerRadius:12).stroke(colors[i].opacity(0.35)))
                 }.disabled(i > dialogue.cap || task != nil || (dialogue.grade != nil && i != dialogue.grade)).keyboardShortcut(KeyEquivalent(Character(String(i+1))),modifiers:[]).buttonStyle(Tap())
@@ -282,6 +335,7 @@ struct StudyTurn: View {
                             Spacer(minLength:0)
                             Text(card.front).font(.pop(18,"Medium")).textSelection(.enabled)
                             if messages.isEmpty {
+                                if !revealed && !store.exam { confidenceBar }
                                 Text(coach == .local ? "Try your answer for a word check, or ask for a hint." : "Your card, answer, recent messages and up to three prior feedback summaries will be sent to \(coach.rawValue).")
                                     .font(.pop(13)).foregroundStyle(ink.muted)
                             }

@@ -171,11 +171,13 @@ enum AnkiPackage {
         if modern {
             var names = [String:[String]]()
             for row in try rows("SELECT ntid,name FROM fields ORDER BY ntid,ord") { names[row[0],default:[]].append(row[1]) }
-            for (key,value) in names { models[key] = ["fields":value] }
+            for row in try rows("SELECT id,name FROM notetypes") {
+                models[row[0]] = ["fields":names[row[0]] ?? [],"name":row[1]]
+            }
             decks = try rows("SELECT id,name FROM decks").map { ["id":$0[0],"name":$0[1].replacingOccurrences(of:"\u{1f}",with:"::")] }
         } else {
             for (id,value) in try object(col[1]) {
-                models[id] = ["fields":(value["flds"] as? [Object] ?? []).compactMap { $0["name"] as? String }]
+                models[id] = ["name":value["name"] as? String ?? "", "fields":(value["flds"] as? [Object] ?? []).compactMap { $0["name"] as? String }]
             }
             decks = Array(try object(col[2]).values)
         }

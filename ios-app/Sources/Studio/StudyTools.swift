@@ -180,8 +180,8 @@ struct Mistakes:View {
         let recent = Dictionary(grouping:store.state.records,by:\.cardID)
         let cards = store.state.cards.filter { c in
             let last = recent[c.id]?.first
-            return last?.rating == 0 || last?.assisted == true || last?.repair.isEmpty == false || (c.lapses ?? 0) >= 8 || c.suspended == true
-        }
+            return last?.rating == 0 || last?.assisted == true || last?.repair.isEmpty == false || (c.lapses ?? 0) >= 4 || (c.memory?.difficulty ?? 0) > 8 || c.suspended == true
+        }.sorted { recent[$0.id]?.first?.confidence == "Sure" && recent[$1.id]?.first?.confidence != "Sure" }
         VStack(alignment:.leading,spacing:16) {
             Text("Latest misses, assisted answers, suggested repairs and suspended cards").foregroundStyle(.secondary)
             if cards.isEmpty { Text("No cards need attention yet.") }
@@ -192,7 +192,9 @@ struct Mistakes:View {
                         if !r.summary.isEmpty { Text(r.summary) }
                         if !r.repair.isEmpty { Text(r.repair).foregroundStyle(.secondary) }
                     }
-                    if (c.lapses ?? 0) >= 8 { Text("Repeated lapses · Try splitting the answer into smaller facts.") }
+                    if (c.lapses ?? 0) >= 4 || (c.memory?.difficulty ?? 0) > 8 {
+                        Doctor(card:c,store:store)
+                    }
                     HStack {
                         Button("Edit") { edit(c) }
                         if c.suspended == true {

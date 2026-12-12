@@ -83,7 +83,15 @@ enum FSRS {
         }
         return high
     }
-    static func choices(_ card:Flash, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:]) -> [Schedule] {
+    static func target(_ retention:Double,day:Int?,today:Int) -> Double {
+        guard let day,day >= today else { return retention }
+        return max(retention,min(0.97,retention + 0.07*max(0,1-Double(day-today)/30)))
+    }
+    static func prediction(_ card:Flash,on day:Int) -> Double {
+        guard let memory = card.memory,memory.last > 0,memory.stability > 0 else { return 0 }
+        return recall(max(0,day-StudyDay.key(Date(timeIntervalSince1970:memory.last))),memory.stability)
+    }
+    static func choices(_ card:Flash, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:],examDay:Int? = nil) -> [Schedule] {
         let today = StudyDay.key(now), m = card.memory
         let elapsed = m.map { $0.last > 0 ? max(0,today-StudyDay.key(Date(timeIntervalSince1970:$0.last))) : 0 } ?? 0
         let seq = UInt64(card.id.replacingOccurrences(of:"classic-",with:"")) ?? card.id.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
@@ -103,7 +111,7 @@ enum FSRS {
             let newPhase = seconds == 0 ? 2 : learning ? 1 : 3
             next.memory = Memory(stability:s,difficulty:d,last:now.timeIntervalSince1970,reps:(m?.reps ?? 0)+1,phase:newPhase,step:seconds == 0 || g == 1 ? 0 : g == 3 ? 1 : step)
             if seconds == 0 {
-                next.days = interval(s,retention:retention,elapsed:elapsed,seed:seed &+ UInt32(g),loads:loads,today:today)
+                next.days = interval(s,retention:target(retention,day:examDay,today:today),elapsed:elapsed,seed:seed &+ UInt32(g),loads:loads,today:today)
             } else { next.due = now.timeIntervalSince1970 + Double(seconds) }
             results.append(Schedule(card:next,seconds:seconds))
         }
@@ -113,6 +121,7 @@ enum FSRS {
         }
         if results[2].seconds == 0 { results[3].card.days = min(36500,max(results[3].card.days,results[2].card.days+1)) }
         for i in results.indices where results[i].seconds == 0 {
+            if let day = examDay,day > today+1 { results[i].card.days = min(results[i].card.days,day-today-1) }
             let days = results[i].card.days
             results[i].seconds = days*86400
             results[i].card.due = StudyDay.start(today+days).timeIntervalSince1970

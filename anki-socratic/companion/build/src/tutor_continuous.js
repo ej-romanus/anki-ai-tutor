@@ -394,6 +394,7 @@
     var el = getOverlay();
     var tt = ensureSession();
     if (!el || !tt) return;
+    if (app.studyLab) app.studyLab.tutorConfidence(el);
     var log = $(".osr-tt-cont-log", el);
     if (!log) return;
 

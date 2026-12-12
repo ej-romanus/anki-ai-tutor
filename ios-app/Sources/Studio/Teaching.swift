@@ -27,6 +27,7 @@ struct Assessment:Codable {
     let repair:String
 }
 struct Dialogue {
+    var confidence:String?
     var first:Int?
     var assisted = false
     var steps = 0
@@ -88,6 +89,7 @@ struct Dialogue {
     }
 }
 struct StudyRecord:Codable,Identifiable {
+    var confidence:String? = nil
     var id:String
     var cardID:String
     var date:Double
@@ -112,6 +114,8 @@ struct Reading:Codable,Identifiable {
     func makeCard(_ front:String,_ back:String) -> Flash {
         var c = Flash(deck:deck,front:front.clean,back:back.clean)
         c.source = source.isEmpty ? title : title+" · "+source
+        c.sourceID = id
+        if source == "Exam specification" { c.noteFields = ["Spec":title]; c.noteKind = .socratic }
         c.extract = current
         c.priority = priority
         c.created = added
