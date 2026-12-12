@@ -1,11 +1,16 @@
-# Builds the Socrates iPad / iPhone app as an UNSIGNED .ipa (artifact "Socrates-ipa").
-# Sign and install it with your own Apple ID using Sideloadly or AltStore
-# (see ios-app/README.md). Runs when ios-app/ or the study recorder changes, or by hand.
+# Builds the Socrates iPad / iPhone app as an .ipa with a placeholder (ad-hoc)
+# signature, ready to be re-signed with your own Apple ID or a signing service
+# (Signulous, Sideloadly, AltStore; see ios-app/README.md).
+# Every run attaches it as the "Socrates-ipa" artifact (GitHub wraps it in a .zip).
+# Runs on main also publish it unzipped as the "ios-latest" release:
+#   https://github.com/<owner>/<repo>/releases/tag/ios-latest -> Socrates.ipa
 name: iOS app
 on:
   push:
     paths: ["ios-app/**", "mac-app/StudyRecorder.js", ".github/workflows/ios-app.yml"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-15
@@ -24,15 +29,41 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
           test -d build/Build/Products/Release-iphoneos/Socrates.app
-      - name: Package .ipa
+      - name: Ad-hoc sign and package .ipa
         working-directory: ios-app
         run: |
-          rm -rf Payload && mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/Socrates.app Payload/
-          zip -qry Socrates-unsigned.ipa Payload
-          ls -la Socrates-unsigned.ipa
+          rm -rf stage && mkdir -p stage/Payload
+          cp -R build/Build/Products/Release-iphoneos/Socrates.app stage/Payload/
+          APP=stage/Payload/Socrates.app
+          # Signing services replace this signature; some refuse an app that has none.
+          cat > stage/ent.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>application-identifier</key><string>com.socraticreview.ios</string>
+            <key>get-task-allow</key><true/>
+          </dict></plist>
+          PLIST
+          codesign --force --sign - --entitlements stage/ent.plist --timestamp=none "$APP"
+          codesign --verify --verbose=2 "$APP"
+          echo "--- checks"
+          lipo -info "$APP/Socrates"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :MinimumOSVersion" -c "Print :CFBundleShortVersionString" -c "Print :CFBundleExecutable" "$APP/Info.plist"
+          ls "$APP"
+          (cd stage && zip -qr ../Socrates.ipa Payload)
+          unzip -l Socrates.ipa | head -8
+          ls -la Socrates.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: Socrates-ipa
-          path: ios-app/Socrates-unsigned.ipa
+          path: ios-app/Socrates.ipa
           retention-days: 30
+      - name: Publish ios-latest release (main only)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create ios-latest ios-app/Socrates.ipa --target "$GITHUB_SHA" --prerelease \
+            --title "Socrates for iPad (latest build)" \
+            --notes "Built from $GITHUB_SHA. Placeholder (ad-hoc) signature: re-sign with Signulous, Sideloadly, AltStore or Xcode before installing. See ios-app/README.md."

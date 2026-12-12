@@ -25,16 +25,24 @@ data instead, make a backup in the Safari version (Settings > Backup) and restor
 
 ## Getting the .ipa
 
-The **iOS app** GitHub Actions workflow (`.github/workflows/ios-app.yml`) builds an
-**unsigned** `Socrates-unsigned.ipa` on every change to `ios-app/` (or run it by hand
-from the Actions tab) and attaches it to the run as the `Socrates-ipa` artifact.
+The **iOS app** GitHub Actions workflow (`.github/workflows/ios-app.yml`) builds
+`Socrates.ipa` on every change to `ios-app/` (or run it by hand from the Actions tab).
 
-An unsigned .ipa can't be installed as is: iOS only runs apps signed for your device.
-Sign and install it with your own Apple ID:
+- **Easiest download:** the repo's **ios-latest** release (Releases > "Socrates for iPad
+  (latest build)" > `Socrates.ipa`), refreshed on every change merged to main.
+- Each run also attaches it as the `Socrates-ipa` artifact. GitHub wraps artifacts in a
+  .zip: unzip it and use the `.ipa` inside, never the .zip.
+
+The .ipa carries only a placeholder (ad-hoc) signature, so iOS won't run it as is: sign
+it for your device with one of the options below.
+
+### Signulous (or another signing service)
+Upload `Socrates.ipa` (not the .zip) in the Signulous app or web portal and install from
+there. The bundle id is `com.socraticreview.ios`, minimum iPadOS/iOS 16, arm64.
 
 ### Option A: Sideloadly (Mac or Windows, simplest)
 1. Install Sideloadly from sideloadly.io and connect the iPad by USB (trust the computer).
-2. Drag `Socrates-unsigned.ipa` into Sideloadly, enter your Apple ID, press Start.
+2. Drag `Socrates.ipa` into Sideloadly, enter your Apple ID, press Start.
 3. On the iPad: Settings > General > VPN & Device Management > your Apple ID > Trust.
    On iPadOS 16+ also turn on Settings > Privacy & Security > Developer Mode.
 
