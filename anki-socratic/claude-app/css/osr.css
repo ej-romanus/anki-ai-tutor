@@ -1077,3 +1077,13 @@ html:has(body.card), body.card { overscroll-behavior: none; }
   .sr-dialog[open] { animation:sr-enter var(--osr-dur-1,120ms) var(--osr-ease-out,ease-out); }
   @keyframes sr-enter { from { opacity:0; transform:translateY(6px); } }
 }
+.sr-confidence { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; padding:10px 0; }
+.sr-confidence .osr-btn { font:500 14px var(--rf-sans); min-height:38px; }
+.sr-confidence button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--rf-easy); }
+.sr-chart { border-top:1px solid var(--rf-line); padding-top:12px; }
+.sr-chart h3 { margin:0; }
+.sr-chart>div { display:grid; grid-template-columns:62px minmax(30px,1fr) 86px; align-items:center; gap:10px; margin-top:8px; font:13px var(--rf-sans); }
+.sr-track { height:8px; border-radius:6px; background:var(--rf-line); overflow:hidden; }
+.sr-track i { display:block; height:100%; background:var(--rf-good); border-radius:6px; }
+.sr-chart>div:nth-of-type(2) i { background:var(--rf-hard); }
+.sr-chart>div:nth-of-type(3) i { background:var(--rf-again); }

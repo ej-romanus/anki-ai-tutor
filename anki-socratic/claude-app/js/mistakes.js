@@ -22,8 +22,8 @@
     var hid = col.hiddenDeckIds ? col.hiddenDeckIds() : {}, by = {};
     function rec(cid) { return by[cid] || (by[cid] = { cid: cid, n: 0, last: 0, gaps: [], tutorG: 0 }); }
     col.d.revlog.forEach(function (r) {
-      if (r.id < since || r.ease !== 1 || r.type === 0 || r.type > 3) return;
-      var m = rec(r.cid); m.n++; if (r.id > m.last) m.last = r.id;
+      if (r.id < since || r.ease !== 1 || (r.type === 0 && r.confidence !== "Sure") || r.type > 3) return;
+      var m = rec(r.cid); if (r.confidence === "Sure") m.confident = true; m.n++; if (r.id > m.last) m.last = r.id;
     });
     (col.d.tutorLog || []).forEach(function (x) {
       if (x.t < since || !(x.g === 1 || x.g === 2)) return;
@@ -51,7 +51,7 @@
       out.push(m);
     });
     // most-missed first, then the most recent
-    out.sort(function (a, b) { return (b.n - a.n) || (b.last - a.last); });
+    out.sort(function (a, b) { return (Number(!!b.confident) - Number(!!a.confident)) || (b.n - a.n) || (b.last - a.last); });
     return out;
   };
 
@@ -64,7 +64,7 @@
     if (!list.length) { app.toast(dk ? "No mistakes to fix in “" + dk.name.split("::").pop() + "”." : "No mistakes to fix. Nice work."); return false; }
     list = list.slice(0, opts.max || 60);
     var home = dk ? did : (col.deck[col.d.conf.curDeck] ? col.d.conf.curDeck : list[0].did), info = {};
-    list.forEach(function (m) { info[m.cid] = { n: m.n, gaps: m.gaps, last: m.last }; });
+    list.forEach(function (m) { info[m.cid] = { n: m.n, gaps: m.gaps, last: m.last, confident:m.confident }; });
     app.review = { did: home, total: list.length, card: null, state: "question", custom: list.map(function (m) { return m.cid; }), seen: {}, mistakes: info };
     app.go("review", { name: "Mistakes" + (dk ? " · " + dk.name.split("::").pop() : ""), counts: col.counts(home) });
     return true;
@@ -75,7 +75,7 @@
     var r = app.review, m = r && r.mistakes && r.mistakes[card.id];
     if (!m) return "";
     var when = Math.max(0, Math.round((Date.now() - m.last) / DAY));
-    return "WHY THIS CARD IS HERE\nThis is a Mistakes session: it re-tests only cards the student got wrong recently. They missed this card " +
+    return (m.confident ? "This was a confident error. After recall give a detailed correction with an example. " : "") + "WHY THIS CARD IS HERE\nThis is a Mistakes session: it re-tests only cards the student got wrong recently. They missed this card " +
       (m.n === 1 ? "once" : m.n + " times") + " in the last few weeks (most recently " + (when === 0 ? "today" : when === 1 ? "yesterday" : when + " days ago") + ").\n" +
       (m.gaps.length ? "What went wrong before, as the tutor noted it:\n" + m.gaps.map(function (g) { return "- " + g; }).join("\n") + "\n" : "") +
       "Aim your first question straight at that misconception (or, with no note, at the part of the answer people most often get wrong), without giving the answer away. Once they get it right, check it holds from a second angle before you finish. Grade on today's answer only.\n";

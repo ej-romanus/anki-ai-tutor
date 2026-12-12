@@ -543,6 +543,7 @@
     var nx = fc && fc.queue >= 0 && !K.isBuried(fc, K.today()) ? { card: fc } : r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
     if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast(r.mistakes ? "Mistakes session done." : "Custom session done."); } app.go("congrats", { did: did, drill:(r.drill || []).map(function (x) { return x.cid; }) }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
+    r.confidence = null; r.lockedConfidence = false;
     r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
     var qa = w.document.getElementById("qa");
     w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (app.settings().buttonLabels !== false ? " osr-labels" : "") + (auto.on ? " osr-auto" : "");
@@ -555,6 +556,7 @@
     // media first: it can rewrite the card's HTML, which would drop the scripts
     r.qSounds = app.media(qa, { side: "q", onEnter: function () { app.showAnswer(); } });
     runScripts(qa, w);
+    app.studyLab.confidence(qa);
     r.qKeys = r.qSounds.map(soundKey);
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.qSounds); else if (!r.qSounds.length) readAloud(r.html.qText);
@@ -666,6 +668,7 @@
     clearTimeout(auto.timer);
     if (w.__baEaseFx) { try { w.__baEaseFx(ease); } catch (e) {} }
     var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt);
+    if (res.revlog && r.confidence) res.revlog.confidence = r.confidence;
     if (res.revlog && ease <= 2) (r.drill || (r.drill = [])).push(res.revlog);
     r.state = "answered"; // until the next card shows: a second key or click is ignored
     // what the tutor sees of the session so far
@@ -960,7 +963,8 @@
       return (i + 1) + ". " + h.front + " | rated " + G[h.ease] + (h.next ? ", back in " + h.next : "") + (h.tutored && h.suggested && h.suggested !== h.ease ? " (you suggested " + G[h.suggested] + ")" : "") + (h.summary ? " | " + h.summary : "") + (h.missed ? " | gap: " + h.missed : "");
     }).join("\n") + "\n" : "This is the first card of the session.\n") +
       (next.length ? "COMING UP NEXT (don't ask about these yet or give their answers away)\n" + next.map(function (f, i) { return (i + 1) + ". " + f; }).join("\n") + "\n" : "This is the last card due in this session.\n");
-    return "You're tutoring one student through their flashcard reviews, the way a good teacher runs a lesson or a Cambridge supervision: one continuous conversation with the same person, card after card. Talk like a human who loves the subject: warm, plain words, a little personality, the odd vivid detail. Test understanding and logic over word-for-word memory. The card's answer is your answer key; the aim is that the student can reason their way to it and use it.\n\n" +
+    if (turns.some(function (t) { return t.who === "s"; })) r.lockedConfidence = true;
+    return (r.confidence === "Sure" ? "If a confident answer is wrong, after the attempt give a fuller correction. Explain the likely misconception and a contrasting example, then check understanding. " : "") + "You're tutoring one student through their flashcard reviews, the way a good teacher runs a lesson or a Cambridge supervision: one continuous conversation with the same person, card after card. Talk like a human who loves the subject: warm, plain words, a little personality, the odd vivid detail. Test understanding and logic over word-for-word memory. The card's answer is your answer key; the aim is that the student can reason their way to it and use it.\n\n" +
       "HOW YOU ASK\n" +
       "- Ask ONE question at a time. End your message immediately after the question: no hints, example answers or teaching after it.\n" +
       "- Prefer questions that make the student predict an outcome, explain why, find the flaw in a plausible-but-wrong claim, apply an idea to a new case, or connect two ideas.\n" +
