@@ -37,6 +37,21 @@ import Foundation
             let again = try await db.merge(batch)
             precondition(again == 0)
         }
-        print("Library checks passed")
+        let hint = try await Coach.local.respond(to:card,history:["Hint"],model:"")
+        precondition(hint.contains("initials") && !hint.contains(card.back))
+        let feedback = try await Coach.local.respond(to:card,history:["O'Brien"],model:"")
+        precondition(feedback.contains("2 of 2"))
+        let deeper = try await Coach.local.respond(to:card,history:["Go deeper"],model:"")
+        precondition(deeper.contains("counterexample"))
+        let test = LibraryDB(dir.appendingPathComponent("schedule.sqlite"))
+        let midnight = Calendar.current.startOfDay(for:Date())
+        for i in 0...3 {
+            let day = Calendar.current.date(byAdding:.day,value:-i,to:midnight)!
+            _ = try await test.grade(Flash(deck:"D",front:"Q",back:"A"),i,now:day)
+        }
+        let week = try await test.snapshot()
+        precondition(week.streak == 4 && week.week == [0,0,0,1,1,1,1])
+        precondition(week.cards.map(\.days) == [0,1,2,4])
+        print("Library, scheduling and offline tutor checks passed")
     }
 }
