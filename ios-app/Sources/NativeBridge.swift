@@ -325,11 +325,12 @@ final class LegacyDataMigration: NSObject, WKScriptMessageHandlerWithReply {
 
     private var mediaFiles = 0
     private var run = 0
-    private var onFinished: (() -> Void)?
+    /// Called once: ok is true when the data was copied (or there was none to copy).
+    private var onFinished: ((Bool, String) -> Void)?
     private weak var webView: WKWebView?
     private var source: URL?
 
-    func start(in webView: WKWebView, from server: URL, finished: @escaping () -> Void) {
+    func start(in webView: WKWebView, from server: URL, finished: @escaping (Bool, String) -> Void) {
         self.webView = webView
         self.source = server
         onFinished = finished
@@ -340,21 +341,27 @@ final class LegacyDataMigration: NSObject, WKScriptMessageHandlerWithReply {
         run += 1
         let thisRun = run
         DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
-            if let self = self, self.run == thisRun, self.onFinished != nil { self.complete("timed out") }
+            if let self = self, self.run == thisRun, self.onFinished != nil { self.complete(false, "It took too long.") }
         }
     }
 
     /// The load of the export page failed: open the app without carrying anything over.
-    func abandon(_ why: String) { if onFinished != nil { complete(why) } }
+    func abandon(_ why: String) { if onFinished != nil { complete(false, why) } }
 
-    private func complete(_ note: String?) {
-        if let n = note { NSLog("Socrates migration: \(n)") }
-        UserDefaults.standard.set(true, forKey: Self.doneKey)
+    /// Only a copy that worked (or found nothing to copy) is marked done; after a failure
+    /// the app asks whether to try again, so the built-in page never quietly starts empty.
+    private func complete(_ ok: Bool, _ note: String) {
+        NSLog("Socrates migration: \(ok ? "done" : "failed"): \(note)")
+        if ok { UserDefaults.standard.set(true, forKey: Self.doneKey) }
         try? FileManager.default.removeItem(at: Self.dir)
+        run += 1
         let f = onFinished
         onFinished = nil
-        f?()
+        f?(ok, note)
     }
+
+    /// The person chose to open the built-in page without their server data.
+    static func skip() { UserDefaults.standard.set(true, forKey: doneKey) }
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
@@ -366,7 +373,7 @@ final class LegacyDataMigration: NSObject, WKScriptMessageHandlerWithReply {
         switch kind {
         case "ls" where fromServer:
             let count = (b["count"] as? NSNumber)?.intValue ?? 0
-            if count == 0 { replyHandler(["stop": true], nil); return complete("nothing saved under the server address") }
+            if count == 0 { replyHandler(["stop": true], nil); return complete(true, "nothing saved under the server address") }
             try? Data(((b["data"] as? String) ?? "{}").utf8).write(to: Self.dir.appendingPathComponent("ls.json"))
             replyHandler(["ok": true], nil)
         case "media" where fromServer:
@@ -378,9 +385,12 @@ final class LegacyDataMigration: NSObject, WKScriptMessageHandlerWithReply {
             var c = URLComponents(url: pageURL.appendingPathComponent("__migrate.html"), resolvingAgainstBaseURL: false)!
             c.queryItems = [URLQueryItem(name: "media", value: String(mediaFiles))]
             webView?.load(URLRequest(url: c.url!))
-        case "error" where fromServer, "restored" where fromPage, "restoreError" where fromPage:
+        case "restored" where fromPage:
             replyHandler(["ok": true], nil)
-            complete("\(kind): \(b["message"] ?? "")")
+            complete(true, (b["message"] as? String) ?? "")
+        case "error" where fromServer, "restoreError" where fromPage:
+            replyHandler(["ok": true], nil)
+            complete(false, (b["message"] as? String) ?? kind)
         default:
             replyHandler(nil, "Not expected")
         }
@@ -433,7 +443,16 @@ final class LegacyDataMigration: NSObject, WKScriptMessageHandlerWithReply {
         var mine = localStorage.getItem("osr-col-v1:docs") || localStorage.getItem("osr-col-v1");
         if (mine) return h.postMessage({ kind: "restored", message: "the built-in page already has its own collection; left as it is" });
         var ls = await (await fetch("/__migrate/ls.json", { cache: "no-store" })).json();
-        Object.keys(ls).forEach(function (k) { localStorage.setItem(k, ls[k]); });
+        // The collection's index goes in last and anything written comes out again on a
+        // failure (such as the storage quota), so a half copy never looks like a collection.
+        var keys = Object.keys(ls).sort(function (a, b) { return (a === "osr-col-v1:docs" || a === "osr-col-v1") - (b === "osr-col-v1:docs" || b === "osr-col-v1"); });
+        var written = [];
+        try {
+          keys.forEach(function (k) { localStorage.setItem(k, ls[k]); written.push(k); });
+        } catch (e) {
+          written.forEach(function (k) { try { localStorage.removeItem(k); } catch (x) {} });
+          throw e;
+        }
         var n = Number(new URLSearchParams(location.search).get("media") || 0), moved = 0;
         if (n) {
           var db = await new Promise(function (res, rej) {

@@ -143,6 +143,14 @@ function apiError(provider, res) {
   return { code: "bridge_error", message: label + " error (HTTP " + res.status + "): " + msg };
 }
 
+// A reply arrives in one piece only when it is finished, and the request's timeout counts
+// idle time, so it has to cover the whole answer (long at high effort: exam marking).
+const AI_TIMEOUT = 600;
+
+// Models that take server-side fallbacks: a safety-classifier refusal (biology content can
+// trip one) is answered by a fallback model instead of failing.
+const CLAUDE_FALLBACKS = /^claude-(opus-5-5|sonnet-5-5|opus-5|fable-5)/;
+
 async function askClaude(model, effort, prompt) {
   const body = {
     model,
@@ -151,11 +159,18 @@ async function askClaude(model, effort, prompt) {
     output_config: { effort },
     messages: [{ role: "user", content: prompt }],
   };
-  const res = await nativeHttp("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "content-type": "application/json", "anthropic-version": "2026-10-21" },
-    body: JSON.stringify(body),
-  }, { key: "claude" });
+  const send = (withFallbacks) => {
+    const headers = { "content-type": "application/json", "anthropic-version": "2026-10-21" };
+    if (withFallbacks) headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
+    return nativeHttp("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(withFallbacks ? Object.assign({ fallbacks: "default" }, body) : body),
+    }, { key: "claude", timeout: AI_TIMEOUT });
+  };
+  const fb = CLAUDE_FALLBACKS.test(model);
+  let res = await send(fb);
+  if (fb && res.status === 400 && /fallback/i.test(res.text)) res = await send(false);
   if (!res.ok) throw apiError("claude", res);
   const j = res.json();
   if (j.stop_reason === "refusal") throw { code: "bridge_error", message: "Claude declined to answer this one." };
@@ -174,7 +189,7 @@ async function askGemini(model, effort, prompt) {
         { contents: [{ role: "user", parts: [{ text: prompt }] }] },
         withThinking ? { generationConfig: { thinkingConfig: { thinkingLevel: level } } } : {}
       )),
-    }, { key: "gemini" });
+    }, { key: "gemini", timeout: AI_TIMEOUT });
   let res = await send(true);
   // Older models don't take a thinking level: ask again without it.
   if (res.status === 400 && /thinking/i.test(res.text)) res = await send(false);
@@ -192,7 +207,7 @@ async function askOpenAI(model, effort, prompt) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(Object.assign({ model, input: prompt }, withReasoning ? { reasoning: { effort } } : {})),
-    }, { key: "chatgpt" });
+    }, { key: "chatgpt", timeout: AI_TIMEOUT });
   let res = await send(true);
   if (res.status === 400 && /reasoning/i.test(res.text)) res = await send(false);
   if (!res.ok) throw apiError("chatgpt", res);

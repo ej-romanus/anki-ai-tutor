@@ -143,9 +143,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if LegacyDataMigration.needed {
                 // First launch of the built-in page: bring over what was saved under the server.
                 migrating = true
-                migration.start(in: webView, from: serverURL()) { [weak self] in
-                    self?.migrating = false
-                    self?.webView.load(URLRequest(url: pageURL))
+                migration.start(in: webView, from: serverURL()) { [weak self] ok, note in
+                    guard let self = self else { return }
+                    self.migrating = false
+                    if ok { return self.webView.load(URLRequest(url: pageURL)) }
+                    self.migrationFailed(note)
                 }
             } else {
                 webView.load(URLRequest(url: pageURL))
@@ -157,6 +159,21 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         req.cachePolicy = .reloadRevalidatingCacheData
         req.timeoutInterval = 20
         webView.load(req)
+    }
+
+    /// Copying the saved data over didn't work: try again, or open without it. Opening
+    /// without it is a choice, since the built-in page then starts a collection of its own.
+    func migrationFailed(_ note: String) {
+        showMessage("Moving your cards", detail: "Your cards are safe on the server's copy.")
+        let a = UIAlertController(title: "Couldn't move your cards into the app",
+                                  message: "\(note)\n\nThey're still saved in the server version. Try again, or turn on Settings › Socrates › Use a server to use that version.",
+                                  preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Try Again", style: .default) { _ in self.load() })
+        a.addAction(UIAlertAction(title: "Open Without Them", style: .destructive) { _ in
+            LegacyDataMigration.skip()
+            self.load()
+        })
+        if presentedViewController == nil { present(a, animated: true) }
     }
 
     /// Where the last good copy of the page is kept for offline use.
