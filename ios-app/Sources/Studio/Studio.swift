@@ -47,6 +47,12 @@ struct DeckRow:Identifiable {
     @Published var retention = (UserDefaults.standard.object(forKey:"studio.retention") as? Double) ?? 0.9 {
         didSet { UserDefaults.standard.set(retention,forKey:"studio.retention") }
     }
+    @Published var newLimit = UserDefaults.standard.object(forKey:"studio.new") as? Int ?? 20 {
+        didSet { UserDefaults.standard.set(newLimit,forKey:"studio.new"); updateDue() }
+    }
+    @Published var reviewLimit = UserDefaults.standard.object(forKey:"studio.reviews") as? Int ?? 200 {
+        didSet { UserDefaults.standard.set(reviewLimit,forKey:"studio.reviews"); updateDue() }
+    }
     @Published var busy = false
     @Published var error:String?
     @Published var notice:String?
@@ -92,8 +98,8 @@ struct DeckRow:Identifiable {
         var table = [String:DeckRow](), totals = [0,0,0,0,0]
         let ready = state.cards.filter { $0.due <= now && !isHidden($0.deck) && $0.suspended != true && ($0.buriedUntil ?? 0) <= now }.sorted { ($0.priority ?? 3) < ($1.priority ?? 3) }
         let learn = ready.filter { $0.phase == 1 || $0.phase == 3 }.sorted { $0.due < $1.due }
-        let reviews = ready.filter { $0.phase == 2 }.sorted { $0.due < $1.due }.prefix(max(0,200-state.reviewedToday))
-        let fresh = ready.filter { $0.phase == 0 }.prefix(max(0,min(20-state.newToday,200-state.reviewedToday-reviews.count)))
+        let reviews = ready.filter { $0.phase == 2 }.sorted { $0.due < $1.due }.prefix(max(0,reviewLimit-state.reviewedToday))
+        let fresh = ready.filter { $0.phase == 0 }.prefix(max(0,min(newLimit-state.newToday,reviewLimit-state.reviewedToday-reviews.count)))
         let available = learn + reviews + fresh
         let ids = Set(available.map(\.id))
         func add(_ name:String, _ cards:[Flash]) {
@@ -124,7 +130,24 @@ struct DeckRow:Identifiable {
             return x.count < y.count
         }
         due = available
+        #if os(iOS)
+        updateReminders()
+        #endif
     }
+    #if os(iOS)
+    func updateReminders() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey:"studio.reminders") else { return }
+        let today = StudyDay.key(Date())
+        var buckets = Array(repeating:0,count:7)
+        for card in state.cards where card.suspended != true && card.phase != 0 && !isHidden(card.deck) {
+            let delta = StudyDay.key(Date(timeIntervalSince1970:max(card.due,card.buriedUntil ?? 0)))-today
+            if (1...7).contains(delta) { buckets[delta-1] += 1 }
+        }
+        Reminders.shared.update(with:["dueNow":due.filter{$0.phase != 0}.count,"newNow":due.filter{$0.phase == 0}.count,
+            "goal":defaults.object(forKey:"studio.goal") as? Int ?? 50,"streak":state.streak,"reviewsToday":state.today,"dueByDay":buckets])
+    }
+    #endif
     func perform(_ action:@escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy = true
@@ -210,6 +233,8 @@ struct Studio: View {
     @State var section = SectionID.today
     @AppStorage("studio.guide") private var seen = false
     @AppStorage("studio.goal") var goal = 50
+    @AppStorage("studio.reminders") var useReminders = false
+    @AppStorage("ReminderHour") var reminderHour = 17
     @State var guide = false
     @State var editor:Flash?
     @State var picking = false
@@ -309,7 +334,13 @@ struct Studio: View {
             else if store.state.cards.contains(where:{ $0.due > lastTick.timeIntervalSince1970 && $0.due <= Date().timeIntervalSince1970 }) { store.updateDue() }
             lastTick = Date()
         }
-        .onChange(of:phase) { state in if state == .active && !store.active { store.perform { try await store.refresh() } } }
+        .onChange(of:phase) { state in if state == .active && !store.active { store.perform { try await store.refresh() } }
+            #if os(iOS)
+            if state == .background && useReminders && store.active {
+                Task { try? await store.refresh() }
+            }
+            #endif
+        }
         .sheet(isPresented:$showMore) { moreSheet }
         .alert("New deck",isPresented:$newDeck) {
             TextField("Name a deck…",text:$entry)
@@ -407,7 +438,19 @@ struct Studio: View {
                 Stepper("Daily goal · \(goal) reviews",value:$goal,in:5...500,step:5)
                 Text("FSRS-6 · Desired retention \(Int((store.retention*100).rounded()))%").font(.pop(14,"Bold"))
                 Slider(value:$store.retention,in:0.7...0.99,step:0.01)
-                Text("20 new cards and up to 200 reviews per day across your library.").font(.pop(12)).foregroundStyle(ink.muted)
+                Stepper("New cards per day · \(store.newLimit)",value:$store.newLimit,in:0...500)
+                Stepper("Review limit · \(store.reviewLimit)",value:$store.reviewLimit,in:1...5000,step:5)
+                #if os(iOS)
+                Toggle("Use native study reminders",isOn:$useReminders).onChange(of:useReminders) { enabled in
+                    if enabled {
+                        Reminders.shared.askPermissionOnce { store.updateReminders() }
+                    } else { Reminders.shared.update(with:[:]) }
+                }
+                if useReminders {
+                    Stepper("Reminder hour · \(reminderHour):00",value:$reminderHour,in:0...23)
+                        .onChange(of:reminderHour) { _ in store.updateReminders() }
+                }
+                #endif
                 Text("Learning steps 1m, 10m  ·  Relearning 10m  ·  Next day starts at 4 am").font(.pop(12)).foregroundStyle(ink.muted)
             }.tile()
             toolsMenu

@@ -282,7 +282,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
               isAppOrigin(message.frameInfo.securityOrigin),
               let body = message.body as? [String: Any] else { return }
         if body["op"] as? String == "status", let st = body["status"] as? [String: Any] {
-            Reminders.shared.update(with: st)
+            if !UserDefaults.standard.bool(forKey:"studio.reminders") { Reminders.shared.update(with: st) }
             return
         }
         guard body["op"] as? String == "write",

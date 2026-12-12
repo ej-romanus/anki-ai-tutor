@@ -24,10 +24,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     var hour: Int { min(23, max(0, defaults.integer(forKey: "ReminderHour"))) }
 
     /// Asks for notification permission the first time the page has loaded.
-    func askPermissionOnce() {
-        guard enabled || badge, !defaults.bool(forKey: "AskedNotifications") else { return }
+    func askPermissionOnce(_ finished: @escaping ()->Void = {}) {
+        guard enabled || badge, !defaults.bool(forKey: "AskedNotifications") else { finished(); return }
         defaults.set(true, forKey: "AskedNotifications")
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in DispatchQueue.main.async { finished() } }
     }
 
     func update(with st: [String: Any]) {

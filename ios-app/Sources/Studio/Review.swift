@@ -151,9 +151,11 @@ struct StudyTurn: View {
     @AppStorage("studio.coach") private var coach = Coach.local
     @State private var revealed = false
     @State private var dialogue = Dialogue()
+    @StateObject private var dictation = Dictation()
     @State private var speaker = AVSpeechSynthesizer()
     @AppStorage("studio.autoRate") var autoRate = false
     func speak(_ text:String) {
+        dictation.stop()
         if speaker.isSpeaking { speaker.stopSpeaking(at:.immediate); return }
         speaker.speak(AVSpeechUtterance(string:text))
     }
@@ -177,7 +179,16 @@ struct StudyTurn: View {
             if tutor { conversation.transition(.opacity) }
             else { reviewer.transition(.opacity) }
         }.animation(mid,value:tutor)
-        .onDisappear { task?.cancel(); speaker.stopSpeaking(at:.immediate) }
+        .onDisappear { task?.cancel(); dictation.stop(); speaker.stopSpeaking(at:.immediate) }
+        .onChange(of:tutor) { open in if !open { dictation.stop(); speaker.stopSpeaking(at:.immediate) } }
+        .onReceive(NotificationCenter.default.publisher(for:appResigned)) { _ in dictation.stop() }
+    }
+    var appResigned:Notification.Name {
+        #if os(macOS)
+        return NSApplication.didResignActiveNotification
+        #else
+        return UIApplication.didEnterBackgroundNotification
+        #endif
     }
     var reviewer:some View {
         VStack(spacing:0) {
@@ -298,6 +309,16 @@ struct StudyTurn: View {
             VStack(spacing:10) {
                 HStack {
                     TextField("Your answer…",text:$draft,axis:.vertical).textFieldStyle(.plain).lineLimit(1...6).focused($typing).font(.pop(16))
+                    if task == nil {
+                        Button {
+                            speaker.stopSpeaking(at:.immediate)
+                            let before = draft.clean
+                            dictation.toggle { transcript in draft = before.isEmpty ? transcript : before+" "+transcript }
+                        } label:{
+                            Image(systemName:dictation.active ? "stop.circle.fill" : "mic.fill").font(.title3)
+                                .foregroundStyle(dictation.active ? Color.red : ink.muted).frame(width:36,height:36)
+                        }.accessibilityLabel(dictation.active ? "Stop dictating" : "Dictate on device")
+                    }
                     if task != nil {
                         Button { task?.cancel() } label:{ Image(systemName:"stop.circle.fill").font(.system(size:32)) }.accessibilityLabel("Stop")
                     } else {
@@ -307,6 +328,7 @@ struct StudyTurn: View {
                     }
                 }.buttonStyle(Tap()).padding(.leading,14).padding(5).modifier(Panel(radius:22))
                     .overlay(RoundedRectangle(cornerRadius:22).stroke(typing ? iris : .clear))
+                if let note = dictation.note { Text(note).font(.caption) }
                 HStack {
                     Button("I don’t know") { ask("Hint") }.disabled(task != nil)
                     Button("Go deeper") { ask("Go deeper") }.disabled(task != nil)
@@ -319,6 +341,7 @@ struct StudyTurn: View {
     }
     func ask(_ text:String) {
         guard task == nil, !text.isEmpty else { return }
+        dictation.stop()
         if text == "Hint" || (revealed && messages.isEmpty) { dialogue.assisted = true }
         typing = false; failure = nil; messages.append(text)
         let model = UserDefaults.standard.string(forKey:"studio.model."+coach.account)?.clean ?? ""

@@ -14,6 +14,7 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Socrates transcribes spoken answers on this device when you tap the microphone.</string>
   <key>NSMicrophoneUsageDescription</key><string>Socrates records your spoken answers when you use voice answers.</string>
   <key>NSCameraUsageDescription</key><string>Socrates only uses the camera if a page feature asks for it.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
