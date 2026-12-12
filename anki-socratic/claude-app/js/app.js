@@ -652,6 +652,7 @@
     var all = app.media(qa, { side: "a" }), qk = r.qKeys || [];
     runScripts(qa, w);
     r.aSounds = all; r.aOnly = all.filter(function (b) { return qk.indexOf(soundKey(b)) < 0; });
+    app.studyLab.link(qa,app.col.note[r.card.nid]);
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.aOnly); else if (!all.length) readAloud(app.col.renderCard(r.card, { typed: r.typed }).aText);
     clearInterval(auto.tick); armAuto("a", played);
