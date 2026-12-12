@@ -193,7 +193,11 @@ struct Studio: View {
     @State var search = ""
     @State var deck:String?
     @State var favourites = false
-    @State var limit = 40
+    @State var limit = 150
+    @State var editing:Flash?
+    @State var browseNotes = false
+    @State var reverseOrder = false
+    @State var sortBy = ""
     @Environment(\.accessibilityReduceMotion) var reduced
     @Environment(\.colorScheme) var scheme
     @Environment(\.scenePhase) private var phase
@@ -209,6 +213,7 @@ struct Studio: View {
     @State var entry = ""
     @State var category:Int?
     @State var importing = false
+    @State var importAfterGuide = false
     @State var hover:String?
     @FocusState var searching:Bool
     @AppStorage("studio.tasks") var tasks = ""
@@ -242,7 +247,7 @@ struct Studio: View {
                                 case .today:
                                     if let selected { overview(selected) }
                                     else { deckHome(compact:compact,stacked:geo.size.width < 990) }
-                                case .decks: library
+                                case .decks: browser(wide:geo.size.width > 1070)
                                 case .progress:
                                     Goal(state:store.state,goal:goal)
                                     ActivityCharts(state:store.state,stacked:geo.size.width < 990)
@@ -301,8 +306,12 @@ struct Studio: View {
             Button("Import backup") { picking = true }
             Button("Open Classic for Anki sync",action:classic)
         } message: { Text("Native cards stay on this device. Classic syncs its own collection.") }
-        .sheet(isPresented:$guide) {
-            Guide { sample in
+        .sheet(isPresented:$guide,onDismiss:{
+            if importAfterGuide { importAfterGuide = false; store.preview(backupURL) }
+        }) {
+            Guide(hasBackup:FileManager.default.fileExists(atPath:backupURL.path),openBackup:{
+                seen = true; importAfterGuide = true; guide = false
+            }) { sample in
                 seen = true; guide = false
                 if sample { store.starter() }
             }.interactiveDismissDisabled()
@@ -333,51 +342,7 @@ struct Studio: View {
     }
     func go(_ page:SectionID, filter:Int? = nil) {
         showMore = false
-        category = filter; section = page; selected = nil; deck = nil; search = ""; favourites = false; limit = 40
-    }
-    var library: some View {
-        let matches = store.state.cards.filter { card in
-            (category == nil || category == card.category) && (deck == nil || card.belongs(to:deck ?? "")) && (!favourites || card.starred) &&
-            (search.isEmpty || [card.deck,card.front,card.back].contains { $0.localizedCaseInsensitiveContains(search) })
-        }
-        return VStack(alignment:.leading,spacing:14) {
-            HStack {
-                Image(systemName:"magnifyingglass")
-                TextField("Search cards and decks",text:$search).focused($searching).textFieldStyle(.plain)
-                if !search.isEmpty { Button { search = "" } label:{ Image(systemName:"xmark.circle.fill") }.accessibilityLabel("Clear search") }
-                Button { favourites.toggle() } label: { Image(systemName:favourites ? "star.fill" : "star") }.accessibilityLabel("Filter favourites")
-            }.buttonStyle(.plain).padding(16).crystal()
-            if let category { Button(stages[category] + "  ×") { self.category = nil } }
-            if let deck {
-                Button { self.deck = nil } label: { Label("All decks",systemImage:"chevron.left") }
-                Text(deck).font(.title2.bold())
-            }
-            HStack {
-                Text("\(matches.count) cards").foregroundStyle(.secondary)
-                Spacer()
-                if !matches.isEmpty {
-                    Button("Practise") { store.start(matches.shuffled()) }.buttonStyle(Press())
-                }
-            }
-            if matches.isEmpty { Text("No matching cards.").padding(.vertical) }
-
-            else {
-                Text("Practice includes future cards. Ratings update their schedule.").font(.caption).foregroundStyle(.secondary)
-                LazyVStack {
-                    ForEach(Array(matches.prefix(limit))) { c in
-                        Button { editor = c } label: {
-                            VStack(alignment:.leading,spacing:7) {
-                                Text(c.deck).font(.caption).foregroundStyle(.secondary)
-                                Text((c.starred ? "★ " : "") + c.front).font(.headline).lineLimit(3)
-                                Text(c.back).lineLimit(2).foregroundStyle(.secondary)
-                            }.multilineTextAlignment(.leading).tile()
-                        }.buttonStyle(.plain)
-                    }
-                    if matches.count > limit { Button("Show more") { limit += 40 } }
-                }
-            }
-            imports
-        }
+        category = filter; section = page; selected = nil; deck = nil; search = ""; favourites = false; limit = 150; editing = nil
     }
     var activity:some View {
         VStack(alignment:.leading,spacing:20) {

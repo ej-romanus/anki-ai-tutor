@@ -93,6 +93,7 @@ enum FSRS {
             let (s,d) = advance(m,g,elapsed:elapsed)
             var next = card
             let phase = card.phase
+            if phase == 2 && g == 1 { next.lapses = (card.lapses ?? 0) + 1 }
             let learning = phase <= 1
             let step = m?.step ?? 0
             var seconds = 0

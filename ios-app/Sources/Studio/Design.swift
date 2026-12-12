@@ -92,6 +92,8 @@ struct Press: ButtonStyle {
 }
 
 struct Guide: View {
+    let hasBackup:Bool
+    let openBackup:()->Void
     let finish: (Bool)->Void
     @State private var index = 0
     @Environment(\.accessibilityReduceMotion) var reduced
@@ -113,6 +115,9 @@ struct Guide: View {
                     Text(steps[index].1).font(.pop(24,"Bold"))
                     Text(steps[index].2).font(.pop(15)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 }.multilineTextAlignment(.center).id(index).transition(.opacity)
+                if hasBackup && (index == 0 || index == 3) {
+                    Button("Preview Classic backup",action:openBackup).buttonStyle(Press())
+                }
                 Button(index == 3 ? "Try a starter deck" : "Continue") {
                     if index == 3 { finish(true) } else { withAnimation(reduced ? nil : .easeInOut) { index += 1 } }
                 }.buttonStyle(Press())

@@ -3,18 +3,20 @@ import SwiftUI
 struct EditCard:View {
     @State var card:Flash
     @ObservedObject var store:StudyStore
+    var inlineClose:(()->Void)? = nil
     @Environment(\.dismiss) var dismiss
+    func close() { if let inlineClose { inlineClose() } else { dismiss() } }
     @State private var deleting = false
     @State private var failure:String?
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
                 HStack {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { close() }
                     Spacer()
                     Button { card.starred.toggle() } label: { Image(systemName:card.starred ? "star.fill" : "star") }.accessibilityLabel("Favourite")
                     Button("Save") {
-                        card.deck = card.deck.clean; card.front = card.front.clean; card.back = card.back.clean
+                        card.tags = card.tags?.filter { !$0.isEmpty }; card.deck = card.deck.clean; card.front = card.front.clean; card.back = card.back.clean
                         commit(false)
                     }.buttonStyle(Press()).disabled([card.deck,card.front,card.back].contains { $0.clean.isEmpty } || store.busy)
                 }
@@ -22,7 +24,7 @@ struct EditCard:View {
                 HStack {
                     TextField("Deck",text:$card.deck)
                     Menu("Choose") {
-                        ForEach(Set(store.state.cards.map(\.deck)).sorted(),id:\.self) { d in
+                        ForEach(store.rows.map(\.id),id:\.self) { d in
                             Button(d) { card.deck = d }
                         }
                     }
@@ -31,6 +33,8 @@ struct EditCard:View {
                 TextField("What do you want to remember?",text:$card.front,axis:.vertical).lineLimit(3...10)
                 Text("Answer").font(.headline)
                 TextField("Write a clear answer",text:$card.back,axis:.vertical).lineLimit(4...12)
+                Text("Tags").font(.headline)
+                TextField("Space-separated tags",text:Binding(get:{ (card.tags ?? []).joined(separator:" ") },set:{ value in card.tags = value.components(separatedBy:" ") }))
                 if let failure { Text(failure).foregroundStyle(.red) }
                 if store.state.cards.contains(where:{$0.id == card.id}) {
                     Button("Delete card",role:.destructive) { deleting = true }
@@ -45,7 +49,7 @@ struct EditCard:View {
         store.perform {
             do {
                 if deleting { try await store.db.delete(card.id) } else { try await store.db.save(card) }
-                try await store.refresh(); dismiss()
+                try await store.refresh(); close()
             } catch { failure = error.localizedDescription }
         }
     }
@@ -107,7 +111,7 @@ struct ReviewRoom:View {
                 Spacer()
                 Image(systemName:"checkmark.circle").font(.system(size:45)).foregroundStyle(iris)
                 Text("Congratulations!").font(.pop(24,"Bold")).padding(.vertical,14)
-                Text("\(store.completed) reviews saved").foregroundStyle(Ink(mode).muted)
+                Text(store.completed == 1 ? "1 review saved" : "\(store.completed) reviews saved").foregroundStyle(Ink(mode).muted)
                 HStack {
                     Button("Undo") { store.undo() }.disabled(store.last == nil)
                     Button("Decks") { store.active = false }.buttonStyle(Press())

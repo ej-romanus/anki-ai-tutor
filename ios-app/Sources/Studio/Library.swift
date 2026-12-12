@@ -17,6 +17,8 @@ struct Flash: Codable, Identifiable, Equatable {
     var days = 0
     var starred = false
     var memory:Memory?
+    var tags:[String]?
+    var lapses:Int?
     var phase:Int { memory?.phase ?? (due == 0 ? 0 : days == 0 ? 1 : 2) }
     var category:Int { phase == 0 ? 0 : phase == 1 ? 1 : phase == 3 ? 2 : days < 21 ? 3 : 4 }
     func belongs(to name:String) -> Bool { deck == name || deck.hasPrefix(name+"::") }
@@ -97,6 +99,8 @@ struct ImportBatch {
                 if key(c,"ord") == "1" { swap(&q,&a) }
                 guard !q.isEmpty, !a.isEmpty else { batch.skipped += 1; continue }
                 var card = Flash(id:"classic-"+key(c,"id"), deck:names[key(c,"did")] ?? "Imported", front:q, back:a)
+                card.tags = n["tags"] as? [String]
+                card.lapses = c["lapses"] as? Int
                 let phase = c["type"] as? Int ?? 0
                 let queue = c["queue"] as? Int ?? 0
                 let raw = (c["due"] as? NSNumber)?.doubleValue ?? 0
@@ -168,6 +172,7 @@ actor LibraryDB {
     private func put(_ c: Flash, merge: Bool = false) throws {
         guard !c.id.clean.isEmpty, !c.deck.clean.isEmpty, !c.front.clean.isEmpty, !c.back.clean.isEmpty,
               c.days >= 0, c.days <= 36500, (0...253402300799).contains(c.due) else { throw StudyError("Invalid card or schedule.") }
+        if let lapses = c.lapses, !(0...1000000000).contains(lapses) { throw StudyError("Invalid lapse count.") }
         if let m = c.memory {
             guard (0...36500).contains(m.stability), (0...10).contains(m.difficulty),
                   (0...253402300799).contains(m.last), (0...1000000000).contains(m.reps),
