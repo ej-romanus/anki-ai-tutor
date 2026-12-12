@@ -97,6 +97,7 @@ extension Studio {
                         .background(ink.fg.opacity(0.012),in:RoundedRectangle(cornerRadius:8))
                 }.buttonStyle(Tap()).keyboardShortcut("k").padding(.vertical,15)
                 actionGrid
+                toolsMenu
                 Divider()
                 tasksBlock
                 Divider()
@@ -129,12 +130,12 @@ extension Studio {
                     }
                 } else {
                     GridRow {
-                        sideItem("Inbox","tray.fill") { go(.decks,filter:0) }
+                        sideItem("Inbox","tray.fill") { go(.reading) }
                         sideItem("Warm up","sunrise.fill") { warmup() }
                     }
                     GridRow {
                         sideItem("Today","calendar") { studyToday() }
-                        sideItem("Cool-Down","moon.fill") { go(.progress) }
+                        sideItem("Cool-Down","moon.fill") { go(.mistakes) }
                     }
                     GridRow {
                         sideItem("Sync","arrow.triangle.2.circlepath") { showMore = false; showSync = true }
@@ -261,6 +262,7 @@ extension Studio {
             VStack(spacing:15) {
                 profileButton
                 actionGrid
+                toolsMenu
                 HStack {
                     sideItem("Settings","gearshape") { go(.settings) }
                     sideItem("Sync","arrow.triangle.2.circlepath") { showMore = false; showSync = true }

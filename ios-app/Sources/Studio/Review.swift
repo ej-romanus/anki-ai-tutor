@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 struct EditCard:View {
     @State var card:Flash
@@ -33,8 +34,16 @@ struct EditCard:View {
                 TextField("What do you want to remember?",text:$card.front,axis:.vertical).lineLimit(3...10)
                 Text("Answer").font(.headline)
                 TextField("Write a clear answer",text:$card.back,axis:.vertical).lineLimit(4...12)
+                if let missing = card.missingMedia { Text("Missing media · "+missing.joined(separator:", ")).font(.caption) }
+                StudyImages(images:card.questionImages)
+                StudyImages(images:card.answerImages)
                 Text("Tags").font(.headline)
                 TextField("Space-separated tags",text:Binding(get:{ (card.tags ?? []).joined(separator:" ") },set:{ value in card.tags = value.components(separatedBy:" ") }))
+                TextField("Source or URL",text:Binding(get:{ card.source ?? "" },set:{ card.source = $0 }))
+                Stepper("Priority \(card.priority ?? 3) · 1 is highest", value:Binding(get:{card.priority ?? 3},set:{card.priority = $0}),in:1...5)
+                if card.back.split(whereSeparator:\.isWhitespace).count > 45 {
+                    Text("Long answer. Consider one card per independently testable idea.").foregroundStyle(.secondary)
+                }
                 if let failure { Text(failure).foregroundStyle(.red) }
                 if store.state.cards.contains(where:{$0.id == card.id}) {
                     Button("Delete card",role:.destructive) { deleting = true }
@@ -61,6 +70,7 @@ struct ProviderSetup:View {
     @State private var key = ""
     @State private var remove = false
     @State private var saved = false
+    @AppStorage("studio.autoRate") var autoRate = false
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             Text("Tutor").font(.title2.bold())
@@ -70,7 +80,8 @@ struct ProviderSetup:View {
             if coach == .local {
                 Text("Initials, vocabulary checks and reflection questions work offline. Choose a provider for AI feedback.")
             } else {
-                Text("Sending a message or asking for a hint shares this card, its answer and recent turns with \(coach.rawValue). Usage may cost money. Keys stay in Keychain and are shared with Classic on iOS.").foregroundStyle(.secondary)
+                Toggle("Apply completed tutor ratings automatically",isOn:$autoRate)
+                Text("Sending a message or asking for a hint shares this card, its answer, recent turns and three prior session summaries with \(coach.rawValue). Usage may cost money. Keys stay in Keychain and are shared with Classic on iOS.").foregroundStyle(.secondary)
                 ModelField(provider:coach).id(coach)
                 SecureField(saved ? "Replace saved key" : "API key",text:$key).textFieldStyle(.roundedBorder)
                 HStack {
@@ -110,8 +121,18 @@ struct ReviewRoom:View {
             } else {
                 Spacer()
                 Image(systemName:"checkmark.circle").font(.system(size:45)).foregroundStyle(iris)
-                Text("Congratulations!").font(.pop(24,"Bold")).padding(.vertical,14)
-                Text(store.completed == 1 ? "1 review saved" : "\(store.completed) reviews saved").foregroundStyle(Ink(mode).muted)
+                Text(store.exam ? "Exam complete" : "Session complete").font(.pop(24,"Bold")).padding(.vertical,14)
+                Text("\(store.session.filter { $0.rating > 0 }.count) recalled out of \(store.completed) · \(store.session.filter(\.assisted).count) assisted")
+                Text(store.exam ? "Your schedule is unchanged." : "Which idea was hardest to explain without a cue?").foregroundStyle(Ink(mode).muted)
+                ScrollView {
+                    VStack(alignment:.leading,spacing:10) {
+                        ForEach(store.session.filter { $0.rating == 0 || !$0.repair.isEmpty }) { r in
+                            Text(store.state.cards.first(where:{$0.id == r.cardID})?.front ?? "Missed card").bold()
+                            if !r.summary.isEmpty { Text(r.summary) }
+                            if !r.repair.isEmpty { Text(r.repair) }
+                        }
+                    }
+                }.frame(maxWidth:620,maxHeight:200)
                 HStack {
                     Button("Undo") { store.undo() }.disabled(store.last == nil)
                     Button("Decks") { store.active = false }.buttonStyle(Press())
@@ -129,6 +150,17 @@ struct StudyTurn: View {
     @Binding var tutor:Bool
     @AppStorage("studio.coach") private var coach = Coach.local
     @State private var revealed = false
+    @State private var dialogue = Dialogue()
+    @State private var speaker = AVSpeechSynthesizer()
+    @AppStorage("studio.autoRate") var autoRate = false
+    func speak(_ text:String) {
+        if speaker.isSpeaking { speaker.stopSpeaking(at:.immediate); return }
+        speaker.speak(AVSpeechUtterance(string:text))
+    }
+    func grade(_ rating:Int) {
+        speaker.stopSpeaking(at:.immediate)
+        store.rate(card,rating,dialogue:dialogue)
+    }
     @State private var draft = ""
     @State private var messages = [String]()
     @State private var task:Task<Void,Never>?
@@ -145,7 +177,7 @@ struct StudyTurn: View {
             if tutor { conversation.transition(.opacity) }
             else { reviewer.transition(.opacity) }
         }.animation(mid,value:tutor)
-        .onDisappear { task?.cancel() }
+        .onDisappear { task?.cancel(); speaker.stopSpeaking(at:.immediate) }
     }
     var reviewer:some View {
         VStack(spacing:0) {
@@ -160,22 +192,44 @@ struct StudyTurn: View {
                 }
                 Button { store.undo() } label:{ Image(systemName:"arrow.uturn.backward").frame(width:33,height:38) }
                     .disabled(store.last == nil).keyboardShortcut("z").accessibilityLabel("Undo")
+                if !store.exam {
+                Menu {
+                    Button("Read aloud") { speak(revealed ? card.back : card.front) }
+                    Button("Bury until tomorrow") { store.skip(card,suspend:false) }
+                    Button("Suspend") { store.skip(card,suspend:true) }
+                } label:{ Image(systemName:"ellipsis.circle") }.fixedSize()
                 Button { tutor = true } label:{ Image(systemName:"bubble.left.and.bubble.right").frame(width:36,height:38) }
                     .accessibilityLabel("Tutor").help("Tutor (T)").keyboardShortcut("t",modifiers:[])
+                }
             }.buttonStyle(Tap()).padding(.horizontal,14).padding(.vertical,9)
             ProgressView(value:Double(store.completed),total:Double(max(1,store.completed+store.queue.count))).tint(iris)
             ScrollView {
                 VStack(spacing:28) {
+                    StudyImages(images:card.questionImages)
                     Text(card.front).font(.pop(21,"Medium")).textSelection(.enabled)
                     if revealed {
                         Divider()
                         Text(card.back).font(.pop(19)).textSelection(.enabled).transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8)))
+                        StudyImages(images:card.answerImages)
+                        if let fields = card.noteFields {
+                            DisclosureGroup("Notes") {
+                                ForEach(fields.keys.sorted(),id:\.self) { key in
+                                    Text(key.capitalized+" · "+(fields[key] ?? "")).font(.pop(13)).textSelection(.enabled)
+                                }
+                            }
+                        }
+                        if let extract = card.extract { Text(extract).font(.pop(14)).foregroundStyle(ink.muted).textSelection(.enabled) }
+                        if let source = card.source, !source.isEmpty { Text(source).font(.caption).foregroundStyle(ink.muted).textSelection(.enabled) }
                     }
                 }.multilineTextAlignment(.center).frame(maxWidth:800).padding(30).frame(maxWidth:.infinity).padding(.top,38)
             }
+            if dialogue.cap == 0 { Text("Recall needs another review · Again").font(.caption).foregroundStyle(ink.muted) }
+            if dialogue.first != nil && dialogue.grade == nil && !dialogue.assisted {
+                Text("Complete the understanding check in Tutor before revealing the answer.").font(.caption)
+            }
             if revealed { answerButtons.transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8))) }
             else {
-                Button { withAnimation(mid) { revealed = true } } label:{
+                Button { if dialogue.first != nil && dialogue.grade == nil { dialogue.assisted = true }; withAnimation(mid) { revealed = true } } label:{
                     HStack(spacing:12) {
                         Text("Show answer").font(.pop(14,"Medium"))
                         #if os(macOS)
@@ -190,23 +244,24 @@ struct StudyTurn: View {
         let choices = FSRS.choices(card,retention:store.retention,loads:store.state.loads)
         return HStack(spacing:8) {
             ForEach(0..<4,id:\.self) { i in
-                Button { store.rate(card,i) } label:{
+                Button { grade(i) } label:{
                     VStack(spacing:3) {
-                        Text(grades[i]).font(.pop(14,"Medium")).foregroundStyle(colors[i])
-                        Text(choices[i].label).font(.pop(12)).foregroundStyle(ink.muted)
+                        Text(store.exam ? ["Missed","Hard","Good","Easy"][i] : grades[i]).font(.pop(14,"Medium")).foregroundStyle(colors[i])
+                        Text(store.exam ? "" : choices[i].label).font(.pop(12)).foregroundStyle(ink.muted)
                     }.frame(maxWidth:.infinity,minHeight:58).background(colors[i].opacity(0.07),in:RoundedRectangle(cornerRadius:12))
                         .overlay(RoundedRectangle(cornerRadius:12).stroke(colors[i].opacity(0.35)))
-                }.keyboardShortcut(KeyEquivalent(Character(String(i+1))),modifiers:[]).buttonStyle(Tap())
+                }.disabled(i > dialogue.cap || task != nil || (dialogue.grade != nil && i != dialogue.grade)).keyboardShortcut(KeyEquivalent(Character(String(i+1))),modifiers:[]).buttonStyle(Tap())
             }
         }.frame(maxWidth:640).padding(.horizontal,12).padding(.vertical,16)
     }
     var conversation:some View {
         VStack(spacing:0) {
             HStack {
-                Button { typing = false; tutor = false } label:{
+                Button { typing = false; task?.cancel(); tutor = false } label:{
                     Label("Card",systemImage:"chevron.left").padding(.horizontal,12).frame(height:36).modifier(Panel(radius:10))
                 }.keyboardShortcut(.escape,modifiers:[]).buttonStyle(Tap())
                 Spacer()
+                Button { speak(messages.last ?? card.front) } label:{ Image(systemName:"speaker.wave.2") }.buttonStyle(Tap()).accessibilityLabel("Read aloud or stop")
                 Text(coach.rawValue).font(.pop(12)).foregroundStyle(ink.muted)
             }.overlay(Text("Tutor").font(.pop(15,"Bold"))).padding(.horizontal,14).padding(.vertical,10)
             ScrollViewReader { reader in
@@ -216,7 +271,7 @@ struct StudyTurn: View {
                             Spacer(minLength:0)
                             Text(card.front).font(.pop(18,"Medium")).textSelection(.enabled)
                             if messages.isEmpty {
-                                Text(coach == .local ? "Try your answer for a word check, or ask for a hint." : "Your card, answer and recent messages will be sent to \(coach.rawValue).")
+                                Text(coach == .local ? "Try your answer for a word check, or ask for a hint." : "Your card, answer, recent messages and up to three prior feedback summaries will be sent to \(coach.rawValue).")
                                     .font(.pop(13)).foregroundStyle(ink.muted)
                             }
                             ForEach(messages.indices,id:\.self) { i in
@@ -233,6 +288,13 @@ struct StudyTurn: View {
                 }.onChange(of:messages.count) { _ in withAnimation(mid) { reader.scrollTo("end",anchor:.bottom) } }
                 .onChange(of:failure) { _ in reader.scrollTo("end",anchor:.bottom) }
             }.frame(maxWidth:720)
+            if let rating = dialogue.grade {
+                VStack(spacing:10) {
+                    Text(dialogue.summary).multilineTextAlignment(.center)
+                    Button("Continue · "+grades[rating]) { grade(rating) }.buttonStyle(Press())
+                    Button("See the card") { tutor = false; revealed = true }
+                }.padding()
+            } else {
             VStack(spacing:10) {
                 HStack {
                     TextField("Your answer…",text:$draft,axis:.vertical).textFieldStyle(.plain).lineLimit(1...6).focused($typing).font(.pop(16))
@@ -249,26 +311,57 @@ struct StudyTurn: View {
                     Button("I don’t know") { ask("Hint") }.disabled(task != nil)
                     Button("Go deeper") { ask("Go deeper") }.disabled(task != nil)
                     Spacer()
-                    Button("See the card") { tutor = false; revealed = true }
+                    Button("See the card") { if !messages.isEmpty { dialogue.assisted = true }; tutor = false; revealed = true }.disabled(task != nil)
                 }.font(.pop(12,"Medium")).foregroundStyle(ink.link).buttonStyle(Tap())
             }.padding(.horizontal,14).padding(.bottom,16).frame(maxWidth:720)
+            }
         }
     }
     func ask(_ text:String) {
         guard task == nil, !text.isEmpty else { return }
+        if text == "Hint" || (revealed && messages.isEmpty) { dialogue.assisted = true }
         typing = false; failure = nil; messages.append(text)
         let model = UserDefaults.standard.string(forKey:"studio.model."+coach.account)?.clean ?? ""
         task = Task {
             defer { task = nil }
             do {
-                let reply = try await coach.respond(to:card,history:messages,model:model)
-                try Task.checkCancellation()
-                messages.append(reply)
+                if coach == .local {
+                    let reply = try await coach.respond(to:card,history:messages,model:model)
+                    try Task.checkCancellation()
+                    messages.append(reply)
+                } else {
+                    let result = try await coach.teach(card:card,dialogue:dialogue,attempt:text,prior:store.session,model:model)
+                    try Task.checkCancellation()
+                    try dialogue.accept(result,attempt:text)
+                    messages = dialogue.messages
+                    if let rating = dialogue.grade, autoRate, tutor { grade(rating) }
+                }
             } catch {
                 if !messages.isEmpty { messages.removeLast() }
                 if draft.isEmpty && text != "Hint" && text != "Go deeper" { draft = text }
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
+    }
+}
+
+struct StudyImages:View {
+    let images:[Data]?
+    @State var zoom = false
+    var body:some View {
+        if let images {
+            ForEach(images.indices,id:\.self) { i in
+                #if os(macOS)
+                if let native = NSImage(data:images[i]) { picture(Image(nsImage:native)) }
+                #else
+                if let native = UIImage(data:images[i]) { picture(Image(uiImage:native)) }
+                #endif
+            }
+        }
+    }
+    func picture(_ image:Image) -> some View {
+        Button { zoom.toggle() } label:{
+            image.resizable().scaledToFit().frame(maxHeight:zoom ? 1200 : 340)
+        }.buttonStyle(Tap()).accessibilityLabel("Resize diagram")
     }
 }

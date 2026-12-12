@@ -10,7 +10,7 @@ struct BackupFile: FileDocument {
     func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:data) }
 }
 enum SectionID:String {
-    case today = "Decks", decks = "Browse", progress = "Stats", settings = "Settings", profile = "Profile"
+    case today = "Decks", decks = "Browse", progress = "Stats", settings = "Settings", profile = "Profile", reading = "Reading", mistakes = "Mistakes", exam = "Exam", history = "History"
 }
 extension Set where Element == String {
     init(stored:String) { self = (try? JSONDecoder().decode(Set<String>.self,from:Data(stored.utf8))) ?? [] }
@@ -61,6 +61,21 @@ struct DeckRow:Identifiable {
         state = try await db.snapshot()
         updateDue()
     }
+    @Published var session = [StudyRecord]()
+    @Published var exam = false
+    func saveReading(_ reading:Reading) {
+        perform { try await self.db.keep(reading); try await self.refresh() }
+    }
+    func skip(_ card:Flash, suspend:Bool) {
+        perform { [self] in
+            var change = card
+            if suspend { change.suspended = true }
+            else { change.buriedUntil = StudyDay.start(StudyDay.key(Date())+1).timeIntervalSince1970 }
+            try await db.save(change)
+            queue.removeFirst()
+            shownAt = Date()
+        }
+    }
     var shownAt = Date()
     var lastUpdate:Flash?
     func adjustLoad(_ card:Flash,_ delta:Int) {
@@ -75,7 +90,7 @@ struct DeckRow:Identifiable {
     func updateDue() {
         let now = Date().timeIntervalSince1970
         var table = [String:DeckRow](), totals = [0,0,0,0,0]
-        let ready = state.cards.filter { $0.due <= now && !isHidden($0.deck) }
+        let ready = state.cards.filter { $0.due <= now && !isHidden($0.deck) && $0.suspended != true && ($0.buriedUntil ?? 0) <= now }.sorted { ($0.priority ?? 3) < ($1.priority ?? 3) }
         let learn = ready.filter { $0.phase == 1 || $0.phase == 3 }.sorted { $0.due < $1.due }
         let reviews = ready.filter { $0.phase == 2 }.sorted { $0.due < $1.due }.prefix(max(0,200-state.reviewedToday))
         let fresh = ready.filter { $0.phase == 0 }.prefix(max(0,min(20-state.newToday,200-state.reviewedToday-reviews.count)))
@@ -98,7 +113,7 @@ struct DeckRow:Identifiable {
         }
         for deck in extra { add(deck,[]) }
         for (deck,cards) in Dictionary(grouping:state.cards,by:\.deck) { add(deck,cards) }
-        for card in state.cards { totals[card.category] += 1 }
+        for card in state.cards where card.suspended != true { totals[card.category] += 1 }
         categories = totals
         rows = table.values.sorted { a,b in
             let x = a.id.components(separatedBy:"::"), y = b.id.components(separatedBy:"::")
@@ -119,19 +134,26 @@ struct DeckRow:Identifiable {
             catch { self.error = error.localizedDescription }
         }
     }
-    func start(_ cards:[Flash]) {
-        queue = cards
+    func start(_ cards:[Flash], practice:Bool = false) {
+        session = []
+        exam = practice
+        queue = cards.filter { $0.suspended != true }
         shownAt = Date()
         completed = 0
         last = nil
         active = !queue.isEmpty
     }
-    func rate(_ c:Flash,_ rating:Int) {
+    func rate(_ c:Flash,_ rating:Int, dialogue:Dialogue = Dialogue()) {
         guard queue.first?.id == c.id else { return }
         perform { [self] in
             let now = Date()
+            if exam {
+                session.append(StudyRecord(id:UUID().uuidString,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:false,summary:"",repair:"",first:nil))
+                queue.removeFirst(); completed += 1; return
+            }
             let next = FSRS.choices(c,now:now,retention:retention,loads:state.loads)[rating].card
-            let id = try await db.grade(c,rating,now:now,retention:retention,loads:state.loads,duration:now.timeIntervalSince(shownAt))
+            let id = try await db.grade(c,rating,now:now,retention:retention,loads:state.loads,duration:now.timeIntervalSince(shownAt),dialogue:dialogue)
+            session.append(StudyRecord(id:id,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first))
             adjustLoad(c,-1)
             adjustLoad(next,1)
             lastUpdate = next
@@ -148,6 +170,7 @@ struct DeckRow:Identifiable {
             queue.insert(c,at:0)
             shownAt = Date()
             completed -= 1
+            if !session.isEmpty { session.removeLast() }
             if let lastUpdate { adjustLoad(lastUpdate,-1) }
             adjustLoad(c,1)
             last = nil
@@ -254,6 +277,10 @@ struct Studio: View {
                                     activity
                                 case .settings: preferences
                                 case .profile: profile
+                                case .reading: ReadingDesk(store:store)
+                                case .mistakes: Mistakes(store:store,edit:{ editor = $0 })
+                                case .exam: ExamDesk(store:store)
+                                case .history: History(store:store)
                                 }
                             }.padding(.horizontal,compact ? 14 : 40).padding(.vertical,compact ? 16 : 31)
                                 .frame(maxWidth:1250).frame(maxWidth:.infinity).id(section.rawValue+(selected ?? ""))
@@ -327,7 +354,7 @@ struct Studio: View {
             Button("Import") { store.merge(batch) }
             Button("Cancel",role:.cancel) {}
         } message: { batch in
-            Text("\(batch.cards.count) text cards found. \(batch.skipped) unsupported or suspended. Existing cards stay unchanged. Classic due dates and learning states transfer when available. Media and templates stay in Classic.")
+            Text("\(batch.cards.count) cards found. \(batch.skipped) unsupported. \(batch.cards.filter { $0.suspended == true }.count) suspended, including missing media. Existing cards stay unchanged. Matching local images are included when available.")
         }
         .alert(store.error == nil ? "Socrates" : "Couldn’t finish",isPresented:Binding(get:{store.error != nil || store.notice != nil},set:{ _ in store.error = nil; store.notice = nil })) {
             Button("OK") {}
@@ -383,6 +410,7 @@ struct Studio: View {
                 Text("20 new cards and up to 200 reviews per day across your library.").font(.pop(12)).foregroundStyle(ink.muted)
                 Text("Learning steps 1m, 10m  ·  Relearning 10m  ·  Next day starts at 4 am").font(.pop(12)).foregroundStyle(ink.muted)
             }.tile()
+            toolsMenu
             ProviderSetup(store:store)
             imports
             VStack(alignment:.leading,spacing:16) {

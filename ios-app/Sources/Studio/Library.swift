@@ -19,6 +19,16 @@ struct Flash: Codable, Identifiable, Equatable {
     var memory:Memory?
     var tags:[String]?
     var lapses:Int?
+    var questionImages:[Data]?
+    var answerImages:[Data]?
+    var missingMedia:[String]?
+    var noteFields:[String:String]?
+    var source:String?
+    var extract:String?
+    var priority:Int?
+    var created:Double?
+    var suspended:Bool?
+    var buriedUntil:Double?
     var phase:Int { memory?.phase ?? (due == 0 ? 0 : days == 0 ? 1 : 2) }
     var category:Int { phase == 0 ? 0 : phase == 1 ? 1 : phase == 3 ? 2 : days < 21 ? 3 : 4 }
     func belongs(to name:String) -> Bool { deck == name || deck.hasPrefix(name+"::") }
@@ -27,6 +37,8 @@ struct Archive: Codable {
     var cards: [Flash]
     var reviews: [String:Double]
     var details:[String:ReviewDetail]?
+    var records:[StudyRecord]?
+    var readings:[Reading]?
 }
 struct ReviewDetail:Codable {
     var deck:String
@@ -35,6 +47,8 @@ struct ReviewDetail:Codable {
 }
 struct LibraryState {
     var cards = [Flash]()
+    var records = [StudyRecord]()
+    var readings = [Reading]()
     var today = 0
     var streak = 0
     var best = 0
@@ -50,14 +64,17 @@ struct ImportBatch {
     var cards = [Flash]()
     var reviews = [String:Double]()
     var details = [String:ReviewDetail]()
+    var records = [StudyRecord]()
+    var readings = [Reading]()
+    var native = false
     var skipped = 0
     var profile:String?
     var hidden:Set<String>?
     var collapsed:Set<String>?
     var decks:Set<String>?
-    static func parse(_ data: Data) throws -> Self {
+    static func parse(_ data: Data, media:URL? = nil) throws -> Self {
         if let archive = try? JSONDecoder().decode(Archive.self, from: data) {
-            return Self(cards: archive.cards, reviews: archive.reviews, details:archive.details ?? [:])
+            return Self(cards: archive.cards, reviews: archive.reviews, details:archive.details ?? [:],records:archive.records ?? [],readings:archive.readings ?? [],native:true)
         }
         var batch = Self()
         if let root = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
@@ -87,18 +104,71 @@ struct ImportBatch {
                     .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"")
                     .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&").clean
             }
+            let imagePattern = try NSRegularExpression(pattern:#"(?i)<img[^>]*?src\s*=\s*["']([^"']+)["']"#)
+            var allowance = 64 * 1024 * 1024
+            func images(_ html:String,missing:inout [String]) -> [Data] {
+                let matches = imagePattern.matches(in:html,range:NSRange(html.startIndex...,in:html))
+                var result = [Data]()
+                for match in matches {
+                    guard let range = Range(match.range(at:1),in:html) else { continue }
+                    let raw = String(html[range])
+                    let name = raw.removingPercentEncoding ?? raw
+                    var bytes:Data?
+                    if raw.hasPrefix("data:image/"), raw.count < 12000000,let comma = raw.firstIndex(of:",") {
+                        bytes = Data(base64Encoded:String(raw[raw.index(after:comma)...]))
+                    } else if let media,name.count <= 255,!name.contains("/"),!name.contains("\\"),!name.hasPrefix("."),
+                              ["jpg","jpeg","png","gif","webp","heic"].contains((name as NSString).pathExtension.lowercased()) {
+                        let file = media.appendingPathComponent(name)
+                        if let info = try? file.resourceValues(forKeys:[.isSymbolicLinkKey,.isRegularFileKey,.fileSizeKey]),
+                           info.isSymbolicLink != true,info.isRegularFile == true,(info.fileSize ?? Int.max) <= min(allowance,8_000_000) {
+                            bytes = try? Data(contentsOf:file)
+                        }
+                    }
+                    if let bytes, !bytes.isEmpty,bytes.count <= allowance {
+                        allowance -= bytes.count
+                        result.append(bytes)
+                    } else { missing.append(String(name.prefix(140))) }
+                }
+                if rawHasImage(html) && matches.isEmpty { missing.append("Unresolved image") }
+                return result
+            }
+            func rawHasImage(_ s:String) -> Bool { s.localizedCaseInsensitiveContains("<img") }
             for c in cards {
                 guard let n = byID[key(c,"nid")], let f = n["f"] as? [String],
-                      (c["queue"] as? Int ?? 0) >= 0 else { batch.skipped += 1; continue }
+                      (c["queue"] as? Int ?? 0) >= -3 else { batch.skipped += 1; continue }
                 let fields = (models[key(n,"mid")]?["fields"] as? [String] ?? ["Front","Back"]).map { $0.lowercased() }
-                guard let i = fields.firstIndex(of:"front"), let j = fields.firstIndex(where:{ ["back","answer"].contains($0) }),
-                      f.indices.contains(i), f.indices.contains(j), ![f[i],f[j]].contains(where:{$0.lowercased().contains("<img") || $0.contains("[sound:")}) else {
-                    batch.skipped += 1; continue
-                }
-                var q = plain(f[i]), a = plain(f[j])
-                if key(c,"ord") == "1" { swap(&q,&a) }
-                guard !q.isEmpty, !a.isEmpty else { batch.skipped += 1; continue }
+                var missing = [String](), q = "", a = "", frontImages = [Data](), backImages = [Data]()
+                if let i = fields.firstIndex(of:"front"), let j = fields.firstIndex(where:{ ["back","answer"].contains($0) }),
+                   f.indices.contains(i),f.indices.contains(j) {
+                    q = plain(f[i]); a = plain(f[j])
+                    frontImages = images(f[i],missing:&missing); backImages = images(f[j],missing:&missing)
+                    if f[i].contains("[sound:") || f[j].contains("[sound:") { missing.append("Audio") }
+                    if key(c,"ord") == "1" { swap(&q,&a); swap(&frontImages,&backImages) }
+                } else if let i = fields.firstIndex(of:"text"), f.indices.contains(i) {
+                    let ordinal = (c["ord"] as? Int ?? 0)
+                    guard (0...999).contains(ordinal) else { batch.skipped += 1; continue }
+                    let pattern = #"\{\{c"# + String(ordinal+1) + #"::(.*?)(?:::[^{}]*)?\}\}"#
+                    let text = plain(f[i])
+                    q = text.replacingOccurrences(of:pattern,with:"[…]",options:.regularExpression)
+                    guard q != text else { batch.skipped += 1; continue }
+                    let all = #"\{\{c[0-9]+::(.*?)(?:::[^{}]*)?\}\}"#
+                    q = q.replacingOccurrences(of:all,with:"$1",options:.regularExpression)
+                    a = text.replacingOccurrences(of:all,with:"$1",options:.regularExpression)
+                } else { batch.skipped += 1; continue }
+                if q.isEmpty && (!frontImages.isEmpty || !missing.isEmpty) { q = "Diagram" }
+                if a.isEmpty && (!backImages.isEmpty || !missing.isEmpty) { a = "Diagram" }
+                guard !q.isEmpty,!a.isEmpty else { batch.skipped += 1; continue }
                 var card = Flash(id:"classic-"+key(c,"id"), deck:names[key(c,"did")] ?? "Imported", front:q, back:a)
+                if !frontImages.isEmpty { card.questionImages = frontImages }
+                if !backImages.isEmpty { card.answerImages = backImages }
+                if !missing.isEmpty { card.missingMedia = missing }
+                if !missing.isEmpty || (c["queue"] as? Int ?? 0) < 0 { card.suspended = true }
+                var info = [String:String]()
+                for (field,value) in zip(fields,f) where !["front","back","answer","text"].contains(field) && !value.clean.isEmpty {
+                    info[field] = plain(value)
+                }
+                if !info.isEmpty { card.noteFields = info }
+                card.source = info["source"]
                 card.tags = n["tags"] as? [String]
                 card.lapses = c["lapses"] as? Int
                 let phase = c["type"] as? Int ?? 0
@@ -140,6 +210,8 @@ actor LibraryDB {
             guard sqlite3_open(location.path,&db) == SQLITE_OK else { throw StudyError("Cannot open your study library.") }
             sqlite3_busy_timeout(db, 3000)
             try run("PRAGMA journal_mode=WAL")
+            try run("CREATE TABLE IF NOT EXISTS journal(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
+            try run("CREATE TABLE IF NOT EXISTS reading(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
             try run("CREATE TABLE IF NOT EXISTS cards(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
             try run("CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, time REAL NOT NULL)")
             try run("CREATE TABLE IF NOT EXISTS details(id TEXT PRIMARY KEY, deck TEXT NOT NULL, phase INTEGER NOT NULL, seconds REAL NOT NULL)")
@@ -181,14 +253,24 @@ actor LibraryDB {
         let body = String(decoding:try JSONEncoder().encode(c),as:UTF8.self)
         try run("INSERT OR \(merge ? "IGNORE" : "REPLACE") INTO cards VALUES(?,?)",[c.id,body])
     }
+    private func encode<T:Encodable>(_ value:T) throws -> String {
+        String(decoding:try JSONEncoder().encode(value),as:UTF8.self)
+    }
+    func keep(_ reading:Reading) throws {
+        try open()
+        try run("INSERT OR REPLACE INTO reading VALUES(?,?)",[reading.id,try encode(reading)])
+    }
+    func removeReading(_ id:String) throws { try open(); try run("DELETE FROM reading WHERE id=?",[id]) }
     func save(_ card: Flash) throws { try open(); try put(card) }
     func delete(_ id: String) throws { try open(); try run("DELETE FROM cards WHERE id=?",[id]) }
-    func grade(_ card: Flash, _ rating:Int, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:], duration:Double = 0) throws -> String {
-        guard (0...3).contains(rating) else { throw StudyError("Invalid grade.") }
+    func grade(_ card: Flash, _ rating:Int, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:], duration:Double = 0, dialogue:Dialogue = Dialogue()) throws -> String {
+        guard (0...3).contains(rating), rating <= dialogue.cap, dialogue.grade == nil || dialogue.grade == rating else { throw StudyError("Invalid grade.") }
         let updated = FSRS.choices(card,now:now,retention:retention,loads:loads)[rating].card
         let event = UUID().uuidString
         try transaction {
             try put(updated)
+            let record = StudyRecord(id:event,cardID:card.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first)
+            try run("INSERT INTO journal VALUES(?,?)",[event,try encode(record)])
             try run("INSERT INTO details VALUES(?,?,?,?)",[event,card.deck,String(card.phase),String(min(60,max(0,duration)))])
             try run("INSERT INTO reviews VALUES(?,?)",[event,String(now.timeIntervalSince1970)])
         }
@@ -198,6 +280,7 @@ actor LibraryDB {
         try transaction {
             try run("DELETE FROM reviews WHERE id=?",[event])
             guard sqlite3_changes(db) == 1 else { throw StudyError("Review already undone.") }
+            try run("DELETE FROM journal WHERE id=?",[event])
             try run("DELETE FROM details WHERE id=?",[event])
             try put(card)
         }
@@ -206,6 +289,8 @@ actor LibraryDB {
         try open()
         var state = LibraryState()
         let decoder = JSONDecoder()
+        state.readings = try run("SELECT body FROM reading").map { try decoder.decode(Reading.self,from:Data($0[0].utf8)) }
+        state.records = try run("SELECT body FROM journal").map { try decoder.decode(StudyRecord.self,from:Data($0[0].utf8)) }.sorted { $0.date > $1.date }
         state.cards = try run("SELECT body FROM cards ORDER BY rowid").map { try decoder.decode(Flash.self,from:Data($0[0].utf8)) }
         for card in state.cards where card.phase == 2 {
             state.loads[StudyDay.key(Date(timeIntervalSince1970:card.due)),default:0] += 1
@@ -250,20 +335,33 @@ actor LibraryDB {
             details[row[0]] = ReviewDetail(deck:row[1],phase:Int(row[2]) ?? 0,seconds:Double(row[3]) ?? 0)
         }
         let reviews = Dictionary(uniqueKeysWithValues:history.map { ($0[0],Double($0[1]) ?? 0) })
-        return try JSONEncoder().encode(Archive(cards:state.cards,reviews:reviews,details:details))
+        return try JSONEncoder().encode(Archive(cards:state.cards,reviews:reviews,details:details,records:state.records,readings:state.readings))
     }
     func load(_ url:URL) throws -> ImportBatch {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        return try ImportBatch.parse(Data(contentsOf:url))
+        var media:URL?
+        #if os(macOS)
+        let backup = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Socrates Study Data/backup-latest.json")
+        if url.standardizedFileURL == backup.standardizedFileURL {
+            media = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Anki2/User 1/collection.media")
+        }
+        #endif
+        return try ImportBatch.parse(Data(contentsOf:url),media:media)
     }
     func merge(_ batch:ImportBatch) throws -> Int {
         var added = 0
         try transaction {
             var known = Set(try snapshot().cards.map { [$0.deck,$0.front,$0.back] })
-            for card in batch.cards where known.insert([card.deck,card.front,card.back]).inserted {
+            for card in batch.cards where card.id.hasPrefix("classic-") || batch.native || known.insert([card.deck,card.front,card.back]).inserted {
                 try put(card,merge:true)
                 added += Int(sqlite3_changes(db))
+            }
+            for item in batch.readings where item.cursor >= 0 && item.cursor <= item.passages.count && (1...5).contains(item.priority) {
+                try run("INSERT OR IGNORE INTO reading VALUES(?,?)",[item.id,try encode(item)])
+            }
+            for record in batch.records where (0...3).contains(record.rating) && batch.reviews[record.id] != nil {
+                try run("INSERT OR IGNORE INTO journal VALUES(?,?)",[record.id,try encode(record)])
             }
             for (id,time) in batch.reviews where time.isFinite && time > 0 && time < 253402300799 {
                 try run("INSERT OR IGNORE INTO reviews VALUES(?,?)",[id,String(time)])
