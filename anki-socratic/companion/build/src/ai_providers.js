@@ -3,6 +3,7 @@
 // on first use in Settings or in the flashcard Tutor, and embeds Socratic Bridge downloads.
 
 import { bridgeFetch, pairBridge, forgetBridge, getBridgeToken } from "./bridge_auth.js";
+import { isNativeApp, directModels, directHealth, askDirect } from "./native_app.js";
 
 export const PROVIDERS = [
   { id: "claude", label: "Claude", effortLabel: "Thinking effort", cliHint: "Claude Code CLI (claude) or Antigravity (agy)" },
@@ -67,6 +68,8 @@ export function isAISetup(settings) {
 }
 
 export function getProviderModels(provider, settings) {
+  // The iPad app calls each provider's API directly, so it lists API models.
+  if (isNativeApp()) return directModels(MODELS_BY_PROVIDER[provider] ? provider : "claude", settings);
   const base = MODELS_BY_PROVIDER[provider] || MODELS_BY_PROVIDER.claude;
   const custom = ((settings && settings.customModels) || []).filter((m) => m.provider === provider);
   return base.concat(custom);
@@ -189,6 +192,8 @@ function fetchWithTimeout(url, init, timeoutMs, externalSignal, authOpts) {
 }
 
 export async function checkBridgeHealth(bridgeUrl, opts) {
+  // The iPad app has no bridge: "ready" means an API key is saved for that provider.
+  if (isNativeApp()) return directHealth();
   const base = (bridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
   const suffix = opts && opts.refresh ? "?refresh=1" : "";
   // Background checks don't re-prompt for a pairing code once the user has cancelled one.
@@ -305,6 +310,13 @@ export function installAIProviders() {
       return origAsk.call(app, prompt, tier, Object.assign({ model: sel.model.id, effort: sel.effort }, opts));
     }
 
+    if (isNativeApp()) {
+      return askDirect(sel, prompt, { signal: opts.signal }).then((res) => {
+        app.lastModel = (res && res.modelApplied) || sel.model.label;
+        return extractJsonReply(res && res.text);
+      });
+    }
+
     const bridgeUrl = s.aiBridgeUrl || defaultBridgeUrl();
     return askViaBridge(bridgeUrl, sel, prompt, { signal: opts.signal }).then(
       (res) => {
@@ -346,6 +358,7 @@ globalThis.OSRAI = {
   askViaBridge,
   pairBridge,
   forgetBridge,
+  isNativeApp,
   isBridgePaired: (url) => !!getBridgeToken(url || defaultBridgeUrl()),
   install: installAIProviders,
 };

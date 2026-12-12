@@ -1,12 +1,16 @@
 // Socrates for iPad and iPhone: a native app around the Socratic Review page.
 //
-// It shows the page your companion bridge serves (by default the Tailscale cloud VM),
-// full screen, with what a bare web view would drop: alert / confirm / prompt (used by
+// It shows the Socratic Review page, full screen. By default the page is built into the
+// app and needs no server: the tutor calls Claude, Gemini or ChatGPT with your own API key
+// (kept in the Keychain) and sync signs in to AnkiMCP from the device (NativeBridge.swift).
+// With Settings > Socrates > Use a server on, it shows the page your companion bridge
+// serves instead (by default the Tailscale cloud VM). Either way it adds what a bare web
+// view would drop: alert / confirm / prompt (used by
 // pairing), file pickers (Import file), downloads (backups and exports, through the
 // share sheet so they can go to Files), microphone permission for voice answers, and
 // outside links opening in Safari.
 //
-// If the server can't be reached (Tailscale off, no signal) it shows the last copy of
+// Server mode: if the server can't be reached (Tailscale off, no signal) it shows the last copy of
 // the page it loaded, so studying keeps working offline; the page saves your cards on
 // the device and syncs when it is back online.
 //
@@ -18,7 +22,7 @@
 // app schedules local notifications from them (a study reminder at your chosen time,
 // a streak nudge in the evening) and shows the due count on the app icon.
 //
-// Change the server, reminder time and badge in the Settings app > Socrates.
+// Change the mode, server, reminder time and badge in the Settings app > Socrates.
 
 import UIKit
 import UserNotifications
@@ -35,12 +39,15 @@ func serverURL() -> URL {
     return URL(string: defaultServer)!
 }
 
+/// Settings > Socrates > Use a server: open the page from the server (the old way).
+func useServer() -> Bool { UserDefaults.standard.bool(forKey: "UseServer") }
+
 let dataDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ app: UIApplication, didFinishLaunchingWithOptions opts: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        UserDefaults.standard.register(defaults: ["ServerURL": "", "Reminders": true, "ReminderHour": 17, "Badge": true])
+        UserDefaults.standard.register(defaults: ["ServerURL": "", "UseServer": false, "Reminders": true, "ReminderHour": 17, "Badge": true])
         UNUserNotificationCenter.current().delegate = Reminders.shared
         return true
     }
@@ -75,6 +82,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var triedCache = false
     private var offline = false
     private var downloadURLs: [ObjectIdentifier: URL] = [:]
+    private let bridge = NativeBridge()
+    private let migration = LegacyDataMigration()
+    private var builtIn = false
+    private var migrating = false
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .default }
     override var prefersHomeIndicatorAutoHidden: Bool { false }
@@ -95,6 +106,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
         }
         config.userContentController.add(self, name: "socrates")
+        config.setURLSchemeHandler(PageSchemeHandler(), forURLScheme: pageScheme)
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "socratesNative")
+        config.userContentController.addScriptMessageHandler(migration, contentWorld: .page, name: "socratesMigrate")
+        bridge.controller = self
 
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -122,11 +137,43 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func load() {
         triedCache = false
         offline = false
+        builtIn = !useServer()
+        if builtIn {
+            loadedServer = pageURL
+            if LegacyDataMigration.needed {
+                // First launch of the built-in page: bring over what was saved under the server.
+                migrating = true
+                migration.start(in: webView, from: serverURL()) { [weak self] ok, note in
+                    guard let self = self else { return }
+                    self.migrating = false
+                    if ok { self.webView.load(URLRequest(url: pageURL)); return }
+                    self.migrationFailed(note)
+                }
+            } else {
+                webView.load(URLRequest(url: pageURL))
+            }
+            return
+        }
         loadedServer = serverURL()
         var req = URLRequest(url: loadedServer!)
         req.cachePolicy = .reloadRevalidatingCacheData
         req.timeoutInterval = 20
         webView.load(req)
+    }
+
+    /// Copying the saved data over didn't work: try again, or open without it. Opening
+    /// without it is a choice, since the built-in page then starts a collection of its own.
+    func migrationFailed(_ note: String) {
+        showMessage("Moving your cards", detail: "Your cards are safe on the server's copy.")
+        let a = UIAlertController(title: "Couldn't move your cards into the app",
+                                  message: "\(note)\n\nThey're still saved in the server version. Try again, or turn on Settings › Socrates › Use a server to use that version.",
+                                  preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Try Again", style: .default) { _ in self.load() })
+        a.addAction(UIAlertAction(title: "Open Without Them", style: .destructive) { _ in
+            LegacyDataMigration.skip()
+            self.load()
+        })
+        if presentedViewController == nil { present(a, animated: true) }
     }
 
     /// Where the last good copy of the page is kept for offline use.
@@ -162,7 +209,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     /// Back from the background: if the server was out of reach, try it again.
     func retryIfOffline() {
-        guard offline || webView.url == nil || webView.url?.scheme == "about" else { return }
+        guard !builtIn, offline || webView.url == nil || webView.url?.scheme == "about" else { return }
         // Only reload once the server answers, so studying offline isn't interrupted.
         var req = URLRequest(url: serverURL())
         req.httpMethod = "HEAD"
@@ -175,7 +222,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     @objc func settingsChanged() {
         DispatchQueue.main.async {
-            if self.loadedServer != serverURL() { self.load() }
+            if self.builtIn == useServer() || (!self.builtIn && self.loadedServer != serverURL()) { self.load() }
         }
     }
 
@@ -210,14 +257,17 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         [UIKeyCommand(title: "Reload", action: #selector(reloadPage), input: "r", modifierFlags: .command),
          UIKeyCommand(title: "Save Study Data", action: #selector(saveNowKey), input: "s", modifierFlags: [.command, .shift])]
     }
-    @objc func reloadPage() { if webView.url?.host == loadedServer?.host { webView.reload() } else { load() } }
+    @objc func reloadPage() {
+        let onPage = builtIn ? (webView.url?.scheme == pageScheme) : (webView.url?.host == loadedServer?.host)
+        if onPage { webView.reload() } else { load() }
+    }
     @objc func saveNowKey() { saveStudyData() }
 
     // MARK: Study data from StudyRecorder.js (plain relative paths inside Documents only)
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "socrates", message.frameInfo.isMainFrame,
-              message.frameInfo.securityOrigin.host == loadedServer?.host,
+              isAppOrigin(message.frameInfo.securityOrigin),
               let body = message.body as? [String: Any] else { return }
         if body["op"] as? String == "status", let st = body["status"] as? [String: Any] {
             Reminders.shared.update(with: st)
@@ -247,7 +297,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func isAppURL(_ url: URL) -> Bool {
         if ["about", "blob", "data"].contains(url.scheme ?? "") { return true }
+        if builtIn { return url.scheme == pageScheme || (migrating && url.host == serverURL().host) }
         return url.host == loadedServer?.host
+    }
+
+    func isAppOrigin(_ o: WKSecurityOrigin) -> Bool {
+        builtIn ? o.protocol == pageScheme : o.host == loadedServer?.host
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -289,12 +344,21 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, didFailProvisionalNavigation nav: WKNavigation!, withError error: Error) {
         let e = error as NSError
         if e.code == NSURLErrorCancelled || e.code == 102 { return }  // 102: interrupted by a download
+        if migrating { return migration.abandon("export page failed: \(e.localizedDescription)") }
+        if builtIn {
+            showMessage("Couldn't open Socrates", detail: e.localizedDescription)
+            return
+        }
         if loadFromCache() { return }
         showMessage("Can't reach your Socratic Review server",
                     detail: "Check that Tailscale is connected on this device, then try again. (\(e.localizedDescription))")
     }
 
     func webView(_ webView: WKWebView, didFinish nav: WKNavigation!) {
+        if builtIn {
+            if webView.url?.scheme == pageScheme, webView.url?.path != "/__migrate.html" { Reminders.shared.askPermissionOnce() }
+            return
+        }
         guard let u = loadedServer, webView.url?.host == u.host else { return }
         if !triedCache { saveOfflineCopy(from: u) }
         triedCache = false
@@ -302,6 +366,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if builtIn { return load() }
         if webView.url?.host == loadedServer?.host { webView.reload() } else { load() }
     }
 
@@ -382,6 +447,6 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(origin.host == loadedServer?.host ? .grant : .prompt)
+        decisionHandler(isAppOrigin(origin) ? .grant : .prompt)
     }
 }

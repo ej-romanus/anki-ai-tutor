@@ -3,13 +3,27 @@
 A native iOS / iPadOS app (Swift + WKWebView) around the Socratic Review page, the
 iPad counterpart of `mac-app/`.
 
-- Opens the page your bridge serves, by default the Tailscale cloud VM
-  `https://socratic-bridge.tail536ea7.ts.net/` (Tailscale must be connected on the
-  iPad). Change it in **Settings > Socrates > Server address**, or on the
-  "Can't reach" screen.
-- **Offline:** after each good load it keeps a copy of the page. With no connection it
-  opens that copy (same saved cards and settings), and reloads from the server the next
-  time you come back to the app and the server answers.
+- **Runs on its own, no server or Tailscale needed.** The Socratic Review page is built
+  into the app. Everything you study is saved on the device.
+  - **AI tutor:** paste your own API key for Claude, Gemini and/or ChatGPT in the app's
+    Settings > AI > API keys & providers. Keys are kept in the iPad's Keychain and only
+    ever sent to that provider; the app calls the provider's API directly. API use is
+    billed by the provider (Gemini has a free tier). When a key is saved the app also
+    fetches that provider's model list.
+  - **Sync:** Settings > Anki sync > AnkiMCP > **Connect AnkiMCP** signs in to ankimcp.ai on
+    the device; sync then calls the AnkiMCP tunnel directly, with the same call budget as
+    before (every call counts against your AnkiMCP plan). Anki must be open on your
+    computer with the AnkiMCP add-on connected. A .colpkg file works with no network.
+  - **First launch after updating:** the cards, settings, and images the app saved while it
+    opened the page from the server are copied into the built-in page once (the server
+    copy is left as it was).
+- **Server mode (the old way):** turn on Settings > Socrates > **Use a server** to open the
+  page your bridge serves instead, by default the Tailscale cloud VM
+  `https://socratic-bridge.tail536ea7.ts.net/` (Tailscale must be connected). Change the
+  address in Settings > Socrates > Server address. Each mode keeps its own saved cards.
+- **Offline (server mode):** after each good load it keeps a copy of the page. With no
+  connection it opens that copy (same saved cards and settings), and reloads from the
+  server the next time you come back to the app and the server answers.
 - **Reminders:** a notification at your reminder time when cards are due, with how many
   reviews are left to your daily goal; a streak nudge in the evening if you haven't
   studied; the due count on the app icon. Settings > Socrates > Reminders.
@@ -26,7 +40,8 @@ data instead, make a backup in the Safari version (Settings > Backup) and restor
 ## Getting the .ipa
 
 The **iOS app** GitHub Actions workflow (`.github/workflows/ios-app.yml`) builds
-`Socrates.ipa` on every change to `ios-app/` (or run it by hand from the Actions tab).
+`Socrates.ipa` on every change to `ios-app/` or the page's source in `anki-socratic/`
+(or run it by hand from the Actions tab). It builds the page first with `build-page.sh`.
 
 - **Easiest download:** the repo's **ios-latest** release (Releases > "Socrates for iPad
   (latest build)" > `Socrates.ipa`), refreshed on every change merged to main.
@@ -53,6 +68,7 @@ in AltStore. AltStore re-signs it in the background while the Mac is on the same
 ### Option C: Xcode (build from source, no .ipa needed)
 ```bash
 brew install xcodegen
+ios-app/build-page.sh          # builds the built-in page into Resources/web/ (needs Node)
 cd ios-app && xcodegen && open Socrates.xcodeproj
 ```
 Select the Socrates target > Signing & Capabilities > Team: your Personal Team (Apple

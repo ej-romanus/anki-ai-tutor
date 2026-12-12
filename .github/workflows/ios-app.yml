@@ -7,7 +7,8 @@
 name: iOS app
 on:
   push:
-    paths: ["ios-app/**", "mac-app/StudyRecorder.js", ".github/workflows/ios-app.yml"]
+    paths: ["ios-app/**", "mac-app/StudyRecorder.js", ".github/workflows/ios-app.yml",
+            "anki-socratic/claude-app/**", "anki-socratic/companion/**", "anki-socratic/tools/**"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,6 +18,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the built-in page
+        run: ios-app/build-page.sh
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
@@ -54,6 +60,7 @@ jobs:
           lipo -info "$APP/Socrates"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :MinimumOSVersion" -c "Print :CFBundleShortVersionString" -c "Print :CFBundleExecutable" "$APP/Info.plist"
           ls "$APP"
+          test -s "$APP/web/index.html"
           (cd stage && zip -qr -X ../Socrates.ipa Payload)
           unzip -l Socrates.ipa | head -8
           ls -la Socrates.ipa

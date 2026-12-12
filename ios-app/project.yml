@@ -24,6 +24,11 @@ targets:
         buildPhase: resources
       - path: Resources/Reminders.js
         buildPhase: resources
+      # The Socratic Review page, built by the workflow from anki-socratic/ (see README).
+      - path: Resources/web
+        type: folder
+        buildPhase: resources
+        optional: true
     info:
       path: Info.plist
       properties:
