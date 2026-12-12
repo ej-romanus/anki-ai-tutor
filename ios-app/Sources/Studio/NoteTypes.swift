@@ -137,8 +137,11 @@ extension Practice {
             let due = StudyDay.key(Date(timeIntervalSince1970:c.due))
             return c.phase == 2 && c.suspended != true && (advance ? due > today : due <= today)
         }
-        let sorted = eligible.map { ($0,FSRS.prediction($0,on:today)) }.sorted { a,b in
-            a.1 == b.1 ? a.0.due < b.0.due : (advance ? a.1 < b.1 : a.1 > b.1)
+        var sorted:[(Flash,Double)] = eligible.map { ($0,FSRS.prediction($0,on:today)) }
+        sorted.sort { a,b in
+            if a.1 == b.1 { return a.0.due < b.0.due }
+            if advance { return a.1 < b.1 }
+            return a.1 > b.1
         }
         return sorted.prefix(max(0,count)).compactMap { pair in
             var c = pair.0
