@@ -4,5 +4,10 @@ cd "$(dirname "$0")/.."
 export CLANG_MODULE_CACHE_PATH="${TMPDIR:-/tmp}/socrates-clang"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-swiftc -O ios-app/Sources/Studio/Library.swift ios-app/Sources/Studio/Tutor.swift Tests/LibraryCheck.swift -o "$out/check"
+core=${CLASSIC_CORE:-anki-socratic/claude-app/js/core.js}
+if [ -f "$core" ]; then
+    export CLASSIC_REFERENCE="$out/reference.json"
+    node Tests/classic.cjs "$core" > "$CLASSIC_REFERENCE"
+fi
+swiftc -O ios-app/Sources/Studio/Library.swift ios-app/Sources/Studio/Scheduler.swift ios-app/Sources/Studio/Tutor.swift Tests/LibraryCheck.swift -o "$out/check"
 "$out/check" "$@"

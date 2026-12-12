@@ -92,37 +92,37 @@ struct ModelField:View {
     var body:some View { TextField("Model ID from provider",text:$model).textFieldStyle(.roundedBorder) }
 }
 
+
 struct ReviewRoom:View {
     @ObservedObject var store:StudyStore
     @Environment(\.accessibilityReduceMotion) var reduced
+    @Environment(\.colorScheme) var mode
+    @State private var tutor = false
     var body:some View {
-        VStack(spacing:14) {
-            HStack {
-                Button { store.active = false } label:{ Label("Finish",systemImage:"xmark") }
-                Spacer()
-                Text("\(store.completed) / \(store.completed+store.queue.count)").monospacedDigit()
-                Spacer()
-                Button { store.undo() } label:{ Label("Undo",systemImage:"arrow.uturn.backward") }.disabled(store.last == nil)
-            }.padding(.horizontal,18).padding(.top)
-            ProgressView(value:Double(store.completed),total:Double(max(1,store.completed+store.queue.count))).padding(.horizontal,18)
+        VStack(spacing:0) {
             if let card = store.queue.first {
-                StudyTurn(card:card,store:store).id(card.id).transition(.opacity)
+                StudyTurn(card:card,store:store,tutor:$tutor).id(card.id)
+                    .transition(.opacity.combined(with:.offset(x:reduced ? 0 : 18)))
             } else {
                 Spacer()
-                Image(systemName:"checkmark.seal.fill").font(.system(size:80)).foregroundStyle(lagoon)
-                Text("Session complete").font(.largeTitle.bold())
-                Text("\(store.completed) reviews saved").foregroundStyle(.secondary)
-                Button("Back to Today") { store.active = false }.buttonStyle(Press())
+                Image(systemName:"checkmark.circle").font(.system(size:45)).foregroundStyle(iris)
+                Text("Congratulations!").font(.pop(24,"Bold")).padding(.vertical,14)
+                Text("\(store.completed) reviews saved").foregroundStyle(Ink(mode).muted)
+                HStack {
+                    Button("Undo") { store.undo() }.disabled(store.last == nil)
+                    Button("Decks") { store.active = false }.buttonStyle(Press())
+                }.padding()
                 Spacer()
             }
         }.disabled(store.busy)
-        .animation(reduced ? nil : .easeInOut(duration:0.22),value:store.queue.first?.id)
+        .animation(reduced ? nil : .easeOut(duration:0.26),value:store.queue.first?.id)
     }
 }
 
 struct StudyTurn: View {
     let card:Flash
     @ObservedObject var store:StudyStore
+    @Binding var tutor:Bool
     @AppStorage("studio.coach") private var coach = Coach.local
     @State private var revealed = false
     @State private var draft = ""
@@ -131,69 +131,124 @@ struct StudyTurn: View {
     @State private var failure:String?
     @FocusState private var typing:Bool
     @Environment(\.accessibilityReduceMotion) var reduced
+    @Environment(\.colorScheme) var mode
+    private var ink:Ink { Ink(mode) }
     private let grades = ["Again","Hard","Good","Easy"]
+    private var colors:[Color] { [Color(rgb:0xd96868),Color(rgb:0xd69946),Color(rgb:0x54b477),ink.link] }
+    private var mid:Animation? { reduced ? nil : .easeOut(duration:0.24) }
     var body:some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                VStack(alignment:.leading,spacing:18) {
-                    VStack(alignment:.leading,spacing:20) {
-                        Text(card.deck).font(.headline).foregroundStyle(.secondary)
-                        Text(card.front).font(.system(.title2,design:.rounded).bold()).textSelection(.enabled)
-                        if revealed {
-                            Divider()
-                            Text(card.back).font(.title3).textSelection(.enabled).id("answer")
-                        }
-                    }.tile()
-                    HStack {
-                        Label(coach == .local ? "Offline coach" : coach.rawValue + " tutor",systemImage:"sparkles").font(.headline)
-                        Spacer()
-                        if task != nil { ProgressView().controlSize(.small); Button("Stop") { task?.cancel() } }
-                    }
-                    if messages.isEmpty { Text(coach == .local ? "Type your recall for a word check, or ask for initials." : "Explain your reasoning or ask a follow-up. This card and conversation will be sent to \(coach.rawValue).").foregroundStyle(.secondary) }
-                    ForEach(messages.indices,id:\.self) { i in
-                        let mine = i.isMultiple(of:2)
-                        Text(messages[i]).textSelection(.enabled).padding(14).background((mine ? iris : lagoon).opacity(0.13),in:RoundedRectangle(cornerRadius:18))
-                            .frame(maxWidth:.infinity,alignment:mine ? .trailing : .leading)
-                    }
-                    if let failure { Text(failure).foregroundStyle(.red) }
-                    Color.clear.frame(height:1).id("end")
-                }.padding(.horizontal,18).padding(.top,6)
-            }
-            .onChange(of:messages.count) { _ in withAnimation(reduced ? nil : .easeOut) { reader.scrollTo("end",anchor:.bottom) } }
-            .onChange(of:revealed) { _ in withAnimation(reduced ? nil : .easeOut) { reader.scrollTo("answer",anchor:.center) } }
-        }
-        VStack(spacing:12) {
-            HStack {
-                Button { ask("Hint") } label: { Label("Hint",systemImage:"lightbulb") }
-                Button { ask("Go deeper") } label: { Label("Go deeper",systemImage:"arrow.down.right") }
-                Spacer()
-                if typing { Button("Done") { typing = false } }
-            }.disabled(task != nil)
-            HStack {
-                TextField("Your answer or question",text:$draft,axis:.vertical).textFieldStyle(.plain).lineLimit(1...4).focused($typing)
-                Button { let text = draft.clean; draft = ""; ask(text) } label: {
-                    Image(systemName:"arrow.up.circle.fill").font(.title).frame(width:44,height:44)
-                }.buttonStyle(.plain).disabled(draft.clean.isEmpty || task != nil).accessibilityLabel("Send to tutor")
-            }.padding(.horizontal,12).background(.quaternary,in:RoundedRectangle(cornerRadius:20))
-            if revealed {
-                HStack(spacing:6) {
-                    ForEach(0..<4,id:\.self) { i in
-                        Button { store.rate(card,i) } label: {
-                            VStack(spacing:5) {
-                                Text(grades[i]).font(.headline).minimumScaleFactor(0.7).lineLimit(1)
-                                Text(card.label(i)).font(.caption)
-                            }.padding(.vertical,10).frame(maxWidth:.infinity).foregroundStyle(.white)
-                                .background([Color(red:0.72,green:0.19,blue:0.28),Color(red:0.63,green:0.35,blue:0.04),lagoon,iris][i].gradient,in:RoundedRectangle(cornerRadius:16))
-                        }.buttonStyle(.plain)
-                    }
-                }
-            } else {
-                Button { typing = false; withAnimation(reduced ? nil : .easeInOut) { revealed = true } } label: {
-                    Text("Reveal answer").frame(maxWidth:.infinity)
-                }.buttonStyle(Press())
-            }
-        }.padding(14).crystal().padding(.horizontal,12).padding(.bottom,10)
+        Group {
+            if tutor { conversation.transition(.opacity) }
+            else { reviewer.transition(.opacity) }
+        }.animation(mid,value:tutor)
         .onDisappear { task?.cancel() }
+    }
+    var reviewer:some View {
+        VStack(spacing:0) {
+            HStack(spacing:8) {
+                Button { store.active = false } label:{ Image(systemName:"chevron.left").frame(width:32,height:38) }
+                    .accessibilityLabel("Back to decks").keyboardShortcut(.escape,modifiers:[])
+                Text(card.deck.components(separatedBy:"::").last ?? card.deck).lineLimit(1).font(.pop(14,"Medium"))
+                Spacer(minLength:0)
+                ForEach([0,1,2],id:\.self) { i in
+                    let count = store.queue.filter { ($0.phase == 3 ? 1 : $0.phase) == i }.count
+                    Text("\(count)").font(.pop(13,"Bold")).foregroundStyle([ink.link,colors[0],colors[2]][i])
+                }
+                Button { store.undo() } label:{ Image(systemName:"arrow.uturn.backward").frame(width:33,height:38) }
+                    .disabled(store.last == nil).keyboardShortcut("z").accessibilityLabel("Undo")
+                Button { tutor = true } label:{ Image(systemName:"bubble.left.and.bubble.right").frame(width:36,height:38) }
+                    .accessibilityLabel("Tutor").help("Tutor (T)").keyboardShortcut("t",modifiers:[])
+            }.buttonStyle(Tap()).padding(.horizontal,14).padding(.vertical,9)
+            ProgressView(value:Double(store.completed),total:Double(max(1,store.completed+store.queue.count))).tint(iris)
+            ScrollView {
+                VStack(spacing:28) {
+                    Text(card.front).font(.pop(21,"Medium")).textSelection(.enabled)
+                    if revealed {
+                        Divider()
+                        Text(card.back).font(.pop(19)).textSelection(.enabled).transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8)))
+                    }
+                }.multilineTextAlignment(.center).frame(maxWidth:800).padding(30).frame(maxWidth:.infinity).padding(.top,38)
+            }
+            if revealed { answerButtons.transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8))) }
+            else {
+                Button { withAnimation(mid) { revealed = true } } label:{
+                    HStack(spacing:12) {
+                        Text("Show answer").font(.pop(14,"Medium"))
+                        #if os(macOS)
+                        Text("Space").font(.pop(11,"Medium")).foregroundStyle(ink.muted)
+                        #endif
+                    }.padding(.horizontal,26).frame(height:46).overlay(RoundedRectangle(cornerRadius:12).stroke(ink.line))
+                }.buttonStyle(Tap()).keyboardShortcut(.space,modifiers:[]).padding(.bottom,30).padding(.top,22)
+            }
+        }
+    }
+    var answerButtons:some View {
+        let choices = FSRS.choices(card,retention:store.retention,loads:store.state.loads)
+        return HStack(spacing:8) {
+            ForEach(0..<4,id:\.self) { i in
+                Button { store.rate(card,i) } label:{
+                    VStack(spacing:3) {
+                        Text(grades[i]).font(.pop(14,"Medium")).foregroundStyle(colors[i])
+                        Text(choices[i].label).font(.pop(12)).foregroundStyle(ink.muted)
+                    }.frame(maxWidth:.infinity,minHeight:58).background(colors[i].opacity(0.07),in:RoundedRectangle(cornerRadius:12))
+                        .overlay(RoundedRectangle(cornerRadius:12).stroke(colors[i].opacity(0.35)))
+                }.keyboardShortcut(KeyEquivalent(Character(String(i+1))),modifiers:[]).buttonStyle(Tap())
+            }
+        }.frame(maxWidth:640).padding(.horizontal,12).padding(.vertical,16)
+    }
+    var conversation:some View {
+        VStack(spacing:0) {
+            HStack {
+                Button { typing = false; tutor = false } label:{
+                    Label("Card",systemImage:"chevron.left").padding(.horizontal,12).frame(height:36).modifier(Panel(radius:10))
+                }.keyboardShortcut(.escape,modifiers:[]).buttonStyle(Tap())
+                Spacer()
+                Text(coach.rawValue).font(.pop(12)).foregroundStyle(ink.muted)
+            }.overlay(Text("Tutor").font(.pop(15,"Bold"))).padding(.horizontal,14).padding(.vertical,10)
+            ScrollViewReader { reader in
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:22) {
+                            Spacer(minLength:0)
+                            Text(card.front).font(.pop(18,"Medium")).textSelection(.enabled)
+                            if messages.isEmpty {
+                                Text(coach == .local ? "Try your answer for a word check, or ask for a hint." : "Your card, answer and recent messages will be sent to \(coach.rawValue).")
+                                    .font(.pop(13)).foregroundStyle(ink.muted)
+                            }
+                            ForEach(messages.indices,id:\.self) { i in
+                                if i.isMultiple(of:2) {
+                                    Text(messages[i]).textSelection(.enabled).padding(14).background(ink.panel,in:RoundedRectangle(cornerRadius:18))
+                                        .frame(maxWidth:.infinity,alignment:.trailing)
+                                } else { Text(messages[i]).textSelection(.enabled).lineSpacing(5) }
+                            }
+                            if task != nil { ProgressView().controlSize(.small) }
+                            if let failure { Text(failure).foregroundStyle(.red) }
+                            Color.clear.frame(height:1).id("end")
+                        }.frame(maxWidth:.infinity,minHeight:max(0,geo.size.height-24),alignment:.bottomLeading).padding(.horizontal,20).padding(.top,18)
+                    }
+                }.onChange(of:messages.count) { _ in withAnimation(mid) { reader.scrollTo("end",anchor:.bottom) } }
+                .onChange(of:failure) { _ in reader.scrollTo("end",anchor:.bottom) }
+            }.frame(maxWidth:720)
+            VStack(spacing:10) {
+                HStack {
+                    TextField("Your answer…",text:$draft,axis:.vertical).textFieldStyle(.plain).lineLimit(1...6).focused($typing).font(.pop(16))
+                    if task != nil {
+                        Button { task?.cancel() } label:{ Image(systemName:"stop.circle.fill").font(.system(size:32)) }.accessibilityLabel("Stop")
+                    } else {
+                        Button { let text = draft.clean; draft = ""; ask(text) } label:{
+                            Image(systemName:"arrow.up.circle.fill").font(.system(size:35)).foregroundStyle(iris)
+                        }.disabled(draft.clean.isEmpty).accessibilityLabel("Send").keyboardShortcut(.return,modifiers:[])
+                    }
+                }.buttonStyle(Tap()).padding(.leading,14).padding(5).modifier(Panel(radius:22))
+                    .overlay(RoundedRectangle(cornerRadius:22).stroke(typing ? iris : .clear))
+                HStack {
+                    Button("I don’t know") { ask("Hint") }.disabled(task != nil)
+                    Button("Go deeper") { ask("Go deeper") }.disabled(task != nil)
+                    Spacer()
+                    Button("See the card") { tutor = false; revealed = true }
+                }.font(.pop(12,"Medium")).foregroundStyle(ink.link).buttonStyle(Tap())
+            }.padding(.horizontal,14).padding(.bottom,16).frame(maxWidth:720)
+        }
     }
     func ask(_ text:String) {
         guard task == nil, !text.isEmpty else { return }

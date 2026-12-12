@@ -1,7 +1,65 @@
 import SwiftUI
 
-let lagoon = Color(red:0.03,green:0.48,blue:0.45)
-let iris = Color(red:0.35,green:0.32,blue:0.85)
+import CoreText
+
+let iris = Color(red:0,green:0.467,blue:0.784)
+let lagoon = iris
+let cardColors = [Color(rgb:0x59a9e9),Color(rgb:0xffcf39),Color(rgb:0xef4275),Color(rgb:0x70bf75),Color(rgb:0x7ab5b4)]
+let stages = ["New","Learning","Relearning","Young","Mature"]
+extension Color {
+    init(rgb:Int) {
+        self.init(red:Double(rgb >> 16)/255,green:Double((rgb >> 8) & 255)/255,blue:Double(rgb & 255)/255)
+    }
+}
+struct Ink {
+    var dark:Bool
+    init(_ mode:ColorScheme) { dark = mode == .dark }
+    var canvas:Color { Color(rgb:dark ? 0x171717 : 0xeeeeee) }
+    var panel:Color { Color(rgb:dark ? 0x2c2c2c : 0xffffff) }
+    var fg:Color { Color(rgb:dark ? 0xe0e0e0 : 0x212121) }
+    var muted:Color { Color(rgb:dark ? 0x9e9e9e : 0x707070) }
+    var line:Color { Color(rgb:dark ? 0x343434 : 0xdadada) }
+    var hover:Color { fg.opacity(dark ? 0.05 : 0.065) }
+    var link:Color { dark ? Color(rgb:0x5aaaf1) : iris }
+}
+extension Font {
+    private static let fonts:Void = {
+        for weight in ["Regular","Medium","Bold"] {
+            if let url = Bundle.main.url(forResource:"Poppins-"+weight,withExtension:"woff2") {
+                CTFontManagerRegisterFontsForURL(url as CFURL,.process,nil)
+            }
+        }
+    }()
+    static func pop(_ size:CGFloat,_ weight:String = "Regular") -> Font {
+        _ = fonts
+        return .custom("Poppins-"+weight,size:size,relativeTo:.body)
+    }
+}
+struct Caption:View {
+    let text:String
+    init(_ text:String) { self.text = text }
+    @Environment(\.colorScheme) var mode
+    var body:some View {
+        Text(text.uppercased()).font(.pop(10,"Bold")).tracking(1.25).foregroundStyle(Ink(mode).muted)
+    }
+}
+struct Panel:ViewModifier {
+    @Environment(\.colorScheme) var mode
+    let radius:CGFloat
+    func body(content:Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius:radius,style:.continuous)
+        content.background(Ink(mode).panel,in:shape).overlay(shape.stroke(Ink(mode).fg.opacity(0.11),lineWidth:0.8))
+    }
+}
+struct Tap: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) var reduce
+    @Environment(\.isEnabled) var enabled
+    func makeBody(configuration:Configuration) -> some View {
+        configuration.label.contentShape(Rectangle()).opacity(!enabled ? 0.38 : configuration.isPressed ? 0.72 : 1)
+            .scaleEffect(configuration.isPressed && !reduce ? 0.975 : 1)
+            .animation(reduce ? nil : .easeOut(duration:0.13),value:configuration.isPressed)
+    }
+}
 extension View {
     @ViewBuilder func crystal(_ radius:CGFloat = 26) -> some View {
         let shape = RoundedRectangle(cornerRadius:radius,style:.continuous)
@@ -17,9 +75,7 @@ extension View {
     }
     func tile() -> some View {
         padding(20).frame(maxWidth:.infinity,alignment:.leading)
-            .background(.regularMaterial,in:RoundedRectangle(cornerRadius:24,style:.continuous))
-            .overlay(RoundedRectangle(cornerRadius:24).stroke(.white.opacity(0.24)))
-            .shadow(color:Color.indigo.opacity(0.045),radius:14,y:6)
+            .modifier(Panel(radius:15))
     }
 }
 struct Press: ButtonStyle {
@@ -27,40 +83,11 @@ struct Press: ButtonStyle {
     @Environment(\.isEnabled) var enabled
     @Environment(\.accessibilityReduceMotion) var reduced
     func makeBody(configuration:Configuration) -> some View {
-        configuration.label.font(.headline).padding(.horizontal,18).padding(.vertical,13)
-            .foregroundStyle(.white).background(color.gradient,in:Capsule())
+        configuration.label.font(.pop(14,"Medium")).padding(.horizontal,18).padding(.vertical,13)
+            .foregroundStyle(.white).background(color,in:RoundedRectangle(cornerRadius:12))
             .scaleEffect(configuration.isPressed && !reduced ? 0.96 : 1)
             .animation(.easeOut(duration:0.14),value:configuration.isPressed)
             .opacity(enabled ? 1 : 0.45)
-    }
-}
-
-// Normalised ridgelines keep the illustration legible at phone and desktop widths.
-struct Horizon: View {
-    @Environment(\.accessibilityReduceMotion) var reduced
-    @State private var risen = false
-    var body: some View {
-        GeometryReader { g in
-            let w = g.size.width, h = g.size.height
-            ZStack {
-                LinearGradient(colors:[Color(red:0.12,green:0.12,blue:0.35),iris,Color(red:0.93,green:0.62,blue:0.66)],startPoint:.leading,endPoint:.bottomTrailing)
-                Circle().fill(LinearGradient(colors:[.white,Color.orange.opacity(0.8)],startPoint:.top,endPoint:.bottom))
-                    .frame(width:min(w*0.23,115)).shadow(color:.orange.opacity(0.65),radius:32)
-                    .position(x:w*0.81,y:h*(risen ? 0.38 : 0.74))
-                ForEach(0..<4,id:\.self) { i in
-                    Path { p in
-                        let y = h*(0.48+CGFloat(i)*0.12)
-                        p.move(to:CGPoint(x:0,y:h))
-                        p.addLine(to:CGPoint(x:0,y:y))
-                        p.addCurve(to:CGPoint(x:w,y:y-h*0.14),control1:CGPoint(x:w*0.48,y:y-h*0.55),control2:CGPoint(x:w*0.68,y:y+h*(i%2 == 0 ? 0.58 : 0.22)))
-                        p.addLine(to:CGPoint(x:w,y:h))
-                        p.closeSubpath()
-                    }.fill([Color.indigo.opacity(0.42),iris,.indigo,Color(red:0.12,green:0.13,blue:0.36)][i])
-                }
-                LinearGradient(colors:[.black.opacity(0.36),.clear],startPoint:.leading,endPoint:.trailing)
-            }
-        }.clipped().accessibilityHidden(true)
-        .onAppear { withAnimation(reduced ? nil : .easeOut(duration:0.8)) { risen = true } }
     }
 }
 
@@ -69,21 +96,22 @@ struct Guide: View {
     @State private var index = 0
     @Environment(\.accessibilityReduceMotion) var reduced
     let steps = [
-        ("square.stack.3d.up","Make a deck yours","Create a card, import a Socrates backup or open a tab-separated text file. Your new library lives on this device, even offline."),
-        ("rectangle.on.rectangle","Recall before revealing","Choose Study on Today. Say or type your answer, then reveal the other side. Rate how hard it felt. Missed cards come back in five minutes."),
-        ("bubble.left.and.bubble.right","Think with a tutor","Try Hint, send an attempt or go deeper. Offline mode gives simple cues. Connect an AI provider in Settings for a conversation."),
+        ("square.stack.3d.up","Make a deck yours","Use Add for a card or Import file for a backup or tab-separated file. Your new library lives on this device, even offline."),
+        ("rectangle.on.rectangle","Recall before revealing","Pick a deck and choose Study Now. Recall the answer, press Show answer and rate it. FSRS schedules your next review."),
+        ("bubble.left.and.bubble.right","Think with a tutor","Open Tutor from a card. Ask for a hint, send an attempt or go deeper. Offline mode gives simple cues. Connect an AI provider in Settings for a conversation."),
         ("chart.bar.fill","Find your rhythm","Set a daily goal and track your week. Export a backup before switching devices. Classic keeps its own library and schedule.")
     ]
     var body: some View {
         ScrollView {
             VStack(spacing:24) {
-                Horizon().frame(height:165).overlay(Image(systemName:steps[index].0).font(.system(size:46)).foregroundStyle(.white).padding(22).background(.white.opacity(0.15),in:Circle())).clipShape(RoundedRectangle(cornerRadius:26))
+                Image(systemName:steps[index].0).font(.system(size:42)).foregroundStyle(iris)
+                    .frame(width:102,height:102).background(iris.opacity(0.1),in:Circle()).padding(.top,24).id(index)
                 HStack { ForEach(0..<steps.count,id:\.self) { i in
                     Capsule().fill(index == i ? iris : Color.secondary.opacity(0.25)).frame(width:i == index ? 30 : 8,height:8)
                 }}.accessibilityLabel("Step \(index+1) of 4")
                 VStack(spacing:12) {
-                    Text(steps[index].1).font(.largeTitle.bold())
-                    Text(steps[index].2).font(.title3).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    Text(steps[index].1).font(.pop(24,"Bold"))
+                    Text(steps[index].2).font(.pop(15)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 }.multilineTextAlignment(.center).id(index).transition(.opacity)
                 Button(index == 3 ? "Try a starter deck" : "Continue") {
                     if index == 3 { finish(true) } else { withAnimation(reduced ? nil : .easeInOut) { index += 1 } }
@@ -91,5 +119,110 @@ struct Guide: View {
                 Button(index == 3 ? "Use my own cards" : "Skip guide") { finish(false) }.buttonStyle(.plain)
             }.padding(24)
         }.frame(idealWidth:480,idealHeight:575)
+    }
+}
+
+struct Goal:View {
+    let state:LibraryState
+    let goal:Int
+    @Environment(\.colorScheme) var mode
+    @Environment(\.accessibilityReduceMotion) var reduced
+    var body:some View {
+        let fraction = min(1,CGFloat(state.today)/CGFloat(max(1,goal)))
+        HStack(spacing:16) {
+            ZStack {
+                Circle().stroke(Ink(mode).fg.opacity(0.09),lineWidth:6)
+                Circle().trim(from:0,to:max(0.002,fraction)).stroke(iris,style:StrokeStyle(lineWidth:6,lineCap:.round))
+                    .rotationEffect(.degrees(-90)).animation(reduced ? nil : .easeInOut(duration:0.38),value:fraction)
+                Text("\(Int(fraction*100))%").font(.pop(13,"Bold"))
+            }.frame(width:56,height:56).padding(3)
+            VStack(alignment:.leading,spacing:4) {
+                Text("Today's goal: \(goal) reviews").font(.pop(15,"Bold"))
+                HStack(spacing:13) {
+                    Text("**\(state.streak)** day streak")
+                    Text("Best **\(state.best)**")
+                    Text("**\(state.minutes)** min today")
+                }.font(.pop(12)).foregroundStyle(Ink(mode).muted).minimumScaleFactor(0.78)
+            }
+            Spacer(minLength:0)
+        }.padding(.horizontal,18).padding(.vertical,16).modifier(Panel(radius:19))
+    }
+}
+
+struct ActivityCharts:View {
+    let state:LibraryState
+    let stacked:Bool
+    @Environment(\.colorScheme) var mode
+    private var ink:Ink { Ink(mode) }
+    private var total:Int { (0..<371).reduce(0) { $0 + (state.counts[$1] ?? 0) } }
+    private func label(_ offset:Int) -> String {
+        let date = StudyDay.start(StudyDay.key(Date())-offset)
+        return offset > 300 ? date.formatted(.dateTime.month(.abbreviated).day().year()) : date.formatted(.dateTime.month(.abbreviated).day())
+    }
+    var body:some View {
+        let layout = stacked ? AnyLayout(VStackLayout(spacing:18)) : AnyLayout(HStackLayout(spacing:18))
+        layout {
+            VStack(spacing:12) {
+                HStack {
+                    Caption("Weekly reviews")
+                    Spacer()
+                    Text("\(total)").font(.pop(20,"Bold")) + Text(" total").font(.pop(9,"Bold")).foregroundColor(ink.muted)
+                }
+                Canvas { context,size in
+                    let values = (0..<53).reversed().map { i in
+                        (0..<7).reduce(0) { $0 + (state.counts[7*i+$1] ?? 0) }
+                    }
+                    let maxValue = CGFloat(max(1,values.max() ?? 1))
+                    for i in 0...2 {
+                        let y = size.height*CGFloat(i)/3
+                        var grid = Path()
+                        grid.move(to:CGPoint(x:0,y:y)); grid.addLine(to:CGPoint(x:size.width,y:y))
+                        context.stroke(grid,with:.color(ink.fg.opacity(0.1)),style:StrokeStyle(lineWidth:1,dash:[3,5]))
+                    }
+                    var line = Path()
+                    for (index,n) in values.enumerated() {
+                        let point = CGPoint(x:size.width*CGFloat(index)/52,y:size.height*(1-CGFloat(n)/maxValue))
+                        if index == 0 { line.move(to:point) } else { line.addLine(to:point) }
+                    }
+                    context.stroke(line,with:.color(iris),style:StrokeStyle(lineWidth:2,lineJoin:.round))
+                }.padding(.horizontal,5).padding(.vertical,6)
+                HStack { Text(label(370)); Spacer(); Text(label(186)); Spacer(); Text("Today") }.font(.pop(8,"Bold")).foregroundStyle(ink.muted)
+            }.padding(.vertical,17).padding(.horizontal,22).frame(maxWidth:.infinity).frame(height:183).modifier(Panel(radius:15))
+            VStack(spacing:15) {
+                HStack(spacing:6) {
+                    Caption("Review activity")
+                    Spacer(minLength:0)
+                    Text("\(state.today) today  ·  \(state.streak) day streak  ·  \(total) reviews in 53 weeks").font(.pop(9)).foregroundStyle(ink.muted)
+                }.lineLimit(1).minimumScaleFactor(0.7)
+                Canvas { ctx,size in
+                    let now = StudyDay.key(Date())
+                    let row = (now+4)%7
+                    let cell = min((size.height-18)/7,14)
+                    let cols = min(53,max(1,Int((size.width-27)/cell)))
+                    let start = now-row-(cols-1)*7
+                    let blank = Color(rgb:mode == .dark ? 0x22252d : 0xe7ebf0)
+                    for i in 0..<cols {
+                        let sunday = start+i*7
+                        let x = CGFloat(i)*cell+27
+                        let date = StudyDay.start(sunday)
+                        if Calendar.current.component(.day,from:date) <= 7 && i < cols-1 {
+                            ctx.draw(Text(date.formatted(.dateTime.month(.abbreviated))).font(.pop(10)).foregroundColor(ink.muted),at:CGPoint(x:x,y:5),anchor:.leading)
+                        }
+                        for j in 0...6 {
+                            let age = now-sunday-j
+                            if age < 0 { continue }
+                            let n = state.counts[age] ?? 0
+                            let y = 18 + cell*CGFloat(j)
+                            if i == 0 && j%2 == 1 {
+                                ctx.draw(Text(["Mon","Wed","Fri"][j/2]).font(.pop(9)).foregroundColor(ink.muted),at:CGPoint(x:0,y:y+cell/2),anchor:.leading)
+                            }
+                            let rect = CGRect(x:x,y:y,width:cell-2.5,height:cell-2.5)
+                            let shade = n == 0 ? blank : iris.opacity(min(1,0.35+Double(n)/55))
+                            ctx.fill(Path(roundedRect:rect,cornerRadius:2.5),with:.color(shade))
+                        }
+                    }
+                }
+            }.padding(20).frame(maxWidth:.infinity).frame(height:183).modifier(Panel(radius:15))
+        }
     }
 }

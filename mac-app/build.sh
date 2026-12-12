@@ -16,6 +16,7 @@ swiftc -O -whole-module-optimization -target "$(uname -m)-apple-macos13.0" -o "$
 swift make-icon.swift build/icon-1024.png "$APP/Contents/Resources/AppIcon.icns"
 cp Info.plist "$APP/Contents/Info.plist"
 cp StudyRecorder.js "$APP/Contents/Resources/"
+cp ../anki-socratic/claude-app/oni/fonts/poppins/* "$APP/Contents/Resources/"
 codesign --force --deep -s - "$APP"
 echo "Built $APP"
 

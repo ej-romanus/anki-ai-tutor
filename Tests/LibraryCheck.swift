@@ -10,7 +10,7 @@ import Foundation
         let now = Date()
         let event = try await db.grade(card,0,now:now)
         let saved = try await LibraryDB(path).snapshot(now:now)
-        precondition(saved.today == 1 && saved.streak == 1 && saved.cards.first?.due == now.timeIntervalSince1970 + 300)
+        precondition(saved.today == 1 && saved.streak == 1 && saved.cards.first?.due == now.timeIntervalSince1970 + 60)
         let restored = LibraryDB(dir.appendingPathComponent("copy.sqlite"))
         let data = try await db.backup()
         _ = try await restored.merge(ImportBatch.parse(data))
@@ -44,14 +44,31 @@ import Foundation
         let deeper = try await Coach.local.respond(to:card,history:["Go deeper"],model:"")
         precondition(deeper.contains("counterexample"))
         let test = LibraryDB(dir.appendingPathComponent("schedule.sqlite"))
-        let midnight = Calendar.current.startOfDay(for:Date())
+        let midnight = StudyDay.start(StudyDay.key(Date()))
         for i in 0...3 {
             let day = Calendar.current.date(byAdding:.day,value:-i,to:midnight)!
             _ = try await test.grade(Flash(deck:"D",front:"Q",back:"A"),i,now:day)
         }
         let week = try await test.snapshot()
         precondition(week.streak == 4 && week.week == [0,0,0,1,1,1,1])
-        precondition(week.cards.map(\.days) == [0,1,2,4])
+        precondition(week.cards.map(\.phase) == [1,1,1,2])
+        if let ref = ProcessInfo.processInfo.environment["CLASSIC_REFERENCE"] {
+            let vectors = try JSONDecoder().decode([[Double]].self,from:Data(contentsOf:URL(fileURLWithPath:ref)))
+            precondition(vectors.count == 288)
+            let today = StudyDay.key(now)
+            for v in vectors {
+                let phase = Int(v[0])
+                var c = Flash(id:"classic-"+String(Int(v[2])),deck:"Test",front:"Q",back:"A")
+                if phase > 0 {
+                    c.days = phase == 2 ? 9 : 0
+                    c.memory = Memory(stability:8.2,difficulty:5.7,last:StudyDay.start(today-Int(v[1])).timeIntervalSince1970,reps:5,phase:phase,step:phase == 1 ? 1 : 0)
+                }
+                let result = FSRS.choices(c,now:now,loads:[today+7:9,today+12:2])[Int(v[3])-1]
+                let m = result.card.memory!
+                precondition(abs(m.stability-v[4]) < 1e-8 && abs(m.difficulty-v[5]) < 1e-8 && result.seconds == Int(v[6]) && m.phase == Int(v[7]),"Classic mismatch: \(v) -> \(result)")
+            }
+            print("Matched all \(vectors.count) Classic FSRS choices")
+        }
         print("Library, scheduling and offline tutor checks passed")
     }
 }

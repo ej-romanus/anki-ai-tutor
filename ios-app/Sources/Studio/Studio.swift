@@ -9,22 +9,44 @@ struct BackupFile: FileDocument {
     init(configuration:ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
     func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:data) }
 }
-enum SectionID:String, CaseIterable {
-    case today = "Today", decks = "Library", progress = "Progress", settings = "Settings"
-    var symbol:String {
-        switch self {
-        case .today: return "sun.max.fill"
-        case .decks: return "square.stack.3d.up.fill"
-        case .progress: return "chart.bar.fill"
-        case .settings: return "gearshape.fill"
-        }
-    }
+enum SectionID:String {
+    case today = "Decks", decks = "Browse", progress = "Stats", settings = "Settings", profile = "Profile"
 }
-
+extension Set where Element == String {
+    init(stored:String) { self = (try? JSONDecoder().decode(Set<String>.self,from:Data(stored.utf8))) ?? [] }
+    var stored:String { String(decoding:(try? JSONEncoder().encode(sorted())) ?? Data(),as:UTF8.self) }
+}
+struct DeckRow:Identifiable {
+    var id:String
+    var depth:Int
+    var parent:String
+    var children = false
+    var total = 0
+    var completed = 0
+    var counts = [0,0,0]
+    var name:String { id.components(separatedBy:"::").last ?? id }
+}
 @MainActor final class StudyStore: ObservableObject {
     let db = LibraryDB()
     @Published var state = LibraryState()
     @Published var due = [Flash]()
+    @Published var rows = [DeckRow]()
+    @Published var categories = [0,0,0,0,0]
+    @Published var hidden = Set<String>(stored:UserDefaults.standard.string(forKey:"studio.hidden") ?? "") {
+        didSet { UserDefaults.standard.set(hidden.stored,forKey:"studio.hidden") }
+    }
+    @Published var collapsed = Set<String>(stored:UserDefaults.standard.string(forKey:"studio.collapsed") ?? "") {
+        didSet { UserDefaults.standard.set(collapsed.stored,forKey:"studio.collapsed") }
+    }
+    @Published var extra = Set<String>(stored:UserDefaults.standard.string(forKey:"studio.extra") ?? "") {
+        didSet { UserDefaults.standard.set(extra.stored,forKey:"studio.extra") }
+    }
+    @Published var name = UserDefaults.standard.string(forKey:"studio.name") ?? "Student" {
+        didSet { UserDefaults.standard.set(name,forKey:"studio.name") }
+    }
+    @Published var retention = (UserDefaults.standard.object(forKey:"studio.retention") as? Double) ?? 0.9 {
+        didSet { UserDefaults.standard.set(retention,forKey:"studio.retention") }
+    }
     @Published var busy = false
     @Published var error:String?
     @Published var notice:String?
@@ -39,10 +61,54 @@ enum SectionID:String, CaseIterable {
         state = try await db.snapshot()
         updateDue()
     }
+    var shownAt = Date()
+    var lastUpdate:Flash?
+    func adjustLoad(_ card:Flash,_ delta:Int) {
+        guard card.phase == 2 else { return }
+        let day = StudyDay.key(Date(timeIntervalSince1970:card.due))
+        state.loads[day,default:0] += delta
+    }
+    func isHidden(_ path:String) -> Bool {
+        hidden.contains(path) || hidden.contains { path.hasPrefix($0+"::") }
+    }
+    var visibleDue:[Flash] { due.filter { !isHidden($0.deck) } }
     func updateDue() {
         let now = Date().timeIntervalSince1970
-        let ready = state.cards.filter { $0.due <= now }
-        due = ready.filter { $0.due > 0 }.sorted { $0.due < $1.due } + ready.filter { $0.due == 0 }
+        var table = [String:DeckRow](), totals = [0,0,0,0,0]
+        let ready = state.cards.filter { $0.due <= now && !isHidden($0.deck) }
+        let learn = ready.filter { $0.phase == 1 || $0.phase == 3 }.sorted { $0.due < $1.due }
+        let reviews = ready.filter { $0.phase == 2 }.sorted { $0.due < $1.due }.prefix(max(0,200-state.reviewedToday))
+        let fresh = ready.filter { $0.phase == 0 }.prefix(max(0,min(20-state.newToday,200-state.reviewedToday-reviews.count)))
+        let available = learn + reviews + fresh
+        let ids = Set(available.map(\.id))
+        func add(_ name:String, _ cards:[Flash]) {
+            var path = ""
+            let parts = name.components(separatedBy:"::")
+            for (level,part) in parts.enumerated() {
+                let parent = path
+                path = level == 0 ? part : path+"::"+part
+                if table[path] == nil { table[path] = DeckRow(id:path,depth:level,parent:parent) }
+                if level+1 < parts.count { table[path]?.children = true }
+                if !cards.isEmpty { table[path]?.completed += state.deckReviews[name] ?? 0 }
+                for card in cards {
+                    table[path]?.total += 1
+                    if ids.contains(card.id) { table[path]?.counts[card.phase == 0 ? 0 : card.phase == 2 ? 2 : 1] += 1 }
+                }
+            }
+        }
+        for deck in extra { add(deck,[]) }
+        for (deck,cards) in Dictionary(grouping:state.cards,by:\.deck) { add(deck,cards) }
+        for card in state.cards { totals[card.category] += 1 }
+        categories = totals
+        rows = table.values.sorted { a,b in
+            let x = a.id.components(separatedBy:"::"), y = b.id.components(separatedBy:"::")
+            for (u,v) in zip(x,y) where u != v {
+                let order = u.localizedStandardCompare(v)
+                return order == .orderedSame ? u < v : order == .orderedAscending
+            }
+            return x.count < y.count
+        }
+        due = available
     }
     func perform(_ action:@escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
@@ -54,7 +120,8 @@ enum SectionID:String, CaseIterable {
         }
     }
     func start(_ cards:[Flash]) {
-        queue = Array(cards.prefix(20))
+        queue = cards
+        shownAt = Date()
         completed = 0
         last = nil
         active = !queue.isEmpty
@@ -62,11 +129,16 @@ enum SectionID:String, CaseIterable {
     func rate(_ c:Flash,_ rating:Int) {
         guard queue.first?.id == c.id else { return }
         perform { [self] in
-            let id = try await db.grade(c,rating)
+            let now = Date()
+            let next = FSRS.choices(c,now:now,retention:retention,loads:state.loads)[rating].card
+            let id = try await db.grade(c,rating,now:now,retention:retention,loads:state.loads,duration:now.timeIntervalSince(shownAt))
+            adjustLoad(c,-1)
+            adjustLoad(next,1)
+            lastUpdate = next
+            shownAt = Date()
             last = (c,id)
             queue.removeFirst()
             completed += 1
-            try await refresh()
         }
     }
     func undo() {
@@ -74,15 +146,25 @@ enum SectionID:String, CaseIterable {
         perform { [self] in
             try await db.undo(c,event:event)
             queue.insert(c,at:0)
+            shownAt = Date()
             completed -= 1
+            if let lastUpdate { adjustLoad(lastUpdate,-1) }
+            adjustLoad(c,1)
             last = nil
-            try await refresh()
         }
     }
     func preview(_ url:URL) { perform { self.batch = try await self.db.load(url) } }
     func merge(_ value:ImportBatch) {
         perform { [self] in
             let count = try await db.merge(value)
+            if let decks = value.decks {
+                if state.cards.isEmpty {
+                    collapsed = value.collapsed ?? []
+                    hidden = value.hidden ?? []
+                    if let profile = value.profile, !profile.isEmpty { name = profile }
+                }
+                extra.formUnion(decks)
+            }
             try await refresh()
             notice = "Added \(count) cards. Skipped \(value.cards.count-count) duplicates and \(value.skipped) unsupported entries."
         }
@@ -101,71 +183,124 @@ enum SectionID:String, CaseIterable {
 
 struct Studio: View {
     let classic:()->Void
-    @StateObject private var store = StudyStore()
-    @State private var section = SectionID.today
+    @StateObject var store = StudyStore()
+    @State var section = SectionID.today
     @AppStorage("studio.guide") private var seen = false
-    @AppStorage("studio.goal") private var goal = 20
-    @State private var guide = false
-    @State private var editor:Flash?
-    @State private var picking = false
-    @State private var search = ""
-    @State private var deck:String?
-    @State private var favourites = false
-    @State private var limit = 40
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.colorScheme) private var scheme
+    @AppStorage("studio.goal") var goal = 50
+    @State var guide = false
+    @State var editor:Flash?
+    @State var picking = false
+    @State var search = ""
+    @State var deck:String?
+    @State var favourites = false
+    @State var limit = 40
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @Environment(\.colorScheme) var scheme
     @Environment(\.scenePhase) private var phase
     private let pulse = Timer.publish(every:30,on:.main,in:.common).autoconnect()
     private var backupURL: URL { dataDir.appendingPathComponent("backup-latest.json") }
-    var body: some View {
+    @State var selected:String?
+    @State var showHidden = false
+    @State var showMore = false
+    @State var showSync = false
+    @State var actionsPage = false
+    @State var newDeck = false
+    @State var newTask = false
+    @State var entry = ""
+    @State var category:Int?
+    @State var importing = false
+    @State var hover:String?
+    @FocusState var searching:Bool
+    @AppStorage("studio.tasks") var tasks = ""
+    @AppStorage("studio.done") var done = ""
+    @AppStorage("studio.theme") var theme = "System"
+    @AppStorage("studio.avatar") var avatar = Data()
+    var ink:Ink { Ink(scheme) }
+    var motion:Animation? { reduced ? nil : .easeInOut(duration:0.19) }
+    var body:some View {
         GeometryReader { geo in
-            let wide = geo.size.width > 800
+            let compact = geo.size.width <= 700
             HStack(spacing:0) {
-                if wide && !store.active { navigation(true).frame(width:200).padding(16) }
+                if !compact && !store.active {
+                    sidebar.frame(width:264)
+                    ink.line.frame(width:1)
+                }
                 VStack(spacing:0) {
                     if store.active {
-                        ReviewRoom(store:store).frame(maxWidth:820).frame(maxWidth:.infinity)
+                        ReviewRoom(store:store)
                     } else {
                         ScrollView {
-                            VStack(alignment:.leading,spacing:20) {
-                                HStack {
-                                    Text(section.rawValue).font(.system(.largeTitle,design:.rounded).bold())
-                                    Spacer()
-                                    if store.busy { ProgressView().controlSize(.small) }
-                                    Button { editor = Flash(deck:deck ?? "My cards",front:"",back:"") } label:{
-                                        Image(systemName:"plus").font(.headline).frame(width:44,height:44).crystal()
-                                    }.buttonStyle(.plain).accessibilityLabel("New card").keyboardShortcut("n")
+                            VStack(alignment:.leading,spacing:18) {
+                                if section != .today {
+                                    HStack {
+                                        Text(section.rawValue).font(.pop(24,"Bold"))
+                                        Spacer()
+                                        if section == .decks { Button("Add") { addCard() } }
+                                    }
                                 }
                                 switch section {
-                                case .today: today
+                                case .today:
+                                    if let selected { overview(selected) }
+                                    else { deckHome(compact:compact,stacked:geo.size.width < 990) }
                                 case .decks: library
-                                case .progress: activity
+                                case .progress:
+                                    Goal(state:store.state,goal:goal)
+                                    ActivityCharts(state:store.state,stacked:geo.size.width < 990)
+                                    activity
                                 case .settings: preferences
+                                case .profile: profile
                                 }
-                            }.padding(wide ? 34 : 18).frame(maxWidth:940).frame(maxWidth:.infinity).id(section)
+                            }.padding(.horizontal,compact ? 14 : 40).padding(.vertical,compact ? 16 : 31)
+                                .frame(maxWidth:1250).frame(maxWidth:.infinity).id(section.rawValue+(selected ?? ""))
                         }
-                        if !wide { navigation(false).padding(.horizontal,12).padding(.bottom,8) }
+                        if compact { mobileNav }
                     }
-                }
-            }
-            .background {
-                LinearGradient(colors:[iris.opacity(0.16),Color.clear,lagoon.opacity(0.11)],startPoint:.topLeading,endPoint:.bottomTrailing)
-                    .background(scheme == .dark ? Color(red:0.06,green:0.07,blue:0.12) : Color(red:0.97,green:0.98,blue:1)).ignoresSafeArea()
-            }
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            }.background(ink.canvas.ignoresSafeArea())
+            .overlay(alignment:.topTrailing) { if store.busy { ProgressView().controlSize(.small).padding() } }
         }
-        .tint(iris)
+        .font(.pop(14)).foregroundStyle(ink.fg)
+        .preferredColorScheme(theme == "System" ? nil : theme == "Dark" ? .dark : .light)
+        .tint(ink.link)
         .animation(reduced ? nil : .easeInOut(duration:0.23),value:section)
         .animation(reduced ? nil : .easeInOut(duration:0.23),value:store.active)
         .task { guide = !seen; store.perform { try await store.refresh() } }
         .onChange(of:store.active) { active in
-            if !active && store.queue.isEmpty { section = .today }
+            if !active {
+                store.perform { try await store.refresh() }
+                if store.queue.isEmpty { go(.today) }
+            }
         }
         .onReceive(pulse) { _ in
-            if !Calendar.current.isDateInToday(lastTick) { store.perform { try await store.refresh() } }
-            else { store.updateDue() }
+            guard !store.active else { return }
+            if StudyDay.key(lastTick) != StudyDay.key(Date()) { store.perform { try await store.refresh() } }
+            else if store.state.cards.contains(where:{ $0.due > lastTick.timeIntervalSince1970 && $0.due <= Date().timeIntervalSince1970 }) { store.updateDue() }
             lastTick = Date()
         }
-        .onChange(of:phase) { state in if state == .active { store.perform { try await store.refresh() } } }
+        .onChange(of:phase) { state in if state == .active && !store.active { store.perform { try await store.refresh() } } }
+        .sheet(isPresented:$showMore) { moreSheet }
+        .alert("New deck",isPresented:$newDeck) {
+            TextField("Name a deck…",text:$entry)
+            Button("Create") { store.extra.insert(entry.clean); store.updateDue(); go(.today) }.disabled(entry.clean.isEmpty)
+            Button("Cancel",role:.cancel) {}
+        } message: { Text("Use :: between a deck and a sub-deck.") }
+        .alert("Add task",isPresented:$newTask) {
+            TextField("Task",text:$entry)
+            Button("Add") { tasks = Set<String>(stored:tasks).union([entry.clean]).stored }.disabled(entry.clean.isEmpty)
+            Button("Cancel",role:.cancel) {}
+        }
+        .confirmationDialog("Import file",isPresented:$importing,titleVisibility:.visible) {
+            if FileManager.default.fileExists(atPath:backupURL.path) {
+                Button("Preview Classic backup") { store.preview(backupURL) }
+            }
+            Button("Choose JSON or TSV") { picking = true }
+            Button("Anki package in Classic",action:classic)
+        }
+        .confirmationDialog("Sync",isPresented:$showSync,titleVisibility:.visible) {
+            Button("Export native backup") { export() }
+            Button("Import backup") { picking = true }
+            Button("Open Classic for Anki sync",action:classic)
+        } message: { Text("Native cards stay on this device. Classic syncs its own collection.") }
         .sheet(isPresented:$guide) {
             Guide { sample in
                 seen = true; guide = false
@@ -183,111 +318,36 @@ struct Studio: View {
             Button("Import") { store.merge(batch) }
             Button("Cancel",role:.cancel) {}
         } message: { batch in
-            Text("\(batch.cards.count) text cards found. \(batch.skipped) unsupported or suspended. Existing cards stay unchanged. Classic text cards start a new schedule. Media and templates stay in Classic.")
+            Text("\(batch.cards.count) text cards found. \(batch.skipped) unsupported or suspended. Existing cards stay unchanged. Classic due dates and learning states transfer when available. Media and templates stay in Classic.")
         }
         .alert(store.error == nil ? "Socrates" : "Couldn’t finish",isPresented:Binding(get:{store.error != nil || store.notice != nil},set:{ _ in store.error = nil; store.notice = nil })) {
             Button("OK") {}
         } message: { Text(store.error ?? store.notice ?? "") }
     }
-    @State private var lastTick = Date()
-    func navigation(_ wide:Bool) -> some View {
-        let layout = wide ? AnyLayout(VStackLayout(alignment:.leading,spacing:10)) : AnyLayout(HStackLayout(spacing:0))
-        return layout {
-            if wide {
-                Label("Socrates",systemImage:"building.columns.fill").font(.title2.bold()).padding(14)
-            }
-            ForEach(SectionID.allCases,id:\.self) { item in
-                Button {
-                    section = item
-                } label: {
-                    let inner = wide ? AnyLayout(HStackLayout(spacing:12)) : AnyLayout(VStackLayout(spacing:4))
-                    inner {
-                        Image(systemName:item.symbol).font(.headline).frame(width:24)
-                        Text(item.rawValue).font(wide ? .headline : .caption2.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                    }.frame(maxWidth:.infinity,alignment:wide ? .leading : .center).padding(.vertical,11).padding(.horizontal,wide ? 14 : 0)
-                        .foregroundStyle(section == item ? Color.white : Color.primary)
-                        .background(section == item ? iris : .clear,in:Capsule()).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityAddTraits(section == item ? .isSelected : [])
-            }
-            if wide { Spacer(); Button("Open Classic",action:classic).padding() }
-        }.padding(7).crystal(wide ? 28 : 38)
+    @State var lastTick = Date()
+    func export() {
+        store.perform { store.document = BackupFile(try await store.db.backup()); store.exporting = true }
     }
-    var today: some View {
-        Group {
-            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.headline).foregroundStyle(.secondary)
-            VStack(alignment:.leading,spacing:14) {
-                Text(store.state.cards.isEmpty ? "Your first deck" : store.due.isEmpty ? "All caught up" : "\(store.due.count) ready")
-                    .font(.system(size:34,weight:.bold,design:.rounded))
-                Text(heroDetail).frame(maxWidth:285,alignment:.leading).fixedSize(horizontal:false,vertical:true)
-                if store.state.cards.isEmpty {
-                    Button("Create a card") { editor = Flash(deck:"My cards",front:"",back:"") }.buttonStyle(Press(color:lagoon))
-                } else if !store.due.isEmpty {
-                    Button { store.start(store.due) } label: { Label("Study \(min(20,store.due.count))",systemImage:"play.fill") }.buttonStyle(Press(color:lagoon))
-                } else { Button("Browse library") { section = .decks }.buttonStyle(Press()) }
-            }.padding(26).frame(maxWidth:.infinity,minHeight:235,alignment:.leading).foregroundStyle(.white)
-                .background(Horizon()).clipShape(RoundedRectangle(cornerRadius:30,style:.continuous))
-            Button { section = .progress } label: {
-                HStack(spacing:18) {
-                    ZStack {
-                        Circle().stroke(iris.opacity(0.18),lineWidth:7)
-                        Circle().trim(from:0,to:min(1,CGFloat(store.state.today)/CGFloat(max(1,goal)))).stroke(iris,style:StrokeStyle(lineWidth:7,lineCap:.round)).rotationEffect(.degrees(-90))
-                        Image(systemName:"checkmark").font(.title3.bold()).foregroundStyle(iris)
-                    }.frame(width:52,height:52)
-                    VStack(alignment:.leading,spacing:5) {
-                        Text("\(store.state.today) of \(goal) reviews").font(.headline)
-                        Text(store.state.today >= goal ? "Daily goal reached" : "Daily goal").foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Label("\(store.state.streak)d",systemImage:"flame.fill").foregroundStyle(.orange).font(.headline)
-                }.tile()
-            }.buttonStyle(.plain)
-            if store.state.cards.isEmpty { imports }
-            else {
-                Text("Up next").font(.title2.bold())
-                if store.due.isEmpty { Text("You’re done for now. Take a break or revisit a favourite in Library.") }
-                else { deckList(store.due,top:4) }
-            }
-        }
+    func addCard() { showMore = false
+        editor = Flash(deck:selected ?? deck ?? "Default",front:"",back:"")
     }
-    var heroDetail:String {
-        if store.state.cards.isEmpty { return "Start with a question you want to remember." }
-        if store.due.isEmpty,let date = store.state.cards.map(\.due).min() {
-            return "Next review " + Date(timeIntervalSince1970:date).formatted(date:.abbreviated,time:.shortened)
-        }
-        return "Recall first. Ask for a hint whenever you need one."
-    }
-    func deckList(_ cards:[Flash],top:Int) -> some View {
-        let groups = Dictionary(grouping:cards,by:\.deck)
-        let keys = groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        return LazyVStack(spacing:12) {
-            ForEach(Array(keys.prefix(top)),id:\.self) { name in
-                Button {
-                    if section == .today { store.start(groups[name] ?? []) }
-                    else { deck = name; limit = 40 }
-                } label: {
-                    HStack(spacing:14) {
-                        Image(systemName:"rectangle.stack.fill").font(.title3).foregroundStyle(lagoon).frame(width:44,height:44).background(lagoon.opacity(0.12),in:RoundedRectangle(cornerRadius:14))
-                        Text(name.replacingOccurrences(of:"::",with:" › ")).font(.headline).multilineTextAlignment(.leading)
-                        Spacer()
-                        Text("\(groups[name]?.count ?? 0)").foregroundStyle(.secondary)
-                        Image(systemName:"chevron.right").foregroundStyle(.secondary)
-                    }.tile()
-                }.buttonStyle(.plain)
-            }
-        }
+    func go(_ page:SectionID, filter:Int? = nil) {
+        showMore = false
+        category = filter; section = page; selected = nil; deck = nil; search = ""; favourites = false; limit = 40
     }
     var library: some View {
         let matches = store.state.cards.filter { card in
-            (deck == nil || card.deck == deck) && (!favourites || card.starred) &&
+            (category == nil || category == card.category) && (deck == nil || card.belongs(to:deck ?? "")) && (!favourites || card.starred) &&
             (search.isEmpty || [card.deck,card.front,card.back].contains { $0.localizedCaseInsensitiveContains(search) })
         }
         return VStack(alignment:.leading,spacing:14) {
             HStack {
                 Image(systemName:"magnifyingglass")
-                TextField("Search cards and decks",text:$search).textFieldStyle(.plain)
+                TextField("Search cards and decks",text:$search).focused($searching).textFieldStyle(.plain)
                 if !search.isEmpty { Button { search = "" } label:{ Image(systemName:"xmark.circle.fill") }.accessibilityLabel("Clear search") }
                 Button { favourites.toggle() } label: { Image(systemName:favourites ? "star.fill" : "star") }.accessibilityLabel("Filter favourites")
             }.buttonStyle(.plain).padding(16).crystal()
+            if let category { Button(stages[category] + "  ×") { self.category = nil } }
             if let deck {
                 Button { self.deck = nil } label: { Label("All decks",systemImage:"chevron.left") }
                 Text(deck).font(.title2.bold())
@@ -300,7 +360,7 @@ struct Studio: View {
                 }
             }
             if matches.isEmpty { Text("No matching cards.").padding(.vertical) }
-            else if deck == nil && search.isEmpty && !favourites { deckList(matches,top:Int.max) }
+
             else {
                 Text("Practice includes future cards. Ratings update their schedule.").font(.caption).foregroundStyle(.secondary)
                 LazyVStack {
@@ -350,6 +410,14 @@ struct Studio: View {
     }
     var preferences:some View {
         Group {
+            VStack(alignment:.leading,spacing:16) {
+                Picker("Appearance",selection:$theme) { ForEach(["System","Light","Dark"],id:\.self) { Text($0) } }
+                Stepper("Daily goal · \(goal) reviews",value:$goal,in:5...500,step:5)
+                Text("FSRS-6 · Desired retention \(Int((store.retention*100).rounded()))%").font(.pop(14,"Bold"))
+                Slider(value:$store.retention,in:0.7...0.99,step:0.01)
+                Text("20 new cards and up to 200 reviews per day across your library.").font(.pop(12)).foregroundStyle(ink.muted)
+                Text("Learning steps 1m, 10m  ·  Relearning 10m  ·  Next day starts at 4 am").font(.pop(12)).foregroundStyle(ink.muted)
+            }.tile()
             ProviderSetup(store:store)
             imports
             VStack(alignment:.leading,spacing:16) {

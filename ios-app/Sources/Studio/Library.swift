@@ -16,35 +16,46 @@ struct Flash: Codable, Identifiable, Equatable {
     var due: Double = 0
     var days = 0
     var starred = false
-    func interval(_ rating: Int) -> Int {
-        switch rating {
-        case 0: return 0
-        case 1: return max(1, Int(Double(days) * 1.2))
-        case 2: return max(2, Int(Double(days) * 2.5))
-        default: return max(4, days * 4)
-        }
-    }
-    func label(_ rating: Int) -> String {
-        rating == 0 ? "5 min" : "\(min(3650, interval(rating)))d"
-    }
+    var memory:Memory?
+    var phase:Int { memory?.phase ?? (due == 0 ? 0 : days == 0 ? 1 : 2) }
+    var category:Int { phase == 0 ? 0 : phase == 1 ? 1 : phase == 3 ? 2 : days < 21 ? 3 : 4 }
+    func belongs(to name:String) -> Bool { deck == name || deck.hasPrefix(name+"::") }
 }
 struct Archive: Codable {
     var cards: [Flash]
     var reviews: [String:Double]
+    var details:[String:ReviewDetail]?
+}
+struct ReviewDetail:Codable {
+    var deck:String
+    var phase:Int
+    var seconds:Double
 }
 struct LibraryState {
     var cards = [Flash]()
     var today = 0
     var streak = 0
+    var best = 0
+    var counts = [Int:Int]()
+    var minutes = 0
+    var deckReviews = [String:Int]()
+    var newToday = 0
+    var reviewedToday = 0
+    var loads = [Int:Int]()
     var week = Array(repeating: 0, count: 7)
 }
 struct ImportBatch {
     var cards = [Flash]()
     var reviews = [String:Double]()
+    var details = [String:ReviewDetail]()
     var skipped = 0
+    var profile:String?
+    var hidden:Set<String>?
+    var collapsed:Set<String>?
+    var decks:Set<String>?
     static func parse(_ data: Data) throws -> Self {
         if let archive = try? JSONDecoder().decode(Archive.self, from: data) {
-            return Self(cards: archive.cards, reviews: archive.reviews)
+            return Self(cards: archive.cards, reviews: archive.reviews, details:archive.details ?? [:])
         }
         var batch = Self()
         if let root = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
@@ -56,6 +67,16 @@ struct ImportBatch {
             func key(_ obj: [String:Any], _ k: String) -> String { String(describing: obj[k] ?? "") }
             var names = [String:String](), byID = [String:[String:Any]]()
             for d in decks { names[key(d,"id")] = d["name"] as? String }
+            let settings = col["settings"] as? [String:Any]
+            batch.profile = (settings?["profile"] as? [String:Any])?["name"] as? String
+            let conf = col["conf"] as? [String:Any]
+            func flags(_ k:String) -> Set<String> {
+                let keys = conf?[k] as? [String:NSNumber] ?? [:]
+                return Set(keys.compactMap { $0.value.boolValue ? names[$0.key] : nil })
+            }
+            batch.hidden = flags("hiddenDecks")
+            batch.collapsed = flags("collapsed")
+            batch.decks = Set(names.values)
             for n in notes { byID[key(n,"id")] = n }
             func plain(_ html: String) -> String {
                 html.replacingOccurrences(of: "(?i)<(br[^>]*|/p|/div|/li)>", with: "\n", options: .regularExpression)
@@ -75,7 +96,18 @@ struct ImportBatch {
                 var q = plain(f[i]), a = plain(f[j])
                 if key(c,"ord") == "1" { swap(&q,&a) }
                 guard !q.isEmpty, !a.isEmpty else { batch.skipped += 1; continue }
-                batch.cards.append(Flash(id:"classic-"+key(c,"id"), deck:names[key(c,"did")] ?? "Imported", front:q, back:a))
+                var card = Flash(id:"classic-"+key(c,"id"), deck:names[key(c,"did")] ?? "Imported", front:q, back:a)
+                let phase = c["type"] as? Int ?? 0
+                let queue = c["queue"] as? Int ?? 0
+                let raw = (c["due"] as? NSNumber)?.doubleValue ?? 0
+                if phase > 0 && phase <= 3 && raw >= 0 && raw < 253402300799 {
+                    if queue == 1 { card.due = raw }
+                    else if raw < 2_900_000 { card.due = max(0,StudyDay.start(Int(raw)).timeIntervalSince1970) }
+                    card.days = min(36500,max(0,c["ivl"] as? Int ?? 0))
+                    card.memory = Memory(stability:c["s"] as? Double ?? 0,difficulty:c["d"] as? Double ?? 5,
+                        last:c["lastReview"] as? Double ?? 0,reps:c["reps"] as? Int ?? 0,phase:phase,step:min(1,max(0,c["left"] as? Int ?? 0)))
+                }
+                batch.cards.append(card)
             }
         } else if let text = String(data:data, encoding:.utf8) {
             for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
@@ -106,6 +138,7 @@ actor LibraryDB {
             try run("PRAGMA journal_mode=WAL")
             try run("CREATE TABLE IF NOT EXISTS cards(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
             try run("CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, time REAL NOT NULL)")
+            try run("CREATE TABLE IF NOT EXISTS details(id TEXT PRIMARY KEY, deck TEXT NOT NULL, phase INTEGER NOT NULL, seconds REAL NOT NULL)")
             try run("CREATE INDEX IF NOT EXISTS timeline ON reviews(time)")
         } catch { sqlite3_close(db); db = nil; throw error }
     }
@@ -134,19 +167,24 @@ actor LibraryDB {
     }
     private func put(_ c: Flash, merge: Bool = false) throws {
         guard !c.id.clean.isEmpty, !c.deck.clean.isEmpty, !c.front.clean.isEmpty, !c.back.clean.isEmpty,
-              c.days >= 0, c.days <= 3650, (0...253402300799).contains(c.due) else { throw StudyError("Invalid card or schedule.") }
+              c.days >= 0, c.days <= 36500, (0...253402300799).contains(c.due) else { throw StudyError("Invalid card or schedule.") }
+        if let m = c.memory {
+            guard (0...36500).contains(m.stability), (0...10).contains(m.difficulty),
+                  (0...253402300799).contains(m.last), (0...1000000000).contains(m.reps),
+                  (0...3).contains(m.phase), (0...1).contains(m.step) else { throw StudyError("Invalid scheduling data.") }
+        }
         let body = String(decoding:try JSONEncoder().encode(c),as:UTF8.self)
         try run("INSERT OR \(merge ? "IGNORE" : "REPLACE") INTO cards VALUES(?,?)",[c.id,body])
     }
     func save(_ card: Flash) throws { try open(); try put(card) }
     func delete(_ id: String) throws { try open(); try run("DELETE FROM cards WHERE id=?",[id]) }
-    func grade(_ card: Flash, _ rating:Int, now:Date = Date()) throws -> String {
-        var updated = card
-        updated.days = min(3650,card.interval(rating))
-        updated.due = (rating == 0 ? now.addingTimeInterval(300) : Calendar.current.date(byAdding:.day,value:updated.days,to:now)!).timeIntervalSince1970
+    func grade(_ card: Flash, _ rating:Int, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:], duration:Double = 0) throws -> String {
+        guard (0...3).contains(rating) else { throw StudyError("Invalid grade.") }
+        let updated = FSRS.choices(card,now:now,retention:retention,loads:loads)[rating].card
         let event = UUID().uuidString
         try transaction {
             try put(updated)
+            try run("INSERT INTO details VALUES(?,?,?,?)",[event,card.deck,String(card.phase),String(min(60,max(0,duration)))])
             try run("INSERT INTO reviews VALUES(?,?)",[event,String(now.timeIntervalSince1970)])
         }
         return event
@@ -155,6 +193,7 @@ actor LibraryDB {
         try transaction {
             try run("DELETE FROM reviews WHERE id=?",[event])
             guard sqlite3_changes(db) == 1 else { throw StudyError("Review already undone.") }
+            try run("DELETE FROM details WHERE id=?",[event])
             try put(card)
         }
     }
@@ -163,12 +202,34 @@ actor LibraryDB {
         var state = LibraryState()
         let decoder = JSONDecoder()
         state.cards = try run("SELECT body FROM cards ORDER BY rowid").map { try decoder.decode(Flash.self,from:Data($0[0].utf8)) }
-        let cal = Calendar.current, today = Calendar.current.startOfDay(for:now)
+        for card in state.cards where card.phase == 2 {
+            state.loads[StudyDay.key(Date(timeIntervalSince1970:card.due)),default:0] += 1
+        }
+        let today = StudyDay.key(now)
         var counts = [Int:Int]()
-        for row in try run("SELECT date(time,'unixepoch','localtime'), count(*) FROM reviews GROUP BY 1 HAVING date(time,'unixepoch','localtime') IS NOT NULL") {
+        for row in try run("SELECT date(time,'unixepoch','localtime','-4 hours'), count(*) FROM reviews GROUP BY 1 HAVING date(time,'unixepoch','localtime','-4 hours') IS NOT NULL") {
             let parts = row[0].split(separator:"-").compactMap { Int($0) }
-            if parts.count == 3, let date = Calendar(identifier:.gregorian).date(from:DateComponents(year:parts[0],month:parts[1],day:parts[2])),
-               let age = cal.dateComponents([.day],from:date,to:today).day { counts[age] = Int(row[1]) }
+            var calendar = Calendar(identifier:.gregorian)
+            calendar.timeZone = TimeZone.current
+            if parts.count == 3, let date = calendar.date(from:DateComponents(year:parts[0],month:parts[1],day:parts[2],hour:12)) {
+                counts[today-StudyDay.key(date)] = Int(row[1])
+            }
+        }
+        var seconds = 0.0
+        for row in try run("SELECT deck,phase,count(*),sum(seconds) FROM reviews JOIN details USING(id) WHERE time>=? GROUP BY deck,phase",[String(StudyDay.start(today).timeIntervalSince1970)]) {
+            let n = Int(row[2]) ?? 0
+            state.deckReviews[row[0],default:0] += n
+            if row[1] == "0" { state.newToday += n }
+            if row[1] == "2" { state.reviewedToday += n }
+            seconds += Double(row[3]) ?? 0
+        }
+        state.minutes = Int(seconds/60)
+        state.counts = counts
+        var runLength = 0, previous = -2
+        for day in counts.keys.sorted() {
+            runLength = day == previous+1 ? runLength+1 : 1
+            previous = day
+            state.best = max(state.best,runLength)
         }
         state.week = (0..<7).reversed().map { counts[$0] ?? 0 }
         state.today = counts[0] ?? 0
@@ -179,7 +240,12 @@ actor LibraryDB {
     func backup() throws -> Data {
         let state = try snapshot()
         let history = try run("SELECT id,time FROM reviews")
-        return try JSONEncoder().encode(Archive(cards:state.cards,reviews:Dictionary(uniqueKeysWithValues:history.map { ($0[0],Double($0[1]) ?? 0) })))
+        var details = [String:ReviewDetail]()
+        for row in try run("SELECT id,deck,phase,seconds FROM details") {
+            details[row[0]] = ReviewDetail(deck:row[1],phase:Int(row[2]) ?? 0,seconds:Double(row[3]) ?? 0)
+        }
+        let reviews = Dictionary(uniqueKeysWithValues:history.map { ($0[0],Double($0[1]) ?? 0) })
+        return try JSONEncoder().encode(Archive(cards:state.cards,reviews:reviews,details:details))
     }
     func load(_ url:URL) throws -> ImportBatch {
         let access = url.startAccessingSecurityScopedResource()
@@ -196,6 +262,9 @@ actor LibraryDB {
             }
             for (id,time) in batch.reviews where time.isFinite && time > 0 && time < 253402300799 {
                 try run("INSERT OR IGNORE INTO reviews VALUES(?,?)",[id,String(time)])
+                if sqlite3_changes(db) == 1, let detail = batch.details[id] {
+                    try run("INSERT INTO details VALUES(?,?,?,?)",[id,detail.deck,String(detail.phase),String(max(0,min(60,detail.seconds)))])
+                }
             }
         }
         return added
