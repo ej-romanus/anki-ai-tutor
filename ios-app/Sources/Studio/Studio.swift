@@ -31,6 +31,9 @@ struct DeckRow:Identifiable {
     init(db:LibraryDB = LibraryDB()) { self.db = db }
     @Published var toolPage:CollectionPage?
     var toolDeck = ""
+    var toolQueue = [String]()
+    var toolPractice = false
+    var toolEdit = ""
     @Published var state = LibraryState()
     @Published var due = [Flash]()
     @Published var rows = [DeckRow]()
@@ -189,6 +192,8 @@ struct DeckRow:Identifiable {
     }
     func start(_ cards:[Flash], practice:Bool = false) {
         if let rich = cards.first(where:{$0.fullOnly == true}) {
+            toolQueue = cards.filter { $0.suspended != true }.map { $0.id }
+            toolPractice = practice
             toolDeck = rich.deck; toolPage = .home; return
         }
         session = []

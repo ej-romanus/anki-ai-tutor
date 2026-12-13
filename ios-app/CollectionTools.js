@@ -7,6 +7,7 @@
   const byName = new Map(Object.keys(kinds).map(k => [kinds[k],k]));
   const escape = x => G.OSRCore.esc(String(x || "")).replace(/\n/g,"<br>");
   function stable(o) {
+    if (o == null) return "null";
     if (!o || typeof o !== "object") return JSON.stringify(o);
     if (Array.isArray(o)) return "["+o.map(stable).join(",")+"]";
     return "{"+Object.keys(o).sort().map(k=>JSON.stringify(k)+":"+stable(o[k])).join(",")+"}";
@@ -145,9 +146,12 @@
     }
     d.revlog.sort((a,b)=>a.id-b.id);
     const readingIDs = new Set((input.readings || []).map(x=>x.id));
-    d.sources = d.sources.filter(s=>!s.nativeReading || readingIDs.has(s.id));
+    d.sources = d.sources.filter(s=>!s.nativeReading || readingIDs.has(String(s.id)));
+    const sources = new Map(d.sources.map(s=>[String(s.id),s]));
     for (const r of input.readings || []) {
-      if (!d.sources.some(s=>s.id === r.id)) d.sources.push({id:r.id,did:col.deckId(r.deck,true),text:r.text,name:r.title,nativeReading:true});
+      let source = sources.get(r.id);
+      if (!source) { source = {id:r.id}; d.sources.push(source); }
+      Object.assign(source,{did:col.deckId(r.deck,true),text:r.text,name:r.title,nativeReading:true});
     }
     col.reindex();
     return {col,links,eventIDs,index,initial:new Map(d.cards.map(c=>[c.id,stamp(col,c)])),input};
@@ -166,7 +170,7 @@
       if (seen.has(id)) throw Error("Duplicate card identifier.");
       seen.add(id); links[c.id] = id;
       const f = Object.assign({id,days:0,due:0,starred:false},state.index.get(id));
-      const before = state.initial.get(c.id) || [], now = stamp(col,c);
+      const before = state.index.has(id) && state.initial.get(c.id) || [], now = stamp(col,c);
       f.deck = now[2];
       if (before.length && before[0] === now[0] && before[1] === now[1] && before[2] === now[2]) {
         marks[id] = signature(f);
@@ -209,8 +213,20 @@
         confidence:r.confidence,seconds:(r.time || 0)/1000,assisted:false,summary:near ? String(t.m || "") : "",repair:""});
     }
     const remove = Array.from(state.index.keys()).filter(k=>!seen.has(k));
-    const readings = d.sources.filter(s=>!s.nativeReading && s.text).map(s=>({id:String(s.id),title:s.name || "Source",text:s.text,source:"",deck:(col.deck[s.did] || {}).name || "Default",priority:3,cursor:0,due:0,added:Date.now()/1000}));
-    return {cards,events,remove,readings,tools:JSON.stringify({d,marks,links,eventIDs})};
+    const prior = new Map((state.input.readings || []).map(r=>[r.id,r]));
+    const readings = [];
+    for (const s of d.sources || []) {
+      if (!s.text?.trim()) continue;
+      const id = String(s.id), old = prior.get(id);
+      prior.delete(id);
+      const deck = (col.deck[s.did] || {}).name || "Default", title = s.name || "Source";
+      s.nativeReading = true;
+      if (old && old.deck === deck && old.title === title && old.text === s.text) continue;
+      readings.push({...{source:"",priority:3,due:0,added:Date.now()/1000},...old,
+        id,title,deck,text:s.text,cursor:old && old.text === s.text ? old.cursor : 0});
+    }
+    const removeReadings = Array.from(prior.keys());
+    return {cards,events,remove,readings,removeReadings,tools:JSON.stringify({d,marks,links,eventIDs})};
   }
   G.CollectionTools = {reconcile,project};
 })(typeof window === "undefined" ? globalThis : window);
@@ -257,6 +273,15 @@
     const go = O.go;
     O.go = function(page,args) {
       O.go = go;
+      if (preferences.edit || preferences.queue?.length) {
+        const ids = new Map(O.col.d.cards.map(c=>[state.links[c.id],c]));
+        const edit = ids.get(preferences.edit);
+        if (edit && route === "browse") return go("browse",{q:"nid:"+edit.nid,edit:edit.id});
+        const queue = (preferences.queue || []).map(id=>ids.get(id)).filter(Boolean);
+        if (route === "home" && queue.length) {
+          return O.customSession(did,queue.map(c=>c.id),!!preferences.practice);
+        }
+      }
       const selected = {packages:["import",{}],sources:["add",{mode:"sources",did}],make:["add",{mode:"claude",did}],details:["stats",{view:"details"}]}[route];
       return selected ? go(selected[0],selected[1]) : go(route || page,{did});
     };

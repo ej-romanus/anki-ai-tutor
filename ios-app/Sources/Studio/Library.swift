@@ -436,6 +436,8 @@ struct ToolChanges:Decodable {
     let events:[Event]
     let readings:[Reading]
     let remove:[String]
+    let removeReadings:[String]
+    var hasRemovals:Bool { !remove.isEmpty || !removeReadings.isEmpty }
     let tools:String
 }
 extension LibraryDB {
@@ -451,7 +453,7 @@ extension LibraryDB {
         return (version,text)
     }
     func applyTools(_ changes:ToolChanges,version:String,allowRemoval:Bool = false) throws {
-        guard changes.remove.isEmpty || allowRemoval else { throw StudyError("Confirm removals before saving.") }
+        guard !changes.hasRemovals || allowRemoval else { throw StudyError("Confirm removals before saving.") }
         guard let payload = try JSONSerialization.jsonObject(with:Data(changes.tools.utf8)) as? [String:Any],
               let data = payload["d"] as? [String:Any], let cards = data["cards"] as? [[String:Any]],
               let links = payload["links"] as? [String:String],links.count == cards.count,Set(links.values).count == cards.count
@@ -465,8 +467,9 @@ extension LibraryDB {
             }
             for card in changes.cards { try put(card); known.insert(card.id) }
             guard known == Set(links.values) else { throw StudyError("Card mapping mismatch. No changes saved.") }
+            for id in changes.removeReadings { try run("DELETE FROM reading WHERE id=?",[id]) }
             for reading in changes.readings where !reading.text.clean.isEmpty {
-                try run("INSERT OR IGNORE INTO reading VALUES(?,?)",[reading.id,try encode(reading)])
+                try run("INSERT OR REPLACE INTO reading VALUES(?,?)",[reading.id,try encode(reading)])
             }
             var decks = [String:String]()
             for event in changes.events {

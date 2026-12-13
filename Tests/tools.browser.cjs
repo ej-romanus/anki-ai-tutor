@@ -30,6 +30,21 @@ const assert=require('node:assert/strict');
  });
  assert.equal(result.cards.length,2);assert.equal(result.events.length,1);
  assert.equal(result.cards[0].id,"native-Q");
+ for (const practice of [true,false]) {
+   await p.reload();
+   await p.evaluate(practice=>{
+     const card={id:"selected",front:"Question",back:"Answer",deck:"Biology",due:0,days:0,starred:false};
+     CollectionTools.open(JSON.stringify({cards:[{...card,id:"other"},card]}),"home","Biology",{queue:["selected"],practice,examDays:{},specs:{},weights:OSRCore.W6,newLimit:20,reviewLimit:200,retention:0.9});
+   },practice);
+   await p.waitForFunction(()=>OSR.review?.card,null,{timeout:6000});
+   assert.equal(await p.evaluate(()=>OSR.review.card.id === OSR.col.d.cards[1].id),true);
+   await p.evaluate(()=>OSR.showAnswer());
+   await p.waitForFunction(()=>OSR.review?.state==="answer");
+   await p.evaluate(()=>OSR.answer(4));
+   const saved=await p.evaluate(()=>JSON.parse(CollectionTools.snapshot()));
+   assert.equal(saved.events.length,practice ? 0 : 1);
+   assert.equal(saved.cards.length,practice ? 0 : 1);
+ }
  assert.deepEqual(errors,[]);
  console.log("Integrated tool routes and SQLite change packet passed");
  } finally {await browser.close()}

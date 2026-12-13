@@ -508,14 +508,14 @@
     app.go("review", { name: app.col.deck[did].name, counts: nx.counts });
   };
   // Custom study: a fixed list of cards, answered with the normal scheduler.
-  app.customSession = function (did, cids) {
-    app.review = { did: did, total: cids.length, card: null, state: "question", custom: cids.slice(), seen: {} };
+  app.customSession = function (did, cids, practice) {
+    app.review = { did: did, total: cids.length, card: null, state: "question", custom: cids.slice(), seen: {}, practice: practice === true };
     app.go("review", { name: app.col.deck[did].name + " (custom)", counts: app.col.counts(did) });
   };
   function customNext(r) {
     var col = app.col, now = K.nowS(), list = r.custom.map(function (id) { return col.card[id]; }).filter(Boolean);
     var lrn = list.filter(function (c) { return c.queue === 1 && c.due <= now + 1200 && r.seen[c.id]; }).sort(function (a, b) { return a.due - b.due; })[0];
-    if (lrn) return lrn;
+    if (lrn && !r.practice) return lrn;
     return list.filter(function (c) { return !r.seen[c.id] && c.queue >= 0; })[0] || null;
   }
   app.restore = function (data) {
@@ -668,7 +668,7 @@
     if (app.settings().passFail && (ease === 2 || ease === 4)) ease = 3;
     clearTimeout(auto.timer);
     if (w.__baEaseFx) { try { w.__baEaseFx(ease); } catch (e) {} }
-    var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt);
+    var card = r.card, tn = r.tutorNote, res = r.practice ? {} : app.col.answer(card, ease, Date.now() - r.shownAt);
     if (res.revlog && r.confidence) res.revlog.confidence = r.confidence;
     if (res.revlog && ease <= 2) (r.drill || (r.drill = [])).push(res.revlog);
     r.state = "answered"; // until the next card shows: a second key or click is ignored

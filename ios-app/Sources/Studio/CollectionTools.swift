@@ -68,7 +68,8 @@ extension Studio {
             do {
                 let (revision,raw) = try await store.db.toolInput()
                 version = revision
-                let options:[String:Any] = ["weights":FSRS.w,"retention":store.retention,"reviewLimit":store.reviewLimit,"newLimit":store.newLimit,"examDays":store.examDays,"specs":store.specs]
+                let options:[String:Any] = ["queue":store.toolQueue,"practice":store.toolPractice,"edit":store.toolEdit,"weights":FSRS.w,"retention":store.retention,"reviewLimit":store.reviewLimit,"newLimit":store.newLimit,"examDays":store.examDays,"specs":store.specs]
+                store.toolQueue = []; store.toolPractice = false; store.toolEdit = ""
                 view.callAsyncJavaScript("return CollectionTools.open(raw,page,deck,options)",arguments:["raw":raw,"page":page.rawValue,"deck":store.toolDeck,"options":options],in:nil,in:.page) { [weak self] result in
                     switch result {
                     case .success: self?.ready = true
@@ -90,7 +91,7 @@ extension Studio {
             do {
                 guard let packet = try await web.evaluateJavaScript("CollectionTools.snapshot()") as? String else { throw StudyError("Unable to read the current session.") }
                 let changes = try await Task.detached { try JSONDecoder().decode(ToolChanges.self,from:Data(packet.utf8)) }.value
-                if !changes.remove.isEmpty { busy = false; pending = changes }
+                if changes.hasRemovals { busy = false; pending = changes }
                 else { try await commit(changes) }
             } catch { busy = false; failure = error.localizedDescription }
         }
@@ -127,7 +128,7 @@ struct CollectionTools:View {
         .confirmationDialog("Discard unsaved edits? Changes already sent to another service cannot be undone.",isPresented:$session.confirmDiscard,titleVisibility:.visible) {
             Button("Discard changes",role:.destructive) { session.store.toolPage = nil }
         }
-        .confirmationDialog("Remove \(session.pending?.remove.count ?? 0) native cards and save all edits?",isPresented:Binding(get:{session.pending != nil},set:{if !$0 {session.pending = nil}}),titleVisibility:.visible,presenting:session.pending) { changes in
+        .confirmationDialog("Remove \(session.pending?.remove.count ?? 0) native cards and \(session.pending?.removeReadings.count ?? 0) sources and save all edits?",isPresented:Binding(get:{session.pending != nil},set:{if !$0 {session.pending = nil}}),titleVisibility:.visible,presenting:session.pending) { changes in
             Button("Remove and save",role:.destructive) {
                 Task { do { try await session.commit(changes,confirmed:true) } catch { session.failure = error.localizedDescription } }
             }
