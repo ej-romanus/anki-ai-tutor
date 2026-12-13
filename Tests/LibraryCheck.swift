@@ -43,7 +43,52 @@ import Foundation
         precondition(reloaded.cards.count == 2 && reloaded.cards.first?.kind == .cloze)
         template.noteKind = .custom; template.questionTemplate = "{{Deck}} · {{Front}}"
         precondition(template.rendered(false) == "Languages · Paris")
+        let grouped = try Flash.clozes("{{c1,2::Red}} {{c1::rose}}")
+        precondition(grouped.count == 2 && grouped[1].1 == "[…] rose")
+        var stale = blanks
+        stale[1].front = "Stale"
+        var changed = blanks
+        changed[0].starred = true
+        do { try await notes.replaceMatching(stale,with:changed); fatalError("Missed stale bulk edit") } catch {}
+        let rollback = try await notes.snapshot()
+        precondition(rollback.cards.allSatisfy { !$0.starred })
+        try await notes.replaceMatching(blanks,with:changed)
+        let committed = try await notes.snapshot()
+        precondition(committed.cards.contains { $0.starred })
+        let nested = try Flash.clozes("{{c1::A {{c2::B::letter}}::pair}} and {{c2::C}}")
+        precondition(nested.count == 2 && nested[0].1 == "[pair] and C" && nested[1].1 == "A [letter] and […]")
+        precondition((try? Flash.clozes("{{c1::broken")) == nil)
+        var layout = NoteLayout()
+        layout.cards.append(.init(name:"Reverse",question:"{{Back}}",answer:"{{Front}}{{#Hint}} · {{Hint}}{{/Hint}}"))
+        template.layout = layout
+        template.noteFields = ["Hint":"{{Deck}}"]
+        let generated = try template.authored(siblings:[])
+        precondition(generated.count == 2 && generated[1].rendered(true) == "Paris · {{Deck}}")
+        var diagram = Flash(deck:"A",front:"Identify",back:"See figure")
+        diagram.noteKind = .io
+        diagram.questionImages = [Data([1])]
+        diagram.regions = [Occlusion(x:0,y:0,width:0.2,height:0.4),Occlusion(x:0.6,y:0.2,width:0.3,height:0.2)]
+        var boxes = try diagram.authored(siblings:[])
+        precondition(boxes.count == 2 && boxes[1].mask == diagram.regions?.last)
+        boxes[1].days = 8
+        let updatedBoxes = try diagram.authored(siblings:boxes)
+        precondition(updatedBoxes[1].days == 8 && updatedBoxes[1].id == boxes[1].id)
+        diagram.regions?.removeLast()
+        precondition((try? diagram.authored(siblings:boxes)) == nil)
         let now = Date()
+        let plan = DeckPlan(fresh:5,reviews:3,retention:0.91,separate:true)
+        var planState = LibraryState()
+        planState.cards = generated
+        func queued() -> [Flash] { DeckPlan.queue(planState,visible:generated,plans:["Languages":plan],newLimit:20,reviewLimit:20,now:now.timeIntervalSince1970) }
+        precondition(queued().count == 1)
+        planState.records = [StudyRecord(id:"grade",cardID:generated[0].id,date:now.timeIntervalSince1970,rating:2,assisted:false,summary:"",repair:"",first:nil)]
+        precondition(queued().isEmpty)
+        planState.records = []
+        planState.newByDeck["Languages"] = 5
+        precondition(queued().isEmpty)
+        let mark = try PaperGrade.parse(#"{"marks":2,"feedback":"Complete."}"#)
+        precondition(mark.marks == 2 && (try? PaperGrade.parse(#"{"marks":9,"feedback":"Wrong."}"#)) == nil)
+        print("Nested clozes, templates, multi-region cards, deck limits, siblings and paper grades passed")
         let soon = StudyDay.key(now)+3
         let capped = FSRS.choices(card,now:now,examDay:soon)[3]
         precondition(capped.card.days <= 2 && capped.card.memory == FSRS.choices(card,now:now)[3].card.memory)

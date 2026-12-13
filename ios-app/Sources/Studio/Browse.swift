@@ -8,7 +8,7 @@ extension Flash {
             } else if token.hasPrefix("tag:") {
                 if !(tags ?? []).contains(where:{ $0.localizedCaseInsensitiveContains(String(token.dropFirst(4))) }) { return false }
             } else if token.hasPrefix("note:") {
-                if !kind.rawValue.localizedCaseInsensitiveContains(String(token.dropFirst(5))) { return false }
+                if !(layout?.name ?? kind.rawValue).localizedCaseInsensitiveContains(String(token.dropFirst(5))) { return false }
             } else if token == "is:suspended" {
                 if suspended != true { return false }
             } else if token == "is:leech" {
@@ -23,7 +23,7 @@ extension Flash {
     }
     func cell(_ column:String) -> String {
         switch column {
-        case "Type": return kind.rawValue
+        case "Type": return layout?.name ?? kind.rawValue
         case "Deck": return deck.components(separatedBy:"::").last ?? deck
         case "Due": return phase == 0 ? "New" : Date(timeIntervalSince1970:due).formatted(date:.numeric,time:.omitted)
         case "Interval": return "\(days)d"
@@ -31,8 +31,8 @@ extension Flash {
         case "Reviews": return "\(memory?.reps ?? 0)"
         case "Lapses": return "\(lapses ?? 0)"
         case "Tags": return (tags ?? []).joined(separator:" ")
-        case "Answer": return back
-        default: return (starred ? "★ " : "") + front
+        case "Answer": return rendered(true)
+        default: return (starred ? "★ " : "") + rendered(false)
         }
     }
     func numeric(_ column:String) -> Double? {
@@ -97,6 +97,7 @@ extension Studio {
                 Text("\(cards.count) cards").font(.pop(12)).foregroundStyle(ink.muted)
                 Button { favourites.toggle() } label:{ Image(systemName:favourites ? "star.fill" : "star") }.accessibilityLabel("Favourites")
                 Spacer()
+                BatchEditor(store:store,cards:cards).disabled(editing != nil || cards.isEmpty)
                 Button("Custom study") { store.start(Array(cards.shuffled().prefix(20))) }.disabled(cards.isEmpty || editing != nil)
             }
             if deck != nil || category != nil {
@@ -140,6 +141,64 @@ extension Studio {
             }
             if cards.isEmpty { Text("No matching cards.").foregroundStyle(ink.muted) }
             Text("Custom study includes future cards. Grading changes their schedule.").font(.pop(11)).foregroundStyle(ink.muted)
+        }
+    }
+}
+
+struct BatchEditor:View {
+    @ObservedObject var store:StudyStore
+    let cards:[Flash]
+    @State private var showing = false
+    @State private var action = "Add tag"
+    @State private var field = ""
+    @State private var confirm = false
+    @State private var error = ""
+    var needsText:Bool { ["Move to deck","Add tag","Remove tag"].contains(action) }
+    var body:some View {
+        Button { showing = true } label:{ Image(systemName:"square.stack.3d.up") }
+            .accessibilityLabel("Edit matching cards").help("Edit matching cards")
+            .sheet(isPresented:$showing) {
+                VStack(alignment:.leading,spacing:16) {
+                    Text("Edit \(cards.count) matching cards").font(.title2.bold())
+                    Text("This applies to every result, including cards below the visible rows. Narrow your search first to change fewer cards.")
+                    Picker("Action",selection:$action) {
+                        ForEach(["Add tag","Remove tag","Move to deck","Suspend","Resume","Favourite","Unfavourite","Bury until tomorrow","Unbury"],id:\.self) { Text($0) }
+                    }.onChange(of:action) { _ in field = "" }
+                    if needsText { TextField(action == "Move to deck" ? "Deck name" : "Tag",text:$field).textFieldStyle(.roundedBorder) }
+                    if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                    HStack {
+                        Button("Cancel") { showing = false }
+                        Spacer()
+                        Button("Apply to all results") { confirm = true }.buttonStyle(Press())
+                            .disabled(store.busy || (needsText && (field.clean.isEmpty || (action != "Move to deck" && field.clean.contains(where:\.isWhitespace)))))
+                    }
+                }.padding(24).frame(idealWidth:460,idealHeight:300)
+                .confirmationDialog("\(action) · \(cards.count) cards?",isPresented:$confirm,titleVisibility:.visible) {
+                    Button("Apply changes") { apply() }
+                }
+            }
+    }
+    func apply() {
+        let name = field.clean
+        let changes = cards.map { original -> Flash in
+            var c = original
+            switch action {
+            case "Add tag": c.tags = Array(Set((c.tags ?? []) + [name])).sorted()
+            case "Remove tag": c.tags?.removeAll { $0 == name }
+            case "Move to deck": c.deck = name
+            case "Suspend","Resume": c.suspended = action == "Suspend"
+            case "Favourite","Unfavourite": c.starred = action == "Favourite"
+            case "Bury until tomorrow": c.buriedUntil = StudyDay.start(StudyDay.key(Date())+1).timeIntervalSince1970
+            default: c.buriedUntil = nil
+            }
+            return c
+        }
+        store.perform {
+            do {
+                try await store.db.replaceMatching(cards,with:changes)
+                try await store.refresh()
+                showing = false
+            } catch { self.error = error.localizedDescription }
         }
     }
 }

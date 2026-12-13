@@ -102,6 +102,7 @@ struct MaskPicture:View {
     let data:Data
     @Binding var mask:Occlusion?
     var editable = false
+    var other:[Occlusion] = []
     var body:some View {
         if let image = studyPicture(data) {
             image.resizable().scaledToFit().overlay {
@@ -109,6 +110,12 @@ struct MaskPicture:View {
                     let w = g.size.width, h = g.size.height
                     ZStack(alignment:.topLeading) {
                         Color.clear.contentShape(Rectangle())
+                        ForEach(other.indices,id:\.self) { i in
+                            let b = other[i]
+                            RoundedRectangle(cornerRadius:3).fill(iris.opacity(0.72))
+                                .overlay(Text(String(i+1)).foregroundStyle(.white).font(.caption.bold()))
+                                .frame(width:b.width*w,height:b.height*h).offset(x:b.x*w,y:b.y*h)
+                        }
                         if let m = mask, m.valid {
                             RoundedRectangle(cornerRadius:3).fill(iris).frame(width:m.width*w,height:m.height*h).offset(x:m.x*w,y:m.y*h)
                         }
@@ -155,25 +162,34 @@ struct NoteEditor:View {
                     Button("Choose diagram") { importing = true }
                     if let data = card.questionImages?.first {
                         Text("Drag over the part to hide.").font(.caption)
-                        MaskPicture(data:data,mask:$card.mask,editable:true)
+                        MaskPicture(data:data,mask:$card.mask,editable:true,other:card.regions ?? [])
+                        HStack {
+                            Button("Keep region and draw another") {
+                                if let box = card.mask,box.valid {
+                                    card.regions = (card.regions ?? []) + [box]
+                                    card.mask = nil
+                                }
+                            }.disabled(card.mask?.valid != true || (card.regions ?? []).count >= 50)
+                            Button("Undo region") {
+                                if card.mask != nil { card.mask = nil }
+                                else { _ = card.regions?.popLast() }
+                            }
+                        }
+                        Text("Each region becomes a separate review card.").font(.caption)
                     }
                     if !error.isEmpty { Text(error).foregroundStyle(.red) }
                 }
                 Text("Answer").font(.headline)
                 TextField("Write a clear answer",text:$card.back,axis:.vertical).lineLimit(2...12)
                 if card.kind == .custom {
-                    TextField("Question template · {{Front}}",text:Binding(get:{card.questionTemplate ?? ""},set:{card.questionTemplate = $0}))
-                    TextField("Answer template · {{Back}}",text:Binding(get:{card.answerTemplate ?? ""},set:{card.answerTemplate = $0}))
-                    Text("Use {{Deck}}, {{Source}} or an extra field name in double braces.").font(.caption)
-                    Text(card.rendered(false)).font(.headline)
-                    Text(card.rendered(true)).foregroundStyle(.secondary)
+                    LayoutEditor(card:$card)
                 }
                 if card.kind != .io { StudyImages(images:card.questionImages) }
                 StudyImages(images:card.answerImages)
                 extraFields
             }
         }.fileImporter(isPresented:$importing,allowedContentTypes:[.image]) { result in
-            do { card.questionImages = [try loadPicture(result.get())]; card.mask = nil; error = "" }
+            do { card.questionImages = [try loadPicture(result.get())]; card.mask = nil; card.regions = nil; error = "" }
             catch { self.error = error.localizedDescription }
         }
     }
@@ -200,6 +216,104 @@ struct NoteEditor:View {
                     newField = ""
                 }.disabled(newField.clean.isEmpty)
             }
+        }
+    }
+}
+
+struct LayoutEditor:View {
+    @Binding var card:Flash
+    @AppStorage("studio.layouts") var saved = Data()
+    @State private var field = ""
+    @State private var message = ""
+    var layouts:[NoteLayout] { (try? JSONDecoder().decode([NoteLayout].self,from:saved)) ?? [] }
+    var draft:NoteLayout { card.layout ?? NoteLayout() }
+    func choose(_ layout:NoteLayout) {
+        card.layout = layout
+        var values = card.noteFields ?? [:]
+        for field in layout.fields where values[field] == nil { values[field] = "" }
+        card.noteFields = values
+        message = ""
+    }
+    func store(_ values:[NoteLayout]) {
+        do { saved = try JSONEncoder().encode(values); message = "Saved on this device." }
+        catch { message = error.localizedDescription }
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:12) {
+            HStack {
+                Menu("Note types") {
+                    Button("New note type") { choose(NoteLayout()) }
+                    ForEach(layouts) { item in Button(item.name) { choose(item) } }
+                }
+                Spacer()
+                if let item = card.layout {
+                    Button("Save preset") {
+                        do {
+                            try item.validate()
+                            store(layouts.filter { $0.id != item.id } + [item])
+                        } catch { message = error.localizedDescription }
+                    }
+                }
+            }
+            if let layout = Binding($card.layout) {
+                TextField("Note type name",text:layout.name)
+                HStack {
+                    TextField("Field name",text:$field)
+                    Button("Add field") {
+                        var value = draft
+                        value.fields.append(field.clean)
+                        do { try value.validate(); choose(value); field = "" }
+                        catch { message = error.localizedDescription }
+                    }.disabled(field.clean.isEmpty)
+                }
+                ForEach(draft.fields,id:\.self) { key in
+                    HStack {
+                        Text(key)
+                        Spacer()
+                        Button("Remove from preset") { card.layout?.fields.removeAll { $0 == key } }
+                    }
+                }
+                ForEach(layout.cards) { $side in
+                    VStack(alignment:.leading,spacing:8) {
+                        TextField("Card name",text:$side.name).font(.headline)
+                        TextField("Question",text:$side.question,axis:.vertical)
+                        TextField("Answer",text:$side.answer,axis:.vertical)
+                        if let index = draft.cards.firstIndex(where:{$0.id == side.id}) {
+                            preview(index)
+                            if index > 0 && index == draft.cards.count-1 {
+                                Button("Remove last layout",role:.destructive) { _ = card.layout?.cards.popLast() }
+                            }
+                        }
+                    }.padding(14).modifier(Panel(radius:14))
+                }
+                Button("Add card layout") {
+                    card.layout?.cards.append(.init(name:"Reverse",question:"{{Back}}",answer:"{{Front}}"))
+                }.disabled(draft.cards.count >= 25)
+                if layouts.contains(where:{$0.id == draft.id}) {
+                    Button("Remove saved preset",role:.destructive) { store(layouts.filter { $0.id != draft.id }) }
+                }
+                Text("Use {{Front}}, {{Back}}, {{Tags}} or a field name. Optional sections use {{#Hint}}{{Hint}}{{/Hint}}. Each layout has its own schedule. Preset changes apply when selected.").font(.caption)
+            } else {
+                TextField("Question template · {{Front}}",text:Binding(get:{card.questionTemplate ?? ""},set:{card.questionTemplate = $0}))
+                TextField("Answer template · {{Back}}",text:Binding(get:{card.answerTemplate ?? ""},set:{card.answerTemplate = $0}))
+                Button("Create reusable note type") {
+                    var layout = NoteLayout()
+                    layout.cards[0].question = card.questionTemplate?.clean.isEmpty == false ? card.questionTemplate! : "{{Front}}"
+                    layout.cards[0].answer = card.answerTemplate?.clean.isEmpty == false ? card.answerTemplate! : "{{Back}}"
+                    layout.fields = (card.noteFields ?? [:]).keys.sorted()
+                    choose(layout)
+                }
+                preview(0)
+            }
+            if !message.isEmpty { Text(message).font(.caption) }
+        }
+    }
+    func preview(_ index:Int) -> some View {
+        var example = card
+        example.variant = index
+        return VStack(alignment:.leading) {
+            Text(example.rendered(false)).font(.headline)
+            Text(example.rendered(true)).foregroundStyle(.secondary)
         }
     }
 }

@@ -157,6 +157,9 @@ struct Passage:View {
 struct ExamDesk:View {
     @ObservedObject var store:StudyStore
     @State var deck = ""
+    struct Selection:Identifiable { let id = UUID(); let cards:[Flash] }
+    @State private var paper:Selection?
+    @State private var duration = 20
     @State var count = 10
     var body:some View {
         let pool = store.state.cards.filter { ($0.belongs(to:deck) || deck.isEmpty) && $0.suspended != true && !store.isHidden($0.deck) }
@@ -170,6 +173,15 @@ struct ExamDesk:View {
             Stepper("\(count) questions",value:$count,in:1...200)
             Button("Start · \(min(count,pool.count)) cards") { store.start(Array(pool.shuffled().prefix(count)),practice:true) }
                 .buttonStyle(Press()).disabled(pool.isEmpty)
+            Divider()
+            let written = pool.filter { $0.fullOnly != true && $0.questionImages == nil && $0.answerImages == nil }
+            Text("Written paper").font(.pop(18,"Bold"))
+            Text("Write answers before seeing any references. Mark them yourself or request AI feedback. Text cards only. Responses are cleared on exit.")
+            Stepper(duration == 0 ? "Untimed" : "\(duration) minutes",value:$duration,in:0...240,step:5)
+            Button("Start paper · \(min(written.count,count)) questions") {
+                paper = Selection(cards:Array(written.shuffled().prefix(count)))
+            }.buttonStyle(Press()).disabled(written.isEmpty)
+            .sheet(item:$paper) { selection in Paper(cards:selection.cards,minutes:duration) }
         }.tile()
     }
 }

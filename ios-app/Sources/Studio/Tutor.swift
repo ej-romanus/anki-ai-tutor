@@ -43,29 +43,29 @@ enum Coach: String, CaseIterable {
     func respond(to card:Flash, history:[String], model:String) async throws -> String {
         let question = history.last ?? ""
         if self == .local {
-            let words = card.back.split(whereSeparator: \.isWhitespace)
+            let words = card.rendered(true).split(whereSeparator: \.isWhitespace)
             let clue = words.map { String($0.prefix(1)) + String(repeating:"·",count:min(10,max(1,$0.count-1))) }.joined(separator:" ")
             if question == "Hint" { return "Try these initials.\n\n" + String(clue.prefix(240)) }
             if question == "Go deeper" { return "What changes if you reverse the premise? Give a concrete counterexample, then explain where the original answer still holds." }
             func tokens(_ s:String) -> Set<String> {
                 Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
             }
-            let overlap = tokens(card.back).intersection(tokens(question)).count
-            return "You used \(overlap) of \(tokens(card.back).count) distinct answer words. That’s a vocabulary check only. Reveal the answer, compare the reasoning, then explain it in your own words."
+            let overlap = tokens(card.rendered(true)).intersection(tokens(question)).count
+            return "You used \(overlap) of \(tokens(card.rendered(true)).count) distinct answer words. That’s a vocabulary check only. Reveal the answer, compare the reasoning, then explain it in your own words."
         }
         throw StudyError("Use the structured tutor for online review.")
     }
     func teach(card:Flash,dialogue:Dialogue,attempt:String,prior:[StudyRecord],model:String) async throws -> Assessment {
         let messages = dialogue.messages
         let history = messages.count > 12 ? Array(messages.prefix(2)) + Array(messages.suffix(10)) : messages
-        let payload:[String:Any] = ["question":card.front,"reference":card.back,
+        let payload:[String:Any] = ["question":card.rendered(false),"reference":card.rendered(true),
             "previousReviews":prior.suffix(3).map { $0.summary },"turnsStartingWithLearner":history,"attempt":attempt]
         let input = String(decoding:try JSONSerialization.data(withJSONObject:payload),as:UTF8.self)
         let correction = dialogue.confidence == "Sure" ? " After a confident error, offer a fuller explanation with a contrast in the repair step and check understanding." : ""
         let answer = try await request(system:dialogue.instruction()+correction,prompt:input,model:model)
         let value = try Methods.parse(Assessment.self,answer)
         if dialogue.steps >= 3 && [.pump,.hint,.prompt].contains(value.move) {
-            return Assessment(diagnosis:value.diagnosis,move:.assertion,text:"The reference answer is "+String(card.back.prefix(900)).replacingOccurrences(of:"?",with:".")+". How would you explain it in your own words?",grade:0,verified:false,summary:"",repair:"")
+            return Assessment(diagnosis:value.diagnosis,move:.assertion,text:"The reference answer is "+String(card.rendered(true).prefix(900)).replacingOccurrences(of:"?",with:".")+". How would you explain it in your own words?",grade:0,verified:false,summary:"",repair:"")
         }
         return value
     }

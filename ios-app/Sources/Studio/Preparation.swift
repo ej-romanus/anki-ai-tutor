@@ -27,7 +27,7 @@ struct Preparation:View {
                         store.examDays[deck] = StudyDay.key(Calendar.current.startOfDay(for:date).addingTimeInterval(43200))
                     }),displayedComponents:.date)
                     if day >= today && !cards.isEmpty {
-                        let target = FSRS.target(store.retention,day:day,today:today)
+                        let target = FSRS.target(store.target(deck),day:day,today:today)
                         let weak = cards.filter { FSRS.prediction($0,on:day) < target }
                         Text("\(Int((100-100*Double(weak.count)/Double(cards.count)).rounded()))% ready for exam day · \(Int((target*100).rounded()))% target")
                         Button("Final pass · \(weak.count)") { store.start(weak) }.disabled(weak.isEmpty)
@@ -129,7 +129,7 @@ struct TestOut:View {
                             store.perform {
                                 if let fresh = store.state.cards.first(where:{$0.id == c.id}), fresh == c, fresh.phase == 0 {
                                     var attempt = Dialogue(); attempt.confidence = "Sure"
-                                    _ = try await store.db.grade(c,3,retention:store.retention,loads:store.state.loads,dialogue:attempt,examDay:store.examDays[c.deck])
+                                    _ = try await store.db.grade(c,3,retention:store.target(c.deck),loads:store.state.loads,dialogue:attempt,examDay:store.examDays[c.deck])
                                     try await store.refresh()
                                 }
                                 next()

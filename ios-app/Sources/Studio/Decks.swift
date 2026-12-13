@@ -401,9 +401,51 @@ extension Studio {
                     Text("Next card " + Date(timeIntervalSince1970:time).formatted(date:.abbreviated,time:.shortened)).foregroundStyle(ink.muted)
                 }
             }
+            DeckOptions(store:store,deck:path).id(path)
             if !cards.isEmpty {
                 Button("Custom study") { go(.decks); deck = path }
             }
         }.frame(maxWidth:.infinity)
+    }
+}
+
+struct DeckOptions:View {
+    @ObservedObject var store:StudyStore
+    let deck:String
+    @State private var draft:DeckPlan
+    @State private var name = ""
+    init(store:StudyStore,deck:String) {
+        self.store = store; self.deck = deck
+        _draft = State(initialValue:store.plans[deck] ?? DeckPlan(fresh:store.newLimit,reviews:store.reviewLimit,retention:store.retention))
+    }
+    var body:some View {
+        DisclosureGroup("Deck options") {
+            VStack(alignment:.leading,spacing:14) {
+                Text("Applies to cards directly in this deck. Library limits still apply.").font(.caption)
+                Stepper("New per day · \(draft.fresh)",value:$draft.fresh,in:0...9999)
+                Stepper("Reviews per day · \(draft.reviews)",value:$draft.reviews,in:0...9999)
+                Toggle("Separate siblings across study days",isOn:$draft.separate)
+                Stepper("Learn ahead · \(draft.ahead) min",value:$draft.ahead,in:0...60,step:5)
+                Text("Desired retention · \(Int((draft.retention*100).rounded()))%")
+                Slider(value:$draft.retention,in:0.7...0.99,step:0.01)
+                HStack {
+                    TextField("Preset name",text:$name).textFieldStyle(.roundedBorder)
+                    Button("Save preset") { store.presets[name.clean] = draft }.disabled(name.clean.isEmpty)
+                    Menu("Load") {
+                        ForEach(store.presets.keys.sorted(),id:\.self) { key in
+                            Button(key) { if let plan = store.presets[key] { draft = plan; name = key } }
+                        }
+                    }.disabled(store.presets.isEmpty)
+                }
+                HStack {
+                    Button("Apply to deck") { store.plans[deck] = draft }.buttonStyle(Press())
+                    Button("Use defaults") {
+                        store.plans[deck] = nil
+                        draft = DeckPlan(fresh:store.newLimit,reviews:store.reviewLimit,retention:store.retention)
+                    }
+                }
+                if store.plans[deck] == draft { Text("Applied to this deck").font(.caption) }
+            }.padding(.top,12)
+        }.tile()
     }
 }

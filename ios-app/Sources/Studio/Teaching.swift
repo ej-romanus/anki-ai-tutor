@@ -143,3 +143,15 @@ struct DraftSet:Codable {
         }
     }
 }
+
+struct PaperGrade:Decodable {
+    let marks:Int
+    let feedback:String
+    static func parse(_ result:String) throws -> Self {
+        let value = try Methods.parse(Self.self,result)
+        guard (0...2).contains(value.marks),!value.feedback.clean.isEmpty,value.feedback.count <= 2000 else {
+            throw StudyError("Check this answer manually. The suggested mark was invalid.")
+        }
+        return value
+    }
+}

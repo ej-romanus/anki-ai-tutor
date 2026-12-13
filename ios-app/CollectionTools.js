@@ -14,7 +14,7 @@
   }
   function signature(f) {
     const m = f.memory || {};
-    return [stable([f.front,f.back,f.noteKind,f.noteFields,f.source,f.extract,f.clozeText,f.mask,f.questionTemplate,f.answerTemplate]),
+    return [stable([f.front,f.back,f.noteKind,f.noteFields,f.source,f.extract,f.clozeText,f.mask,f.questionTemplate,f.answerTemplate,f.layout,f.regions]),
       stable([f.days,f.due,f.lapses,m.phase,m.reps,m.step,m.last,m.stability,m.difficulty,f.buriedUntil,f.suspended]),
       stable([f.tags,f.starred]),f.deck];
   }
@@ -42,8 +42,7 @@
     const values = {front,back,answer:back,text:escape(f.clozeText),source:escape(f.source),
       "add reverse":f.reverseEnabled ? "y" : ""};
     if (f.mask) {
-      const m = f.mask;
-      values.occlusion = "{{c1::image-occlusion:rect:left="+m.x+":top="+m.y+":width="+m.width+":height="+m.height+":oi=1}}";
+      values.occlusion = (f.regions || [f.mask]).map((m,i)=>"{{c"+(i+1)+"::image-occlusion:rect:left="+m.x+":top="+m.y+":width="+m.width+":height="+m.height+":oi=1}}").join("");
       values.header = escape(f.front); values.image = images(f.questionImages); values["back extra"] = back;
     }
     return model.fields.map(key=> {
@@ -59,7 +58,7 @@
     if (f.noteKind === "Custom text template") {
       mid = "native"+K.uid();
       const keys = Array.from(new Set(["Front","Back","Source"].concat(Object.keys(f.noteFields || {}))));
-      col.d.models[mid] = {name:"Custom "+mid.slice(-6),fields:keys,tmpls:[{name:"Recall",
+      col.d.models[mid] = {name:f.layout?.name || "Custom "+mid.slice(-6),fields:keys,tmpls:f.layout?.cards.map(t=>({name:t.name,q:escape(t.question),a:escape(t.answer)})) || [{name:"Recall",
         q:escape(f.questionTemplate || "{{Front}}"),a:escape(f.answerTemplate || "{{Back}}")}]};
     }
     if (!col.d.models[mid]) {
@@ -111,9 +110,14 @@
         const note = col.note[c.nid];
         if (prev[0] !== now[0]) {
           if (prev.length && !f.fullOnly) {
-            const formatted = fields(f,d.models[note.mid]);
             const before = JSON.parse(prev[0]);
-            const previous = fields(Object.assign({},f,{front:before[0],back:before[1],noteFields:before[3],source:before[4],clozeText:before[6],mask:before[7]}),d.models[note.mid]);
+            if (stable(before[2]) !== stable(f.noteKind) || stable([before[8],before[9],before[10]]) !== stable([f.questionTemplate,f.answerTemplate,f.layout])) {
+              const fresh = newNote(col,f,group);
+              note.mid = fresh.mid; note.f = fresh.f;
+              d.notes.pop(); delete col.note[fresh.id];
+            }
+            const formatted = fields(f,d.models[note.mid]);
+            const previous = fields(Object.assign({},f,{front:before[0],back:before[1],noteFields:before[3],source:before[4],clozeText:before[6],mask:before[7],regions:before[11]}),d.models[note.mid]);
             note.f = note.f.map((v,i)=>formatted[i] !== previous[i] ? formatted[i] : v);
           }
           if (f.extract) note.evidence = {name:f.source || "",id:f.sourceID,passage:f.extract};

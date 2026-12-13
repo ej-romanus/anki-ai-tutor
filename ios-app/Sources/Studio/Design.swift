@@ -13,14 +13,15 @@ extension Color {
 }
 struct Ink {
     var dark:Bool
-    init(_ mode:ColorScheme) { dark = mode == .dark }
-    var canvas:Color { Color(rgb:dark ? 0x171717 : 0xeeeeee) }
-    var panel:Color { Color(rgb:dark ? 0x2c2c2c : 0xffffff) }
-    var fg:Color { Color(rgb:dark ? 0xe0e0e0 : 0x212121) }
-    var muted:Color { Color(rgb:dark ? 0x9e9e9e : 0x707070) }
-    var line:Color { Color(rgb:dark ? 0x343434 : 0xdadada) }
+    var palette:StudyTheme
+    init(_ mode:ColorScheme,palette:StudyTheme = .current) { dark = mode == .dark; self.palette = palette }
+    var canvas:Color { palette.color("canvas",Color(rgb:dark ? 0x171717 : 0xeeeeee)) }
+    var panel:Color { palette.color("panel",Color(rgb:dark ? 0x2c2c2c : 0xffffff)) }
+    var fg:Color { palette.color("text",Color(rgb:dark ? 0xe0e0e0 : 0x212121)) }
+    var muted:Color { palette.color("muted",Color(rgb:dark ? 0x9e9e9e : 0x707070)) }
+    var line:Color { palette.color("line",Color(rgb:dark ? 0x343434 : 0xdadada)) }
     var hover:Color { fg.opacity(dark ? 0.05 : 0.065) }
-    var link:Color { dark ? Color(rgb:0x5aaaf1) : iris }
+    var link:Color { palette.color("accent",dark ? Color(rgb:0x5aaaf1) : iris) }
 }
 extension Font {
     private static let fonts:Void = {
@@ -45,10 +46,15 @@ struct Caption:View {
 }
 struct Panel:ViewModifier {
     @Environment(\.colorScheme) var mode
+    @AppStorage("studio.palette") var paletteData = Data()
     let radius:CGFloat
     func body(content:Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius:radius,style:.continuous)
-        content.background(Ink(mode).panel,in:shape).overlay(shape.stroke(Ink(mode).fg.opacity(0.11),lineWidth:0.8))
+        let palette = (try? StudyTheme.read(paletteData)) ?? StudyTheme()
+        let shape = RoundedRectangle(cornerRadius:paletteData.isEmpty ? radius : palette.radius,style:.continuous)
+        let ink = Ink(mode,palette:palette)
+        content.background(ink.panel.opacity(palette.opacity),in:shape)
+            .background { if palette.glass { shape.fill(.ultraThinMaterial) } }
+            .overlay(shape.stroke(ink.fg.opacity(0.11),lineWidth:0.8))
     }
 }
 struct Tap: ButtonStyle {

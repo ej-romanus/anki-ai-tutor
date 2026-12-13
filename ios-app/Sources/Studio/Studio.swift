@@ -59,6 +59,16 @@ struct DeckRow:Identifiable {
     @Published var reviewLimit = UserDefaults.standard.object(forKey:"studio.reviews") as? Int ?? 200 {
         didSet { UserDefaults.standard.set(reviewLimit,forKey:"studio.reviews"); updateDue() }
     }
+    static func storedPlans(_ key:String) -> [String:DeckPlan] {
+        (try? JSONDecoder().decode([String:DeckPlan].self,from:UserDefaults.standard.data(forKey:key) ?? Data())) ?? [:]
+    }
+    @Published var plans = StudyStore.storedPlans("studio.plans") {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(plans),forKey:"studio.plans"); updateDue() }
+    }
+    @Published var presets = StudyStore.storedPlans("studio.presets") {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(presets),forKey:"studio.presets") }
+    }
+    func target(_ deck:String) -> Double { plans[deck]?.retention ?? retention }
     @Published var priorities = UserDefaults.standard.dictionary(forKey:"studio.priorities") as? [String:Int] ?? [:] {
         didSet { UserDefaults.standard.set(priorities,forKey:"studio.priorities") }
     }
@@ -129,11 +139,7 @@ struct DeckRow:Identifiable {
     func updateDue() {
         let now = Date().timeIntervalSince1970
         var table = [String:DeckRow](), totals = [0,0,0,0,0]
-        let ready = state.cards.filter { $0.due <= now && !isHidden($0.deck) && $0.suspended != true && ($0.buriedUntil ?? 0) <= now }.sorted { ($0.priority ?? 3) < ($1.priority ?? 3) }
-        let learn = ready.filter { $0.phase == 1 || $0.phase == 3 }.sorted { $0.due < $1.due }
-        let reviews = ready.filter { $0.phase == 2 }.sorted { $0.due < $1.due }.prefix(max(0,reviewLimit-state.reviewedToday))
-        let fresh = ready.filter { $0.phase == 0 }.prefix(max(0,min(newLimit-state.newToday,reviewLimit-state.reviewedToday-reviews.count)))
-        let available = learn + reviews + fresh
+        let available = DeckPlan.queue(state,visible:state.cards.filter { !isHidden($0.deck) },plans:plans,newLimit:newLimit,reviewLimit:reviewLimit,now:now)
         let ids = Set(available.map(\.id))
         func add(_ name:String, _ cards:[Flash]) {
             var path = ""
@@ -212,8 +218,8 @@ struct DeckRow:Identifiable {
                 session.append(StudyRecord(id:UUID().uuidString,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:false,summary:"",repair:"",first:nil))
                 queue.removeFirst(); completed += 1; return
             }
-            let next = FSRS.choices(c,now:now,retention:retention,loads:state.loads,examDay:examDays[c.deck])[rating].card
-            let id = try await db.grade(c,rating,now:now,retention:retention,loads:state.loads,duration:now.timeIntervalSince(shownAt),dialogue:dialogue,examDay:examDays[c.deck])
+            let next = FSRS.choices(c,now:now,retention:target(c.deck),loads:state.loads,examDay:examDays[c.deck])[rating].card
+            let id = try await db.grade(c,rating,now:now,retention:target(c.deck),loads:state.loads,duration:now.timeIntervalSince(shownAt),dialogue:dialogue,examDay:examDays[c.deck])
             session.append(StudyRecord(confidence:dialogue.confidence,id:id,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first))
             adjustLoad(c,-1)
             adjustLoad(next,1)
@@ -304,6 +310,7 @@ struct Studio: View {
     @FocusState var searching:Bool
     @AppStorage("studio.tasks") var tasks = ""
     @AppStorage("studio.done") var done = ""
+    @AppStorage("studio.palette") var paletteData = Data()
     @AppStorage("studio.theme") var theme = "System"
     @AppStorage("studio.avatar") var avatar = Data()
     var ink:Ink { Ink(scheme) }
@@ -337,7 +344,7 @@ struct Studio: View {
                                     else { deckHome(compact:compact,stacked:geo.size.width < 990) }
                                 case .decks: browser(wide:geo.size.width > 1070)
                                 case .progress:
-                                    Button("Detailed statistics") { openTools(.details) }
+                                    DetailedStats(store:store)
                                     Preparation(store:store)
                                     Goal(state:store.state,goal:goal)
                                     ActivityCharts(state:store.state,stacked:geo.size.width < 990)
@@ -360,7 +367,7 @@ struct Studio: View {
             }.background { if section == .today && !store.active { Wallpaper() } }.background(ink.canvas.ignoresSafeArea())
             .overlay(alignment:.topTrailing) { if store.busy { ProgressView().controlSize(.small).padding() } }
         }
-        .font(.pop(14)).foregroundStyle(ink.fg)
+        .font(.pop(14)).foregroundStyle(ink.fg).tint(ink.link).id(paletteData)
         .preferredColorScheme(theme == "System" ? nil : theme == "Dark" ? .dark : .light)
         .tint(ink.link)
         .animation(reduced ? nil : .easeInOut(duration:0.23),value:section)
@@ -498,6 +505,7 @@ struct Studio: View {
                 Text("Learning steps 1m, 10m  ·  Relearning 10m  ·  Next day starts at 4 am").font(.pop(12)).foregroundStyle(ink.muted)
             }.tile()
             FitSettings(store:store)
+            ThemeDesk()
             CardStyle()
             fullMenu
             toolsMenu

@@ -46,6 +46,7 @@ struct EditCard:View {
             }.textFieldStyle(.roundedBorder).padding(24)
         }.frame(idealWidth:540,idealHeight:540)
         .onAppear {
+            if card.kind == .io && card.regions != nil { card.mask = nil }
             if card.variant == 1 && (card.kind == .reversed || card.kind == .optional) {
                 let before = card
                 card.front = before.back; card.back = before.front
@@ -62,7 +63,14 @@ struct EditCard:View {
             do {
                 if deleting { try await store.db.delete(card.id) } else {
                     let siblings = store.state.cards.filter { $0.family != nil && $0.family == card.family }
-                    let authored = try card.authored(siblings:siblings)
+                    var edited = card
+                    if edited.kind == .io {
+                        edited.regions = (edited.regions ?? []) + (edited.mask.map { [$0] } ?? [])
+                    }
+                    let authored = try edited.authored(siblings:siblings)
+                    guard authored.allSatisfy({ !$0.rendered(false).clean.isEmpty && !$0.rendered(true).clean.isEmpty }) else {
+                        throw StudyError("Every card needs a visible question and answer.")
+                    }
                     try await store.db.saveNote(authored)
                 }
                 try await store.refresh(); close()
@@ -197,7 +205,9 @@ struct StudyTurn: View {
     private var colors:[Color] {
         if palette == "Monochrome" { return Array(repeating:ink.fg,count:4) }
         if palette == "High contrast" { return [.red,.orange,.green,.blue] }
-        return [Color(rgb:0xd96868),Color(rgb:0xd69946),Color(rgb:0x54b477),ink.link] }
+        let defaults = [Color(rgb:0xd96868),Color(rgb:0xd69946),Color(rgb:0x54b477),ink.link]
+        let theme = ink.palette
+        return defaults.indices.map { theme.color(StudyTheme.tokens[$0+6],defaults[$0]) } }
     private var mid:Animation? { reduced || !animate ? nil : .easeOut(duration:0.24) }
     var body:some View {
         Group {
@@ -305,7 +315,7 @@ struct StudyTurn: View {
         }
     }
     var answerButtons:some View {
-        let choices = FSRS.choices(card,retention:store.retention,loads:store.state.loads,examDay:store.examDays[card.deck])
+        let choices = FSRS.choices(card,retention:store.target(card.deck),loads:store.state.loads,examDay:store.examDays[card.deck])
         return HStack(spacing:8) {
             ForEach(passFail && dialogue.first == nil ? [0,2] : [0,1,2,3],id:\.self) { i in
                 Button { grade(i) } label:{
@@ -325,7 +335,7 @@ struct StudyTurn: View {
                     Label("Card",systemImage:"chevron.left").padding(.horizontal,12).frame(height:36).modifier(Panel(radius:10))
                 }.keyboardShortcut(.escape,modifiers:[]).buttonStyle(Tap())
                 Spacer()
-                Button { speak(messages.last ?? card.front) } label:{ Image(systemName:"speaker.wave.2") }.buttonStyle(Tap()).accessibilityLabel("Read aloud or stop")
+                Button { speak(messages.last ?? card.rendered(false)) } label:{ Image(systemName:"speaker.wave.2") }.buttonStyle(Tap()).accessibilityLabel("Read aloud or stop")
                 Text(coach.rawValue).font(.pop(12)).foregroundStyle(ink.muted)
             }.overlay(Text("Tutor").font(.pop(15,"Bold"))).padding(.horizontal,14).padding(.vertical,10)
             ScrollViewReader { reader in
@@ -333,7 +343,7 @@ struct StudyTurn: View {
                     ScrollView {
                         VStack(alignment:.leading,spacing:22) {
                             Spacer(minLength:0)
-                            Text(card.front).font(.pop(18,"Medium")).textSelection(.enabled)
+                            Text(card.rendered(false)).font(.pop(18,"Medium")).textSelection(.enabled)
                             if messages.isEmpty {
                                 if !revealed && !store.exam { confidenceBar }
                                 Text(coach == .local ? "Try your answer for a word check, or ask for a hint." : "Your card, answer, recent messages and up to three prior feedback summaries will be sent to \(coach.rawValue).")

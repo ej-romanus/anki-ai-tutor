@@ -29,6 +29,8 @@ struct Flash: Codable, Identifiable, Equatable {
     var reverseEnabled:Bool?
     var clozeText:String?
     var mask:Occlusion?
+    var regions:[Occlusion]?
+    var layout:NoteLayout?
     var questionTemplate:String?
     var answerTemplate:String?
     var noteFields:[String:String]?
@@ -66,6 +68,8 @@ struct LibraryState {
     var counts = [Int:Int]()
     var minutes = 0
     var deckReviews = [String:Int]()
+    var newByDeck = [String:Int]()
+    var reviewByDeck = [String:Int]()
     var newToday = 0
     var reviewedToday = 0
     var loads = [Int:Int]()
@@ -163,13 +167,9 @@ struct ImportBatch {
                 } else if let i = fields.firstIndex(of:"text"), f.indices.contains(i) {
                     let ordinal = (c["ord"] as? Int ?? 0)
                     guard (0...999).contains(ordinal) else { batch.skipped += 1; continue }
-                    let pattern = #"\{\{c"# + String(ordinal+1) + #"::(.*?)(?:::[^{}]*)?\}\}"#
                     let text = plain(f[i])
-                    q = text.replacingOccurrences(of:pattern,with:"[…]",options:.regularExpression)
-                    guard q != text else { batch.skipped += 1; continue }
-                    let all = #"\{\{c[0-9]+::(.*?)(?:::[^{}]*)?\}\}"#
-                    q = q.replacingOccurrences(of:all,with:"$1",options:.regularExpression)
-                    a = text.replacingOccurrences(of:all,with:"$1",options:.regularExpression)
+                    guard let item = try? Flash.clozes(text).first(where:{ $0.0 == ordinal+1 }) else { batch.skipped += 1; continue }
+                    q = item.1; a = item.2
                 } else { batch.skipped += 1; continue }
                 if q.isEmpty && (!frontImages.isEmpty || !missing.isEmpty) { q = "Diagram" }
                 if a.isEmpty && (!backImages.isEmpty || !missing.isEmpty) { a = "Diagram" }
@@ -178,7 +178,17 @@ struct ImportBatch {
                 let mid = key(n,"mid")
                 if fields.contains("spec") && fields.contains("answer") { card.noteKind = .socratic }
                 else if mid == "typein" || (models[mid]?["name"] as? String ?? "").lowercased().contains("type in") { card.noteKind = .typein }
-                else if fields.contains("text") { card.noteKind = .cloze }
+                else if let i = fields.firstIndex(of:"text"), f.indices.contains(i), !fields.contains("front") {
+                    card.noteKind = .cloze
+                    card.clozeText = plain(f[i])
+                    card.variant = (c["ord"] as? Int ?? 0)+1
+                    card.family = "classic-note-"+key(n,"id")
+                } else if mid == "reversed" || mid == "optional" {
+                    card.noteKind = mid == "reversed" ? .reversed : .optional
+                    card.variant = (c["ord"] as? Int ?? 0)
+                    card.family = "classic-note-"+key(n,"id")
+                    card.reverseEnabled = card.variant == 1 || fields.firstIndex(of:"add reverse").map { f.indices.contains($0) && !f[$0].clean.isEmpty } == true
+                }
                 if let evidence = n["evidence"] as? [String:Any] {
                     card.sourceID = evidence["id"] as? String
                     card.extract = evidence["passage"] as? String
@@ -357,8 +367,8 @@ actor LibraryDB {
         for row in try run("SELECT deck,phase,count(*),sum(seconds) FROM reviews JOIN details USING(id) WHERE time>=? GROUP BY deck,phase",[String(StudyDay.start(today).timeIntervalSince1970)]) {
             let n = Int(row[2]) ?? 0
             state.deckReviews[row[0],default:0] += n
-            if row[1] == "0" { state.newToday += n }
-            if row[1] == "2" { state.reviewedToday += n }
+            if row[1] == "0" { state.newToday += n; state.newByDeck[row[0],default:0] += n }
+            if row[1] == "2" { state.reviewedToday += n; state.reviewByDeck[row[0],default:0] += n }
             seconds += Double(row[3]) ?? 0
         }
         state.minutes = Int(seconds/60)
@@ -484,6 +494,22 @@ extension LibraryDB {
                 try run("INSERT INTO details VALUES(?,?,?,?)",[event.id,decks[event.cardID] ?? "",String(event.phase),String(max(0,min(60,event.seconds)))])
             }
             try run("INSERT OR REPLACE INTO toolkit VALUES(1,?)",[changes.tools])
+        }
+    }
+}
+
+extension LibraryDB {
+    func replaceMatching(_ expected:[Flash],with changes:[Flash]) throws {
+        guard expected.map(\.id) == changes.map(\.id) else { throw StudyError("The selection changed.") }
+        try transaction {
+            let decoder = JSONDecoder()
+            for (old,updated) in zip(expected,changes) {
+                guard let data = try run("SELECT body FROM cards WHERE id=?",[old.id]).first?.first,
+                      try decoder.decode(Flash.self,from:Data(data.utf8)) == old else {
+                    throw StudyError("A card changed in another window. Refresh before editing.")
+                }
+                try put(updated)
+            }
         }
     }
 }
