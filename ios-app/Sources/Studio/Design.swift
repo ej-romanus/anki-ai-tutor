@@ -107,6 +107,8 @@ struct Guide: View {
         ("square.stack.3d.up","Make a deck yours","Use Add for a card or Import file for a backup or tab-separated file. Your new library lives on this device, even offline."),
         ("rectangle.on.rectangle","Recall before revealing","Pick a deck and choose Study Now. Recall the answer, press Show answer and rate it. FSRS schedules your next review."),
         ("bubble.left.and.bubble.right","Think with a tutor","Open Tutor from a card. Ask for a hint, send an attempt or go deeper. Offline mode gives simple cues. Connect an AI provider in Settings for a conversation."),
+        ("square.grid.2x2","All study tools","Open All study tools to edit note types, adjust deck options, filter reviews and customise the theme. On a phone, open More first."),
+        ("checklist","Practise under exam conditions","Start a timed paper, flag questions and return to saved work. Mark your answers or ask a configured provider for feedback."),
         ("chart.bar.fill","Find your rhythm","Set a daily goal and track your week. Export a backup before switching devices. Classic keeps its own library and schedule.")
     ]
     var body: some View {

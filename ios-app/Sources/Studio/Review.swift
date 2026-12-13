@@ -30,7 +30,9 @@ struct EditCard:View {
                         }
                     }
                 }
-                NoteEditor(card:$card)
+                if let binding = Binding($card.rich) { RichEditor(note:binding) }
+                else { NoteEditor(card:$card) }
+                Attachments(card:$card)
                 if let missing = card.missingMedia { Text("Missing media · "+missing.joined(separator:", ")).font(.caption) }
                 Text("Tags").font(.headline)
                 TextField("Space-separated tags",text:Binding(get:{ (card.tags ?? []).joined(separator:" ") },set:{ value in card.tags = value.components(separatedBy:" ") }))
@@ -51,6 +53,7 @@ struct EditCard:View {
                 let before = card
                 card.front = before.back; card.back = before.front
                 card.questionImages = before.answerImages; card.answerImages = before.questionImages
+                card.frontAudio = before.backAudio; card.backAudio = before.frontAudio
                 card.variant = 0
             }
         }
@@ -67,7 +70,21 @@ struct EditCard:View {
                     if edited.kind == .io {
                         edited.regions = (edited.regions ?? []) + (edited.mask.map { [$0] } ?? [])
                     }
-                    let authored = try edited.authored(siblings:siblings)
+                    let authored:[Flash]
+                    if let rich = edited.rich {
+                        authored = (siblings.isEmpty ? [edited] : siblings).map { sibling in
+                            var result = sibling.id == edited.id ? edited : sibling
+                            result.rich?.values = rich.values
+                            result.tags = edited.tags
+                            if let note = result.rich {
+                                let q = RichNote.plain(note.expand(false,deck:result.deck,tags:result.tags ?? []))
+                                let a = RichNote.plain(note.expand(true,deck:result.deck,tags:result.tags ?? []))
+                                if !q.isEmpty { result.front = q }
+                                if !a.isEmpty { result.back = a }
+                            }
+                            return result
+                        }
+                    } else { authored = try edited.authored(siblings:siblings) }
                     guard authored.allSatisfy({ !$0.rendered(false).clean.isEmpty && !$0.rendered(true).clean.isEmpty }) else {
                         throw StudyError("Every card needs a visible question and answer.")
                     }
@@ -97,8 +114,9 @@ struct ProviderSetup:View {
             } else {
                 Toggle("Apply completed tutor ratings automatically",isOn:$autoRate)
                 Text("Sending a message or asking for a hint shares this card, its answer, recent turns and three prior session summaries with \(coach.rawValue). Usage may cost money. Keys stay in Keychain and are shared with Classic on iOS.").foregroundStyle(.secondary)
+                if coach == .companion { PairDesk() }
                 ModelField(provider:coach).id(coach)
-                SecureField(saved ? "Replace saved key" : "API key",text:$key).textFieldStyle(.roundedBorder)
+                SecureField(coach == .companion ? "Optional bridge token" : (saved ? "Replace saved key" : "API key"),text:$key).textFieldStyle(.roundedBorder)
                 HStack {
                     Button("Save key") {
                         do { try coach.store(key); key = ""; saved = true; store.notice = "Saved in Keychain." }
@@ -214,6 +232,11 @@ struct StudyTurn: View {
             if tutor { conversation.transition(.opacity) }
             else { reviewer.transition(.opacity) }
         }.animation(mid,value:tutor)
+        .task(id:tutor) {
+            guard !tutor,!store.exam,!revealed,let seconds = store.plans[card.deck]?.reveal,seconds > 0 else { return }
+            do { try await Task.sleep(nanoseconds:UInt64(seconds)*1_000_000_000) } catch { return }
+            if !revealed && !tutor && task == nil { withAnimation(mid) { revealed = true } }
+        }
         .onDisappear { task?.cancel(); dictation.stop(); speaker.stopSpeaking(at:.immediate) }
         .onChange(of:tutor) { open in if !open { dictation.stop(); speaker.stopSpeaking(at:.immediate) } }
         .onReceive(NotificationCenter.default.publisher(for:appResigned)) { _ in dictation.stop() }
@@ -232,6 +255,7 @@ struct StudyTurn: View {
                     .accessibilityLabel("Back to decks").keyboardShortcut(.escape,modifiers:[])
                 Text(card.deck.components(separatedBy:"::").last ?? card.deck).lineLimit(1).font(.pop(14,"Medium"))
                 Spacer(minLength:0)
+                if store.plans[card.deck]?.timer == true { Text(store.shownAt,style:.timer).font(.caption.monospacedDigit()).fixedSize() }
                 ForEach([0,1,2],id:\.self) { i in
                     let count = store.queue.filter { ($0.phase == 3 ? 1 : $0.phase) == i }.count
                     Text("\(count)").font(.pop(13,"Bold")).foregroundStyle([ink.link,colors[0],colors[2]][i])
@@ -255,7 +279,11 @@ struct StudyTurn: View {
                     if !revealed && messages.isEmpty && !store.exam { confidenceBar }
                     if revealed {
                         Divider()
-                        Text(card.rendered(true)).font(CardStyle.face(face,size-2)).textSelection(.enabled).transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8)))
+                        if let note = card.rich {
+                            RichText(markup:note.expand(true,deck:card.deck,tags:card.tags ?? []),css:note.css,font:CardStyle.face(face,size-2))
+                        } else { Text(card.rendered(true)).font(CardStyle.face(face,size-2)).textSelection(.enabled).transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8)))
+                        }
+                        if let clips = card.backAudio { Recordings(clips:clips) }
                         StudyImages(images:card.answerImages)
                         if card.kind == .socratic {
                             ForEach(["Elaboration","Visual","Mnemonic","Hook"],id:\.self) { key in
@@ -324,7 +352,10 @@ struct StudyTurn: View {
                 if !spec.isEmpty { Text(spec).font(.pop(13)).foregroundStyle(ink.muted) }
             }
         }
-        Text(card.rendered(false)).font(CardStyle.face(face,size)).textSelection(.enabled)
+        if let clips = card.frontAudio { Recordings(clips:clips) }
+        if let note = card.rich {
+            RichText(markup:note.expand(false,deck:card.deck,tags:card.tags ?? []),css:note.css,font:CardStyle.face(face,size))
+        } else { Text(card.rendered(false)).font(CardStyle.face(face,size)).textSelection(.enabled) }
         if card.kind == .socratic && !card.fieldValue("Steps").isEmpty {
             DisclosureGroup("Steps") { Text(card.fieldValue("Steps")).textSelection(.enabled) }
         }
@@ -339,7 +370,7 @@ struct StudyTurn: View {
         }
     }
     var answerButtons:some View {
-        let choices = FSRS.choices(card,retention:store.target(card.deck),loads:store.state.loads,examDay:store.examDays[card.deck])
+        let choices = FSRS.choices(card,retention:store.target(card.deck),loads:store.state.loads,examDay:store.examDays[card.deck],plan:store.plans[card.deck])
         return HStack(spacing:8) {
             ForEach(passFail && dialogue.first == nil ? [0,2] : [0,1,2,3],id:\.self) { i in
                 Button { grade(i) } label:{
@@ -367,6 +398,17 @@ struct StudyTurn: View {
                     ScrollView {
                         VStack(alignment:.leading,spacing:22) {
                             Spacer(minLength:0)
+                            if !store.session.isEmpty {
+                                DisclosureGroup("Earlier in this session") {
+                                    ForEach(store.session.suffix(5)) { entry in
+                                        if let turns = entry.turns {
+                                            ForEach(turns.indices,id:\.self) { i in
+                                                Text((i.isMultiple(of:2) ? "You · " : "Tutor · ")+turns[i]).font(.pop(13))
+                                            }
+                                        } else if !entry.summary.isEmpty { Text(entry.summary) }
+                                    }
+                                }
+                            }
                             Text(card.rendered(false)).font(.pop(18,"Medium")).textSelection(.enabled)
                             if messages.isEmpty {
                                 if !revealed && !store.exam { confidenceBar }
@@ -439,7 +481,7 @@ struct StudyTurn: View {
                 if coach == .local {
                     let reply = try await coach.respond(to:card,history:messages,model:model)
                     try Task.checkCancellation()
-                    messages.append(reply)
+                    messages.append(reply); dialogue.messages = messages
                 } else {
                     let result = try await coach.teach(card:card,dialogue:dialogue,attempt:text,prior:store.session,model:model)
                     try Task.checkCancellation()

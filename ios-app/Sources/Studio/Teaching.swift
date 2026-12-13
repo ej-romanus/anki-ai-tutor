@@ -89,6 +89,7 @@ struct Dialogue {
     }
 }
 struct StudyRecord:Codable,Identifiable {
+    var turns:[String]? = nil
     var phase:Int? = nil
     var confidence:String? = nil
     var id:String
@@ -147,11 +148,82 @@ struct DraftSet:Codable {
 struct PaperGrade:Decodable {
     let marks:Int
     let feedback:String
-    static func parse(_ result:String) throws -> Self {
+    static func parse(_ result:String,maximum:Int = 2) throws -> Self {
         let value = try Methods.parse(Self.self,result)
-        guard (0...2).contains(value.marks),!value.feedback.clean.isEmpty,value.feedback.count <= 2000 else {
+        guard (0...maximum).contains(value.marks),!value.feedback.clean.isEmpty,value.feedback.count <= 2000 else {
             throw StudyError("Check this answer manually. The suggested mark was invalid.")
         }
         return value
+    }
+}
+
+struct ExamItem:Codable,Identifiable,Equatable {
+    var id = UUID().uuidString
+    var sourceID:String
+    var topic:String
+    var question:String
+    var reference:String
+    var points:Int
+    var options:[String] = []
+    var correct:Int?
+    init(_ c:Flash) {
+        sourceID = c.id; topic = c.fieldValue("Spec").isEmpty ? c.deck : c.fieldValue("Spec")
+        question = c.rendered(false); reference = c.rendered(true); points = 2
+    }
+}
+struct ExamRun:Codable,Identifiable {
+    var id = UUID().uuidString
+    var date = Date()
+    var subject:String
+    var questions:[ExamItem]
+    var deadline:Date?
+    var answers = [String:String]()
+    var flagged = Set<String>()
+    var scores = [String:Int]()
+    var feedback = [String:String]()
+    var submitted = false
+    var finished = false
+    var maximum:Int { questions.reduce(0) { $0+$1.points } }
+    var total:Int { scores.values.reduce(0,+) }
+    var missed:[ExamItem] { questions.filter { (scores[$0.id] ?? 0) < $0.points } }
+    mutating func submit() {
+        guard !submitted else { return }
+        submitted = true
+        for q in questions {
+            let response = answers[q.id] ?? ""
+            if response.clean.isEmpty { scores[q.id] = 0 }
+            else if let correct = q.correct { scores[q.id] = Int(response) == correct ? q.points : 0 }
+        }
+    }
+    static func make(_ items:[ExamItem],minutes:Int,subject:String) -> Self {
+        Self(subject:subject,questions:items,deadline:minutes == 0 ? nil : Date().addingTimeInterval(Double(minutes*60)))
+    }
+}
+struct GeneratedPaper:Decodable {
+    struct Question:Decodable {
+        var index:Int
+        var question:String
+        var scheme:[String]
+        var topic:String
+        var options:[String]?
+        var correct:Int?
+    }
+    var questions:[Question]
+    func validated(_ cards:[Flash],format:String) throws -> [ExamItem] {
+        guard !questions.isEmpty,questions.count <= cards.count else { throw StudyError("Invalid question count.") }
+        return try questions.map { q in
+            guard cards.indices.contains(q.index),!q.question.clean.isEmpty,(1...6).contains(q.scheme.count),q.scheme.allSatisfy({!$0.clean.isEmpty}) else { throw StudyError("Incomplete question or marking scheme.") }
+            var item = ExamItem(cards[q.index])
+            item.question = q.question
+            item.reference = q.scheme.enumerated().map { "\($0.offset+1). \($0.element)" }.joined(separator:"\n")
+            item.points = q.scheme.count
+            if !q.topic.clean.isEmpty { item.topic = q.topic }
+            if format == "Multiple choice" {
+                guard let choices = q.options,choices.count == 4,Set(choices).count == 4,let answer = q.correct,choices.indices.contains(answer) else { throw StudyError("Invalid answer choices.") }
+                item.options = choices; item.correct = answer; item.points = 1
+                item.reference = choices[answer]+"\n"+item.reference
+            }
+            return item
+        }
     }
 }

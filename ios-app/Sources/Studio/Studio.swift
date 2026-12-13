@@ -10,7 +10,7 @@ struct BackupFile: FileDocument {
     func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:data) }
 }
 enum SectionID:String {
-    case today = "Decks", decks = "Browse", progress = "Stats", settings = "Settings", profile = "Profile", reading = "Reading", mistakes = "Mistakes", exam = "Exam", history = "History"
+    case options = "Deck options", types = "Note types", appearance = "Appearance", transfer = "Import and export", sync = "Sync with Anki", filtered = "Filtered study", today = "Decks", decks = "Browse", progress = "Stats", settings = "Settings", profile = "Profile", reading = "Reading", mistakes = "Mistakes", exam = "Exam", history = "History"
 }
 extension Set where Element == String {
     init(stored:String) { self = (try? JSONDecoder().decode(Set<String>.self,from:Data(stored.utf8))) ?? [] }
@@ -69,6 +69,9 @@ struct DeckRow:Identifiable {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(presets),forKey:"studio.presets") }
     }
     func target(_ deck:String) -> Double { plans[deck]?.retention ?? retention }
+    @Published var descriptions = UserDefaults.standard.dictionary(forKey:"studio.descriptions") as? [String:String] ?? [:] {
+        didSet { UserDefaults.standard.set(descriptions,forKey:"studio.descriptions") }
+    }
     @Published var priorities = UserDefaults.standard.dictionary(forKey:"studio.priorities") as? [String:Int] ?? [:] {
         didSet { UserDefaults.standard.set(priorities,forKey:"studio.priorities") }
     }
@@ -197,11 +200,6 @@ struct DeckRow:Identifiable {
         }
     }
     func start(_ cards:[Flash], practice:Bool = false) {
-        if let rich = cards.first(where:{$0.fullOnly == true}) {
-            toolQueue = cards.filter { $0.suspended != true }.map { $0.id }
-            toolPractice = practice
-            toolDeck = rich.deck; toolPage = .home; return
-        }
         session = []
         exam = practice
         queue = cards.filter { $0.suspended != true }
@@ -218,9 +216,9 @@ struct DeckRow:Identifiable {
                 session.append(StudyRecord(id:UUID().uuidString,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:false,summary:"",repair:"",first:nil))
                 queue.removeFirst(); completed += 1; return
             }
-            let next = FSRS.choices(c,now:now,retention:target(c.deck),loads:state.loads,examDay:examDays[c.deck])[rating].card
-            let id = try await db.grade(c,rating,now:now,retention:target(c.deck),loads:state.loads,duration:now.timeIntervalSince(shownAt),dialogue:dialogue,examDay:examDays[c.deck])
-            session.append(StudyRecord(confidence:dialogue.confidence,id:id,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first))
+            let next = FSRS.choices(c,now:now,retention:target(c.deck),loads:state.loads,examDay:examDays[c.deck],plan:plans[c.deck])[rating].card
+            let id = try await db.grade(c,rating,now:now,retention:target(c.deck),loads:state.loads,duration:now.timeIntervalSince(shownAt),dialogue:dialogue,examDay:examDays[c.deck],plan:plans[c.deck])
+            session.append(StudyRecord(turns:dialogue.messages.isEmpty ? nil : dialogue.messages,confidence:dialogue.confidence,id:id,cardID:c.id,date:now.timeIntervalSince1970,rating:rating,assisted:dialogue.assisted,summary:dialogue.summary,repair:dialogue.repair,first:dialogue.first))
             adjustLoad(c,-1)
             adjustLoad(next,1)
             lastUpdate = next
@@ -247,6 +245,21 @@ struct DeckRow:Identifiable {
     func merge(_ value:ImportBatch) {
         perform { [self] in
             let count = try await db.merge(value)
+            if state.cards.isEmpty,let preferences = value.preferences {
+                StudyPreferences.restore(preferences)
+                let prefs = UserDefaults.standard
+                plans = Self.storedPlans("studio.plans"); presets = Self.storedPlans("studio.presets")
+                descriptions = prefs.dictionary(forKey:"studio.descriptions") as? [String:String] ?? descriptions
+                examDays = prefs.dictionary(forKey:"studio.examDays") as? [String:Int] ?? examDays
+                specs = prefs.dictionary(forKey:"studio.specs") as? [String:String] ?? specs
+                priorities = prefs.dictionary(forKey:"studio.priorities") as? [String:Int] ?? priorities
+                extra = Set<String>(stored:prefs.string(forKey:"studio.extra") ?? "")
+                hidden = Set<String>(stored:prefs.string(forKey:"studio.hidden") ?? "")
+                collapsed = Set<String>(stored:prefs.string(forKey:"studio.collapsed") ?? "")
+                retention = prefs.object(forKey:"studio.retention") as? Double ?? retention
+                newLimit = prefs.object(forKey:"studio.new") as? Int ?? newLimit
+                reviewLimit = prefs.object(forKey:"studio.reviews") as? Int ?? reviewLimit
+            }
             if let decks = value.decks {
                 if state.cards.isEmpty {
                     collapsed = value.collapsed ?? []
@@ -281,6 +294,7 @@ struct Studio: View {
     @AppStorage("ReminderHour") var reminderHour = 17
     @State var guide = false
     @State var editor:Flash?
+    @State var duplicates = false
     @State var picking = false
     @State var search = ""
     @State var deck:String?
@@ -339,12 +353,25 @@ struct Studio: View {
                                     }
                                 }
                                 switch section {
+                                case .options:
+                                    if store.rows.isEmpty { Text("Create a deck before choosing its study options.") }
+                                    ForEach(store.rows) { row in
+                                        Text(row.id).font(.headline)
+                                        DeckOptions(store:store,deck:row.id)
+                                        DeckManager(store:store,path:row.id)
+                                    }
+                                case .filtered: FilteredStudy(store:store)
+                                case .types: TypeDesk(store:store) { editor = $0 }
+                                case .appearance: ThemeDesk(); CardStyle()
+                                case .transfer: imports; ExportDesk(store:store)
+                                case .sync: LinkDesk(store:store)
                                 case .today:
                                     if let selected { overview(selected) }
                                     else { deckHome(compact:compact,stacked:geo.size.width < 990) }
                                 case .decks: browser(wide:geo.size.width > 1070)
                                 case .progress:
                                     DetailedStats(store:store)
+                                    TutorReport(state:store.state)
                                     Preparation(store:store)
                                     Goal(state:store.state,goal:goal)
                                     ActivityCharts(state:store.state,stacked:geo.size.width < 990)
@@ -354,7 +381,6 @@ struct Studio: View {
                                 case .reading: ReadingDesk(store:store)
                                 case .mistakes: Mistakes(store:store,edit:{ editor = $0 })
                                 case .exam:
-                                    Button("Full exam practice and marking") { openTools(.exam) }.buttonStyle(Press())
                                     ExamDesk(store:store)
                                 case .history: History(store:store)
                                 }
@@ -408,13 +434,13 @@ struct Studio: View {
                 Button("Preview Classic backup") { store.preview(backupURL) }
             }
             Button("Choose backup, TSV or Anki package") { picking = true }
-            Button("Full import and media tools") { openTools(.packages) }
+            Button("Import and export") { go(.transfer) }
         }
         .confirmationDialog("Sync",isPresented:$showSync,titleVisibility:.visible) {
             Button("Export native backup") { export() }
             Button("Import backup") { picking = true }
-            Button("Sync this library with Anki") { openTools(.settings) }
-        } message: { Text("Select a sync method and start it manually. Save and close to keep the resulting changes.") }
+            Button("AnkiConnect") { go(.sync) }
+        } message: { Text("Preview changes before syncing.") }
         .sheet(isPresented:$guide,onDismiss:{
             if importAfterGuide { importAfterGuide = false; store.preview(backupURL) }
         }) {
@@ -426,7 +452,7 @@ struct Studio: View {
             }.interactiveDismissDisabled()
         }
         .sheet(item:$editor) { card in EditCard(card:card,store:store) }
-        .fileImporter(isPresented:$picking,allowedContentTypes:[.json,.plainText,.tabSeparatedText]+["apkg","colpkg"].compactMap { UTType(filenameExtension:$0) }) { result in
+        .fileImporter(isPresented:$picking,allowedContentTypes:[.json,.plainText,.tabSeparatedText,.commaSeparatedText]+["apkg","colpkg"].compactMap { UTType(filenameExtension:$0) }) { result in
             do { store.preview(try result.get()) } catch { store.error = error.localizedDescription }
         }
         .fileExporter(isPresented:$store.exporting,document:store.document,contentType:.json,defaultFilename:"Socrates Library") {
@@ -436,7 +462,7 @@ struct Studio: View {
             Button("Import") { store.merge(batch) }
             Button("Cancel",role:.cancel) {}
         } message: { batch in
-            Text("\(batch.cards.count) cards found. \(batch.skipped) unsupported. \(batch.cards.filter { $0.suspended == true }.count) suspended, including missing media. Existing cards stay unchanged. Matching local images are included when available.")
+            Text("\(batch.cards.count) cards found. \(batch.skipped) unsupported. \(batch.cards.filter { $0.suspended == true }.count) suspended, including missing media. Existing cards stay unchanged. Native backups restore study settings into an empty library.")
         }
         .alert(store.error == nil ? "Socrates" : "Couldn’t finish",isPresented:Binding(get:{store.error != nil || store.notice != nil},set:{ _ in store.error = nil; store.notice = nil })) {
             Button("OK") {}
@@ -451,7 +477,7 @@ struct Studio: View {
     }
     func go(_ page:SectionID, filter:Int? = nil) {
         showMore = false
-        category = filter; section = page; selected = nil; deck = nil; search = ""; favourites = false; limit = 150; editing = nil
+        duplicates = false; category = filter; section = page; selected = nil; deck = nil; search = ""; favourites = false; limit = 150; editing = nil
     }
     var activity:some View {
         VStack(alignment:.leading,spacing:20) {
@@ -477,8 +503,8 @@ struct Studio: View {
             if FileManager.default.fileExists(atPath:backupURL.path) {
                 Button("Preview Classic backup") { store.preview(backupURL) }.buttonStyle(Press(color:lagoon))
             }
-            Button { picking = true } label: { Label("Import JSON, TSV, APKG or COLPKG",systemImage:"square.and.arrow.down") }
-            Text("For TSV, put the question, answer and optional deck on each line, separated by tabs.").foregroundStyle(.secondary)
+            Button { picking = true } label: { Label("Import JSON, CSV, TSV, APKG or COLPKG",systemImage:"square.and.arrow.down") }
+            Text("CSV and TSV use question, answer, optional deck and space-separated tags.").foregroundStyle(.secondary)
             if store.state.cards.isEmpty { Button("Try five starter cards") { store.starter() } }
         }.tile()
     }
@@ -517,6 +543,7 @@ struct Studio: View {
                 Button("Export cards and review history") {
                     store.perform { store.document = BackupFile(try await store.db.backup()); store.exporting = true }
                 }
+                Button("Open 2.5 compatibility tools") { openTools(.home) }
                 Button("Open original Classic library",action:classic)
                 Button("Replay welcome guide") { guide = true }
             }.tile()

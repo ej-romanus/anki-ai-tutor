@@ -3,6 +3,7 @@ import Foundation
     static func main() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:dir) }
+        try await nativeRoundTrip(dir)
         let path = dir.appendingPathComponent("test.sqlite")
         if let path = ProcessInfo.processInfo.environment["TOOL_FIXTURE"] {
             let tools = LibraryDB(dir.appendingPathComponent("tools.sqlite"))
@@ -112,7 +113,7 @@ import Foundation
         }
         let fit = try Optimizer.fit(logRows,folder:URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("anki-socratic/claude-app/js"))
         precondition(fit.items == 63 && fit.after.loss <= fit.before.loss && fit.w.count == 21)
-        print("Classic optimiser passed")
+        print("Swift optimiser passed")
         let methods = URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("anki-socratic/addon/methods")
         for (name,section) in [("socratic_tutor","METHOD"),("flashcard_generator","GENERATOR"),("flashcard_generator","CRITIC")] {
             let body = try Methods.read(name,section,directory:methods)
@@ -210,5 +211,46 @@ import Foundation
             print("Matched all \(vectors.count) Classic FSRS choices")
         }
         print("Library, scheduling and offline tutor checks passed")
+    }
+}
+
+extension LibraryCheck {
+    static func nativeRoundTrip(_ dir:URL) async throws {
+        let db = LibraryDB(dir.appendingPathComponent("native26.sqlite"))
+        let csv = try ImportBatch.parse(Data("Question,Answer,Deck,Tags\n\"Two, three\",\"A \"\"quoted\"\" answer\",Math,review".utf8))
+        precondition(csv.cards.first?.back == "A \"quoted\" answer" && csv.cards.first?.tags == ["review"])
+        var c = Flash(deck:"Earth",front:"<River> & sea",back:"Water")
+        c.tags = ["geography"]
+        let package = try NativeExport.package([c],records:[],schedule:false)
+        let check = try AnkiPackage.load(package)
+        precondition(check.cards.count == 1 && check.cards.first?.front == c.front && check.cards[0].back == "Water")
+        let entry = RichNote(names:["A","B"],values:["<b>Native</b>","Swift"],question:"{{A}}",answer:"{{FrontSide}}<hr>{{B}}<script>bad()</script>",css:"",model:"Custom",ordinal:0)
+        precondition(RichNote.plain(entry.expand(true,deck:"Earth",tags:[])) == "Swift")
+        let masks = Occlusion.parse("{{c1::image-occlusion:ellipse:left=0.1:top=0.2:rx=0.1:ry=0.1}}")
+        precondition(masks.count == 1 && masks[0].1.shape == "ellipse")
+        var question = ExamItem(c)
+        question.options = ["A","B","C","D"]; question.correct = 2; question.points = 1
+        var paper = ExamRun.make([question],minutes:15,subject:"Geography")
+        paper.answers[question.id] = "2"; paper.submit()
+        precondition(paper.total == 1 && paper.missed.isEmpty)
+        try await db.savePaper(paper)
+        try await db.save(c)
+        try await db.moveDeck("Earth",to:"Geography::Earth")
+        let restored = try ImportBatch.parse(await db.backup())
+        precondition(restored.cards.first?.deck == "Geography::Earth" && restored.papers?.first?.total == 1)
+        var plan = DeckPlan(fresh:5,reviews:100,retention:0.9)
+        plan.learning = "2 8 20"; plan.maximum = 4
+        let options = FSRS.choices(c,plan:plan)
+        precondition(options[0].seconds == 120 && options[2].seconds == 480 && options[3].card.days <= 4)
+        let data:AnkiLink.Object = ["deckName":"Biology","modelName":"Basic","note":20,"cardId":30,"fields":["Front":["value":"A"],"Back":["value":"B"]]]
+        let remote = AnkiLink.Remote(data,history:[],tags:[])
+        guard let fresh = remote?.local("http://127.0.0.1:8765",previous:nil) else { fatalError("Missing mapping") }
+        precondition(fresh.front == "A" && fresh.anki?.base == AnkiLink.signature(fresh))
+        var receive = AnkiLink.Plan()
+        receive.additions = [fresh]
+        try await db.applyLink(receive)
+        let linked = try await db.snapshot()
+        precondition(linked.cards.contains { $0.anki?.card == 30 })
+        print("Swift APKG, rich notes, CSV, masks, deck plans, papers, sync mapping and restore passed")
     }
 }

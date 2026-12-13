@@ -83,7 +83,7 @@ enum AnkiPackage {
         }
     }
     // MediaEntries protobuf in v18 archives. Unknown fields are skipped.
-    private static func fields(_ data:Data) throws -> [Data] {
+    private static func fields(_ data:Data,number:Int = 1) throws -> [Data] {
         var index = 0, values = [Data]()
         func varint() throws -> Int {
             var value:UInt64 = 0
@@ -104,7 +104,7 @@ enum AnkiPackage {
             case 2:
                 let size = try varint()
                 guard size <= data.count-index else { throw AnkiZip.invalid }
-                if key >> 3 == 1 { values.append(data.subdata(in:index..<index+size)) }
+                if key >> 3 == number { values.append(data.subdata(in:index..<index+size)) }
                 index += size
             default: throw AnkiZip.invalid
             }
@@ -171,13 +171,29 @@ enum AnkiPackage {
         if modern {
             var names = [String:[String]]()
             for row in try rows("SELECT ntid,name FROM fields ORDER BY ntid,ord") { names[row[0],default:[]].append(row[1]) }
-            for row in try rows("SELECT id,name FROM notetypes") {
-                models[row[0]] = ["fields":names[row[0]] ?? [],"name":row[1]]
+            var templates = [String:[[String:String]]]()
+            if try !rows("SELECT name FROM sqlite_master WHERE name='templates'").isEmpty {
+                for row in try rows("SELECT ntid,name,hex(config) FROM templates ORDER BY ntid,ord") {
+                    let chars = Array(row[2].utf8)
+                    let bytes = Data(stride(from:0,to:chars.count-1,by:2).compactMap { UInt8(String(decoding:chars[$0...$0+1],as:UTF8.self),radix:16) })
+                    func value(_ field:Int) -> String {
+                        guard let data = try? fields(bytes,number:field).first else { return "" }
+                        return String(decoding:data,as:UTF8.self)
+                    }
+                    templates[row[0],default:[]].append(["name":row[1],"q":value(1),"a":value(2)])
+                }
+            }
+            for row in try rows("SELECT id,name,hex(config) FROM notetypes") {
+                let hex = Array(row[2].utf8)
+                let buffer = Data(stride(from:0,to:hex.count-1,by:2).compactMap { UInt8(String(decoding:hex[$0...$0+1],as:UTF8.self),radix:16) })
+                let css = (try? fields(buffer,number:3).first).map { String(decoding:$0,as:UTF8.self) } ?? ""
+                models[row[0]] = ["fields":names[row[0]] ?? [],"name":row[1],"tmpls":templates[row[0]] ?? [],"css":css]
             }
             decks = try rows("SELECT id,name FROM decks").map { ["id":$0[0],"name":$0[1].replacingOccurrences(of:"\u{1f}",with:"::")] }
         } else {
             for (id,value) in try object(col[1]) {
-                models[id] = ["name":value["name"] as? String ?? "", "fields":(value["flds"] as? [Object] ?? []).compactMap { $0["name"] as? String }]
+                let layouts = (value["tmpls"] as? [Object] ?? []).map { ["q":$0["qfmt"] as? String ?? "","a":$0["afmt"] as? String ?? ""] }
+                models[id] = ["tmpls":layouts,"css":value["css"] as? String ?? "","name":value["name"] as? String ?? "", "fields":(value["flds"] as? [Object] ?? []).compactMap { $0["name"] as? String }]
             }
             decks = Array(try object(col[2]).values)
         }
@@ -204,7 +220,7 @@ enum AnkiPackage {
             var remaining = 64*1024*1024
             for (key,name) in map where remaining > 0 && Int(key) != nil {
                 guard !name.isEmpty,!name.hasPrefix("."),!name.contains("/"),!name.contains("\\"),name.utf8.count <= 255,
-                      ["jpeg","jpg","png","gif","webp","heic"].contains((name as NSString).pathExtension.lowercased()),
+                      ["jpeg","jpg","png","gif","webp","heic","mp3","m4a","aac","aiff","wav","caf","ogg"].contains((name as NSString).pathExtension.lowercased()),
                       let bytes = try? expand(archive.read(key,limit:min(remaining,8_000_000)),modern:modern,limit:min(remaining,8_000_000)) else { continue }
                 try bytes.write(to:mediaFolder.appendingPathComponent(name),options:.atomic)
                 remaining -= bytes.count

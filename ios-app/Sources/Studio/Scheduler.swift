@@ -56,12 +56,11 @@ enum FSRS {
             UserDefaults.standard.removeObject(forKey:"study.weights")
         }
     }
-    static func recall(_ days:Int,_ stability:Double) -> Double {
+    static func recall(_ days:Int,_ stability:Double,weights w:[Double] = FSRS.w) -> Double {
         let decay = -w[20], factor = pow(0.9,1/decay) - 1
         return pow(1 + factor * Double(days) / stability,decay)
     }
-    static func advance(_ old:Memory?, _ grade:Int, elapsed:Int) -> (Double,Double) {
-        let w = Self.w
+    static func advance(_ old:Memory?, _ grade:Int, elapsed:Int,weights w:[Double] = FSRS.w) -> (Double,Double) {
         func d0(_ grade:Int) -> Double { w[4] - exp(w[5]*Double(grade-1)) + 1 }
         func clamp(_ d:Double) -> Double { min(10,max(1,d)) }
         guard let old, old.stability > 0 else { return (w[grade-1],clamp(d0(grade))) }
@@ -72,7 +71,7 @@ enum FSRS {
             let growth = exp(w[17]*(g+w[18])) * pow(s,-w[19])
             next = s * (grade >= 3 ? max(1,growth) : growth)
         } else {
-            let forget = 1 - recall(elapsed,s)
+            let forget = 1 - recall(elapsed,s,weights:w)
             if grade == 1 {
                 let lapse = w[11]*pow(d,-w[12])*(pow(s+1,w[13])-1)*exp(forget*w[14])
                 next = min(lapse,s/exp(w[17]*w[18]))
@@ -111,11 +110,13 @@ enum FSRS {
         guard let memory = card.memory,memory.last > 0,memory.stability > 0 else { return 0 }
         return recall(max(0,day-StudyDay.key(Date(timeIntervalSince1970:memory.last))),memory.stability)
     }
-    static func choices(_ card:Flash, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:],examDay:Int? = nil) -> [Schedule] {
+    static func choices(_ card:Flash, now:Date = Date(), retention:Double = 0.9, loads:[Int:Int] = [:],examDay:Int? = nil,plan:DeckPlan? = nil) -> [Schedule] {
         let today = StudyDay.key(now), m = card.memory
         let elapsed = m.map { $0.last > 0 ? max(0,today-StudyDay.key(Date(timeIntervalSince1970:$0.last))) : 0 } ?? 0
         let seq = UInt64(card.id.replacingOccurrences(of:"classic-",with:"")) ?? card.id.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
         let seed = UInt32(seq%100000)*31 &+ UInt32(truncatingIfNeeded:m?.reps ?? 0)
+        let learn = DeckPlan.steps(plan?.learning ?? "1 10") ?? [60,600]
+        let relearn = DeckPlan.steps(plan?.relearning ?? "10") ?? [600]
         var results = [Schedule]()
         for g in 1...4 {
             let (s,d) = advance(m,g,elapsed:elapsed)
@@ -123,13 +124,21 @@ enum FSRS {
             let phase = card.phase
             if phase == 2 && g == 1 { next.lapses = (card.lapses ?? 0) + 1 }
             let learning = phase <= 1
-            let step = m?.step ?? 0
+            let steps = learning ? learn : relearn
+            let step = min(max(0,m?.step ?? 0),max(0,steps.count-1))
             var seconds = 0
-            if g == 1 { seconds = learning ? 60 : 600 }
-            else if g == 2 && phase != 2 { seconds = learning ? (step == 0 ? 330 : 600) : 900 }
-            else if g == 3 && learning && step == 0 { seconds = 600 }
+            if !steps.isEmpty {
+                if g == 1 { seconds = steps[0] }
+                else if g == 2 && phase != 2 {
+                    seconds = step == 0 ? (steps.count > 1 ? (steps[0]+steps[1])/2 : steps[0]*3/2) : steps[step]
+                } else if g == 3 && phase != 2 && step+1 < steps.count { seconds = steps[step+1] }
+            }
+            if g == 1,phase == 2,let plan,(next.lapses ?? 0) >= (plan.leech ?? 8) {
+                next.tags = Array(Set((next.tags ?? [])+["leech"])).sorted()
+                if plan.suspendLeech == true { next.suspended = true }
+            }
             let newPhase = seconds == 0 ? 2 : learning ? 1 : 3
-            next.memory = Memory(stability:s,difficulty:d,last:now.timeIntervalSince1970,reps:(m?.reps ?? 0)+1,phase:newPhase,step:seconds == 0 || g == 1 ? 0 : g == 3 ? 1 : step)
+            next.memory = Memory(stability:s,difficulty:d,last:now.timeIntervalSince1970,reps:(m?.reps ?? 0)+1,phase:newPhase,step:seconds == 0 || g == 1 ? 0 : g == 3 ? step+1 : step)
             if seconds == 0 {
                 next.days = interval(s,retention:target(retention,day:examDay,today:today),elapsed:elapsed,seed:seed &+ UInt32(g),loads:loads,today:today)
             } else { next.due = now.timeIntervalSince1970 + Double(seconds) }
@@ -142,6 +151,7 @@ enum FSRS {
         if results[2].seconds == 0 { results[3].card.days = min(36500,max(results[3].card.days,results[2].card.days+1)) }
         for i in results.indices where results[i].seconds == 0 {
             if let day = examDay,day > today+1 { results[i].card.days = min(results[i].card.days,day-today-1) }
+            results[i].card.days = min(results[i].card.days,plan?.maximum ?? 36500)
             let days = results[i].card.days
             results[i].seconds = days*86400
             results[i].card.due = StudyDay.start(today+days).timeIntervalSince1970

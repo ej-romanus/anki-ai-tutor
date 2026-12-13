@@ -2,13 +2,14 @@ import Foundation
 import Security
 
 enum Coach: String, CaseIterable {
-    case local = "Offline", chatgpt = "OpenAI", claude = "Claude", gemini = "Gemini"
+    case companion = "Mac companion", local = "Offline", chatgpt = "OpenAI", claude = "Claude", gemini = "Gemini"
     var account: String {
         switch self {
         case .chatgpt: return "chatgpt"
         case .claude: return "claude"
         case .gemini: return "gemini"
         case .local: return "local"
+        case .companion: return "companion."+CompanionClient.address
         }
     }
     private var query: [String:Any] {
@@ -84,6 +85,13 @@ enum Coach: String, CaseIterable {
     }
     func request(system:String,prompt:String,model:String) async throws -> String {
         guard self != .local else { throw StudyError("Choose an AI provider in Settings.") }
+        if self == .companion {
+            let provider = UserDefaults.standard.string(forKey:"studio.bridge.provider") ?? "claude"
+            let effort = UserDefaults.standard.string(forKey:"studio.bridge.effort") ?? "medium"
+            let reply = try await CompanionClient.post("api/ai/ask",body:["provider":provider,"model":model.isEmpty ? "auto" : model,"effort":effort,"prompt":system+"\n\n"+prompt],token:token())
+            guard let text = reply["text"] as? String,!text.clean.isEmpty else { throw StudyError("The companion returned no text.") }
+            return text
+        }
         guard let key = token() else { throw StudyError("Save a \(rawValue) key in Settings first.") }
         guard !model.isEmpty, model.allSatisfy({$0.isLetter || $0.isNumber || ".-_".contains($0)}) else { throw StudyError("Enter the provider’s model ID in Settings.") }
         var body:[String:Any] = ["model":model,"messages":[["role":"system","content":system],["role":"user","content":prompt]]]
@@ -117,5 +125,25 @@ enum Coach: String, CaseIterable {
         let blocks = (parts?["parts"] ?? json?["content"]) as? [Object]
         guard let answer = (message?["content"] ?? blocks?.first?["text"]) as? String, !answer.clean.isEmpty else { throw StudyError("No text returned. Try a different model.") }
         return answer
+    }
+}
+
+enum CompanionClient {
+    static var prepare:(() async -> Void)?
+    static var address:String { UserDefaults.standard.string(forKey:"studio.bridge") ?? "http://127.0.0.1:18765" }
+    static func post(_ path:String,body:[String:String],token:String? = nil) async throws -> [String:Any] {
+        let base = try AnkiLink(address:address,key:"").endpoint
+        if base.host == "127.0.0.1" || base.host == "localhost" { await prepare?() }
+        var request = URLRequest(url:base.appendingPathComponent(path),timeoutInterval:120)
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(body)
+        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        if let token { request.setValue(token,forHTTPHeaderField:"X-OSR-Token") }
+        let session = URLSession(configuration:.ephemeral,delegate:AnkiLink.LocalRequests(),delegateQueue:nil)
+        defer { session.finishTasksAndInvalidate() }
+        let (data,response) = try await session.data(for:request)
+        guard let result = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              (response as? HTTPURLResponse)?.statusCode == 200 else { throw StudyError("Check your companion address, pairing and provider sign-in.") }
+        return result
     }
 }

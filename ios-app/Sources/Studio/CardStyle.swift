@@ -103,6 +103,7 @@ struct MaskPicture:View {
     @Binding var mask:Occlusion?
     var editable = false
     var other:[Occlusion] = []
+    var shape = "rect"
     var body:some View {
         if let image = studyPicture(data) {
             image.resizable().scaledToFit().overlay {
@@ -112,18 +113,18 @@ struct MaskPicture:View {
                         Color.clear.contentShape(Rectangle())
                         ForEach(other.indices,id:\.self) { i in
                             let b = other[i]
-                            RoundedRectangle(cornerRadius:3).fill(iris.opacity(0.72))
+                            RegionPath(region:b).fill(iris.opacity(0.72))
                                 .overlay(Text(String(i+1)).foregroundStyle(.white).font(.caption.bold()))
                                 .frame(width:b.width*w,height:b.height*h).offset(x:b.x*w,y:b.y*h)
                         }
                         if let m = mask, m.valid {
-                            RoundedRectangle(cornerRadius:3).fill(iris).frame(width:m.width*w,height:m.height*h).offset(x:m.x*w,y:m.y*h)
+                            RegionPath(region:m).fill(iris).frame(width:m.width*w,height:m.height*h).offset(x:m.x*w,y:m.y*h)
                         }
                     }.contentShape(Rectangle()).gesture(DragGesture(minimumDistance:2).onChanged { drag in
                         guard editable,w > 0,h > 0 else { return }
                         let x = min(1,max(0,drag.startLocation.x/w)), y = min(1,max(0,drag.startLocation.y/h))
                         let endX = min(1,max(0,drag.location.x/w)), endY = min(1,max(0,drag.location.y/h))
-                        mask = Occlusion(x:min(x,endX),y:min(y,endY),width:abs(x-endX),height:abs(y-endY))
+                        mask = Occlusion(x:min(x,endX),y:min(y,endY),width:abs(x-endX),height:abs(y-endY),shape:shape)
                     }).allowsHitTesting(editable)
                 }
             }.frame(maxHeight:420)
@@ -136,6 +137,7 @@ struct NoteEditor:View {
     @State private var importing = false
     @State private var error = ""
     @State private var newField = ""
+    @State private var shape = "rect"
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             Picker("Note type",selection:Binding(get:{card.kind},set:{ kind in
@@ -162,7 +164,8 @@ struct NoteEditor:View {
                     Button("Choose diagram") { importing = true }
                     if let data = card.questionImages?.first {
                         Text("Drag over the part to hide.").font(.caption)
-                        MaskPicture(data:data,mask:$card.mask,editable:true,other:card.regions ?? [])
+                        Picker("Shape",selection:$shape) { Text("Rectangle").tag("rect"); Text("Ellipse").tag("ellipse") }.pickerStyle(.segmented)
+                        MaskPicture(data:data,mask:$card.mask,editable:true,other:card.regions ?? [],shape:shape)
                         HStack {
                             Button("Keep region and draw another") {
                                 if let box = card.mask,box.valid {
@@ -315,5 +318,22 @@ struct LayoutEditor:View {
             Text(example.rendered(false)).font(.headline)
             Text(example.rendered(true)).foregroundStyle(.secondary)
         }
+    }
+}
+
+struct RegionPath:Shape {
+    let region:Occlusion
+    func path(in rect:CGRect) -> Path {
+        if region.shape == "ellipse" { return Path(ellipseIn:rect) }
+        if let pts = region.points,pts.count >= 3,pts.allSatisfy({ $0.count == 2 }) {
+            var path = Path()
+            for (i,point) in pts.enumerated() {
+                let xy = CGPoint(x:point[0]*rect.width,y:point[1]*rect.height)
+                if i == 0 { path.move(to:xy) } else { path.addLine(to:xy) }
+            }
+            path.closeSubpath()
+            return path
+        }
+        return Path(roundedRect:rect,cornerRadius:3)
     }
 }

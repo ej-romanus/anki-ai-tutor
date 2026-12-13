@@ -384,6 +384,7 @@ extension Studio {
                 Button("Add") { addCard() }
             }.buttonStyle(Tap()).foregroundStyle(ink.link)
             Text(path.components(separatedBy:"::").last ?? path).font(.pop(24,"Bold")).multilineTextAlignment(.center).padding(.top,45)
+            if let text = store.descriptions[path],!text.isEmpty { Text(text).foregroundStyle(ink.muted) }
             if !due.isEmpty {
                 VStack(spacing:8) {
                     ForEach(0...2,id:\.self) { i in
@@ -422,6 +423,7 @@ struct DeckOptions:View {
         DisclosureGroup("Deck options") {
             VStack(alignment:.leading,spacing:14) {
                 Text("Applies to cards directly in this deck. Library limits still apply.").font(.caption)
+                AdvancedPlan(draft:$draft)
                 Stepper("New per day · \(draft.fresh)",value:$draft.fresh,in:0...9999)
                 Stepper("Reviews per day · \(draft.reviews)",value:$draft.reviews,in:0...9999)
                 Toggle("Separate siblings across study days",isOn:$draft.separate)
@@ -430,7 +432,7 @@ struct DeckOptions:View {
                 Slider(value:$draft.retention,in:0.7...0.99,step:0.01)
                 HStack {
                     TextField("Preset name",text:$name).textFieldStyle(.roundedBorder)
-                    Button("Save preset") { store.presets[name.clean] = draft }.disabled(name.clean.isEmpty)
+                    Button("Save preset") { store.presets[name.clean] = draft }.disabled(name.clean.isEmpty || !draft.valid)
                     Menu("Load") {
                         ForEach(store.presets.keys.sorted(),id:\.self) { key in
                             Button(key) { if let plan = store.presets[key] { draft = plan; name = key } }
@@ -438,7 +440,7 @@ struct DeckOptions:View {
                     }.disabled(store.presets.isEmpty)
                 }
                 HStack {
-                    Button("Apply to deck") { store.plans[deck] = draft }.buttonStyle(Press())
+                    Button("Apply to deck") { store.plans[deck] = draft }.buttonStyle(Press()).disabled(!draft.valid)
                     Button("Use defaults") {
                         store.plans[deck] = nil
                         draft = DeckPlan(fresh:store.newLimit,reviews:store.reviewLimit,retention:store.retention)
@@ -447,5 +449,30 @@ struct DeckOptions:View {
                 if store.plans[deck] == draft { Text("Applied to this deck").font(.caption) }
             }.padding(.top,12)
         }.tile()
+    }
+}
+
+struct AdvancedPlan:View {
+    @Binding var draft:DeckPlan
+    var body:some View {
+        DisclosureGroup("Steps, limits and automatic actions") {
+            VStack(alignment:.leading,spacing:12) {
+                Text("Learning steps in minutes").font(.caption)
+                TextField("1 10",text:Binding(get:{draft.learning ?? "1 10"},set:{draft.learning = $0}))
+                Text("Relearning steps in minutes").font(.caption)
+                TextField("10",text:Binding(get:{draft.relearning ?? "10"},set:{draft.relearning = $0}))
+                if !draft.valid { Text("Use up to 20 whole-minute steps from 1 to 1440. Leave blank for no steps.").foregroundStyle(.red) }
+                Stepper("Maximum interval · \(draft.maximum ?? 36500) days",value:Binding(get:{draft.maximum ?? 36500},set:{draft.maximum = $0}),in:1...36500)
+                TextField("Maximum days",value:Binding(get:{draft.maximum ?? 36500},set:{draft.maximum = min(36500,max(1,$0))}),format:.number)
+                Stepper("Leech threshold · \(draft.leech ?? 8)",value:Binding(get:{draft.leech ?? 8},set:{draft.leech = $0}),in:1...100)
+                Toggle("Suspend leeches",isOn:Binding(get:{draft.suspendLeech ?? false},set:{draft.suspendLeech = $0}))
+                Picker("Review order",selection:Binding(get:{draft.order ?? "Due"},set:{draft.order = $0})) {
+                    ForEach(["Due","Difficulty","Interval","Shuffle"],id:\.self) { Text($0) }
+                }
+                Toggle("Show review timer",isOn:Binding(get:{draft.timer ?? false},set:{draft.timer = $0}))
+                Stepper("Auto reveal · \(draft.reveal ?? 0) seconds",value:Binding(get:{draft.reveal ?? 0},set:{draft.reveal = $0}),in:0...300,step:5)
+                Text("Zero turns off automatic reveal. Revealing never records a grade.").font(.caption)
+            }.textFieldStyle(.roundedBorder)
+        }
     }
 }

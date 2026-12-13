@@ -3,7 +3,17 @@ import SwiftUI
 extension Flash {
     func matches(_ query:String,now:Double) -> Bool {
         for token in query.split(separator:" ").map(String.init) {
-            if token.hasPrefix("deck:") {
+            if token.hasPrefix("-"),token.count > 1 {
+                if matches(String(token.dropFirst()),now:now) { return false }
+            } else if token == "is:review" {
+                if phase != 2 { return false }
+            } else if token == "is:learn" {
+                if phase != 1 && phase != 3 { return false }
+            } else if token == "is:buried" {
+                if (buriedUntil ?? 0) <= now { return false }
+            } else if token == "is:marked" {
+                if !starred { return false }
+            } else if token.hasPrefix("deck:") {
                 if !deck.localizedCaseInsensitiveContains(String(token.dropFirst(5))) { return false }
             } else if token.hasPrefix("tag:") {
                 if !(tags ?? []).contains(where:{ $0.localizedCaseInsensitiveContains(String(token.dropFirst(4))) }) { return false }
@@ -17,7 +27,7 @@ extension Flash {
                 if due > now || phase == 0 { return false }
             } else if token == "is:new" {
                 if phase != 0 { return false }
-            } else if ![deck,front,back].contains(where:{ $0.localizedCaseInsensitiveContains(token) }) { return false }
+            } else if !([deck,front,back,source ?? ""]+Array((noteFields ?? [:]).values)).contains(where:{ $0.localizedCaseInsensitiveContains(token) }) { return false }
         }
         return true
     }
@@ -49,10 +59,18 @@ extension Flash {
 extension Studio {
     var found:[Flash] {
         let now = Date().timeIntervalSince1970
-        let cards = store.state.cards.filter { c in
+        let values = store.state.cards.filter { c in
             (category == nil || category == c.category) && (deck == nil || c.belongs(to:deck ?? "")) &&
             (!favourites || c.starred) && (search.isEmpty || c.matches(search,now:now))
         }
+        let cards:[Flash]
+        if duplicates {
+            let groups = Dictionary(grouping:values) { $0.rendered(false).clean.lowercased() }
+            cards = groups.keys.sorted().flatMap { key -> [Flash] in
+                let rows = groups[key] ?? []
+                return rows.count > 1 ? rows : []
+            }
+        } else { cards = values }
         if sortBy.isEmpty { return cards }
         return cards.sorted { a,b in
             let (x,y) = reverseOrder ? (b,a) : (a,b)
@@ -88,7 +106,8 @@ extension Studio {
             }.padding(10).modifier(Panel(radius:12))
             HStack {
                 Menu {
-                    Button("All cards") { category = nil; deck = nil; favourites = false }
+                    Toggle("Duplicate questions",isOn:$duplicates)
+                    Button("All cards") { duplicates = false; category = nil; deck = nil; favourites = false }
                     ForEach(stages.indices,id:\.self) { i in Button(stages[i]) { category = i } }
                     Menu("Decks") {
                         ForEach(store.rows) { row in Button(row.id) { deck = row.id } }
@@ -120,7 +139,7 @@ extension Studio {
                         }.padding(10).background(ink.panel)
                         ForEach(Array(cards.prefix(limit))) { card in
                             Button {
-                                if card.fullOnly == true { store.toolEdit = card.id; openTools(.browse,deck:card.deck) } else if wide { editing = card } else { editor = card }
+                                if wide { editing = card } else { editor = card }
                             } label:{
                                 HStack(spacing:0) {
                                     ForEach(columns,id:\.self) { title in

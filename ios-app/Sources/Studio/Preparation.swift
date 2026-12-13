@@ -129,7 +129,7 @@ struct TestOut:View {
                             store.perform {
                                 if let fresh = store.state.cards.first(where:{$0.id == c.id}), fresh == c, fresh.phase == 0 {
                                     var attempt = Dialogue(); attempt.confidence = "Sure"
-                                    _ = try await store.db.grade(c,3,retention:store.target(c.deck),loads:store.state.loads,dialogue:attempt,examDay:store.examDays[c.deck])
+                                    _ = try await store.db.grade(c,3,retention:store.target(c.deck),loads:store.state.loads,dialogue:attempt,examDay:store.examDays[c.deck],plan:store.plans[c.deck])
                                     try await store.refresh()
                                 }
                                 next()
@@ -186,11 +186,19 @@ struct Doctor:View {
                     Text(fix.cards[i].answer)
                 }
                 HStack {
+                    if card.rich != nil || card.kind != .basic {
+                        Text("Approval converts this card to Basic text and detaches it from sibling cards.").font(.caption)
+                    }
                     Button("Approve and save") {
                         store.perform {
                             guard store.state.cards.contains(card) else { throw StudyError("Reopen the changed card.") }
                             let cards = fix.cards.enumerated().map { index,part in
                                 var copy = index == 0 ? card : Flash(deck:card.deck,front:"",back:"")
+                                if copy.rich != nil || copy.kind != .basic {
+                                    copy.rich = nil; copy.layout = nil; copy.noteKind = .basic
+                                    copy.family = nil; copy.variant = nil; copy.clozeText = nil
+                                    copy.mask = nil; copy.regions = nil
+                                }
                                 copy.front = part.question; copy.back = part.answer
                                 copy.tags = card.tags; copy.extract = card.extract; copy.source = card.source; copy.sourceID = card.sourceID
                                 return copy

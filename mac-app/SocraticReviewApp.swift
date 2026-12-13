@@ -132,25 +132,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         ToolSession.prepareBridge = {
             if await !bridgeIsUp() { try? await startBridge() }
         }
+        CompanionClient.prepare = ToolSession.prepareBridge
         buildMenu()
-
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()  // keeps the page's saved data between launches
-        config.preferences.javaScriptCanOpenWindowsAutomatically = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-        config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15 SocratesMac/1.1"
-        // Study recorder: saves a lasting record of study activity to dataDir.
-        if let js = Bundle.main.url(forResource: "StudyRecorder", withExtension: "js").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) {
-            config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-        }
-        config.userContentController.add(self, name: "socrates")
-
-        webView = WKWebView(frame: .zero, configuration: config)
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
-        webView.allowsMagnification = true
-        webView.allowsBackForwardNavigationGestures = false
-        if #available(macOS 13.3, *) { webView.isInspectable = true }
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -169,6 +152,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func openClassic() {
         if let existing = classicWindow { existing.makeKeyAndOrderFront(nil); return }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()  // keeps the page's saved data between launches
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15 SocratesMac/1.1"
+        // Study recorder: saves a lasting record of study activity to dataDir.
+        if let js = Bundle.main.url(forResource: "StudyRecorder", withExtension: "js").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) {
+            config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        config.userContentController.add(self, name: "socrates")
+
+        webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsMagnification = true
+        webView.allowsBackForwardNavigationGestures = false
+        if #available(macOS 13.3, *) { webView.isInspectable = true }
+
         let classic = NSWindow(contentRect:NSRect(x:0,y:0,width:1100,height:760),
             styleMask:[.titled,.closable,.miniaturizable,.resizable], backing:.buffered,defer:false)
         classic.title = "Socrates · Classic"
@@ -289,15 +290,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if classicWindow == nil { openClassic(); return }
         if webView.url?.host == "127.0.0.1" { webView.reloadFromOrigin() } else { Task { await connect() } }
     }
-    @objc func zoomIn() { webView.pageZoom = min(webView.pageZoom + 0.1, 3) }
-    @objc func zoomOut() { webView.pageZoom = max(webView.pageZoom - 0.1, 0.5) }
-    @objc func zoomReset() { webView.pageZoom = 1 }
+    @objc func zoomIn() { guard let webView else { return }; webView.pageZoom = min(webView.pageZoom + 0.1, 3) }
+    @objc func zoomOut() { guard let webView else { return }; webView.pageZoom = max(webView.pageZoom - 0.1, 0.5) }
+    @objc func zoomReset() { webView?.pageZoom = 1 }
     @objc func openDataFolder() {
         try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dataDir)
     }
     @objc func saveNow() {
-        webView.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in }
+        webView?.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in }
     }
 
     // Writes from StudyRecorder.js. Only plain relative paths inside dataDir are allowed.
@@ -326,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard webView?.url?.host == "127.0.0.1" else { return .terminateNow }
-        webView.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in
+        webView?.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { sender.reply(toApplicationShouldTerminate: true) }
         }
         return .terminateLater

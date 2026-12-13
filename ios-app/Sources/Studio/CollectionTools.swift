@@ -32,9 +32,11 @@ extension Studio {
     }
     var fullMenu:some View {
         Menu {
-            ForEach(CollectionPage.allCases) { page in
-                Button(page.label) { openTools(page) }
+            ForEach([SectionID.today,.decks,.types,.options,.filtered,.appearance,.exam,.reading,.mistakes,.progress,.history,.sync,.transfer,.settings],id:\.self) { item in
+                Button(item.rawValue) { go(item) }
             }
+            Button("Add card") { addCard() }
+            Button("Make cards from sources") { go(.reading) }
         } label: { Label("All study tools",systemImage:"square.grid.2x2").font(.pop(13,"Medium")) }
         .disabled(store.busy).padding(.vertical,5)
     }
