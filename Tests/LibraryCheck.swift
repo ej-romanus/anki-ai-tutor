@@ -113,6 +113,10 @@ import Foundation
         }
         let fit = try Optimizer.fit(logRows,folder:URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("anki-socratic/claude-app/js"))
         precondition(fit.items == 63 && fit.after.loss <= fit.before.loss && fit.w.count == 21)
+        if FSRS.w == FSRS.defaults {
+            precondition(abs(fit.before.loss-0.8292375109160939) < 1e-8)
+            precondition(abs(fit.after.loss-0.5886096747490027) < 0.0001)
+        }
         print("Swift optimiser passed")
         let methods = URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("anki-socratic/addon/methods")
         for (name,section) in [("socratic_tutor","METHOD"),("flashcard_generator","GENERATOR"),("flashcard_generator","CRITIC")] {
@@ -251,6 +255,23 @@ extension LibraryCheck {
         try await db.applyLink(receive)
         let linked = try await db.snapshot()
         precondition(linked.cards.contains { $0.anki?.card == 30 })
+        if let raw = ProcessInfo.processInfo.environment["TEST_ANKI_PORT"],let port = Int(raw),port > 1024 {
+            let link = try AnkiLink(address:"http://127.0.0.1:\(port)",key:"fixture")
+            let preview = try await link.preview(query:"",state:LibraryState())
+            precondition(preview.additions.count == 1)
+            var state = LibraryState()
+            state.cards = preview.additions
+            state.cards[0].back = "Edited"
+            let edited = try await link.preview(query:"",state:state)
+            precondition(edited.outgoing.count == 1)
+            let saved = try await link.send(state.cards[0],remote:edited.outgoing[0].1,records:[])
+            let conflict = try await link.preview(query:"",state:state)
+            precondition(conflict.outgoing.isEmpty && conflict.problems.count == 1)
+            state.cards = [saved]
+            let clean = try await link.preview(query:"",state:state)
+            precondition(clean.outgoing.isEmpty && clean.updates.isEmpty && clean.additions.isEmpty)
+            print("AnkiConnect fixture pull, push, conflict and repeat sync passed")
+        }
         print("Swift APKG, rich notes, CSV, masks, deck plans, papers, sync mapping and restore passed")
     }
 }

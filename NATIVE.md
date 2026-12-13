@@ -1,4 +1,4 @@
-# Socrates 2.5 native preview
+# Socrates 2.6 native preview
 
 The SwiftUI app opens on Decks. The Mac and wide iPad layout uses Classic’s sidebar. On a phone, use the bottom tabs and More. Replay the first-launch guide in Settings. The Mac version requires macOS 13 or later. The iPhone and iPad version requires iOS 16 or later. The compact navigation uses Liquid Glass on version 26 or later.
 
@@ -9,16 +9,20 @@ The SwiftUI app opens on Decks. The Mac and wide iPad layout uses Classic’s si
 - In **Browse**, filter the list and choose the stack icon to tag, move, suspend, favourite or bury all matching cards. Check the count before confirming. A concurrent edit cancels the whole operation.
 - In **Settings → Themes**, preview colours, adjust corner radius and glass opacity, then apply. Rename a theme before saving a custom preset. Import and export use native theme JSON. Classic theme files have a different format.
 - Open a deck and expand **Deck options** to override the retention target and limits, learn ahead or separate siblings on study days. Apply after loading a preset. Subdecks have independent options. Learning and relearning steps can still repeat on the same day.
-- **Exam → Written paper** uses text cards, supports timed or untimed answers, and allows flagging before submission. Mark manually or request a suggestion from the configured AI provider for each remaining answer. Review all marks before closing. Exiting discards responses. No reviews are scheduled.
+- **Exam → Written paper** uses text cards, supports timed or untimed answers, and allows flagging before submission. Mark manually or request a suggestion from the configured AI provider for each remaining answer. Review all marks before closing. Save and exit keeps your paper in SQLite. Timers continue while away. You can review completed papers or retry missed questions. Generated papers support short answers, extended responses and multiple choice. No reviews are scheduled.
 - **Stats → Review report** includes a deck and time filter plus JSON export. Scheduled recall counts successful review-phase ratings among recorded attempts. The seven-day forecast and interval metrics describe the current collection.
 
 ## All study tools
 
-Open **All study tools** from the sidebar, More or Settings. Choose **Note types and templates** for the full editor, **Themes and appearance** for Classic customisation or **Decks and full reviewer** for Classic study. The app runs these pages in WebKit inside the SwiftUI window. They work on a snapshot of the native library. Use **Save and close** before leaving or quitting. This commits your changes to SQLite and asks for confirmation if cards or sources will be removed. Unsaved changes can be lost if the app closes. Discarding changes cannot undo an external sync.
+Open **All study tools** from the sidebar, More or Settings. These destinations open SwiftUI screens. Cards and reviews use SQLite directly. There is no Save and close step in the native screens. Use **Note types** to start a card, **Deck options** to move a deck or adjust study steps and **Filtered study** for a named selection. The practice toggle leaves review dates unchanged.
 
-Cards, review history and source text move between the two views. Rich cards open in the full reviewer. The first session copies native limits, retention, weights, exam dates and specs. After that the two interfaces have separate settings, themes and queue options. Use the full reviewer to apply Classic presets and themes. Automatic connection and card scripts default to off in this view. Live provider access and sync still depend on your platform, credentials and companion configuration.
+The Mac app creates its Classic browser only if you open it. **Settings → Open original Classic library** keeps the older independent library available. **Settings → Open 2.5 compatibility tools** retains the previous WebKit workspace for unsupported functions. Only this compatibility workspace requires **Save and close** to commit changes to the native database. Keep a backup before switching. A change sent to an external service cannot be undone by discarding local changes.
 
-**Open Classic** continues to open the older, independent library. For a full Classic JSON backup, start with an empty native library and choose **All study tools → Import and export**. Restoring a full backup replaces the current collection. Keep a separate copy of your media. A native backup includes saved tool data, but external media and browser storage are not bundled. Avoid importing the same collection twice or syncing a converted text import over an existing Anki collection. Test on a disposable profile first.
+## AnkiConnect
+
+Open **Sync with Anki**. Use a local AnkiConnect instance on the same Mac or a trusted HTTPS endpoint. On a phone, localhost refers to the phone. Use the companion address and pairing code in Tutor settings for a remote companion. No automatic scan runs at launch.
+
+Preview reads matching cards, notes and review history. Confirm the counts before applying. The app recognises a link by its endpoint and card identifier. Conflicting edits and unlinked duplicates are skipped. New outbound cards require an explicit deck selection and must be Basic text cards. Linked Basic notes can send edits. The connector can also transfer tags, deck moves, suspension, review events and review intervals. It cannot reproduce exact Anki FSRS memory or learning steps. Review dates on pull are estimates. Deletions, media transfer, arbitrary model changes and remote preset changes are outside this native adapter. Back up both sides before syncing. If a request fails, earlier remote changes may already have been committed.
 
 ## Getting your decks back
 
@@ -26,7 +30,7 @@ Choose **Import file → Preview Classic backup** if the app finds a local backu
 
 **Keep your original backup.** For the most complete migration, export the collection with scheduling and media. Review the import preview. An export without a review log cannot reconstruct individual answers. Repeated imports add missing IDs and preserve existing native schedules and edits.
 
-The importer understands legacy and Zstandard packages, basic text fields, simple clozes, common embedded images, tags, deck hierarchy, suspended state, intervals and FSRS memory where present. It imports scored review events for matching cards and omits administrative changes. Images are limited to 8 MB each and 64 MB total. Cards with unresolved images are suspended for inspection. Check complex notes against Classic before studying. Custom templates, audio, image occlusion and previous tutor conversations do not transfer faithfully. A Classic backup can also restore profile name, hidden decks and collapsed branches into an empty library.
+The importer understands legacy and Zstandard packages, rich text fields, nested clozes, common embedded images and local recordings, tags, deck hierarchy, suspended state, intervals and FSRS memory where present. It imports scored review events for matching cards and omits administrative changes. Images are limited to 8 MB each and 64 MB total. Cards with unresolved images are suspended for inspection. Check complex notes against Classic before studying. Complex templates, unresolved external media and previous Classic tutor conversations may not transfer faithfully. A Classic backup can also restore profile name, hidden decks and collapsed branches into an empty library.
 
 Use Add to create a card. Click a deck name and choose Study Now. The chevron expands sub-decks. Right-click or long-press a deck for actions. Browse supports text search, deck:Name, tag:Name, is:due and is:new. Select a column to sort. The Notes view shows the text fields on each native card. Custom study includes future cards and can change their schedules.
 
@@ -34,7 +38,7 @@ Use Add to create a card. Click a deck name and choose Study Now. The chevron ex
 
 Space shows the answer. The number keys 1 to 4 grade the card. Undo reverses the last grade in the open session. The deck screen refreshes on return. Grades are committed to SQLite immediately. Today's goal counts completed ratings, including retries. A study day rolls over at 4 am.
 
-The Swift scheduler starts with Classic’s default FSRS-6 weights, seeded interval selection, load balancing and learning steps. Adjust desired retention in Settings. New cards start with one- and ten-minute learning steps. Lapses use ten-minute relearning. New cards without memory use the initial FSRS state on first rating. Settings controls the library-wide daily limits. Deck limits can further restrict the global queue. The full reviewer has its own presets and filtered queues. A session takes a snapshot of the current queue. Return to Decks for newly due cards.
+The Swift scheduler starts with Classic’s default FSRS-6 weights, seeded interval selection, load balancing and learning steps. Adjust desired retention in Settings. New cards start with one- and ten-minute learning steps. Lapses use ten-minute relearning. New cards without memory use the initial FSRS state on first rating. Settings controls the library-wide daily limits. Deck limits can further restrict the global queue. Custom learning and relearning steps use whole minutes. You can set a maximum interval, review ordering, automatic reveal, a timer and a leech threshold. A session takes a snapshot of the current queue. Return to Decks for newly due cards.
 
 ## Note types and appearance
 
@@ -51,20 +55,18 @@ Use Stats → Exam preparation for a specific deck. Subdecks have separate dates
 - Final drill repeats Hard and Again as practice. Confusables uses local word overlap and recent feedback. A suggested pair can be a false positive.
 - Import a line-based text specification or paste points. Coverage uses the Spec field and matching phrases. Paste supporting material before choosing Make cards for this point. Review all matches and quotes.
 - Daily plan estimates a session length from past answer times. Spreading or shifting reviews changes dates only after confirmation. No new grade is recorded.
-- Settings → FSRS-6 optimiser fits the bundled Classic optimiser on device. It needs at least 50 eligible intervals and histories with known initial learning steps. Older native journal entries without phase metadata may be excluded. Training loss is an in-sample measure. Monthly fitting is opt-in and runs on launch. Applying weights is manual and affects future reviews.
+- Settings → FSRS-6 optimiser uses the Swift port of the FSRS-6 optimiser. It needs at least 50 eligible intervals and histories with known initial learning steps. Older native journal entries without phase metadata may be excluded. Training loss is an in-sample measure. Monthly fitting is opt-in and runs on launch. Applying weights is manual and affects future reviews.
 
 ## Native coverage and limits
 
-| Area | Available in SwiftUI | Classic features to check in All study tools |
+| Area | Native coverage | Remaining differences |
 | --- | --- | --- |
-| Cards | Seven stock types, reusable layouts, nested and grouped clozes, rectangular regions and batch editing | Full HTML/CSS templates, nonrectangular shapes, audio and arbitrary imported template execution |
-| Look | Native theme exchange, colour presets, glass, wallpaper and reviewer controls | Classic theme files and individual component blur controls |
-| Scheduling | FSRS-6, fitting, load balancing, exam dates, manual shifts, deck presets, sibling separation and learning ahead | Custom step sequences, queue ordering and filtered decks |
-| Tutor | Repository method, voice, mistakes, source-assisted repair, history and timed papers with optional AI marking | Continuous cross-card conversation and the full Classic exam question bank |
-| Data | Local SQLite, native backup, common package imports, text transcripts and image OCR | Two-way Anki sync, all export formats, conflict handling, VM and phone services |
-| Progress | Calendar, review counts, confidence, forecast, coverage and JSON report export | Remaining detailed charts and Classic report formats |
-
-The last column lists features without a complete SwiftUI equivalent. Device services, media, external integrations and arbitrary templates require separate testing.
+| Cards | Swift template expansion, text styles, audio, rectangular and elliptical drawing, imported normalised polygons, custom layouts, batch editing and duplicate search | Arbitrary JavaScript, browser CSS, remote assets, video and complex occlusion groups |
+| Appearance | Native theme files, colour and glass controls, presets, wallpaper and review typography | Classic theme file format and individual component effects |
+| Scheduling | Native FSRS-6 fitting, steps, leeches, deck presets, learning ahead, ordering, sibling separation and saved filtered study | Classic queue mixing, per-weekday weighting and automatic grading actions |
+| Tutor and exams | Cross-card transcripts, repository teaching method, on-device speech, paired companion, saved question sets, timed generation, marking and retries | Native history keeps transcripts and sends the latest summaries for context. Classic sessions and external question banks are separate |
+| Data | SQLite, JSON backup, CSV and TSV import, package import, TSV and APKG export, AnkiConnect preview and conflict checks | AnkiMCP OAuth, cloud inbox reconciliation, full-fidelity Anki package editing and VM-specific services |
+| Progress | Calendar, scheduled recall, diagnosis and self-rating comparisons, forecasts, coverage, topic marks and JSON report export | Remaining Classic charts and report formats |
 
 ## Tutor
 
@@ -76,13 +78,13 @@ The AI tutor uses the METHOD section in the repository’s socratic_tutor.md. Sw
 
 Reading adapts the small, focused prompts, cloze deletion and source tracking in [SuperMemo’s Twenty Rules](https://www.supermemo.com/en/blog/twenty-rules-of-formulating-knowledge). Paste text with a title and source, choose a deck and priority, then work through one passage at a time. Postpone a passage for a day or enter a phrase to make a cloze. Generated cards use the repository’s generator and critic prompts and send reading material to your chosen provider. Review the supporting extract before saving. A matching quote alone does not prove the answer.
 
-Exam offers self-marked practice without changing FSRS dates. Open All study tools for the Classic exam workflow and detailed analytics.
+Exam offers self-marked practice without changing FSRS dates. Use Exam for saved papers, topic results and retries.
 
 ## Data and compatibility
 
-The native database is in Application Support/Socrates/Native/library.sqlite. Mac and iOS libraries are independent. Sync offers native backup transfer or Classic’s Anki sync. Export from Settings to move native cards, readings, journal and review events. Backups contain readable text. Import merges missing IDs, deduplicating TSV rows by deck, question and answer. It does not overwrite existing edits or schedules. Use a fresh library for a full restore. Empty decks, tasks, profile and display preferences are device settings outside the native archive.
+The native database is in Application Support/Socrates/Native/library.sqlite. Mac and iOS libraries are independent. The native backup includes readable card and review data, sources, saved papers, tutor transcripts and selected study preferences. It excludes provider keys, pairing tokens and browser media storage. Settings restore only into an empty library. Keep exported files private.
 
-Settings → Open Classic retains the original web experience for Anki sync, advanced stats, source tools and rich cards. The Mac bridge supports online services in the embedded tools as well. Native changes do not write back to Classic. The original platform README files cover Classic functionality.
+Import CSV or TSV with question, answer, optional deck and optional tags. APKG export creates one Basic-style card per question with embedded local media and optional review dates. It flattens the layouts. Occlusion images are included on the answer side only. Use native JSON to keep the actual masks, templates, scheduling and note families.
 
 ## Build and checks
 
@@ -90,7 +92,7 @@ In a complete checkout, install the locked companion dependencies with `npm ci` 
 
 The iOS workflow packages unsigned and placeholder-signed IPAs. Sign with your own provisioning profile before installation. Use the same signing identity and app identifier as your previous installation if updating it. Back up before installing. Only main publishes a release.
 
-## Review checklist for 2.5
+## Review checklist for 2.6
 
 The three shared review branches are stacked. Review [study controls](https://github.com/ej-romanus/anki-ai-tutor/pull/31), [confidence and contrast](https://github.com/ej-romanus/anki-ai-tutor/pull/32) and [spec and sources](https://github.com/ej-romanus/anki-ai-tutor/pull/33) in order. Retarget child PRs to the merged base as needed. Native changes live on [codex/native-socrates](https://github.com/ej-romanus/anki-ai-tutor/tree/codex/native-socrates).
 
@@ -99,4 +101,4 @@ The three shared review branches are stacked. Review [study controls](https://gi
 3. Check a real phone and iPad with large text and Reduce Motion enabled. Test audio, OCR, file access, offline launch, tutor cancellation and backgrounding on each platform.
 4. Test Anki sync with a separate disposable profile. Verify conflict handling and timestamps before sending any production collection. The automated sync checks use mocks. No live AnkiMCP requests are necessary.
 
-The coverage table distinguishes the SwiftUI features from the embedded tools. The monthly fit does not automatically change desired retention. The transcript importer reads local caption files. It does not retrieve videos. The native practice time budget is an estimate and does not stop the session mid-card.
+Run `TEST_ANKI_FIXTURE=1 bash Tests/run.sh` to exercise a temporary loopback AnkiConnect fixture. It does not use a production profile. The monthly fit does not automatically change desired retention. The transcript importer reads local caption files. It does not retrieve videos. The native practice time budget is an estimate and does not stop the session mid-card.
