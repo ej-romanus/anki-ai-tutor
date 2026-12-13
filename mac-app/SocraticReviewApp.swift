@@ -128,6 +128,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var classicWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        ToolSession.origin = baseURL
+        ToolSession.prepareBridge = {
+            if await !bridgeIsUp() { try? await startBridge() }
+        }
         buildMenu()
 
         let config = WKWebViewConfiguration()

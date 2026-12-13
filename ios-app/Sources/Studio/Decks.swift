@@ -98,6 +98,7 @@ extension Studio {
                 }.buttonStyle(Tap()).keyboardShortcut("k").padding(.vertical,15)
                 actionGrid
                 toolsMenu
+                fullMenu
                 Divider()
                 tasksBlock
                 Divider()
@@ -263,6 +264,7 @@ extension Studio {
                 profileButton
                 actionGrid
                 toolsMenu
+                fullMenu
                 HStack {
                     sideItem("Settings","gearshape") { go(.settings) }
                     sideItem("Sync","arrow.triangle.2.circlepath") { showMore = false; showSync = true }

@@ -90,6 +90,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     var webView: WKWebView!
+    var toolSession:ToolSession?
     private var loadedServer: URL?
     private var triedCache = false
     private var offline = false
@@ -112,15 +113,19 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.applicationNameForUserAgent = "Mobile/15E148 Safari/604.1 SocratesiOS/1.0"
-        for name in ["StudyRecorder", "Reminders"] {
+        if let tools = toolSession,!ToolSession.install(config) {
+            DispatchQueue.main.async { tools.failure = "The study tools resource is missing." }
+            return
+        }
+        for name in (toolSession == nil ? ["StudyRecorder", "Reminders"] : []) {
             if let js = Bundle.main.url(forResource: name, withExtension: "js").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) {
                 config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
             }
         }
-        config.userContentController.add(self, name: "socrates")
+        if toolSession == nil { config.userContentController.add(self, name: "socrates") }
         config.setURLSchemeHandler(PageSchemeHandler(), forURLScheme: pageScheme)
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "socratesNative")
-        config.userContentController.addScriptMessageHandler(migration, contentWorld: .page, name: "socratesMigrate")
+        if toolSession == nil { config.userContentController.addScriptMessageHandler(migration, contentWorld: .page, name: "socratesMigrate") }
         bridge.controller = self
 
         webView = WKWebView(frame: view.bounds, configuration: config)
@@ -139,6 +144,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         view.addSubview(webView)
 
+        if toolSession != nil {
+            builtIn = true
+            webView.load(URLRequest(url:URL(string:"socrates://tools/")!))
+            return
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: UserDefaults.didChangeNotification, object: nil)
         load()
@@ -320,6 +330,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
+        if toolSession != nil && action.targetFrame?.isMainFrame != false {
+            if action.shouldPerformDownload { return decisionHandler(.download) }
+            if url.scheme == pageScheme && url.host == "tools" && url.path == "/" { return decisionHandler(.allow) }
+            if ["http","https","mailto"].contains(url.scheme ?? "") { UIApplication.shared.open(url) }
+            return decisionHandler(.cancel)
+        }
         if url.scheme == "osr-app" {
             decisionHandler(.cancel)
             if url.host == "server", let u = URLComponents(url: url, resolvingAgainstBaseURL: false)?
@@ -356,6 +372,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, didFailProvisionalNavigation nav: WKNavigation!, withError error: Error) {
         let e = error as NSError
         if e.code == NSURLErrorCancelled || e.code == 102 { return }  // 102: interrupted by a download
+        if let tools = toolSession { tools.failure = e.localizedDescription; return }
         if migrating { return migration.abandon("export page failed: \(e.localizedDescription)") }
         if builtIn {
             showMessage("Couldn't open Socrates", detail: e.localizedDescription)
@@ -367,6 +384,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func webView(_ webView: WKWebView, didFinish nav: WKNavigation!) {
+        if let tools = toolSession {
+            if webView.url?.scheme == pageScheme && webView.url?.host == "tools" { tools.loaded(webView) }
+            return
+        }
         if builtIn {
             if webView.url?.scheme == pageScheme, webView.url?.path != "/__migrate.html" { Reminders.shared.askPermissionOnce() }
             return
@@ -378,6 +399,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if let tools = toolSession { tools.ready = false; tools.failure = "The study page stopped. Your last saved library is intact."; return }
         if builtIn { return load() }
         if webView.url?.host == loadedServer?.host { webView.reload() } else { load() }
     }

@@ -595,7 +595,7 @@ ${safeScript(colpkgInlineJs)}
 <script>
 if (window.OSRInstallSyncAdapters) OSRInstallSyncAdapters();
 if (window.OSRAI) OSRAI.install();
-OSR.boot();
+if (!window.CollectionTools) OSR.boot();
 </script>
 </body>
 </html>

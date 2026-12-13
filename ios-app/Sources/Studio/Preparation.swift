@@ -33,7 +33,7 @@ struct Preparation:View {
                         Button("Final pass · \(weak.count)") { store.start(weak) }.disabled(weak.isEmpty)
                     } else if day < today { Text("Exam complete. Normal scheduling resumed.") }
                 }
-                let fresh = cards.filter { $0.phase == 0 && $0.questionImages == nil }
+                let fresh = cards.filter { $0.fullOnly != true && $0.phase == 0 && $0.questionImages == nil }
                 Button("Test out · \(fresh.count) new text cards") { testing = true }.disabled(fresh.isEmpty)
                     .sheet(isPresented:$testing) { TestOut(store:store,cards:fresh) }
                 Button("Confusables drill") {

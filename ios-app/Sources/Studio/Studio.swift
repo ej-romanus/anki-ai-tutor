@@ -27,7 +27,10 @@ struct DeckRow:Identifiable {
     var name:String { id.components(separatedBy:"::").last ?? id }
 }
 @MainActor final class StudyStore: ObservableObject {
-    let db = LibraryDB()
+    let db:LibraryDB
+    init(db:LibraryDB = LibraryDB()) { self.db = db }
+    @Published var toolPage:CollectionPage?
+    var toolDeck = ""
     @Published var state = LibraryState()
     @Published var due = [Flash]()
     @Published var rows = [DeckRow]()
@@ -185,6 +188,9 @@ struct DeckRow:Identifiable {
         }
     }
     func start(_ cards:[Flash], practice:Bool = false) {
+        if let rich = cards.first(where:{$0.fullOnly == true}) {
+            toolDeck = rich.deck; toolPage = .home; return
+        }
         session = []
         exam = practice
         queue = cards.filter { $0.suspended != true }
@@ -301,12 +307,14 @@ struct Studio: View {
         GeometryReader { geo in
             let compact = geo.size.width <= 700
             HStack(spacing:0) {
-                if !compact && !store.active {
+                if !compact && !store.active && store.toolPage == nil {
                     sidebar.frame(width:264)
                     ink.line.frame(width:1)
                 }
                 VStack(spacing:0) {
-                    if store.active {
+                    if let page = store.toolPage {
+                        CollectionTools(store:store,page:page)
+                    } else if store.active {
                         ReviewRoom(store:store)
                     } else {
                         ScrollView {
@@ -324,6 +332,7 @@ struct Studio: View {
                                     else { deckHome(compact:compact,stacked:geo.size.width < 990) }
                                 case .decks: browser(wide:geo.size.width > 1070)
                                 case .progress:
+                                    Button("Detailed statistics") { openTools(.details) }
                                     Preparation(store:store)
                                     Goal(state:store.state,goal:goal)
                                     ActivityCharts(state:store.state,stacked:geo.size.width < 990)
@@ -332,7 +341,9 @@ struct Studio: View {
                                 case .profile: profile
                                 case .reading: ReadingDesk(store:store)
                                 case .mistakes: Mistakes(store:store,edit:{ editor = $0 })
-                                case .exam: ExamDesk(store:store)
+                                case .exam:
+                                    Button("Full exam practice and marking") { openTools(.exam) }.buttonStyle(Press())
+                                    ExamDesk(store:store)
                                 case .history: History(store:store)
                                 }
                             }.padding(.horizontal,compact ? 14 : 40).padding(.vertical,compact ? 16 : 31)
@@ -385,13 +396,13 @@ struct Studio: View {
                 Button("Preview Classic backup") { store.preview(backupURL) }
             }
             Button("Choose backup, TSV or Anki package") { picking = true }
-            Button("Anki package in Classic",action:classic)
+            Button("Full import and media tools") { openTools(.packages) }
         }
         .confirmationDialog("Sync",isPresented:$showSync,titleVisibility:.visible) {
             Button("Export native backup") { export() }
             Button("Import backup") { picking = true }
-            Button("Open Classic for Anki sync",action:classic)
-        } message: { Text("Native cards stay on this device. Classic syncs its own collection.") }
+            Button("Sync this library with Anki") { openTools(.settings) }
+        } message: { Text("Select a sync method and start it manually. Save and close to keep the resulting changes.") }
         .sheet(isPresented:$guide,onDismiss:{
             if importAfterGuide { importAfterGuide = false; store.preview(backupURL) }
         }) {
@@ -483,16 +494,17 @@ struct Studio: View {
             }.tile()
             FitSettings(store:store)
             CardStyle()
+            fullMenu
             toolsMenu
             ProviderSetup(store:store)
             imports
             VStack(alignment:.leading,spacing:16) {
                 Text("Your library").font(.title2.bold())
-                Text("Native cards stay on this device. Export to transfer them. Classic has separate schedules, sync, voice and media.").foregroundStyle(.secondary)
+                Text("All study tools uses this library. The original Classic library remains separate.").foregroundStyle(.secondary)
                 Button("Export cards and review history") {
                     store.perform { store.document = BackupFile(try await store.db.backup()); store.exporting = true }
                 }
-                Button("Open Classic",action:classic)
+                Button("Open original Classic library",action:classic)
                 Button("Replay welcome guide") { guide = true }
             }.tile()
         }

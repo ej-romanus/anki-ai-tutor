@@ -197,7 +197,7 @@ struct Mistakes:View {
                         Doctor(card:c,store:store)
                     }
                     HStack {
-                        Button("Edit") { edit(c) }
+                        Button("Edit") { if c.fullOnly == true { store.toolPage = .browse } else { edit(c) } }
                         if c.suspended == true {
                             Button("Resume") { var change = c; change.suspended = false; let value = change; store.perform { try await store.db.save(value); try await store.refresh() } }
                         } else { Button("Retest") { store.start([c]) } }

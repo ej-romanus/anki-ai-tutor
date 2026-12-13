@@ -8,8 +8,8 @@ options:
     iOS: "16.0"
 settings:
   base:
-    MARKETING_VERSION: "2.3"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "2.4"
+    CURRENT_PROJECT_VERSION: "7"
     SWIFT_VERSION: "5.0"
 targets:
   Socrates:
@@ -17,6 +17,8 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: CollectionTools.js
+        buildPhase: resources
       - path: ../anki-socratic/claude-app/js/core.js
         buildPhase: resources
       - path: ../anki-socratic/claude-app/js/colx.js

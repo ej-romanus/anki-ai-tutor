@@ -4,6 +4,24 @@ import Foundation
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:dir) }
         let path = dir.appendingPathComponent("test.sqlite")
+        if let path = ProcessInfo.processInfo.environment["TOOL_FIXTURE"] {
+            let tools = LibraryDB(dir.appendingPathComponent("tools.sqlite"))
+            try await tools.save(Flash(id:"A",deck:"Biology",front:"Question",back:"Answer"))
+            try await tools.save(Flash(id:"B",deck:"Biology",front:"Question",back:"Answer"))
+            let changes = try JSONDecoder().decode(ToolChanges.self,from:Data(contentsOf:URL(fileURLWithPath:path)))
+            let (version,_) = try await tools.toolInput()
+            try await tools.applyTools(changes,version:version)
+            let updated = try await tools.snapshot()
+            precondition(updated.cards.count == 4 && updated.records.count == 1 && updated.cards.first(where:{$0.id == "A"})?.front == "Edited")
+            do { try await tools.applyTools(changes,version:version); fatalError("Accepted stale changes") } catch {}
+            let clone = LibraryDB(dir.appendingPathComponent("tools-copy.sqlite"))
+            let archive = try await tools.backup()
+            _ = try await clone.merge(ImportBatch.parse(archive))
+            let (_,restored) = try await clone.toolInput()
+            let decoded = try JSONDecoder().decode(Archive.self,from:Data(restored.utf8))
+            precondition(decoded.tools == changes.tools)
+            print("Tool changes, stale session and backup checks passed")
+        }
         let db = LibraryDB(path)
         let card = Flash(deck:"Test",front:"Why?",back:"O'Brien 🪐")
         try await db.save(card)

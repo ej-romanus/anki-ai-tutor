@@ -22,6 +22,7 @@ struct Flash: Codable, Identifiable, Equatable {
     var questionImages:[Data]?
     var answerImages:[Data]?
     var missingMedia:[String]?
+    var fullOnly:Bool?
     var noteKind:NoteKind?
     var family:String?
     var variant:Int?
@@ -48,6 +49,7 @@ struct Archive: Codable {
     var details:[String:ReviewDetail]?
     var records:[StudyRecord]?
     var readings:[Reading]?
+    var tools:String?
 }
 struct ReviewDetail:Codable {
     var deck:String
@@ -75,6 +77,7 @@ struct ImportBatch {
     var details = [String:ReviewDetail]()
     var records = [StudyRecord]()
     var readings = [Reading]()
+    var tools:String?
     var native = false
     var skipped = 0
     var profile:String?
@@ -83,7 +86,7 @@ struct ImportBatch {
     var decks:Set<String>?
     static func parse(_ data: Data, media:URL? = nil) throws -> Self {
         if let archive = try? JSONDecoder().decode(Archive.self, from: data) {
-            return Self(cards: archive.cards, reviews: archive.reviews, details:archive.details ?? [:],records:archive.records ?? [],readings:archive.readings ?? [],native:true)
+            return Self(cards: archive.cards, reviews: archive.reviews, details:archive.details ?? [:],records:archive.records ?? [],readings:archive.readings ?? [],tools:archive.tools,native:true)
         }
         var batch = Self()
         if let root = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
@@ -252,6 +255,7 @@ actor LibraryDB {
             sqlite3_busy_timeout(db, 3000)
             try run("PRAGMA journal_mode=WAL")
             try run("CREATE TABLE IF NOT EXISTS journal(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
+            try run("CREATE TABLE IF NOT EXISTS toolkit(id INTEGER PRIMARY KEY, body TEXT NOT NULL)")
             try run("CREATE TABLE IF NOT EXISTS reading(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
             try run("CREATE TABLE IF NOT EXISTS cards(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
             try run("CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, time REAL NOT NULL)")
@@ -379,7 +383,7 @@ actor LibraryDB {
             details[row[0]] = ReviewDetail(deck:row[1],phase:Int(row[2]) ?? 0,seconds:Double(row[3]) ?? 0)
         }
         let reviews = Dictionary(uniqueKeysWithValues:history.map { ($0[0],Double($0[1]) ?? 0) })
-        return try JSONEncoder().encode(Archive(cards:state.cards,reviews:reviews,details:details,records:state.records,readings:state.readings))
+        return try JSONEncoder().encode(Archive(cards:state.cards,reviews:reviews,details:details,records:state.records,readings:state.readings,tools:try run("SELECT body FROM toolkit WHERE id=1").first?.first))
     }
     func load(_ url:URL) throws -> ImportBatch {
         let access = url.startAccessingSecurityScopedResource()
@@ -400,6 +404,9 @@ actor LibraryDB {
         var added = 0
         try transaction {
             var known = Set(try snapshot().cards.map { [$0.deck,$0.front,$0.back] })
+            if known.isEmpty,let tools = batch.tools {
+                try run("INSERT OR IGNORE INTO toolkit VALUES(1,?)",[tools])
+            }
             for card in batch.cards where card.id.hasPrefix("classic-") || batch.native || known.insert([card.deck,card.front,card.back]).inserted {
                 try put(card,merge:true)
                 added += Int(sqlite3_changes(db))
@@ -418,5 +425,62 @@ actor LibraryDB {
             }
         }
         return added
+    }
+}
+
+struct ToolChanges:Decodable {
+    struct Event:Decodable {
+        let id:String,cardID:String,date:Double,rating:Int,phase:Int,confidence:String?,seconds:Double,summary:String
+    }
+    let cards:[Flash]
+    let events:[Event]
+    let readings:[Reading]
+    let remove:[String]
+    let tools:String
+}
+extension LibraryDB {
+    private func revision() throws -> String {
+        let value = try run("PRAGMA data_version").first?.first ?? ""
+        return value + "/" + String(sqlite3_total_changes(db))
+    }
+    func toolInput() throws -> (String,String) {
+        try open()
+        let version = try revision()
+        let text = String(decoding:try backup(),as:UTF8.self)
+        guard version == (try revision()) else { throw StudyError("Library changed while opening. Please retry.") }
+        return (version,text)
+    }
+    func applyTools(_ changes:ToolChanges,version:String,allowRemoval:Bool = false) throws {
+        guard changes.remove.isEmpty || allowRemoval else { throw StudyError("Confirm removals before saving.") }
+        guard let payload = try JSONSerialization.jsonObject(with:Data(changes.tools.utf8)) as? [String:Any],
+              let data = payload["d"] as? [String:Any], let cards = data["cards"] as? [[String:Any]],
+              let links = payload["links"] as? [String:String],links.count == cards.count,Set(links.values).count == cards.count
+        else { throw StudyError("Incomplete tool collection. No changes saved.") }
+        try transaction {
+            guard version == (try revision()) else { throw StudyError("The library changed in another window. Reopen the tools to avoid overwriting it.") }
+            var known = Set(try run("SELECT id FROM cards").map { $0[0] })
+            for id in changes.remove {
+                guard known.remove(id) != nil else { throw StudyError("Unknown card removal.") }
+                try run("DELETE FROM cards WHERE id=?",[id])
+            }
+            for card in changes.cards { try put(card); known.insert(card.id) }
+            guard known == Set(links.values) else { throw StudyError("Card mapping mismatch. No changes saved.") }
+            for reading in changes.readings where !reading.text.clean.isEmpty {
+                try run("INSERT OR IGNORE INTO reading VALUES(?,?)",[reading.id,try encode(reading)])
+            }
+            var decks = [String:String]()
+            for event in changes.events {
+                guard known.contains(event.cardID),event.date > 0,event.date < 253402300799,(0...3).contains(event.rating),(0...3).contains(event.phase)
+                else { throw StudyError("Invalid review in collection.") }
+                if decks[event.cardID] == nil,let row = try run("SELECT body FROM cards WHERE id=?",[event.cardID]).first {
+                    decks[event.cardID] = try JSONDecoder().decode(Flash.self,from:Data(row[0].utf8)).deck
+                }
+                let record = StudyRecord(phase:event.phase,confidence:event.confidence,id:event.id,cardID:event.cardID,date:event.date,rating:event.rating,assisted:false,summary:event.summary,repair:"",first:nil)
+                try run("INSERT INTO reviews VALUES(?,?)",[event.id,String(event.date)])
+                try run("INSERT INTO journal VALUES(?,?)",[event.id,try encode(record)])
+                try run("INSERT INTO details VALUES(?,?,?,?)",[event.id,decks[event.cardID] ?? "",String(event.phase),String(max(0,min(60,event.seconds)))])
+            }
+            try run("INSERT OR REPLACE INTO toolkit VALUES(1,?)",[changes.tools])
+        }
     }
 }

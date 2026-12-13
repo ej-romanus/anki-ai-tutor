@@ -119,7 +119,7 @@ extension Studio {
                         }.padding(10).background(ink.panel)
                         ForEach(Array(cards.prefix(limit))) { card in
                             Button {
-                                if wide { editing = card } else { editor = card }
+                                if card.fullOnly == true { openTools(.browse,deck:card.deck) } else if wide { editing = card } else { editor = card }
                             } label:{
                                 HStack(spacing:0) {
                                     ForEach(columns,id:\.self) { title in
