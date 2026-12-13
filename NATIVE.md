@@ -1,6 +1,16 @@
-# Socrates 2.4 native preview
+# Socrates 2.5 native preview
 
 The SwiftUI app opens on Decks. The Mac and wide iPad layout uses Classic’s sidebar. On a phone, use the bottom tabs and More. Replay the first-launch guide in Settings. The Mac version requires macOS 13 or later. The iPhone and iPad version requires iOS 16 or later. The compact navigation uses Liquid Glass on version 26 or later.
+
+## New native workflows
+
+- In **Add → Custom text template**, create a reusable note type, add named fields and define one or more question and answer layouts. Each layout makes its own scheduled card. Use `{{#Hint}}{{Hint}}{{/Hint}}` for optional text or `{{^Hint}}No hint{{/Hint}}` for an empty field. Presets are device-local copies. Changing one leaves existing notes intact until you select it on that note.
+- In **Image Occlusion**, draw a rectangle, choose **Keep region and draw another**, then draw the next. Save adds the final rectangle too. Each card hides one region and uses the shared answer. Clozes support nesting and grouped numbers such as `{{c1,2::oxygen}}`.
+- In **Browse**, filter the list and choose the stack icon to tag, move, suspend, favourite or bury all matching cards. Check the count before confirming. A concurrent edit cancels the whole operation.
+- In **Settings → Themes**, preview colours, adjust corner radius and glass opacity, then apply. Rename a theme before saving a custom preset. Import and export use native theme JSON. Classic theme files have a different format.
+- Open a deck and expand **Deck options** to override the retention target and limits, learn ahead or separate siblings on study days. Apply after loading a preset. Subdecks have independent options. Learning and relearning steps can still repeat on the same day.
+- **Exam → Written paper** uses text cards, supports timed or untimed answers, and allows flagging before submission. Mark manually or request a suggestion from the configured AI provider for each remaining answer. Review all marks before closing. Exiting discards responses. No reviews are scheduled.
+- **Stats → Review report** includes a deck and time filter plus JSON export. Scheduled recall counts successful review-phase ratings among recorded attempts. The seven-day forecast and interval metrics describe the current collection.
 
 ## All study tools
 
@@ -24,11 +34,11 @@ Use Add to create a card. Click a deck name and choose Study Now. The chevron ex
 
 Space shows the answer. The number keys 1 to 4 grade the card. Undo reverses the last grade in the open session. The deck screen refreshes on return. Grades are committed to SQLite immediately. Today's goal counts completed ratings, including retries. A study day rolls over at 4 am.
 
-The Swift scheduler starts with Classic’s default FSRS-6 weights, seeded interval selection, load balancing and learning steps. Adjust desired retention in Settings. New cards start with one- and ten-minute learning steps. Lapses use ten-minute relearning. New cards without memory use the initial FSRS state on first rating. Settings controls the library-wide daily limits. Custom presets, sibling burying, learning ahead, filtered queues and per-deck limits are available in the full reviewer. A session takes a snapshot of the current queue. Return to Decks for newly due cards.
+The Swift scheduler starts with Classic’s default FSRS-6 weights, seeded interval selection, load balancing and learning steps. Adjust desired retention in Settings. New cards start with one- and ten-minute learning steps. Lapses use ten-minute relearning. New cards without memory use the initial FSRS state on first rating. Settings controls the library-wide daily limits. Deck limits can further restrict the global queue. The full reviewer has its own presets and filtered queues. A session takes a snapshot of the current queue. Return to Decks for newly due cards.
 
 ## Note types and appearance
 
-Choose a note type in Add. Basic, reversed, optional reverse, typed answer, Cloze, Image Occlusion and Socratic Card use SwiftUI controls. Use numbered deletions such as `{{c1::Paris::city}}`. Reversed cards and separate cloze numbers have independent schedules. Editing an authored note preserves sibling schedules. Removing a sibling by changing the template is blocked. Delete individual cards deliberately in Browse. For a new occlusion, select a diagram and drag one rectangle over the answer. Custom text templates can substitute `{{Front}}`, `{{Back}}`, `{{Deck}}`, `{{Source}}` and extra field names.
+Choose a note type in Add. Basic, reversed, optional reverse, typed answer, Cloze, Image Occlusion and Socratic Card use SwiftUI controls. Use numbered deletions such as `{{c1::Paris::city}}`. Reversed cards and separate cloze numbers have independent schedules. Editing an authored note preserves sibling schedules. Removing a sibling by changing the template is blocked. Delete individual cards deliberately in Browse. For a new occlusion, select a diagram and drag a rectangle over each area to test. Custom text templates can substitute `{{Front}}`, `{{Back}}`, `{{Deck}}`, `{{Source}}` and extra field names.
 
 Use Settings → Type and cards to change typeface, size, alignment, width, grade palette, intervals, pass/fail, reveal motion and deck wallpaper. The system Reduce Motion setting takes precedence. Search Browse with `note:Cloze`, `is:suspended` or `is:leech`.
 
@@ -47,12 +57,12 @@ Use Stats → Exam preparation for a specific deck. Subdecks have separate dates
 
 | Area | Available in SwiftUI | Classic features to check in All study tools |
 | --- | --- | --- |
-| Cards | Seven authoring choices, additional fields and text templates | Full HTML/CSS templates, nested clozes, multiple occlusion shapes, audio and arbitrary imported template execution |
-| Look | System, light and dark themes, reviewer controls and wallpaper | Theme exchange, all component colour/opacity/blur controls and preset management |
-| Scheduling | FSRS-6, fitting, load balancing, exam dates, manual shifts, daily limits | Per-preset tuning, full queue options, automatic sibling handling and filtered decks |
-| Tutor | Repository method, voice, mistakes, source-assisted repair and history | Continuous cross-card conversation, full question bank and automatic marking tools from Classic exam practice |
+| Cards | Seven stock types, reusable layouts, nested and grouped clozes, rectangular regions and batch editing | Full HTML/CSS templates, nonrectangular shapes, audio and arbitrary imported template execution |
+| Look | Native theme exchange, colour presets, glass, wallpaper and reviewer controls | Classic theme files and individual component blur controls |
+| Scheduling | FSRS-6, fitting, load balancing, exam dates, manual shifts, deck presets, sibling separation and learning ahead | Custom step sequences, queue ordering and filtered decks |
+| Tutor | Repository method, voice, mistakes, source-assisted repair, history and timed papers with optional AI marking | Continuous cross-card conversation and the full Classic exam question bank |
 | Data | Local SQLite, native backup, common package imports, text transcripts and image OCR | Two-way Anki sync, all export formats, conflict handling, VM and phone services |
-| Progress | Calendar, review counts, confidence, forecast and coverage | Full detailed statistics and report export |
+| Progress | Calendar, review counts, confidence, forecast, coverage and JSON report export | Remaining detailed charts and Classic report formats |
 
 The last column lists features without a complete SwiftUI equivalent. Device services, media, external integrations and arbitrary templates require separate testing.
 
@@ -80,7 +90,7 @@ In a complete checkout, install the locked companion dependencies with `npm ci` 
 
 The iOS workflow packages unsigned and placeholder-signed IPAs. Sign with your own provisioning profile before installation. Use the same signing identity and app identifier as your previous installation if updating it. Back up before installing. Only main publishes a release.
 
-## Review checklist for 2.4
+## Review checklist for 2.5
 
 The three shared review branches are stacked. Review [study controls](https://github.com/ej-romanus/anki-ai-tutor/pull/31), [confidence and contrast](https://github.com/ej-romanus/anki-ai-tutor/pull/32) and [spec and sources](https://github.com/ej-romanus/anki-ai-tutor/pull/33) in order. Retarget child PRs to the merged base as needed. Native changes live on [codex/native-socrates](https://github.com/ej-romanus/anki-ai-tutor/tree/codex/native-socrates).
 
