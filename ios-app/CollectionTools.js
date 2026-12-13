@@ -268,7 +268,7 @@
     };
     // Collections are committed to SQLite by the native host. Never touch legacy collection storage.
     let changed = false;
-    store.save = store.saveAll = function(){ changed = true; };
+    store.flush = store.save = store.saveAll = function(){ changed = true; };
     O.storageNote = () => "Use Save and close to commit to your native library.";
     const go = O.go;
     O.go = function(page,args) {
