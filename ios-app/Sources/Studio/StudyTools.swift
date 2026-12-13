@@ -171,14 +171,14 @@ struct ExamDesk:View {
                 ForEach(store.rows) { row in Text(row.id).tag(row.id) }
             }
             Stepper("\(count) questions",value:$count,in:1...200)
-            Button("Start · \(min(count,pool.count)) cards") { store.start(Array(pool.shuffled().prefix(count)),practice:true) }
+            Button(min(count,pool.count) == 1 ? "Start · 1 card" : "Start · \(min(count,pool.count)) cards") { store.start(Array(pool.shuffled().prefix(count)),practice:true) }
                 .buttonStyle(Press()).disabled(pool.isEmpty)
             Divider()
             let written = pool.filter { $0.fullOnly != true && $0.questionImages == nil && $0.answerImages == nil }
             Text("Written paper").font(.pop(18,"Bold"))
             Text("Write answers before seeing any references. Mark them yourself or request AI feedback. Text cards only. Responses are cleared on exit.")
             Stepper(duration == 0 ? "Untimed" : "\(duration) minutes",value:$duration,in:0...240,step:5)
-            Button("Start paper · \(min(written.count,count)) questions") {
+            Button(min(written.count,count) == 1 ? "Start paper · 1 question" : "Start paper · \(min(written.count,count)) questions") {
                 paper = Selection(cards:Array(written.shuffled().prefix(count)))
             }.buttonStyle(Press()).disabled(written.isEmpty)
             .sheet(item:$paper) { selection in Paper(cards:selection.cards,minutes:duration) }

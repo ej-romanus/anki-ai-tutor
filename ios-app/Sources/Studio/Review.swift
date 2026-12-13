@@ -257,7 +257,17 @@ struct StudyTurn: View {
                         Divider()
                         Text(card.rendered(true)).font(CardStyle.face(face,size-2)).textSelection(.enabled).transition(.opacity.combined(with:.offset(y:reduced ? 0 : 8)))
                         StudyImages(images:card.answerImages)
-                        if let fields = card.noteFields {
+                        if card.kind == .socratic {
+                            ForEach(["Elaboration","Visual","Mnemonic","Hook"],id:\.self) { key in
+                                if !card.fieldValue(key).isEmpty {
+                                    VStack(alignment:.leading,spacing:6) {
+                                        Caption(key)
+                                        Text(card.fieldValue(key)).font(key == "Visual" ? .system(.body,design:.monospaced) : .pop(15)).textSelection(.enabled)
+                                    }.frame(maxWidth:.infinity,alignment:.leading).tile()
+                                }
+                            }
+                        }
+                        if let fields = card.noteFields?.filter({ card.kind != .socratic || !["steps","elaboration","visual","mnemonic","hook","spec","command"].contains($0.key.lowercased()) }), !fields.isEmpty {
                             DisclosureGroup("Notes") {
                                 ForEach(fields.keys.sorted(),id:\.self) { key in
                                     Text(key.capitalized+" · "+(fields[key] ?? "")).font(.pop(13)).textSelection(.enabled)
@@ -303,7 +313,21 @@ struct StudyTurn: View {
         if card.kind == .io, !revealed, let data = card.questionImages?.first {
             MaskPicture(data:data,mask:.constant(card.mask))
         } else { StudyImages(images:card.questionImages) }
+        if card.kind == .socratic {
+            let command = card.fieldValue("Command")
+            let spec = card.fieldValue("Spec")
+            HStack {
+                if !command.isEmpty {
+                    Text(command.uppercased()).font(.pop(11,"Bold")).foregroundStyle(.white)
+                        .padding(.horizontal,10).padding(.vertical,5).background(iris,in:Capsule())
+                }
+                if !spec.isEmpty { Text(spec).font(.pop(13)).foregroundStyle(ink.muted) }
+            }
+        }
         Text(card.rendered(false)).font(CardStyle.face(face,size)).textSelection(.enabled)
+        if card.kind == .socratic && !card.fieldValue("Steps").isEmpty {
+            DisclosureGroup("Steps") { Text(card.fieldValue("Steps")).textSelection(.enabled) }
+        }
         if card.kind == .typein {
             if revealed {
                 let correct = typed.clean.localizedCaseInsensitiveCompare(card.back.clean) == .orderedSame

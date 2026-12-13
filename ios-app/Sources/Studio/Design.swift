@@ -49,7 +49,7 @@ struct Panel:ViewModifier {
     @AppStorage("studio.palette") var paletteData = Data()
     let radius:CGFloat
     func body(content:Content) -> some View {
-        let palette = (try? StudyTheme.read(paletteData)) ?? StudyTheme()
+        let palette = StudyTheme.decode(paletteData)
         let shape = RoundedRectangle(cornerRadius:paletteData.isEmpty ? radius : palette.radius,style:.continuous)
         let ink = Ink(mode,palette:palette)
         content.background(ink.panel.opacity(palette.opacity),in:shape)

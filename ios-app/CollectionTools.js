@@ -184,10 +184,25 @@
         const render = col.renderCard(c);
         const plain = s=>K.stripHtml(String(s || "").replace(/<br\s*\/?>/gi,"\n")).trim();
         const get = name=>plain(n.f[model.fields.indexOf(name)]);
-        const rich = !kinds[n.mid] || model.io || model.cloze || model.tmpls.length > 1 ||
-          n.f.some(v=>/<img|\[sound:|<audio|<video/i.test(v)) || stable(model.tmpls)!==stable(K.NOTETYPES[n.mid].tmpls);
+        const nativeLayout = n.mid.toString().startsWith("native") && f.layout && model.tmpls.length === f.layout.cards.length &&
+          model.tmpls.every((t,i)=>t.q===escape(f.layout.cards[i].question) && t.a===escape(f.layout.cards[i].answer));
+        const rich = (!nativeLayout && (!kinds[n.mid] || stable(model.tmpls)!==stable(K.NOTETYPES[n.mid].tmpls))) || model.io ||
+          n.f.some(v=>/<img|\[sound:|<audio|<video/i.test(v));
         f.front = !rich && get("Front") || render.qText || "Rich card";
         f.back = !rich && (get("Answer") || get("Back")) || render.aText || "Open in full reviewer";
+        if (!rich) {
+          f.family = f.family || "tool-note-"+n.id;
+          f.variant = c.ord || 0;
+          if (model.cloze) {
+            f.clozeText = get("Text");
+            f.variant++;
+          } else if (n.mid === "optional" || n.mid === "reversed") {
+            f.reverseEnabled = n.mid === "reversed" || !!get("Add Reverse");
+            if (c.ord === 1) [f.front,f.back] = [f.back,f.front];
+          }
+        } else {
+          delete f.layout; delete f.questionTemplate; delete f.answerTemplate;
+        }
         f.fullOnly = !!rich;
         f.noteKind = kinds[n.mid] || "Custom text template";
         f.tags = n.tags || []; f.starred = f.tags.includes("marked");

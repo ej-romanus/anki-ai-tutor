@@ -17,6 +17,9 @@ struct Occlusion:Codable,Equatable {
 }
 
 extension Flash {
+    func fieldValue(_ name:String) -> String {
+        noteFields?.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value.clean ?? ""
+    }
     var kind:NoteKind { noteKind ?? .basic }
     static func clozes(_ text:String) throws -> [(Int,String,String)] {
         var cursor = text.startIndex

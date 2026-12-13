@@ -313,7 +313,7 @@ struct Studio: View {
     @AppStorage("studio.palette") var paletteData = Data()
     @AppStorage("studio.theme") var theme = "System"
     @AppStorage("studio.avatar") var avatar = Data()
-    var ink:Ink { Ink(scheme) }
+    var ink:Ink { Ink(scheme,palette:StudyTheme.decode(paletteData)) }
     var motion:Animation? { reduced ? nil : .easeInOut(duration:0.19) }
     var body:some View {
         GeometryReader { geo in
@@ -367,7 +367,7 @@ struct Studio: View {
             }.background { if section == .today && !store.active { Wallpaper() } }.background(ink.canvas.ignoresSafeArea())
             .overlay(alignment:.topTrailing) { if store.busy { ProgressView().controlSize(.small).padding() } }
         }
-        .font(.pop(14)).foregroundStyle(ink.fg).tint(ink.link).id(paletteData)
+        .font(.pop(14)).foregroundStyle(ink.fg).tint(ink.link)
         .preferredColorScheme(theme == "System" ? nil : theme == "Dark" ? .dark : .light)
         .tint(ink.link)
         .animation(reduced ? nil : .easeInOut(duration:0.23),value:section)

@@ -22,10 +22,19 @@ struct StudyTheme:Codable,Equatable {
             t.colors.allSatisfy({ tokens.contains($0.key) && (0...0xffffff).contains($0.value) }) else { throw StudyError("Invalid theme values.") }
         return t
     }
-    static var current:Self {
-        guard let data = UserDefaults.standard.data(forKey:"studio.palette") else { return Self() }
-        return (try? read(data)) ?? Self()
+    private static let cache = NSCache<NSData,ThemeBox>()
+    private final class ThemeBox {
+        let value:StudyTheme
+        init(_ value:StudyTheme) { self.value = value }
     }
+    static func decode(_ data:Data) -> Self {
+        if data.isEmpty { return Self() }
+        if let box = cache.object(forKey:data as NSData) { return box.value }
+        let theme = (try? read(data)) ?? Self()
+        cache.setObject(ThemeBox(theme),forKey:data as NSData)
+        return theme
+    }
+    static var current:Self { decode(UserDefaults.standard.data(forKey:"studio.palette") ?? Data()) }
 }
 struct ThemeDesk:View {
     @AppStorage("studio.palette") var current = Data()
