@@ -16,8 +16,8 @@
   /* Learning and Due need room for full translated labels, not just two-digit
      counts. Share the count tracks so the header and all deck rows stay aligned. */
   --ad-count-cols: 48px 88px 80px;
-  --ad-cols: 24px minmax(0, 1fr) 112px var(--ad-count-cols) 28px;
-  --ad-row-cols: minmax(0, 1fr) 112px var(--ad-count-cols) 28px;
+  --ad-cols: 28px minmax(0, 1fr) 112px var(--ad-count-cols) 32px;
+  --ad-row-cols: minmax(0, 1fr) 112px var(--ad-count-cols) 32px;
 }
 
 /* Column-label row — DECK / PROGRESS / NEW / LEARN / DUE, small caps, same grid as
@@ -92,7 +92,7 @@
 .ad-list-tree {
   position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   min-width: 0;
   padding-left: var(--ad-indent, 0px);
@@ -159,6 +159,10 @@
   text-decoration-color: var(--rf-line-2);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
+}
+.ad-list-row:has(.ad-list-chev:hover, .ad-list-gear:hover, .ad-list-deck-icon:hover) .ad-list-name {
+  color: var(--rf-ink);
+  text-decoration: none;
 }
 }
 .ad-list-name:focus { outline: none; }
@@ -320,40 +324,41 @@
   color: var(--rf-ink-faint);
 }
 
-/* Chevron — 12px icon inside a 24px square hover target. Big enough to
-   land on by mouse, padded so the icon never crowds the deck name. */
+/* Chevron — 12px icon inside a generous 28x30 hover target with a subtle pill
+   on hover so it is clearly distinct from clicking into the deck. */
 .ad-list-chev {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 30px;
   padding: 0;
   margin: 0;
   border: 0;
   background: transparent;
-  border-radius: 6px;
+  border-radius: 7px;
   color: var(--rf-ink-faint);
   cursor: pointer;
   text-decoration: none !important;
   -webkit-user-select: none;
   user-select: none;
-  transition: color 110ms ease, background 110ms ease,
+  transition: color 110ms ease, background-color 110ms ease, box-shadow 110ms ease,
               transform 240ms cubic-bezier(.2, .8, .2, 1);
 }
 .ad-list-chev svg {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   transform-origin: 50% 50%;
   transition: transform 240ms cubic-bezier(.2, .8, .2, 1);
 }
-/* Hover lifts the icon, no bg pill — the row-hover wash already provides
-   the "this row is targeted" affordance, so a second background under the
-   chevron just stacks visual weight. */
 @media (hover: hover) and (pointer: fine) {
-.ad-list-chev:hover { color: var(--rf-ink); }
+.ad-list .ad-list-chev:hover {
+  color: var(--rf-ink-strong, var(--rf-ink)) !important;
+  background: color-mix(in oklab, var(--rf-ink, #888888) 12%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-ink, #888888) 10%, transparent) !important;
+}
 }
 .ad-list-chev:focus { outline: none; }
 .ad-list-chev:focus-visible { outline: 2px solid var(--rf-line-2); outline-offset: 2px; }
@@ -368,25 +373,25 @@
   pointer-events: none;
 }
 
-/* Gear — 14px icon inside a 28px square hover target. Hidden until the
-   row is hovered, full opacity when the gear itself is hovered. The host
-   page is responsible for triggering the row-hover state since the row
-   container varies (tr.deck vs ba-cg-row). */
+/* Gear — 15px icon inside a generous 32x30 hover target with a subtle pill on
+   direct hover so it is easy to hit without clicking into the deck. */
 .ad-list-gear {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 30px;
   padding: 0;
   margin: 0;
   border: 0;
   background: transparent;
-  border-radius: 6px;
+  border-radius: 7px;
   cursor: pointer;
   color: var(--rf-ink-faint);
   opacity: 0;
-  transition: opacity 160ms ease, color 110ms ease, background 110ms ease;
+  transition: opacity 160ms ease, color 110ms ease, background-color 110ms ease, box-shadow 110ms ease;
 }
 .ad-list-gear-icon {
   width: 15px;
@@ -400,9 +405,13 @@
   transition: color 110ms ease;
 }
 
-/* Direct hover lifts opacity; no bg pill (matches chevron). */
 @media (hover: hover) and (pointer: fine) {
-.ad-list-gear:hover { color: var(--rf-ink); }
+.ad-list .ad-list-gear:hover {
+  opacity: 1;
+  color: var(--rf-ink-strong, var(--rf-ink)) !important;
+  background: color-mix(in oklab, var(--rf-ink, #888888) 12%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-ink, #888888) 10%, transparent) !important;
+}
 }
 .ad-list-gear:focus { outline: none; }
 .ad-list-gear:focus-visible { outline: 2px solid var(--rf-line-2); outline-offset: 2px; }

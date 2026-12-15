@@ -545,8 +545,34 @@
           else if (window.__adDeckOpts) window.__adDeckOpts(gdid, e);
           return;
         }
-        // Name (or anywhere else on the row that's not a control): study.
+        // Guard near-miss clicks in the row padding right next to the chevron or gear so they don't open the deck.
         var row = e.target.closest && e.target.closest('.ad-list-row');
+        if (row && typeof e.clientX === 'number' && !e.target.closest('.ad-list-title, .ad-list-progress, .ad-list-new, .ad-list-learn, .ad-list-due')) {
+          var rowChev = row.querySelector('button.ad-list-chev');
+          if (rowChev) {
+            var cr = rowChev.getBoundingClientRect();
+            if (e.clientX >= cr.left - 8 && e.clientX <= cr.right + 4) {
+              e.preventDefault(); e.stopPropagation();
+              var cdid = rowChev.getAttribute('data-did');
+              if (cdid) { var cs = toggle(cdid); container.__adPaint(cs); }
+              return;
+            }
+          }
+          var rowGear = row.querySelector('button.ad-list-gear');
+          if (rowGear) {
+            var gr = rowGear.getBoundingClientRect();
+            if (e.clientX >= gr.left - 6) {
+              e.preventDefault(); e.stopPropagation();
+              var rgdid = parseInt(rowGear.getAttribute('data-did') || '0', 10);
+              if (rgdid) {
+                if (opts.onOptsClick) opts.onOptsClick(rgdid, e);
+                else if (window.__adDeckOpts) window.__adDeckOpts(rgdid, e);
+              }
+              return;
+            }
+          }
+        }
+        // Name (or anywhere else on the row that's not a control): study.
         if (row && opts.onStudy) {
           var ndid = parseInt(row.getAttribute('data-did') || '0', 10);
           if (ndid) opts.onStudy(ndid, e);
