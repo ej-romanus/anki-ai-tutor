@@ -300,6 +300,16 @@
       pickBtn.disabled = true;
 
       file.arrayBuffer().then(function (ab) {
+        // A single-deck .apkg should be imported additively, never synced as a whole collection (which would delete other decks).
+        if (/\.apkg$/i.test(file.name) && host.OSRColpkg.importPackage) {
+          return host.OSRColpkg.importPackage(app, new Uint8Array(ab), {
+            includeSchedule: true,
+            cacheMedia: cacheMediaDataUrl,
+            progress: function (msg) { statusEl.textContent = msg; },
+          }).then(function (imp) {
+            return { __apkgImport: true, imp: imp };
+          });
+        }
         return host.OSRColpkg.syncFile(app, new Uint8Array(ab), {
           fileName: file.name,
           cacheMedia: cacheMediaDataUrl,
@@ -308,8 +318,26 @@
         });
       }).then(function (res) {
         inFlight = false;
-        lastResult = res;
         pickBtn.disabled = false;
+        if (res && res.__apkgImport) {
+          var imp = res.imp;
+          if (host.OSRStore) host.OSRStore.saveAll(app.col);
+          save();
+          summaryEl.innerHTML =
+            '<div style="font-weight:600;margin-bottom:6px;">Imported Anki deck (' + esc(file.name) + ')</div>' +
+            '<ul style="margin:6px 0 8px 18px;padding:0;line-height:1.55;">' +
+              '<li><b>Notes imported:</b> ' + imp.notesAdded.toLocaleString() + ' (' + imp.cardsAdded.toLocaleString() + ' cards)</li>' +
+              (imp.skipped ? '<li><b>Duplicates skipped:</b> ' + imp.skipped.toLocaleString() + '</li>' : '') +
+              (imp.reviewsAdded ? '<li><b>Reviews imported:</b> ' + imp.reviewsAdded.toLocaleString() + '</li>' : '') +
+              (imp.mediaImported ? '<li><b>Media files cached:</b> ' + imp.mediaImported.toLocaleString() + '</li>' : '') +
+            '</ul>' +
+            '<p class="dim small" style="margin:0;">Your existing decks were kept untouched. To sync two-way with Anki, export a whole-collection <b>.colpkg</b>.</p>';
+          summaryEl.hidden = false;
+          statusEl.textContent = "Imported cleanly.";
+          if (app.page === "home" || app.page === "browse") app.changed();
+          return;
+        }
+        lastResult = res;
         if (!res.needsSave) {
           // nothing of the app's to send: take Anki's side in now
           commitResult(res);

@@ -2007,15 +2007,103 @@
   // Deck options: see tabsx.js
 
   // ------------------------------------------------------------ Import
+  function cacheImportedMedia(name, dataUrl) {
+    var host = W.OSRHostWin || W.parent;
+    if (!host || !host.indexedDB) return Promise.resolve();
+    return new Promise(function (resolve) {
+      try {
+        var req = host.indexedDB.open("osr-media", 1);
+        req.onupgradeneeded = function () {
+          if (!req.result.objectStoreNames.contains("m")) req.result.createObjectStore("m");
+        };
+        req.onsuccess = function () {
+          try {
+            var tx = req.result.transaction("m", "readwrite");
+            tx.objectStore("m").put(dataUrl, name);
+            tx.oncomplete = tx.onerror = function () { resolve(); };
+          } catch (e) { resolve(); }
+        };
+        req.onerror = function () { resolve(); };
+      } catch (e) { resolve(); }
+    });
+  }
+  function importAnkiFile(file, body, includeSchedule) {
+    var host = W.OSRHostWin || W.parent;
+    var pkg = (host && host.OSRColpkg) || W.OSRColpkg;
+    var out = $('[data-x="map"]', body);
+    if (!pkg || !pkg.importPackage) {
+      T.toast("The Anki package importer isn't loaded in this build.", "error");
+      return;
+    }
+    out.innerHTML = '<div class="osr-card-panel"><h3>Importing ' + esc(file.name) + '</h3><p class="dim" data-x="impst">Reading file…</p></div>';
+    var stEl = $('[data-x="impst"]', out);
+    file.arrayBuffer().then(function (ab) {
+      return pkg.importPackage(O, new Uint8Array(ab), {
+        includeSchedule: includeSchedule,
+        progress: function (msg) { if (stEl) stEl.textContent = msg; },
+        cacheMedia: cacheImportedMedia,
+      });
+    }).then(function (res) {
+      if (host && host.OSRStore && host.OSRStore.saveAll) host.OSRStore.saveAll(O.col);
+      save();
+      var parts = [plural(res.notesAdded, "note") + " (" + plural(res.cardsAdded, "card") + ") imported"];
+      if (res.skipped) parts.push(plural(res.skipped, "duplicate") + " skipped");
+      if (res.mediaImported) parts.push(plural(res.mediaImported, "media file"));
+      T.toast(parts.join(" · ") + ".");
+      O.go("home", {});
+    }).catch(function (err) {
+      var msg = (err && err.message) || String(err || "Import failed.");
+      if (stEl) stEl.innerHTML = '<span style="color:var(--osr-danger,#c0392b);">Couldn’t import ' + esc(file.name) + ': ' + esc(msg) + '</span>';
+      T.toast(msg, "error");
+    });
+  }
   TABS.import = function (body) {
     var C = col();
-    body.innerHTML = '<div class="osr-card-panel"><h3>From a file</h3><p class="dim">Plain text or CSV with one note per line (Anki’s “Notes in plain text” export works), or a backup or deck file from this app. For .apkg decks, import them in Anki and sync.</p>' +
-      '<div class="osr-actions left"><label class="osr-btn primary"><input type="file" accept=".txt,.csv,.tsv,.json" data-x="file" hidden>Choose a file…</label></div></div>' +
+    body.innerHTML = '<div class="osr-card-panel"><h3>From a file</h3><p class="dim">Import Anki decks or collections (<b>.apkg</b>, <b>.colpkg</b>), plain text / CSV / TSV (including Anki’s “Notes in plain text” export), or a backup / deck JSON from this app.</p>' +
+      '<label class="osr-check" style="margin-bottom:10px;"><input type="checkbox" data-x="keepSched" checked> Keep scheduling and review history when importing .apkg / .colpkg</label>' +
+      '<div data-x="dropzone" style="border:2px dashed rgba(127,127,127,.4);border-radius:12px;padding:20px 16px;text-align:center;margin:10px 0;cursor:pointer;">' +
+        '<div style="font-weight:600;margin-bottom:4px;">Drop an Anki .apkg / .colpkg file here, or click to choose</div>' +
+        '<div class="dim small">Supports modern Anki 2.1.50+ (.anki21b) and legacy .apkg / .colpkg, plus .txt / .csv / .tsv / .json</div>' +
+        '<input type="file" accept=".apkg,.colpkg,.zip,.txt,.csv,.tsv,.json" data-x="file" hidden>' +
+      '</div>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="pick">Choose a file…</button></div></div>' +
       '<div class="osr-card-panel"><h3>Or paste</h3><textarea rows="6" data-x="paste" placeholder="Question&#9;Answer, one note per line (tabs, semicolons or commas between fields)"></textarea><div class="osr-actions"><button type="button" class="osr-btn" data-x="parse">Continue</button></div></div><div data-x="map"></div>';
-    $('[data-x="file"]', body).onchange = function (e) {
-      var f = e.target.files[0]; if (!f) return;
-      if (f.size > 40e6) { T.toast("That file is too big."); return; }
-      f.text().then(function (txt) { if (/\.json$/i.test(f.name)) importJson(txt, body); else mapping(txt, body); });
+    var fileInput = $('[data-x="file"]', body);
+    var dropzone = $('[data-x="dropzone"]', body);
+    var pickBtn = $('[data-x="pick"]', body);
+    function handlePickedFile(f) {
+      if (!f) return;
+      var keepSched = !!($('[data-x="keepSched"]', body) && $('[data-x="keepSched"]', body).checked);
+      if (f.size > 500e6) { T.toast("That file is over 500 MB."); return; }
+      var isPkgExt = /\.(apkg|colpkg)$/i.test(f.name);
+      if (isPkgExt) {
+        importAnkiFile(f, body, keepSched);
+        return;
+      }
+      f.slice(0, 4).arrayBuffer().then(function (head) {
+        var b = new Uint8Array(head);
+        if (b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && (b[2] === 0x03 || b[2] === 0x05)) {
+          importAnkiFile(f, body, keepSched);
+          return;
+        }
+        if (f.size > 40e6) { T.toast("That text file is too big."); return; }
+        return f.text().then(function (txt) { if (/\.json$/i.test(f.name)) importJson(txt, body); else mapping(txt, body); });
+      });
+    }
+    pickBtn.onclick = function () { fileInput.click(); };
+    dropzone.onclick = function () { fileInput.click(); };
+    dropzone.ondragover = function (ev) { ev.preventDefault(); dropzone.style.borderColor = "var(--rf-accent, #0077c8)"; };
+    dropzone.ondragleave = function () { dropzone.style.borderColor = "rgba(127,127,127,.4)"; };
+    dropzone.ondrop = function (ev) {
+      ev.preventDefault();
+      dropzone.style.borderColor = "rgba(127,127,127,.4)";
+      var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (f) handlePickedFile(f);
+    };
+    fileInput.onchange = function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (f) handlePickedFile(f);
     };
     $('[data-x="parse"]', body).onclick = function () { var v = $('[data-x="paste"]', body).value; if (v.trim()) mapping(v, body); };
     void C;
@@ -2023,7 +2111,7 @@
   function parseDelimited(text) {
     var lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = {}, body = [];
     lines.forEach(function (l) { var m = /^#([a-z ]+):(.*)$/i.exec(l); if (m && !body.length) meta[m[1].trim().toLowerCase()] = m[2].trim(); else body.push(l); });
-    var src = body.join("\n"), sep = { tab: "\t", semicolon: ";", comma: ",", pipe: "|", colon: ":", space: " " }[meta.separator] || meta.separator;
+    var src = body.join("\n"), sep = { tab: "\t", semicolon: ";", comma: ",", pipe: "|", colon: ":", space: " " }[(meta.separator || "").toLowerCase()] || meta.separator;
     if (!sep) { var first = body.filter(function (x) { return x.trim(); }).slice(0, 5).join("\n"); sep = /\t/.test(first) ? "\t" : /;/.test(first) ? ";" : ","; }
     var rows = [], row = [], cell = "", q = false;
     for (var i = 0; i < src.length; i++) {
@@ -2035,33 +2123,95 @@
       cell += ch;
     }
     row.push(cell); if (row.some(function (x) { return x.trim(); })) rows.push(row);
-    return { rows: rows, meta: meta, html: meta.html === "true" };
+    return { rows: rows, meta: meta, html: (meta.html || "").toLowerCase() === "true" };
   }
   function mapping(text, body) {
     var C = col(), p = parseDelimited(text), rows = p.rows; if (!rows.length) { T.toast("Nothing to import."); return; }
     var ncol = Math.max.apply(null, rows.map(function (r) { return r.length; }));
     var tagCol = p.meta["tags column"] ? +p.meta["tags column"] - 1 : -1;
-    var mid = ncol >= 3 ? "socratic" : "basic", out = $('[data-x="map"]', body);
+    var deckCol = p.meta["deck column"] ? +p.meta["deck column"] - 1 : -1;
+    var ntCol = p.meta["notetype column"] ? +p.meta["notetype column"] - 1 : -1;
+    var guidCol = p.meta["guid column"] ? +p.meta["guid column"] - 1 : -1;
+    var findModelByName = function (name) {
+      if (!name) return null;
+      var low = String(name).trim().toLowerCase();
+      var keys = Object.keys(C.d.models);
+      for (var i = 0; i < keys.length; i++) if ((C.d.models[keys[i]].name || "").toLowerCase() === low) return keys[i];
+      if (low.indexOf("cloze") === 0 && C.d.models.cloze) return "cloze";
+      if (low.indexOf("basic") === 0 && C.d.models.basic) return "basic";
+      return null;
+    };
+    var specialCols = [tagCol, deckCol, ntCol, guidCol].filter(function (x) { return x >= 0; });
+    var fieldColCount = ncol - specialCols.length;
+    var mid = findModelByName(p.meta.notetype) || (ntCol >= 0 && findModelByName(rows[0][ntCol])) || (rows[0].some(function (c) { return /\{\{c\d+::/.test(c || ""); }) && C.d.models.cloze ? "cloze" : (fieldColCount >= 3 && C.d.models.socratic ? "socratic" : "basic"));
+    var defaultDid = (p.meta.deck && C.deckByName[p.meta.deck.toLowerCase()]) ? C.deckByName[p.meta.deck.toLowerCase()].id : C.d.conf.curDeck;
+    var out = $('[data-x="map"]', body);
     function draw() {
       var m = C.d.models[mid];
-      out.innerHTML = '<div class="osr-card-panel"><h3>' + plural(rows.length, "note") + ' found</h3><div class="osr-row"><label class="osr-field"><span>Type</span><select data-x="mid">' + Object.keys(C.d.models).map(function (k) { return '<option value="' + k + '"' + (k === mid ? " selected" : "") + ">" + esc(C.d.models[k].name) + "</option>"; }).join("") + '</select></label><label class="osr-field"><span>Deck</span><select data-x="did">' + deckOptions(C.d.conf.curDeck) + "</select></label></div>" +
+      var nextField = 0;
+      var defaultTarget = Array.apply(null, Array(ncol)).map(function (_, i) {
+        if (i === tagCol) return "tags";
+        if (i === deckCol) return "deck";
+        if (i === ntCol) return "notetype";
+        if (i === guidCol) return "-1";
+        return nextField < m.fields.length ? String(nextField++) : "-1";
+      });
+      out.innerHTML = '<div class="osr-card-panel"><h3>' + plural(rows.length, "note") + ' found</h3><div class="osr-row"><label class="osr-field"><span>Type</span><select data-x="mid">' + Object.keys(C.d.models).map(function (k) { return '<option value="' + k + '"' + (k === mid ? " selected" : "") + ">" + esc(C.d.models[k].name) + "</option>"; }).join("") + '</select></label><label class="osr-field"><span>Deck</span><select data-x="did">' + deckOptions(defaultDid) + "</select></label></div>" +
         '<table class="osr-table compact"><thead><tr><th>Column</th><th>First value</th><th>Goes to</th></tr></thead><tbody>' +
         Array.apply(null, Array(ncol)).map(function (_, i) {
-          var opts = ['<option value="-1">Nothing</option>'].concat(m.fields.map(function (f, j) { return '<option value="' + j + '"' + ((i === j && i !== tagCol) ? " selected" : "") + ">" + esc(f) + "</option>"; })).concat(['<option value="tags"' + (i === tagCol ? " selected" : "") + ">Tags</option>"]);
+          var tgt = defaultTarget[i];
+          var opts = ['<option value="-1"' + (tgt === "-1" ? " selected" : "") + '>Nothing</option>']
+            .concat(m.fields.map(function (f, j) { return '<option value="' + j + '"' + (tgt === String(j) ? " selected" : "") + ">" + esc(f) + "</option>"; }))
+            .concat([
+              '<option value="tags"' + (tgt === "tags" ? " selected" : "") + ">Tags</option>",
+              '<option value="deck"' + (tgt === "deck" ? " selected" : "") + ">Deck</option>",
+              '<option value="notetype"' + (tgt === "notetype" ? " selected" : "") + ">Note type</option>",
+            ]);
           return "<tr><td>" + (i + 1) + '</td><td class="q">' + esc(K.stripHtml(rows[0][i] || "").slice(0, 80)) + '</td><td><select data-col="' + i + '">' + opts.join("") + "</select></td></tr>";
         }).join("") + '</tbody></table><label class="osr-check"><input type="checkbox" data-x="html"' + (p.html ? " checked" : "") + '> Fields contain HTML</label><label class="osr-check"><input type="checkbox" data-x="dupe" checked> Skip notes whose first field is already in the deck</label>' +
         '<div class="osr-actions"><button type="button" class="osr-btn primary" data-x="go">Import</button></div></div>';
       $('[data-x="mid"]', out).onchange = function (e) { mid = e.target.value; draw(); };
       $('[data-x="go"]', out).onclick = function () {
-        var did = +$('[data-x="did"]', out).value, html = $('[data-x="html"]', out).checked, dupe = $('[data-x="dupe"]', out).checked;
-        var map = $$("[data-col]", out).map(function (s) { return s.value; }), have = {}, added = 0, skipped = 0;
-        if (dupe) C.d.cards.forEach(function (c) { if (c.did === did) have[K.stripHtml(C.note[c.nid].f[0]).trim().toLowerCase()] = 1; });
+        var baseDid = +$('[data-x="did"]', out).value, html = $('[data-x="html"]', out).checked, dupe = $('[data-x="dupe"]', out).checked;
+        var map = $$("[data-col]", out).map(function (s) { return s.value; }), haveByDeck = {}, added = 0, skipped = 0;
+        var getHave = function (d) {
+          if (!haveByDeck[d]) {
+            haveByDeck[d] = {};
+            if (dupe) C.d.cards.forEach(function (c) { if (c.did === d && C.note[c.nid]) haveByDeck[d][K.stripHtml(C.note[c.nid].f[0]).trim().toLowerCase()] = 1; });
+          }
+          return haveByDeck[d];
+        };
         rows.forEach(function (r) {
-          var f = m.fields.map(function () { return ""; }), tags = [];
-          map.forEach(function (to, i) { var v = r[i] == null ? "" : r[i]; if (!html) v = esc(v).replace(/\n/g, "<br>"); if (to === "tags") tags = K.stripHtml(v).split(/\s+/).filter(Boolean); else if (+to >= 0) f[+to] = v; });
+          var rowDid = baseDid, rowMid = mid, tags = [];
+          map.forEach(function (to, i) {
+            var raw = r[i] == null ? "" : r[i];
+            if (to === "deck" && raw.trim()) rowDid = C.deckId(raw.trim(), true);
+            else if (to === "notetype" && raw.trim()) { var found = findModelByName(raw.trim()); if (found) rowMid = found; }
+            else if (to === "tags") tags = K.stripHtml(raw).split(/\s+/).filter(Boolean);
+          });
+          var rm = C.d.models[rowMid] || m;
+          var f = rm.fields.map(function () { return ""; });
+          if (rowMid === mid) {
+            map.forEach(function (to, i) {
+              if (to === "tags" || to === "deck" || to === "notetype" || to === "-1") return;
+              var v = r[i] == null ? "" : r[i];
+              if (!html) v = esc(v).replace(/\n/g, "<br>");
+              if (+to >= 0 && +to < f.length) f[+to] = v;
+            });
+          } else {
+            var fi = 0;
+            map.forEach(function (to, i) {
+              if (to === "tags" || to === "deck" || to === "notetype" || to === "-1") return;
+              if (fi >= f.length) return;
+              var v = r[i] == null ? "" : r[i];
+              if (!html) v = esc(v).replace(/\n/g, "<br>");
+              f[fi++] = v;
+            });
+          }
           var key = K.stripHtml(f[0]).trim().toLowerCase();
+          var have = getHave(rowDid);
           if (!key || (dupe && have[key])) { skipped++; return; }
-          have[key] = 1; var n = C.addNote(mid, f, did, tags);
+          have[key] = 1; var n = C.addNote(rowMid, f, rowDid, tags);
           if (!C.cardsOf[n.id].length) { C.deleteNote(n.id, true); skipped++; return; }
           added++;
         });
