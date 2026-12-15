@@ -42,6 +42,23 @@
   S.priorityScore = function (col, c) {
     return S.cardPriority(col, c) + S.deckPriority(col, c.odid || c.did);
   };
+  // The same score for many cards: reads the settings once, not per comparison.
+  function scorer(col) {
+    var st = settings(col), cmap = st.cardPriorities || {}, dmap = st.deckPriorities || {}, dcache = {};
+    return function (c) {
+      var did = c.odid || c.did, dp = dcache[did];
+      if (dp == null) dp = dcache[did] = dmap[did] == null ? 3 : clampPriority(dmap[did]);
+      var v = c.priority != null ? c.priority : cmap[c.id];
+      return (v == null ? 3 : clampPriority(v)) + dp;
+    };
+  }
+  // Sort by key(card) (an array of numbers), working each key out once.
+  function sortByKey(list, key) {
+    return list.map(function (c) { return { c: c, k: key(c) }; }).sort(function (a, b) {
+      for (var i = 0; i < a.k.length; i++) if (a.k[i] !== b.k[i]) return a.k[i] - b.k[i];
+      return 0;
+    }).map(function (x) { return x.c; });
+  }
 
   // ------------------------------------------------------------ Daily plan ("I have N minutes")
   S.answerSeconds = function (col) {
@@ -61,41 +78,44 @@
     });
     return out;
   };
-  S.dailyPlan = function (col, minutes) {
+  // How many cards fit in N minutes, without ordering them: Home's summary.
+  S.planSummary = function (col, minutes) {
     var mins = Math.max(5, Math.min(180, Math.round(+minutes || 20)));
-    var sec = S.answerSeconds(col);
-    var available = S.visibleDue(col).slice();
-    available.sort(function (a, b) {
-      var la = (a.queue === 1 || a.queue === 3) ? 0 : (a.queue === 2 ? 1 : 2);
-      var lb = (b.queue === 1 || b.queue === 3) ? 0 : (b.queue === 2 ? 1 : 2);
-      if (la !== lb) return la - lb;
-      var pa = S.priorityScore(col, a), pb = S.priorityScore(col, b);
-      if (pa !== pb) return pa - pb;
-      return (a.due || 0) - (b.due || 0) || a.id - b.id;
+    var sec = S.answerSeconds(col), n = S.visibleDue(col).length;
+    return { minutes: mins, secondsPerCard: sec, totalAvailable: n,
+      totalMinutes: Math.max(1, Math.ceil(n * sec / 60)), count: Math.min(n, Math.max(1, Math.floor(mins * 60 / sec))) };
+  };
+  S.dailyPlan = function (col, minutes) {
+    var sum = S.planSummary(col, minutes), score = scorer(col);
+    var available = sortByKey(S.visibleDue(col), function (c) {
+      return [(c.queue === 1 || c.queue === 3) ? 0 : (c.queue === 2 ? 1 : 2), score(c), c.due || 0, c.id];
     });
-    var cap = Math.max(1, Math.floor(mins * 60 / sec));
     return {
-      minutes: mins,
-      secondsPerCard: sec,
-      totalAvailable: available.length,
-      totalMinutes: Math.max(1, Math.ceil(available.length * sec / 60)),
-      cards: available.slice(0, cap)
+      minutes: sum.minutes,
+      secondsPerCard: sum.secondsPerCard,
+      totalAvailable: sum.totalAvailable,
+      totalMinutes: sum.totalMinutes,
+      cards: available.slice(0, sum.count)
     };
   };
 
   // ------------------------------------------------------------ Backlog rescue (spread overdue cards)
+  function isOverdue(col, c, t, hid) {
+    var did = c.odid || c.did;
+    if (hid[did] || c.queue !== 2 || c.due > t || K.isBuried(c, t)) return false;
+    var dk = col.deck[c.did];
+    return !!(dk && !dk.dyn);
+  }
+  S.overdueCount = function (col) {
+    var t = K.today(), hid = col.hiddenDeckIds(), n = 0;
+    (col.d.cards || []).forEach(function (c) { if (isOverdue(col, c, t, hid)) n++; });
+    return n;
+  };
   S.overdueCards = function (col) {
-    var t = K.today(), hid = col.hiddenDeckIds();
-    return (col.d.cards || []).filter(function (c) {
-      var did = c.odid || c.did;
-      if (hid[did] || c.queue !== 2 || c.due > t || K.isBuried(c, t)) return false;
-      var dk = col.deck[c.did];
-      return !!(dk && !dk.dyn);
-    }).sort(function (a, b) {
-      // Lower priority (higher number) and stronger recall get pushed out first; urgent high-priority cards stay closest.
-      var pa = S.priorityScore(col, a), pb = S.priorityScore(col, b);
-      if (pa !== pb) return pb - pa;
-      return (a.due || 0) - (b.due || 0);
+    var t = K.today(), hid = col.hiddenDeckIds(), score = scorer(col);
+    // Lower priority (higher number) and stronger recall get pushed out first; urgent high-priority cards stay closest.
+    return sortByKey((col.d.cards || []).filter(function (c) { return isOverdue(col, c, t, hid); }), function (c) {
+      return [-score(c), c.due || 0];
     });
   };
   S.previewSpread = function (col, limit, days) {
@@ -689,13 +709,20 @@
   };
 
   // ------------------------------------------------------------ Study reminders (Mac + browser)
-  var remTimer = null;
+  var remTimer = null, nativeTimer = null;
   S.reminders = {
     dueCount: function (col) { return S.visibleDue(col).length; },
+    // Only the Mac and iPad apps listen. Counting every due card takes a
+    // while on a big collection, so it waits until answering pauses.
     notifyNative: function (col) {
+      var mh = G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.socrates;
+      if (!mh) return;
+      clearTimeout(nativeTimer);
+      nativeTimer = setTimeout(function () { S.reminders.sendNative(col, mh); }, 1500);
+    },
+    sendNative: function (col, mh) {
       try {
         var st = settings(col), due = S.visibleDue(col).length;
-        var mh = G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.socrates;
         if (mh) mh.postMessage({ op: "status", status: { due: due, today: col.revToday().n, goal: st.dailyGoal || 50, reminders: !!st.reminders, reminderHour: st.reminderHour != null ? +st.reminderHour : 17 } });
       } catch (e) {}
     },

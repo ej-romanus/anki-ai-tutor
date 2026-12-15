@@ -108,6 +108,12 @@
     var home = $("center.ba-home");
     if (!home) return;
     var C = col(), st = O.settings();
+    // Home refreshes after every save and sync step: rebuild only when the
+    // collection, the day or the banner has changed, and keep the plan open.
+    var key = [C.gen, K.today(), st.optSuggestion ? 1 : 0, st.dailyPlanMinutes || 20].join(":");
+    if (home.__osrExtras === key && home.__osrExtrasCol === C && $(".osr-plan-card", home)) return;
+    home.__osrExtras = key; home.__osrExtrasCol = C;
+    var wasOpen = !!$(".osr-plan-details[open]", home);
 
     // Remove previous injected sections on refresh
     $$(".osr-home-extra", home).forEach(function (x) { x.remove(); });
@@ -129,25 +135,27 @@
     }
 
     // Daily plan + Backlog rescue + Quick tools
-    var plan = S.dailyPlan(C, st.dailyPlanMinutes || 20);
-    var overdue = S.overdueCards(C);
+    // counts only: the cards are ordered when a plan starts
+    var plan = S.planSummary(C, st.dailyPlanMinutes || 20);
+    var overdueN = S.overdueCount(C);
+    var reading = S.readings(C).filter(function (r) { return S.currentPassage(r); }).length;
     var panel = el('<section class="osr-card-panel osr-home-extra osr-plan-card">' +
-      '<details class="osr-plan-details">' +
+      '<details class="osr-plan-details"' + (wasOpen ? " open" : "") + '>' +
         '<summary><span><b>Daily plan</b> · ' + plural(plan.totalAvailable, "card") + " · ~" + plan.totalMinutes + ' min</span>' +
-        (overdue.length > 1 ? '<span class="osr-pill warn">' + overdue.length + ' overdue</span>' : '') + '</summary>' +
+        (overdueN > 1 ? '<span class="osr-pill warn">' + overdueN + ' overdue</span>' : '') + '</summary>' +
         '<div class="osr-plan-body">' +
           '<div class="osr-row"><label class="osr-field narrow"><span>I have (minutes)</span><input type="number" min="5" max="180" step="5" value="' + plan.minutes + '" data-x="mins"></label>' +
-          '<button type="button" class="osr-btn primary" data-x="startPlan"' + (plan.cards.length ? "" : " disabled") + '>Start · ' + plural(plan.cards.length, "card") + '</button></div>' +
+          '<button type="button" class="osr-btn primary" data-x="startPlan"' + (plan.count ? "" : " disabled") + '>Start · ' + plural(plan.count, "card") + '</button></div>' +
           '<p class="dim small" data-x="planNote">About ' + plan.secondsPerCard + 's per answer. Learning cards come first, then priorities.</p>' +
-          (overdue.length > 1
-            ? '<hr class="osr-sep"><div class="osr-row"><label class="osr-field narrow"><span>Spread overdue</span><input type="number" min="1" max="' + overdue.length + '" value="' + Math.min(50, overdue.length) + '" data-x="spCount"></label>' +
+          (overdueN > 1
+            ? '<hr class="osr-sep"><div class="osr-row"><label class="osr-field narrow"><span>Spread overdue</span><input type="number" min="1" max="' + overdueN + '" value="' + Math.min(50, overdueN) + '" data-x="spCount"></label>' +
               '<label class="osr-field narrow"><span>Over days</span><input type="number" min="2" max="30" value="7" data-x="spDays"></label>' +
               '<button type="button" class="osr-btn" data-x="spPreview">Preview backlog rescue</button></div>'
             : '') +
         '</div>' +
       '</details>' +
       '<div class="osr-actions left osr-home-quick">' +
-        '<button type="button" class="osr-btn small" data-x="goRead">Reading' + (S.readings(C).filter(function (r) { return S.currentPassage(r); }).length ? " (" + S.readings(C).filter(function (r) { return S.currentPassage(r); }).length + ")" : "") + '</button>' +
+        '<button type="button" class="osr-btn small" data-x="goRead">Reading' + (reading ? " (" + reading + ")" : "") + '</button>' +
         '<button type="button" class="osr-btn small" data-x="goConcept">Concept review</button>' +
       '</div>' +
     '</section>');
@@ -157,22 +165,23 @@
     function updatePlanUI() {
       var m = Math.max(5, Math.min(180, +minsIn.value || 20));
       st.dailyPlanMinutes = m;
-      var p = S.dailyPlan(C, m);
-      startBtn.textContent = "Start · " + plural(p.cards.length, "card");
-      startBtn.disabled = !p.cards.length;
+      home.__osrExtras = [C.gen, K.today(), st.optSuggestion ? 1 : 0, m].join(":");
+      var p = S.planSummary(C, m);
+      startBtn.textContent = "Start · " + plural(p.count, "card");
+      startBtn.disabled = !p.count;
       planNote.textContent = "About " + p.secondsPerCard + "s per answer. Learning cards come first, then priorities.";
       return p;
     }
     minsIn.oninput = updatePlanUI;
     startBtn.onclick = function () {
-      var p = updatePlanUI();
+      var p = S.dailyPlan(C, updatePlanUI().minutes);
       if (!p.cards.length) return;
       var firstDid = p.cards[0].odid || p.cards[0].did;
       O.customSession(firstDid, p.cards.map(function (c) { return c.id; }), { title: "Daily plan (" + p.minutes + " min)" });
     };
     var spBtn = $('[data-x="spPreview"]', panel);
     if (spBtn) spBtn.onclick = function () {
-      var cnt = +$('[data-x="spCount"]', panel).value || overdue.length;
+      var cnt = +$('[data-x="spCount"]', panel).value || overdueN;
       var days = +$('[data-x="spDays"]', panel).value || 7;
       var prev = S.previewSpread(C, cnt, days);
       var t = K.today();
@@ -218,10 +227,10 @@
 
     // Priority pills next to decks with non-default priority
     var priMap = st.deckPriorities || {};
-    $$("#decktree tr[data-did], #decktree [data-did]", home).forEach(function (row) {
+    $$("#decktree tr[data-did], #decktree [data-did], .ad-list-row[data-did]", home).forEach(function (row) {
       var did = +row.dataset.did, p = priMap[did];
       if (!p || p === 3 || row.querySelector(".osr-pri-tag")) return;
-      var nameEl = row.querySelector(".deck, a, .ba-deck-name") || row.firstElementChild;
+      var nameEl = row.querySelector(".ad-list-name, .deck, a, .ba-deck-name") || row.firstElementChild;
       if (nameEl) {
         var b = D.createElement("span");
         b.className = "osr-pri-tag p" + p;
@@ -592,8 +601,8 @@
   T.mount = function (page, args) {
     origMount(page, args);
     var body = $("main.osr-tab");
-    if (page === "home") setTimeout(enhanceHome, 0);
-    else if (page === "add" && body) {
+    // Home's extras come from T.refresh, which mount has just run.
+    if (page === "add" && body) {
       setTimeout(function () { enhanceAdd(body); }, 0);
       // Re-run when switching Add subtabs (Write / Make with Claude / Sources)
       if (!body.__osrAddObs) {
