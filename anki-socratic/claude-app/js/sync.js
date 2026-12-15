@@ -136,15 +136,37 @@
     this.pendCache = this.busy ? null : { col: col, gen: col.gen, n: n };
     return n;
   };
+  // The number of changes() would send, without building them: the sidebar
+  // asks after every answer, and changes() walks every note and card.
   P.countPending = function () {
-    var col = this.app.col, c = this.changes(), ex = {};
-    col.d.notes.forEach(function (n) { if (n.example) ex[n.id] = 1; });
-    function real(x) { return !ex[x.nid != null ? x.nid : x.id]; }
-    return c.notesNew.filter(real).length + c.notesEdit.length + c.cards.filter(function (x) { var cd = col.card[x.id]; return !cd || !ex[cd.nid]; }).length +
-      c.notesDelete.length + c.decksDelete.length + c.decks.filter(function (x) { return !(col.deck[x.id] || {}).example; }).length +
-      c.presets.length + c.models.length + c.retype.length + c.media.length + c.cardsDelete.length + c.modelsDelete.length;
+    var col = this.app.col, d = col.d, n = 0, localRev = {}, newMid = {};
+    d.revlog.forEach(function (r) { if (r.local) localRev[r.cid] = 1; });
+    d.notes.forEach(function (note) {
+      if (note.example) {
+        if (!note.anki) { newMid[note.mid] = 1; return; }
+        if (note.fdirty) n++;
+        return; // its cards are the example deck's: never counted
+      }
+      if (!note.anki) { n++; newMid[note.mid] = 1; }
+      else if (note.fdirty) n++;
+    });
+    d.cards.forEach(function (c) {
+      if (!c.dirty && !localRev[c.id]) return;
+      var note = col.note[c.nid];
+      if (note && !note.example) n++;
+    });
+    d.decks.forEach(function (x) {
+      if (x.dirty && !x.dyn && !x.example && !(x.id === 1 && !x.anki && x.name === "Default" && !x.confDirty)) n++;
+    });
+    d.dconf.forEach(function (cf) { if (cf.dirtyLocal) n++; });
+    Object.keys(d.models).forEach(function (k) {
+      var m = d.models[k];
+      if (m.mdirty || (!m.anki && !K.NOTETYPES[k] && newMid[k])) n++;
+    });
+    var sy = d.sync || {};
+    ["retype", "mediaPending", "deletedCards", "deletedModels", "deletedNotes", "deletedDecks"].forEach(function (k) { n += (sy[k] || []).length; });
+    return n;
   };
-
   P.push = function (progress) {
     var self = this, col = this.app.col, d = col.d, all = this.changes();
     if (all.decks.length || all.presets.length || all.models.length || all.retype.length) {
