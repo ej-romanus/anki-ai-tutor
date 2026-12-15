@@ -868,7 +868,41 @@
     var pSec = Math.round(Math.max(0, pst.remainingSec || 0) % 60);
     var pClock = pMin + ":" + (pSec < 10 ? "0" : "") + pSec;
 
+    // Live Profile Widget matching Settings -> Profile Designer
+    var profHtml = "";
+    if (cfg.g_nook_profile_page !== false) {
+      var nookP = Oni.nook.getProgress();
+      var pStyle = cfg.profileStyle || "ring";
+      var pMode = cfg.profilePictureMode || "image";
+      var cType = cfg.profilePictureContentType || "image";
+      var isDark = document.documentElement.getAttribute("data-rf-theme") === "dark";
+      var picData = isDark ? (cfg.profilePictureDataDark || cfg.profilePictureDataLight) : (cfg.profilePictureDataLight || cfg.profilePictureDataDark);
+      var picCol = isDark ? (cfg.profilePictureColorDark || "#475569") : (cfg.profilePictureColorLight || "#cbd5e1");
+      var ringCol = isDark ? (cfg.profileRingColorDark || "#38bdf8") : (cfg.profileRingColorLight || "#0077c8");
+      var ringCss = pStyle === "ring" ? ("box-shadow:0 0 0 2.5px " + ringCol + ";") : "";
+      var avBg = pMode === "accent" ? "var(--rf-accent,#0077c8)" : pMode === "color" ? picCol : (picData ? "transparent" : picCol);
+      var avInner = "";
+      if (pMode === "image" && cType === "image" && picData) {
+        avInner = '<img src="' + picData + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+      } else if (cType === "letter") {
+        avInner = '<span style="font-weight:700;font-size:13px;color:#fff;">' + ((cfg.profilePictureLetter || cfg.userName || "U")[0].toUpperCase()) + '</span>';
+      } else {
+        avInner = '<span style="font-size:13px;">🍙</span>';
+      }
+      var showBar = pStyle === "bar";
+      profHtml =
+        '<div class="ba-side-oni-prof is-' + pStyle + '" style="display:flex;align-items:center;gap:9px;margin-bottom:8px;cursor:pointer;" title="Customize Profile">' +
+          '<div style="width:30px;height:30px;border-radius:50%;flex:0 0 30px;display:grid;place-items:center;overflow:hidden;background:' + avBg + ';' + ringCss + '">' + avInner + '</div>' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (cfg.userName || "USER") + '</div>' +
+            '<div style="font-size:10.5px;opacity:.68;">Level ' + nookP.level + ' · Nook</div>' +
+            (showBar ? '<div style="height:4px;border-radius:999px;background:rgba(127,127,127,.2);margin-top:3px;overflow:hidden;"><i style="display:block;height:100%;width:' + nookP.pct + '%;background:' + ringCol + ';"></i></div>' : '') +
+          '</div>' +
+        '</div>';
+    }
+
     hub.innerHTML =
+      profHtml +
       '<button type="button" class="ba-side-oni-lvl" data-oni-go="level"><span>' + lvlText + '</span><span>' + (unread ? "✉️ " + unread : "›") + '</span></button>' +
       '<div class="ba-side-oni-pills">' +
         '<button type="button" class="ba-side-oni-pill' + (pst.running ? " is-on" : "") + '" data-oni-go="pomo" title="Pomodoro Timer">🍅 ' + pClock + '</button>' +
@@ -880,6 +914,9 @@
         '<button type="button" class="ba-side-oni-pill" data-oni-go="prep" title="Prep Station">🎯</button>' +
         '<button type="button" class="ba-side-oni-pill" data-oni-go="addons" title="Add-ons">🧩</button>' +
       '</div>';
+
+    var profEl = hub.querySelector(".ba-side-oni-prof");
+    if (profEl) profEl.onclick = function () { Oni.openSettingsPage("profile"); };
 
     hub.querySelector('[data-oni-go="level"]').onclick = openLvl;
     hub.querySelector('[data-oni-go="pomo"]').onclick = function () {

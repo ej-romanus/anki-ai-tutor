@@ -703,8 +703,14 @@
     var btn = $$(".ba-rv-icon-btn").pop() || D.body, n = col().note[c.nid];
     var marked = n.tags.indexOf("marked") >= 0, auto = D.body.classList.contains("osr-auto"), rec = O.recording && O.recording();
     var kb = function (k) { return "<kbd>" + esc(keyLabel(k)) + "</kbd>"; };
+    var customFlags = (W.OSROnigiri && W.OSROnigiri.getConfig && (W.OSROnigiri.getConfig().onigiri_reviewer_flag_icons || {})) || {};
     var flags = "";
-    for (var i = 1; i <= 7; i++) flags += '<button type="button" class="om-flag' + (c.flags === i ? " on" : "") + '" data-flag="' + i + '" style="--f:var(--om-flag' + i + ')" title="' + FLAG_NAMES[i] + " flag (" + esc(keyLabel("Ctrl+" + i)) + ')" aria-pressed="' + (c.flags === i) + '">' + ic("flag") + "</button>";
+    for (var i = 1; i <= 7; i++) {
+      var cf = customFlags[i] || {};
+      var fLabel = (cf.label && String(cf.label).trim()) || FLAG_NAMES[i];
+      var fStyle = cf.color ? "--f:" + esc(cf.color) : "--f:var(--om-flag" + i + ")";
+      flags += '<button type="button" class="om-flag' + (c.flags === i ? " on" : "") + '" data-flag="' + i + '" style="' + fStyle + '" title="' + esc(fLabel) + " flag (" + esc(keyLabel("Ctrl+" + i)) + ')" aria-pressed="' + (c.flags === i) + '">' + ic("flag") + "</button>";
+    }
     var p = el('<div class="osr-more" role="dialog" aria-label="More">' +
       '<section class="om-box om-flags"><div class="om-head"><span class="om-dot" style="--f:' + (c.flags ? "var(--om-flag" + c.flags + ")" : "var(--om-dim)") + '"></span><span>Flag Card</span><kbd data-x="fkey">' + esc(keyLabel("Ctrl+" + (c.flags || 1))) + "</kbd></div>" +
       '<div class="om-flagrow">' + flags + "</div></section>" +

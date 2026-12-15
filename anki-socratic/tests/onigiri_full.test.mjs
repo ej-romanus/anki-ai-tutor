@@ -39,7 +39,7 @@ function createWindowHarness() {
   };
   const win = {
     document: {
-      documentElement: { setAttribute() {}, dataset: {} },
+      documentElement: { setAttribute() {}, getAttribute() { return null; }, dataset: {} },
       body: { querySelector: () => null },
       head: { appendChild() {} },
       querySelector: () => null,
@@ -414,4 +414,222 @@ test("Bridge /api/addons/local requires Bearer auth (401 unauth, 200 when paired
     proc.kill();
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
+});
+
+test("30 Official Themes, .onigiri JSON & ZIP import/export, Gallery, Profile Designer & Chrome modes", async () => {
+  const themesFile = path.join(CLAUDE_APP, "oni", "assets", "themes.json");
+  const official = JSON.parse(fs.readFileSync(themesFile, "utf8"));
+  assert.equal(official.length, 30);
+
+  const attrs = {};
+  const win = createWindowHarness();
+  win.document.documentElement.setAttribute = (k, v) => { attrs[k] = v; };
+  win.TextDecoder = TextDecoder;
+  win.Blob = Blob;
+  win.fetch = async (u) => {
+    const clean = String(u).replace(/^http:\/\/127\.0\.0\.1\//, "").replace(/^file:\/\//, "");
+    const p = path.join(CLAUDE_APP, clean);
+    const txt = fs.readFileSync(p, "utf8");
+    return { ok: true, status: 200, text: async () => txt, json: async () => JSON.parse(txt) };
+  };
+  win.OSRCore = { esc: (s) => String(s || "") };
+  loadScriptInto(win, "oni/onigiri_core.js");
+  loadScriptInto(win, "js/pages.js");
+  const Oni = win.OSROnigiri;
+
+  const list = await Oni.themes.listOfficial();
+  assert.equal(list.length, 30);
+  const latte = list.find((t) => /Catppuccin Latte/i.test(t.name));
+  assert.ok(latte);
+  assert.equal(Oni.themes.applyTheme(latte, latte.name).ok, true);
+  assert.equal(Oni.getConfig().activeThemeName, latte.name);
+
+  // Export payload + JSON .onigiri re-import round-trip
+  const exported = Oni.themes.exportThemePayload("Latte Copy");
+  assert.equal(exported.name, "Latte Copy");
+  assert.ok(exported.light["--bg"]);
+  const jsonBytes = Buffer.from(JSON.stringify(exported), "utf8");
+  assert.equal(Oni.themes.importOnigiriBytes(new Uint8Array(jsonBytes), "latte_copy.onigiri").ok, true);
+  assert.ok(Oni.themes.listUser().some((t) => t.name === "Latte Copy"));
+
+  // ZIP .onigiri archive import (using esbuild-bundled OSRColpkg.unzip like .ankiaddon test)
+  const esbuildMod = await import(pathToFileURL(path.join(ROOT, "companion", "build", "node_modules", "esbuild", "lib", "main.js")).href);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "osr-theme-"));
+  const colpkgBundle = path.join(tmpDir, "colpkg.bundle.mjs");
+  await esbuildMod.default.build({
+    entryPoints: [path.join(ROOT, "companion", "build", "src", "colpkg.js")],
+    outfile: colpkgBundle,
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    target: ["es2020"],
+    external: ["fs", "path", "crypto", "url", "module"],
+    define: { "process.env.NODE_ENV": '"production"' },
+    logLevel: "error"
+  });
+  const { OSRColpkg } = await import(pathToFileURL(colpkgBundle).href);
+  win.OSRColpkg = { unzip: OSRColpkg.unzip };
+  const zipTheme = makeZip([{
+    name: "theme.json",
+    data: JSON.stringify({
+      name: "Matcha Zip",
+      light: { "--bg": "#f2f7f0", "--accent-color": "#3d7a47" },
+      dark: { "--bg": "#141d15", "--accent-color": "#74c67a" }
+    })
+  }]);
+  const zipImp = Oni.themes.importOnigiriBytes(new Uint8Array(zipTheme), "matcha.onigiri");
+  assert.equal(zipImp.ok, true);
+  assert.equal(Oni.getConfig().activeThemeName, "Matcha Zip");
+  Oni.themes.resetTheme();
+  assert.equal(Oni.getConfig().activeThemeName, "");
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+
+  // Gallery add/list/remove
+  const added = Oni.gallery.add("profile", "Avatar.png", "data:image/png;base64,iVBORw0KGgo=");
+  assert.equal(Oni.gallery.list("profile").length, 1);
+  assert.equal(Oni.gallery.remove("profile", added.id), true);
+  assert.equal(Oni.gallery.list("profile").length, 0);
+
+  // Profile Designer defaults + Seamless & Full Chrome attributes + OSRPages.cfg ext overrides
+  const st = Oni.getConfig();
+  assert.equal(st.reviewer_dock.enabled, false);
+  st.hideMacTitleBar = true;
+  st.fullHideMode = true;
+  st.profileStyle = "minimal";
+  st.profileDynamicMode = false;
+  Oni.applyChrome(win);
+  assert.equal(attrs["data-oni-seamless"], "1");
+  assert.equal(attrs["data-oni-full"], "1");
+
+  const pgCfg = win.OSRPages.cfg(st, {}, "", { colors: { light: { "--bg": "#fafafa" }, dark: { "--bg": "#111111" } }, things_theme: { heatmap_color: "#22aa88" } });
+  assert.equal(pgCfg.light["--bg"], "#fafafa");
+  assert.equal(pgCfg.dark["--bg"], "#111111");
+  assert.equal(pgCfg.heatmapColor, "#22aa88");
+});
+
+test("Ankimon Squirtle sprite guard, legacy repair, full battle/catch/evolve/party/shop/save & Bento packs", async () => {
+  const win = createWindowHarness();
+  loadScriptInto(win, "oni/onigiri_core.js");
+  loadScriptInto(win, "oni/addons.js");
+  const Addons = win.OSRAddons;
+
+  await Addons.installStarterPack("1908235722", 7);
+  const squirtle = Addons.ankimon.getMainPokemon();
+  assert.equal(squirtle.pokedex_id, 7);
+  assert.ok(!/pikachu/i.test(squirtle.sprite_url), "Squirtle must never use Pikachu sprite: " + squirtle.sprite_url);
+  assert.ok(/\/7\.png$/.test(squirtle.sprite_url), "Expected Squirtle /7.png sprite, got " + squirtle.sprite_url);
+
+  // Legacy corrupted save self-healing (Squirtle carrying pokemon_pikachu.webp)
+  const repaired = Addons.ankimon.importSaveJson(JSON.stringify({
+    collection: [{
+      individual_id: "legacy_7",
+      pokedex_id: 7,
+      name: "Squirtle",
+      level: 16,
+      hp: 60,
+      max_hp: 60,
+      type: ["Water"],
+      sprite_url: "oni/assets/games/onigimon/pokemon_pikachu.webp",
+      is_main: true
+    }],
+    pokecoins: 10000
+  }));
+  assert.equal(repaired.ok, true);
+  assert.ok(!/pikachu/i.test(Addons.ankimon.getMainPokemon().sprite_url));
+
+  // Spawn wild, attack, catch, party management, shop & evolution
+  const wild = Addons.ankimon.spawnWild();
+  assert.ok(wild && wild.name);
+  const turn = Addons.ankimon.attackWild(4);
+  assert.equal(turn.ok, true);
+  assert.ok(turn.damage >= 3);
+
+  assert.equal(Addons.ankimon.buyItem("ultraballs", 12).ok, true);
+  if (!Addons.ankimon.getStatus().wild) Addons.ankimon.spawnWild();
+  let caught = null;
+  for (let i = 0; i < 12; i++) {
+    if (!Addons.ankimon.getStatus().wild) Addons.ankimon.spawnWild();
+    if ((Addons.ankimon.getStatus().wild.hp || 0) > 20) Addons.ankimon.attackWild(2);
+    if (!Addons.ankimon.getStatus().wild) continue;
+    const res = Addons.ankimon.attemptCatch("ultraballs");
+    if (res.ok) { caught = res.pokemon; break; }
+  }
+  assert.ok(caught, "Should catch a wild Pokémon within 12 attempts");
+  Addons.ankimon.addToParty(caught.ankimon_id);
+  const cycled = Addons.ankimon.cycleParty();
+  assert.ok(cycled && cycled.ankimon_id);
+
+  // Evolve Lv 16 Squirtle -> Wartortle (pokedex 8)
+  Addons.ankimon.setMainPokemon("legacy_7");
+  const evo = Addons.ankimon.evolvePokemon("legacy_7");
+  assert.equal(evo.ok, true);
+  assert.equal(evo.pokemon.name, "Wartortle");
+  assert.equal(evo.pokemon.pokedex_id, 8);
+
+  // Save JSON export/import round-trip
+  const saveJson = Addons.ankimon.exportSaveJson();
+  assert.ok(JSON.parse(saveJson).collection.length >= 2);
+  assert.equal(Addons.ankimon.importSaveJson(saveJson).ok, true);
+
+  // Bento Starter Packs
+  for (const id of ["516325516", "1799253175", "585575504"]) {
+    await Addons.installStarterPack(id);
+    assert.equal(Addons.isInstalled(id), true, "Starter pack installed: " + id);
+  }
+});
+
+test("Onigiri Kitchen engine & 7-spot Hexagon Land + undo + Nook Daily Specials", async () => {
+  const win = createWindowHarness();
+  loadScriptInto(win, "oni/onigiri_core.js");
+  loadScriptInto(win, "oni/addons.js");
+  loadScriptInto(win, "oni/modules/onigiri_kitchen.js");
+  const Oni = win.OSROnigiri;
+
+  await win.OSRAddons.installStarterPack("427107295");
+  Oni.getConfig().restaurant_level.enabled = true;
+  Oni.nook.setDailyTarget(5);
+
+  // 10 reviews -> Kitchen guest queued + Nook Daily Special auto-completed & claimable
+  for (let i = 0; i < 10; i++) {
+    Oni.nook.onReview(3);
+    Oni.kitchen.onReview({ id: 100 + i, did: 2 }, 3);
+  }
+  assert.equal(Oni.nook.getSpecialsBook().length, 1);
+  Oni.getConfig().restaurant_level.daily_special.claimed = false;
+  const dsClaim = Oni.nook.claimDailySpecial();
+  assert.equal(dsClaim.ok, true);
+  assert.ok(dsClaim.dish && dsClaim.dish.name);
+  assert.equal(Oni.nook.getSpecialsBook().reduce((s, x) => s + (x.count || 1), 0), 2);
+
+  const gamesCat = JSON.parse(fs.readFileSync(path.join(CLAUDE_APP, "oni", "assets", "games_catalog.json"), "utf8"));
+  const eng = win.OSROnigiriKitchen.createEngine(gamesCat);
+  const initPay = eng.buildInitPayload("");
+  assert.ok(initPay.state.guestsWaiting >= 1);
+  assert.ok(eng.handleCmd("claim", ""));
+  const paid = eng.handleCmd("pay", JSON.stringify({ kind: "regular", base: 6 }));
+  assert.ok(paid && paid.mon > 35);
+  assert.equal(eng.handleCmd("choose", JSON.stringify({ species: "cat" })).ok, true);
+  assert.equal(eng.handleCmd("pet", "pet").ok, true);
+  const bought = eng.handleCmd("buy", "bonsai");
+  assert.equal(bought.ok, true);
+  assert.ok(eng.handleCmd("toggle", "bonsai"));
+  const tStart = eng.handleCmd("timer", "start");
+  assert.equal(tStart.running, true);
+  assert.equal(tStart.phase, "focus");
+  const servedAll = eng.handleCmd("serveall", "");
+  assert.ok(typeof servedAll.count === "number");
+  assert.ok(eng.buildStatsPayload().kitchen.servedTotal >= 1);
+
+  // Hexagon Land 7 primary spots (+ top/bottom aliases = 9 total) + Undo
+  Oni.getConfig().hexagon_land.enabled = true;
+  Oni.getConfig().hexagon_land.hex_coins = 500;
+  assert.equal(Oni.hexagon.SPOT_KEYS.length, 9);
+  assert.ok(Oni.hexagon.SPOT_KEYS.includes("top_left") && Oni.hexagon.SPOT_KEYS.includes("middle_right"));
+  assert.equal(Oni.hexagon.placeSpot("0,0", "top_left", "buildings", "ramen_stall", 30).ok, true);
+  assert.equal(Oni.hexagon.placeSpot("0,0", "middle_right", "decor", "sakura_tree", 20).ok, true);
+  assert.equal(Oni.hexagon.canUndo(), true);
+  const uRes = Oni.hexagon.undo();
+  assert.equal(uRes.ok, true);
+  assert.equal(uRes.state.tiles["0,0"].spots.middle_right, undefined);
+  assert.equal(uRes.state.tiles["0,0"].spots.top_left.item, "ramen_stall");
 });

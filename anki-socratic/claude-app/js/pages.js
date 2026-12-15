@@ -33,8 +33,8 @@
     mono: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace'
   };
   // Onigiri's colours (from Anki) with the user's own look on top.
-  function cfg(oni, look, image) {
-    var c = baseCfg(oni);
+  function cfg(oni, look, image, ext) {
+    var c = baseCfg(oni, ext);
     look = look || {};
     c.ease = {}; c.side = {};
     ["light", "dark"].forEach(function (m) {
@@ -60,22 +60,37 @@
     c.image = typeof image === "string" && /^data:image\//.test(image) ? image : "";
     return c;
   }
-  function baseCfg(oni) {
+  function baseCfg(oni, ext) {
     oni = oni || {};
-    var tt = oni.things_theme || {}, colors = oni.colors || {};
+    ext = ext || {};
+    var tt = Object.assign({}, oni.things_theme || {}, ext.things_theme || {});
+    var oniColors = oni.colors || {};
+    var extColors = ext.colors || {};
+    var light = Object.assign({}, oniColors.light || {}, extColors.light || {});
+    var dark = Object.assign({}, oniColors.dark || {}, extColors.dark || {});
+    if (tt.background_light) light["--bg"] = tt.background_light;
+    if (tt.background_dark) dark["--bg"] = tt.background_dark;
+    if (tt.sidebar_background_light) light["--profile-page-bg"] = tt.sidebar_background_light;
+    if (tt.sidebar_background_dark) dark["--profile-page-bg"] = tt.sidebar_background_dark;
     var c = {
-      theme: oni.onigiriThemeMode || "system",
-      light: colors.light || {}, dark: colors.dark || {},
+      theme: (ext.onigiriThemeMode && ext.onigiriThemeMode !== "system") ? ext.onigiriThemeMode : (oni.onigiriThemeMode || ext.onigiriThemeMode || "system"),
+      light: light, dark: dark,
       active: tt.active_cards_colors || { new: "#55a8ee", learning: "#ffd33d", relearning: "#eb3f70", young: "#6fc66f", mature: "#78b8b4" },
       heatmapWeeks: Math.max(8, Math.min(260, +tt.heatmap_weeks || 53)),
-      heatmapColor: tt.heatmap_color, weekly: tt.weekly_reviews_color, progress: tt.progress_color,
+      heatmapColor: tt.heatmap_color || light["--heatmap-color"], weekly: tt.weekly_reviews_color, progress: tt.progress_color,
       showHeatmap: tt.show_heatmap !== false, showChart: tt.show_review_chart !== false,
       cardWidth: tt.reviewer_card_width || "medium", fontSize: tt.reviewer_font_size || "medium",
+      ext: ext,
       opts: {
-        assetBase: assetUrl("icons"), cmdk: tt.cmdk !== false, skipOverview: true,
+        assetBase: assetUrl("icons"), cmdk: tt.cmdk !== false, skipOverview: tt.skip_overview != null ? !!tt.skip_overview : true,
+        hideWelcomeMessage: !!ext.hideWelcomeMessage,
+        hideDeckCounts: !!ext.hideDeckCounts,
+        statsTitle: ext.statsTitle || "",
+        studyNowText: ext.studyNowText || "",
         deckList: { startup: tt.deck_tree_startup || "remember", dragMove: tt.deck_drag_move !== false, singleHero: false },
         sidebar: { hero: tt.sidebar_hero !== false, heroStat: /^(due|new|learn)$/.test(tt.sidebar_hero_stat) ? tt.sidebar_hero_stat : "due",
-          ready: false, donut: tt.sidebar_donut !== false, tasks: tt.sidebar_tasks !== false, progress: tt.sidebar_progress !== false },
+          ready: false, donut: tt.sidebar_donut !== false, tasks: tt.sidebar_tasks !== false, progress: tt.sidebar_progress !== false,
+          collapsed: !!ext.sidebarCollapsed, position: ext.sidebarPosition === "right" ? "right" : "left" },
         reviewer: { clickToReveal: tt.click_to_reveal !== false, pressFeedback: tt.press_feedback !== false, cardStyling: tt.reviewer_card_styling !== false,
           answerButtons: "intervals", progress: tt.show_progress !== false }
       }
@@ -95,7 +110,9 @@
   // Onigiri's card styling show it), or Onigiri's serif, centred style.
   function cardStyle(col) {
     var st = col.d.settings || {}, oni = st.useOnigiri === false ? null : st.onigiri;
+    var extTt = st.onigiriExt && st.onigiriExt.things_theme;
     if (st.cardStyle) return st.cardStyle === "onigiri" ? "onigiri" : "native";
+    if (extTt && extTt.reviewer_card_styling != null) return extTt.reviewer_card_styling ? "onigiri" : "native";
     if (oni && oni.reviewer_card_styling != null) return oni.reviewer_card_styling ? "onigiri" : "native";
     return "native";
   }
@@ -310,7 +327,7 @@
   // each script list into one file (build.mjs); the sources load as listed.
   var ASSETS = {
     home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", O + "advanced_stats.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", O + "advanced_stats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
+      js: [O + "cmdk.js", O + "particles.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", O + "advanced_stats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
       js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "onigimon_hud.css", O + "reviewer_extras.css", OSR_CSS]),
@@ -362,7 +379,7 @@
     return {
       page: "congrats", theme: theme, bg: c.image ? "image" : "", style: style(c, theme), css: ASSETS.congrats.css, js: ASSETS.congrats.js,
       globals: { __baDeckIconBase: assetUrl("deck-icons"), __baOpts: c.opts, __baStandingData: standing(col, c), __baDeckTree: tree, __baTasksData: col.d.tasks,
-        __baCongratsData: { deckId: did, deckName: name, thisDeck: st.thisDeck, todayTotal: col.revToday().n, timeSec: Math.round(st.timeSec), breakdown: st.breakdown, otherDecks: others } },
+        __baCongratsData: { deckId: did, deckName: name, congratsMessage: (c.ext && c.ext.congratsMessage) || "", thisDeck: st.thisDeck, todayTotal: col.revToday().n, timeSec: Math.round(st.timeSec), breakdown: st.breakdown, otherDecks: others } },
       bodyClass: "osr-congrats",
       body: '<div class="congrats"></div>'
     };

@@ -64,6 +64,9 @@
       +     ' onclick="if(window.__adDeckOpts) window.__adDeckOpts(' + (did || 0) + ', event)">'
       +     escapeHTML(deckName)
       +   '</h1>'
+      +   (window.__baCongratsData && window.__baCongratsData.congratsMessage
+            ? '<p class="ba-cg-msg" style="margin:6px 0 0;opacity:.75;font-size:13.5px;">' + escapeHTML(window.__baCongratsData.congratsMessage) + '</p>'
+            : '')
       + '</header>';
   }
 

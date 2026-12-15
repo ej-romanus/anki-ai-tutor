@@ -66,32 +66,111 @@
   };
 
   var STARTERS = [
-    { pokedex_id: 25, name: "Pikachu", types: ["Electric"], sprite: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png", localSprite: "oni/assets/games/onigimon/pikachu_pixel.webp", hp: 35, attack: 55, defense: 40, speed: 90 },
-    { pokedex_id: 1, name: "Bulbasaur", types: ["Grass", "Poison"], sprite: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/1.png", localSprite: "oni/assets/games/onigimon/bulbasaur_pixel.webp", hp: 45, attack: 49, defense: 49, speed: 45 },
-    { pokedex_id: 4, name: "Charmander", types: ["Fire"], sprite: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/4.png", localSprite: "oni/assets/games/onigimon/charizard_pixel.webp", hp: 39, attack: 52, defense: 43, speed: 65 },
-    { pokedex_id: 7, name: "Squirtle", types: ["Water"], sprite: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/7.png", localSprite: "oni/assets/games/pokemon_pikachu.webp", hp: 44, attack: 48, defense: 65, speed: 43 },
-    { pokedex_id: 133, name: "Eevee", types: ["Normal"], sprite: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/133.png", localSprite: "oni/assets/games/onigimon/lillipup_pixel.webp", hp: 55, attack: 55, defense: 50, speed: 55 },
-    { pokedex_id: 155, name: "Cyndaquil", types: ["Fire"], sprite: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/155.png", localSprite: "oni/assets/games/onigimon/charizard_pixel.webp", hp: 39, attack: 52, defense: 43, speed: 65 },
-    { pokedex_id: 258, name: "Mudkip", types: ["Water"], sprite: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/258.png", localSprite: "oni/assets/games/pokemon_pikachu.webp", hp: 50, attack: 70, defense: 50, speed: 40 },
-    { pokedex_id: 152, name: "Chikorita", types: ["Grass"], sprite: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/152.png", localSprite: "oni/assets/games/onigimon/bulbasaur_pixel.webp", hp: 45, attack: 49, defense: 65, speed: 45 }
+    { pokedex_id: 25, name: "Pikachu", types: ["Electric"], localExact: "oni/assets/games/onigimon/pikachu_pixel.webp", hp: 35, attack: 55, defense: 40, speed: 90 },
+    { pokedex_id: 1, name: "Bulbasaur", types: ["Grass", "Poison"], localExact: "oni/assets/games/onigimon/bulbasaur_pixel.webp", hp: 45, attack: 49, defense: 49, speed: 45 },
+    { pokedex_id: 4, name: "Charmander", types: ["Fire"], hp: 39, attack: 52, defense: 43, speed: 65 },
+    { pokedex_id: 7, name: "Squirtle", types: ["Water"], hp: 44, attack: 48, defense: 65, speed: 43 },
+    { pokedex_id: 133, name: "Eevee", types: ["Normal"], hp: 55, attack: 55, defense: 50, speed: 55 },
+    { pokedex_id: 155, name: "Cyndaquil", types: ["Fire"], hp: 39, attack: 52, defense: 43, speed: 65 },
+    { pokedex_id: 258, name: "Mudkip", types: ["Water"], hp: 50, attack: 70, defense: 50, speed: 40 },
+    { pokedex_id: 152, name: "Chikorita", types: ["Grass"], hp: 45, attack: 49, defense: 65, speed: 45 }
   ];
 
   var WILD_POOL = [
-    { pokedex_id: 10, name: "Caterpie", types: ["Bug"] },
-    { pokedex_id: 16, name: "Pidgey", types: ["Normal", "Flying"] },
-    { pokedex_id: 19, name: "Rattata", types: ["Normal"] },
-    { pokedex_id: 37, name: "Vulpix", types: ["Fire"] },
-    { pokedex_id: 39, name: "Jigglypuff", types: ["Normal", "Fairy"] },
-    { pokedex_id: 54, name: "Psyduck", types: ["Water"] },
-    { pokedex_id: 58, name: "Growlithe", types: ["Fire"] },
-    { pokedex_id: 79, name: "Slowpoke", types: ["Water", "Psychic"] },
-    { pokedex_id: 92, name: "Gastly", types: ["Ghost", "Poison"] },
-    { pokedex_id: 129, name: "Magikarp", types: ["Water"] },
-    { pokedex_id: 133, name: "Eevee", types: ["Normal"] },
-    { pokedex_id: 147, name: "Dratini", types: ["Dragon"] },
-    { pokedex_id: 175, name: "Togepi", types: ["Fairy"] },
-    { pokedex_id: 280, name: "Ralts", types: ["Psychic", "Fairy"] },
-    { pokedex_id: 447, name: "Riolu", types: ["Fighting"] }
+    { pokedex_id: 10, name: "Caterpie", types: ["Bug"], catchRate: 255 },
+    { pokedex_id: 16, name: "Pidgey", types: ["Normal", "Flying"], catchRate: 255 },
+    { pokedex_id: 19, name: "Rattata", types: ["Normal"], catchRate: 255 },
+    { pokedex_id: 25, name: "Pikachu", types: ["Electric"], catchRate: 190 },
+    { pokedex_id: 37, name: "Vulpix", types: ["Fire"], catchRate: 190 },
+    { pokedex_id: 39, name: "Jigglypuff", types: ["Normal", "Fairy"], catchRate: 170 },
+    { pokedex_id: 54, name: "Psyduck", types: ["Water"], catchRate: 190 },
+    { pokedex_id: 58, name: "Growlithe", types: ["Fire"], catchRate: 190 },
+    { pokedex_id: 60, name: "Poliwag", types: ["Water"], catchRate: 255 },
+    { pokedex_id: 79, name: "Slowpoke", types: ["Water", "Psychic"], catchRate: 190 },
+    { pokedex_id: 92, name: "Gastly", types: ["Ghost", "Poison"], catchRate: 190 },
+    { pokedex_id: 129, name: "Magikarp", types: ["Water"], catchRate: 255 },
+    { pokedex_id: 133, name: "Eevee", types: ["Normal"], catchRate: 45 },
+    { pokedex_id: 147, name: "Dratini", types: ["Dragon"], catchRate: 45 },
+    { pokedex_id: 175, name: "Togepi", types: ["Fairy"], catchRate: 190 },
+    { pokedex_id: 280, name: "Ralts", types: ["Psychic", "Fairy"], catchRate: 235 },
+    { pokedex_id: 447, name: "Riolu", types: ["Fighting"], catchRate: 75 }
+  ];
+
+  var EVOLUTIONS = {
+    1: { toId: 2, name: "Ivysaur", types: ["Grass", "Poison"], level: 16 },
+    2: { toId: 3, name: "Venusaur", types: ["Grass", "Poison"], level: 32 },
+    4: { toId: 5, name: "Charmeleon", types: ["Fire"], level: 16 },
+    5: { toId: 6, name: "Charizard", types: ["Fire", "Flying"], level: 36 },
+    7: { toId: 8, name: "Wartortle", types: ["Water"], level: 16 },
+    8: { toId: 9, name: "Blastoise", types: ["Water"], level: 36 },
+    10: { toId: 11, name: "Metapod", types: ["Bug"], level: 7 },
+    11: { toId: 12, name: "Butterfree", types: ["Bug", "Flying"], level: 10 },
+    16: { toId: 17, name: "Pidgeotto", types: ["Normal", "Flying"], level: 18 },
+    17: { toId: 18, name: "Pidgeot", types: ["Normal", "Flying"], level: 36 },
+    19: { toId: 20, name: "Raticate", types: ["Normal"], level: 20 },
+    25: { toId: 26, name: "Raichu", types: ["Electric"], stone: "thunder_stone" },
+    37: { toId: 38, name: "Ninetales", types: ["Fire"], stone: "fire_stone" },
+    54: { toId: 55, name: "Golduck", types: ["Water"], level: 33 },
+    58: { toId: 59, name: "Arcanine", types: ["Fire"], stone: "fire_stone" },
+    60: { toId: 61, name: "Poliwhirl", types: ["Water"], level: 25 },
+    92: { toId: 93, name: "Haunter", types: ["Ghost", "Poison"], level: 25 },
+    129: { toId: 130, name: "Gyarados", types: ["Water", "Flying"], level: 20 },
+    133: { toId: 134, name: "Vaporeon", types: ["Water"], stone: "water_stone" },
+    147: { toId: 148, name: "Dragonair", types: ["Dragon"], level: 30 },
+    148: { toId: 149, name: "Dragonite", types: ["Dragon", "Flying"], level: 55 },
+    152: { toId: 153, name: "Bayleef", types: ["Grass"], level: 16 },
+    155: { toId: 156, name: "Quilava", types: ["Fire"], level: 14 },
+    258: { toId: 259, name: "Marshtomp", types: ["Water", "Ground"], level: 16 },
+    280: { toId: 281, name: "Kirlia", types: ["Psychic", "Fairy"], level: 20 },
+    447: { toId: 448, name: "Lucario", types: ["Fighting", "Steel"], level: 22 }
+  };
+
+  var TYPE_EFFECT = {
+    Fire:     { Grass: 2, Bug: 2, Ice: 2, Steel: 2, Water: 0.5, Fire: 0.5, Rock: 0.5, Dragon: 0.5 },
+    Water:    { Fire: 2, Ground: 2, Rock: 2, Water: 0.5, Grass: 0.5, Dragon: 0.5 },
+    Grass:    { Water: 2, Ground: 2, Rock: 2, Fire: 0.5, Grass: 0.5, Poison: 0.5, Flying: 0.5, Bug: 0.5, Dragon: 0.5, Steel: 0.5 },
+    Electric: { Water: 2, Flying: 2, Grass: 0.5, Electric: 0.5, Dragon: 0.5, Ground: 0 },
+    Fighting: { Normal: 2, Ice: 2, Rock: 2, Dark: 2, Steel: 2, Flying: 0.5, Poison: 0.5, Psychic: 0.5, Bug: 0.5, Fairy: 0.5, Ghost: 0 },
+    Psychic:  { Fighting: 2, Poison: 2, Psychic: 0.5, Steel: 0.5, Dark: 0 },
+    Ghost:    { Psychic: 2, Ghost: 2, Dark: 0.5, Normal: 0 },
+    Dragon:   { Dragon: 2, Steel: 0.5, Fairy: 0 },
+    Fairy:    { Fighting: 2, Dragon: 2, Dark: 2, Fire: 0.5, Poison: 0.5, Steel: 0.5 },
+    Bug:      { Grass: 2, Psychic: 2, Dark: 2, Fire: 0.5, Fighting: 0.5, Flying: 0.5, Ghost: 0.5, Steel: 0.5, Fairy: 0.5 },
+    Flying:   { Grass: 2, Fighting: 2, Bug: 2, Electric: 0.5, Rock: 0.5, Steel: 0.5 },
+    Normal:   { Rock: 0.5, Steel: 0.5, Ghost: 0 }
+  };
+
+  var ANKIMON_SHOP = [
+    { key: "pokeballs", label: "Poké Ball", desc: "1.0x catch rate", price: 120, kind: "ball" },
+    { key: "greatballs", label: "Great Ball", desc: "1.5x catch rate", price: 320, kind: "ball" },
+    { key: "ultraballs", label: "Ultra Ball", desc: "2.0x catch rate", price: 650, kind: "ball" },
+    { key: "potion", label: "Potion", desc: "Restores 20 HP in battle", price: 150, kind: "heal" },
+    { key: "super_potion", label: "Super Potion", desc: "Restores 50 HP in battle", price: 380, kind: "heal" },
+    { key: "rare_candy", label: "Rare Candy", desc: "Raises Lv by +1 immediately", price: 900, kind: "candy" },
+    { key: "thunder_stone", label: "Thunder Stone", desc: "Evolves Pikachu into Raichu", price: 1200, kind: "stone" },
+    { key: "fire_stone", label: "Fire Stone", desc: "Evolves Vulpix or Growlithe", price: 1200, kind: "stone" },
+    { key: "water_stone", label: "Water Stone", desc: "Evolves Eevee into Vaporeon", price: 1200, kind: "stone" }
+  ];
+
+  var POKEDEX_SPECIES = [
+    [1, "Bulbasaur", ["Grass", "Poison"]], [2, "Ivysaur", ["Grass", "Poison"]], [3, "Venusaur", ["Grass", "Poison"]],
+    [4, "Charmander", ["Fire"]], [5, "Charmeleon", ["Fire"]], [6, "Charizard", ["Fire", "Flying"]],
+    [7, "Squirtle", ["Water"]], [8, "Wartortle", ["Water"]], [9, "Blastoise", ["Water"]],
+    [10, "Caterpie", ["Bug"]], [11, "Metapod", ["Bug"]], [12, "Butterfree", ["Bug", "Flying"]],
+    [16, "Pidgey", ["Normal", "Flying"]], [17, "Pidgeotto", ["Normal", "Flying"]], [18, "Pidgeot", ["Normal", "Flying"]],
+    [19, "Rattata", ["Normal"]], [20, "Raticate", ["Normal"]],
+    [25, "Pikachu", ["Electric"]], [26, "Raichu", ["Electric"]],
+    [37, "Vulpix", ["Fire"]], [38, "Ninetales", ["Fire"]],
+    [39, "Jigglypuff", ["Normal", "Fairy"]], [54, "Psyduck", ["Water"]], [55, "Golduck", ["Water"]],
+    [58, "Growlithe", ["Fire"]], [59, "Arcanine", ["Fire"]], [60, "Poliwag", ["Water"]],
+    [79, "Slowpoke", ["Water", "Psychic"]], [92, "Gastly", ["Ghost", "Poison"]], [93, "Haunter", ["Ghost", "Poison"]],
+    [129, "Magikarp", ["Water"]], [130, "Gyarados", ["Water", "Flying"]],
+    [133, "Eevee", ["Normal"]], [134, "Vaporeon", ["Water"]],
+    [147, "Dratini", ["Dragon"]], [148, "Dragonair", ["Dragon"]], [149, "Dragonite", ["Dragon", "Flying"]],
+    [152, "Chikorita", ["Grass"]], [155, "Cyndaquil", ["Fire"]], [175, "Togepi", ["Fairy"]],
+    [258, "Mudkip", ["Water"]], [259, "Marshtomp", ["Water", "Ground"]],
+    [280, "Ralts", ["Psychic", "Fairy"]], [281, "Kirlia", ["Psychic", "Fairy"]],
+    [447, "Riolu", ["Fighting"]], [448, "Lucario", ["Fighting", "Steel"]]
   ];
 
   // ---- IndexedDB persistence for larger binary sprites/addon payloads ----
@@ -152,31 +231,49 @@
     try { G.dispatchEvent(new CustomEvent("osr-addons-changed")); } catch (e) {}
   }
 
-  function spriteForPokedexId(id, localFallback) {
-    if (localFallback && G.OSROnigiri) return G.OSROnigiri.assetUrl(localFallback);
-    var map = {
-      25: "oni/assets/games/onigimon/pikachu_pixel.webp",
-      1: "oni/assets/games/onigimon/bulbasaur_pixel.webp",
-      4: "oni/assets/games/onigimon/charizard_pixel.webp",
-      6: "oni/assets/games/onigimon/charizard_pixel.webp",
-      506: "oni/assets/games/onigimon/lillipup_pixel.webp",
-      507: "oni/assets/games/onigimon/herdier_pixel.webp",
-      508: "oni/assets/games/onigimon/stoutland_pixel.webp"
-    };
-    if (map[id] && G.OSROnigiri) return G.OSROnigiri.assetUrl(map[id]);
+  var OFFLINE_POKEBALL_SVG =
+    "data:image/svg+xml;utf8," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#fff" stroke="#222" stroke-width="4"/><path d="M4 32a28 28 0 0 1 56 0z" fill="#ef4444"/><rect x="4" y="29" width="56" height="6" fill="#222"/><circle cx="32" cy="32" r="9" fill="#fff" stroke="#222" stroke-width="4"/><circle cx="32" cy="32" r="4" fill="#e5e7eb"/></svg>'
+    );
+
+  var EXACT_LOCAL_SPRITES = {
+    25: "oni/assets/games/onigimon/pikachu_pixel.webp",
+    1: "oni/assets/games/onigimon/bulbasaur_pixel.webp",
+    6: "oni/assets/games/onigimon/charizard_pixel.webp",
+    506: "oni/assets/games/onigimon/lillipup_pixel.webp",
+    507: "oni/assets/games/onigimon/herdier_pixel.webp",
+    508: "oni/assets/games/onigimon/stoutland_pixel.webp"
+  };
+
+  function spriteForPokedexId(id, shiny) {
+    var pid = Number(id || 25);
     if (G.navigator && G.navigator.onLine === false) {
-      return G.OSROnigiri ? G.OSROnigiri.assetUrl("oni/assets/games/pokemon_pikachu.webp") : "";
+      if (EXACT_LOCAL_SPRITES[pid] && G.OSROnigiri) return G.OSROnigiri.assetUrl(EXACT_LOCAL_SPRITES[pid]);
+      return OFFLINE_POKEBALL_SVG;
     }
-    return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/" + (id || 25) + ".png";
+    return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/" + (shiny ? "shiny/" : "") + pid + ".png";
+  }
+
+  function isMismatchedSpriteUrl(url, pid) {
+    if (!url || typeof url !== "string") return true;
+    // Fix legacy bug where Squirtle/Mudkip/etc. stored pokemon_pikachu.webp or charizard_pixel for wrong species
+    if (url.indexOf("pokemon_pikachu.webp") >= 0 && Number(pid) !== 25) return true;
+    if (url.indexOf("pikachu_pixel.webp") >= 0 && Number(pid) !== 25) return true;
+    if (url.indexOf("bulbasaur_pixel.webp") >= 0 && Number(pid) !== 1) return true;
+    if (url.indexOf("charizard_pixel.webp") >= 0 && Number(pid) !== 6) return true;
+    if (url.indexOf("lillipup_pixel.webp") >= 0 && Number(pid) !== 506) return true;
+    return false;
   }
 
   function normalizePokemon(raw) {
     var d = raw || {};
     var stats = d.stats || d.base_stats || {};
     var id = String(d.ankimon_id || d.individual_id || d.id || ("mon_" + Date.now()));
-    var pid = Number(d.pokedex_id || d.id_num || (typeof d.id === "number" ? d.id : 0) || 25);
+    var pid = Number(d.pokedex_id || d.pokedexId || d.id_num || (typeof d.id === "number" ? d.id : 0) || 25);
     var maxHp = Math.max(10, Number(d.max_hp || stats.hp || d.hp || 40));
     var typesArr = Array.isArray(d.type || d.types) ? (d.type || d.types) : [d.type || "Normal"];
+    var rawSprite = isMismatchedSpriteUrl(d.sprite_url, pid) ? "" : d.sprite_url;
+    var computedSprite = d.sprite_data_url || rawSprite || spriteForPokedexId(pid, !!d.shiny);
     return {
       id: id,
       ankimon_id: id,
@@ -186,7 +283,7 @@
       nickname: String(d.nickname || ""),
       level: Math.max(1, Number(d.level || 5)),
       xp: Math.max(0, Number(d.xp || 0)),
-      hp: Math.max(1, Number(d.hp || maxHp)),
+      hp: Math.max(0, Math.min(maxHp, Number(d.hp != null ? d.hp : maxHp))),
       max_hp: maxHp,
       attack: Number(stats.atk || d.attack || 50),
       defense: Number(stats.def || d.defense || 45),
@@ -194,10 +291,11 @@
       types: typesArr,
       type: typesArr[0] || "Normal",
       shiny: !!d.shiny,
+      status: String(d.status || ""),
       is_main: !!d.is_main,
       is_favorite: !!d.is_favorite,
-      sprite_url: d.sprite_data_url || d.sprite_url || spriteForPokedexId(pid, d.localSprite),
-      animated_sprite_url: d.animated_data_url || d.animated_sprite_url || d.sprite_data_url || spriteForPokedexId(pid, d.localSprite)
+      sprite_url: computedSprite,
+      animated_sprite_url: d.animated_data_url || (isMismatchedSpriteUrl(d.animated_sprite_url, pid) ? computedSprite : d.animated_sprite_url) || computedSprite
     };
   }
 
@@ -215,20 +313,158 @@
       speed: st.speed,
       type: st.types,
       is_main: !!isMain,
-      is_favorite: !!isMain,
-      localSprite: st.localSprite
+      is_favorite: !!isMain
     });
   }
 
+  function ensureAnkimonFields(rec) {
+    if (!rec) return null;
+    rec.collection = Array.isArray(rec.collection) ? rec.collection : [];
+    // Self-heal legacy mismatched sprites (e.g. Squirtle saved with pokemon_pikachu.webp)
+    rec.collection.forEach(function (p) {
+      var pid = Number(p.pokedex_id || p.pokedexId || 25);
+      if (isMismatchedSpriteUrl(p.sprite_url, pid)) {
+        p.sprite_url = spriteForPokedexId(pid, !!p.shiny);
+        p.animated_sprite_url = p.sprite_url;
+      }
+    });
+    rec.teamIds = Array.isArray(rec.teamIds) ? rec.teamIds.filter(function (tid) {
+      return rec.collection.some(function (p) { return String(p.ankimon_id || p.individual_id) === String(tid); });
+    }) : [];
+    if (!rec.teamIds.length && rec.collection.length) {
+      rec.teamIds = rec.collection.slice(0, 6).map(function (p) { return String(p.ankimon_id || p.individual_id); });
+    }
+    rec.pokecoins = Number.isFinite(Number(rec.pokecoins)) ? Number(rec.pokecoins) : 350;
+    rec.bag = Object.assign({
+      pokeballs: 8,
+      greatballs: 2,
+      ultraballs: 0,
+      potion: 3,
+      super_potion: 1,
+      rare_candy: 0,
+      thunder_stone: 0,
+      fire_stone: 0,
+      water_stone: 0
+    }, rec.bag || {});
+    if (G.OSROnigiri) {
+      var ogInv = (G.OSROnigiri.getConfig().onigimon || {}).inventory;
+      if (ogInv && ogInv.pokeballs != null && rec.bag.pokeballs == null) rec.bag.pokeballs = ogInv.pokeballs;
+    }
+    rec.pokedex = rec.pokedex || { seen: [], caught: [] };
+    rec.pokedex.seen = Array.isArray(rec.pokedex.seen) ? rec.pokedex.seen : [];
+    rec.pokedex.caught = Array.isArray(rec.pokedex.caught) ? rec.pokedex.caught : [];
+    rec.collection.forEach(function (p) {
+      var pid = Number(p.pokedex_id || 25);
+      if (rec.pokedex.seen.indexOf(pid) < 0) rec.pokedex.seen.push(pid);
+      if (rec.pokedex.caught.indexOf(pid) < 0) rec.pokedex.caught.push(pid);
+    });
+    rec.battleLog = Array.isArray(rec.battleLog) ? rec.battleLog.slice(0, 30) : [];
+    return rec;
+  }
+
+  function logBattle(rec, msg) {
+    rec.battleLog = rec.battleLog || [];
+    rec.battleLog.unshift({ msg: msg, at: Date.now() });
+    if (rec.battleLog.length > 24) rec.battleLog.length = 24;
+  }
+
+  function typeMultiplier(atkTypes, defTypes) {
+    var atk = (atkTypes && atkTypes[0]) || "Normal";
+    var chart = TYPE_EFFECT[atk] || {};
+    var mult = 1;
+    (defTypes || ["Normal"]).forEach(function (dt) {
+      if (chart[dt] != null) mult *= chart[dt];
+    });
+    return mult;
+  }
+
+  function spawnWildRecord(rec, mainMon) {
+    var pick = WILD_POOL[Math.floor(Math.random() * WILD_POOL.length)];
+    var baseLv = Math.max(2, Math.min(99, ((mainMon && mainMon.level) || 5) + Math.floor(Math.random() * 4) - 1));
+    var maxHp = 22 + baseLv * 4;
+    var wild = {
+      pokedex_id: pick.pokedex_id,
+      name: pick.name,
+      types: pick.types.slice(),
+      level: baseLv,
+      hp: maxHp,
+      max_hp: maxHp,
+      attack: 34 + baseLv * 2,
+      defense: 34 + baseLv * 2,
+      catchRate: pick.catchRate || 190,
+      shiny: Math.random() < 0.04,
+      sprite_url: spriteForPokedexId(pick.pokedex_id, false)
+    };
+    if (wild.shiny) wild.sprite_url = spriteForPokedexId(pick.pokedex_id, true);
+    rec.wild = wild;
+    rec.pokedex = rec.pokedex || { seen: [], caught: [] };
+    if (rec.pokedex.seen.indexOf(pick.pokedex_id) < 0) rec.pokedex.seen.push(pick.pokedex_id);
+    logBattle(rec, "A wild " + wild.name + " (Lv " + wild.level + ") appeared!");
+    return wild;
+  }
+
   // ---- AnkimonBridge-compatible API consumed 1:1 by OSROnigiri.onigimon ----
+  function syncMainStats(main, lvGain, healAll) {
+    if (lvGain > 0) {
+      main.max_hp = (main.max_hp || 35) + 4 * lvGain;
+      main.hp = main.max_hp;
+      main.attack = (main.attack || 45) + 2 * lvGain;
+      main.defense = (main.defense || 40) + 2 * lvGain;
+      main.speed = (main.speed || 50) + 2 * lvGain;
+    } else if (healAll) {
+      main.hp = main.max_hp || 40;
+    }
+  }
+
+  function applyLevelUpAndAutoEvolve(rec, mon) {
+    var leveledUp = 0;
+    var evolvedTo = null;
+    var need = Math.max(40, (mon.level || 5) * 25);
+    while ((mon.xp || 0) >= need) {
+      mon.xp -= need;
+      mon.level = (mon.level || 5) + 1;
+      leveledUp++;
+      need = Math.max(40, mon.level * 25);
+    }
+    if (leveledUp > 0) syncMainStats(mon, leveledUp, false);
+    var ev = EVOLUTIONS[Number(mon.pokedex_id)];
+    if (ev && ev.level && (mon.level || 1) >= ev.level) {
+      mon.pokedex_id = ev.toId;
+      mon.pokedexId = ev.toId;
+      mon.name = ev.name;
+      mon.types = ev.types.slice();
+      mon.type = ev.types[0];
+      mon.max_hp = Math.round((mon.max_hp || 45) * 1.18);
+      mon.hp = mon.max_hp;
+      mon.attack = Math.round((mon.attack || 45) * 1.15);
+      mon.defense = Math.round((mon.defense || 45) * 1.15);
+      mon.speed = Math.round((mon.speed || 45) * 1.12);
+      mon.sprite_url = spriteForPokedexId(ev.toId, !!mon.shiny);
+      mon.animated_sprite_url = mon.sprite_url;
+      if (rec && rec.pokedex) {
+        if (rec.pokedex.seen.indexOf(ev.toId) < 0) rec.pokedex.seen.push(ev.toId);
+        if (rec.pokedex.caught.indexOf(ev.toId) < 0) rec.pokedex.caught.push(ev.toId);
+      }
+      evolvedTo = ev.name;
+      logBattle(rec, mon.name + " evolved into " + ev.name + "!");
+    }
+    return { leveledUp: leveledUp, evolvedTo: evolvedTo };
+  }
+
   var ankimon = {
     ADDON_ID: "1908235722",
     STARTERS: STARTERS,
+    EVOLUTIONS: EVOLUTIONS,
+    POKEDEX_SPECIES: POKEDEX_SPECIES,
+    SHOP_ITEMS: ANKIMON_SHOP,
+    OFFLINE_POKEBALL_SVG: OFFLINE_POKEBALL_SVG,
+    spriteForPokedexId: spriteForPokedexId,
+    typeMultiplier: typeMultiplier,
     detect: function () {
       return !!storeRoot().installed["1908235722"];
     },
     getRecord: function () {
-      return storeRoot().installed["1908235722"] || null;
+      return ensureAnkimonFields(storeRoot().installed["1908235722"] || null);
     },
     status: function () {
       var rec = this.getRecord();
@@ -236,6 +472,24 @@
       var col = rec.collection || [];
       if (col.length) return "ready";
       return "starter_needed";
+    },
+    getStatus: function () {
+      var rec = this.getRecord();
+      if (!rec) return { installed: false, status: "missing", collectionCount: 0 };
+      var main = this.getMainPokemon();
+      return {
+        installed: true,
+        status: this.status(),
+        collectionCount: (rec.collection || []).length,
+        pokecoins: rec.pokecoins || 0,
+        bag: Object.assign({}, rec.bag || {}),
+        wild: rec.wild || null,
+        party: this.getTeam(),
+        main: main,
+        pokedex: rec.pokedex || { seen: [], caught: [] },
+        battleLog: (rec.battleLog || []).slice(0, 12),
+        encounterProgress: rec.encounterProgress || 0
+      };
     },
     getCollection: function () {
       var rec = this.getRecord();
@@ -268,10 +522,58 @@
         if (p.is_main) found = p;
       });
       if (found) {
+        if (rec.teamIds.indexOf(String(individualId)) < 0 && rec.teamIds.length < 6) {
+          rec.teamIds.unshift(String(individualId));
+        }
+        if (G.OSROnigiri && G.OSROnigiri.getConfig().onigimon) {
+          G.OSROnigiri.getConfig().onigimon.active_companion_id = String(individualId);
+        }
         saveState(true);
         return true;
       }
       return false;
+    },
+    addToParty: function (individualId) {
+      var rec = this.getRecord();
+      if (!rec) return { ok: false, error: "Ankimon not installed." };
+      var id = String(individualId);
+      if (rec.teamIds.indexOf(id) >= 0) return { ok: true, teamIds: rec.teamIds };
+      if (rec.teamIds.length >= 6) return { ok: false, error: "Party is full (6/6). Remove a member first." };
+      rec.teamIds.push(id);
+      saveState(true);
+      return { ok: true, teamIds: rec.teamIds };
+    },
+    removeFromParty: function (individualId) {
+      var rec = this.getRecord();
+      if (!rec) return { ok: false };
+      var id = String(individualId);
+      if (rec.teamIds.length <= 1) return { ok: false, error: "Need at least 1 Pokémon in party." };
+      rec.teamIds = rec.teamIds.filter(function (x) { return x !== id; });
+      var main = this.getMainPokemon();
+      if (main && main.ankimon_id === id && rec.teamIds[0]) this.setMainPokemon(rec.teamIds[0]);
+      else saveState(true);
+      return { ok: true, teamIds: rec.teamIds };
+    },
+    cycleParty: function () {
+      var team = this.getTeam();
+      if (team.length <= 1) return this.getMainPokemon();
+      var main = this.getMainPokemon();
+      var idx = main ? team.findIndex(function (p) { return p.ankimon_id === main.ankimon_id; }) : 0;
+      var next = team[(idx + 1) % team.length];
+      if (next) this.setMainPokemon(next.ankimon_id);
+      return next;
+    },
+    releasePokemon: function (individualId) {
+      var rec = this.getRecord();
+      if (!rec || (rec.collection || []).length <= 1) return { ok: false, error: "Cannot release your last Pokémon." };
+      var id = String(individualId);
+      rec.collection = rec.collection.filter(function (p) { return String(p.ankimon_id || p.individual_id) !== id; });
+      rec.teamIds = rec.teamIds.filter(function (x) { return x !== id; });
+      if (!rec.collection.some(function (p) { return p.is_main; }) && rec.collection[0]) {
+        rec.collection[0].is_main = true;
+      }
+      saveState(true);
+      return { ok: true };
     },
     toggleFavorite: function (individualId) {
       var rec = this.getRecord();
@@ -285,7 +587,7 @@
     pickStarter: function (pokedexId) {
       var rec = this.getRecord();
       if (!rec) {
-        rec = storeRoot().installed["1908235722"] = {
+        rec = storeRoot().installed["1908235722"] = ensureAnkimonFields({
           id: "1908235722",
           name: "Ankimon",
           version: "2.03-Socrates",
@@ -295,15 +597,16 @@
           teamIds: [],
           encounterProgress: 0,
           wild: null
-        };
+        });
       }
       var st = STARTERS.find(function (s) { return s.pokedex_id === Number(pokedexId); }) || STARTERS[0];
       var mon = starterToPokemon(st, true);
-      rec.collection = rec.collection || [];
       rec.collection.forEach(function (x) { x.is_main = false; });
       rec.collection.unshift(mon);
-      rec.teamIds = rec.teamIds || [];
       if (rec.teamIds.length < 6) rec.teamIds.unshift(mon.ankimon_id);
+      if (rec.pokedex.seen.indexOf(mon.pokedex_id) < 0) rec.pokedex.seen.push(mon.pokedex_id);
+      if (rec.pokedex.caught.indexOf(mon.pokedex_id) < 0) rec.pokedex.caught.push(mon.pokedex_id);
+      logBattle(rec, st.name + " joined as your starter partner!");
       if (G.OSROnigiri) {
         var og = G.OSROnigiri.getConfig().onigimon;
         og.active_companion_id = mon.ankimon_id;
@@ -312,16 +615,81 @@
       saveState(true);
       return mon;
     },
-    catchWild: function () {
+    spawnWild: function () {
       var rec = this.getRecord();
-      if (!rec || !rec.wild) return { ok: false, error: "No wild Pokemon encountered right now." };
-      if (G.OSROnigiri) {
-        var og = G.OSROnigiri.getConfig().onigimon;
-        if ((og.inventory.pokeballs || 0) <= 0) return { ok: false, error: "Out of Pokeballs! Study more cards or visit the Market." };
-        og.inventory.pokeballs -= 1;
+      if (!rec) return null;
+      var main = this.getMainPokemon();
+      var w = spawnWildRecord(rec, main);
+      saveState(true);
+      return w;
+    },
+    fleeWild: function () {
+      var rec = this.getRecord();
+      if (!rec || !rec.wild) return false;
+      logBattle(rec, "Ran safely from wild " + rec.wild.name + ".");
+      rec.wild = null;
+      saveState(true);
+      return true;
+    },
+    attackWild: function (grade) {
+      var rec = this.getRecord();
+      if (!rec || !rec.wild) return { ok: false, error: "No wild Pokémon in battle." };
+      var main = (rec.collection || []).find(function (p) { return p.is_main; }) || rec.collection[0];
+      if (!main) return { ok: false, error: "No active Pokémon." };
+      if ((main.hp || 0) <= 0) main.hp = Math.max(1, Math.round((main.max_hp || 40) * 0.5));
+      var w = rec.wild;
+      var g = Number(grade || 3);
+      var mult = typeMultiplier(main.types, w.types);
+      var powerFactor = g === 4 ? 1.35 : g === 3 ? 1.0 : g === 2 ? 0.72 : 0.25;
+      var dmg = Math.max(3, Math.round(((main.attack || 50) / Math.max(25, w.defense || 40)) * (7 + (main.level || 5) * 0.8) * mult * powerFactor));
+      w.hp = Math.max(0, (w.hp || w.max_hp || 30) - dmg);
+      var effNote = mult >= 2 ? " (Super effective!)" : mult > 0 && mult < 1 ? " (Not very effective...)" : mult === 0 ? " (No effect!)" : "";
+      logBattle(rec, main.name + " hit wild " + w.name + " for " + dmg + " DMG!" + effNote);
+
+      var won = false;
+      var coinReward = 0;
+      var xpGain = 0;
+      if (w.hp <= 0) {
+        won = true;
+        coinReward = 25 + (w.level || 5) * 6;
+        xpGain = 18 + (w.level || 5) * 5;
+        rec.pokecoins = (rec.pokecoins || 0) + coinReward;
+        main.xp = (main.xp || 0) + xpGain;
+        logBattle(rec, "Wild " + w.name + " fainted! +" + xpGain + " XP, +" + coinReward + " Pokécoins.");
+        rec.wild = null;
+        applyLevelUpAndAutoEvolve(rec, main);
+      } else if (g === 1) {
+        var rMult = typeMultiplier(w.types, main.types);
+        var wDmg = Math.max(2, Math.round(((w.attack || 40) / Math.max(25, main.defense || 40)) * (4 + (w.level || 5) * 0.5) * Math.max(0.5, rMult)));
+        main.hp = Math.max(0, (main.hp || 1) - wDmg);
+        logBattle(rec, "Wild " + w.name + " countered for " + wDmg + " DMG!" + (main.hp <= 0 ? " " + main.name + " fainted!" : ""));
+        if (main.hp <= 0) main.status = "fainted";
+      }
+      saveState(true);
+      return { ok: true, damage: dmg, won: won, coinReward: coinReward, xpGain: xpGain, wild: rec.wild, main: normalizePokemon(main) };
+    },
+    attemptCatch: function (ballKey) {
+      var rec = this.getRecord();
+      if (!rec) return { ok: false, error: "Ankimon is not installed." };
+      if (!rec.wild) return { ok: false, error: "No wild Pokémon encountered right now." };
+      var key = ballKey || "pokeballs";
+      if ((rec.bag[key] || 0) <= 0) {
+        return { ok: false, error: "Out of " + key.replace(/balls$/, " Balls") + "! Visit the Market." };
+      }
+      rec.bag[key] -= 1;
+      if (key === "pokeballs" && G.OSROnigiri && G.OSROnigiri.getConfig().onigimon) {
+        G.OSROnigiri.getConfig().onigimon.inventory.pokeballs = rec.bag.pokeballs;
       }
       var w = rec.wild;
-      var shiny = Math.random() < 0.04;
+      var ballMult = key === "ultraballs" ? 2.0 : key === "greatballs" ? 1.5 : 1.0;
+      var maxHp = Math.max(1, w.max_hp || 40);
+      var hpFactor = (3 * maxHp - 2 * Math.max(1, w.hp != null ? w.hp : maxHp)) / (3 * maxHp);
+      var rate = Math.min(0.95, Math.max(0.22, ((w.catchRate || 190) / 255) * ballMult * (0.55 + 0.75 * hpFactor)));
+      if (Math.random() > rate) {
+        logBattle(rec, "Wild " + w.name + " broke free from the " + (key === "ultraballs" ? "Ultra Ball" : key === "greatballs" ? "Great Ball" : "Poké Ball") + "! Lower its HP to boost odds.");
+        saveState(true);
+        return { ok: false, escaped: true, odds: Math.round(rate * 100), wild: w };
+      }
       var mon = normalizePokemon({
         individual_id: "wild_" + w.pokedex_id + "_" + Date.now().toString(36),
         pokedex_id: w.pokedex_id,
@@ -333,61 +701,176 @@
         defense: 38 + w.level * 2,
         speed: 45 + w.level * 2,
         type: w.types,
-        shiny: shiny,
+        shiny: !!w.shiny,
         is_main: !(rec.collection && rec.collection.length)
       });
       rec.collection.push(mon);
+      if (rec.teamIds.length < 6) rec.teamIds.push(mon.ankimon_id);
+      if (rec.pokedex.caught.indexOf(mon.pokedex_id) < 0) rec.pokedex.caught.push(mon.pokedex_id);
+      rec.pokecoins = (rec.pokecoins || 0) + 40;
+      logBattle(rec, "Gotcha! Caught wild " + mon.name + " (Lv " + mon.level + ")! +40 Pokécoins.");
       rec.wild = null;
       saveState(true);
       return { ok: true, pokemon: mon };
+    },
+    catchWild: function (ballKey) {
+      return this.attemptCatch(ballKey);
+    },
+    evolvePokemon: function (individualId, stoneKey) {
+      var rec = this.getRecord();
+      if (!rec) return { ok: false, error: "Ankimon not installed." };
+      var mon = (rec.collection || []).find(function (p) { return String(p.ankimon_id || p.individual_id) === String(individualId); });
+      if (!mon) return { ok: false, error: "Pokémon not found." };
+      var ev = EVOLUTIONS[Number(mon.pokedex_id)];
+      if (!ev) return { ok: false, error: mon.name + " does not evolve further here." };
+      if (ev.stone) {
+        var useStone = stoneKey || ev.stone;
+        if (useStone !== ev.stone) return { ok: false, error: "Requires " + ev.stone.replace(/_/g, " ") + "." };
+        if ((rec.bag[ev.stone] || 0) <= 0) return { ok: false, error: "Need 1x " + ev.stone.replace(/_/g, " ") + " from the Mart." };
+        rec.bag[ev.stone] -= 1;
+      } else if ((mon.level || 1) < ev.level) {
+        return { ok: false, error: mon.name + " evolves at Lv " + ev.level + " (currently Lv " + mon.level + ")." };
+      }
+      mon.pokedex_id = ev.toId;
+      mon.pokedexId = ev.toId;
+      mon.name = ev.name;
+      mon.types = ev.types.slice();
+      mon.type = ev.types[0];
+      mon.max_hp = Math.round((mon.max_hp || 45) * 1.2);
+      mon.hp = mon.max_hp;
+      mon.attack = Math.round((mon.attack || 45) * 1.16);
+      mon.defense = Math.round((mon.defense || 45) * 1.16);
+      mon.speed = Math.round((mon.speed || 45) * 1.12);
+      mon.sprite_url = spriteForPokedexId(ev.toId, !!mon.shiny);
+      mon.animated_sprite_url = mon.sprite_url;
+      if (rec.pokedex.seen.indexOf(ev.toId) < 0) rec.pokedex.seen.push(ev.toId);
+      if (rec.pokedex.caught.indexOf(ev.toId) < 0) rec.pokedex.caught.push(ev.toId);
+      logBattle(rec, "Congratulations! Evolved into " + ev.name + "!");
+      saveState(true);
+      return { ok: true, pokemon: normalizePokemon(mon) };
+    },
+    buyItem: function (key, qty) {
+      var rec = this.getRecord();
+      if (!rec) return { ok: false, error: "Ankimon not installed." };
+      var entry = ANKIMON_SHOP.find(function (x) { return x.key === key; });
+      if (!entry) return { ok: false, error: "Unknown shop item." };
+      var count = Math.max(1, Math.round(Number(qty) || 1));
+      var cost = entry.price * count;
+      if ((rec.pokecoins || 0) < cost) return { ok: false, error: "Need " + cost + " Pokécoins." };
+      rec.pokecoins -= cost;
+      rec.bag[key] = (rec.bag[key] || 0) + count;
+      if (key === "pokeballs" && G.OSROnigiri && G.OSROnigiri.getConfig().onigimon) {
+        G.OSROnigiri.getConfig().onigimon.inventory.pokeballs = rec.bag.pokeballs;
+      }
+      saveState(true);
+      return { ok: true, pokecoins: rec.pokecoins, bag: Object.assign({}, rec.bag) };
+    },
+    useBattleItem: function (key, targetId) {
+      var rec = this.getRecord();
+      if (!rec) return { ok: false, error: "Ankimon not installed." };
+      if ((rec.bag[key] || 0) <= 0) return { ok: false, error: "None left in Bag." };
+      var mon = (rec.collection || []).find(function (p) { return String(p.ankimon_id || p.individual_id) === String(targetId || ""); }) ||
+        (rec.collection || []).find(function (p) { return p.is_main; }) || rec.collection[0];
+      if (!mon) return { ok: false, error: "No Pokémon selected." };
+      if (key === "potion" || key === "super_potion") {
+        var heal = key === "super_potion" ? 50 : 20;
+        rec.bag[key] -= 1;
+        mon.hp = Math.min(mon.max_hp || 45, (mon.hp || 0) + heal);
+        mon.status = "";
+        logBattle(rec, "Used " + (key === "super_potion" ? "Super Potion" : "Potion") + " on " + mon.name + " (+" + heal + " HP).");
+        saveState(true);
+        return { ok: true, pokemon: normalizePokemon(mon) };
+      }
+      if (key === "rare_candy") {
+        rec.bag[key] -= 1;
+        mon.level = (mon.level || 5) + 1;
+        mon.xp = 0;
+        syncMainStats(mon, 1, true);
+        var evoRes = applyLevelUpAndAutoEvolve(rec, mon);
+        logBattle(rec, "Gave Rare Candy to " + mon.name + "! Reached Lv " + mon.level + (evoRes.evolvedTo ? " and evolved into " + evoRes.evolvedTo + "!" : "!"));
+        saveState(true);
+        return { ok: true, pokemon: normalizePokemon(mon), evolvedTo: evoRes.evolvedTo };
+      }
+      if (key === "thunder_stone" || key === "fire_stone" || key === "water_stone") {
+        return this.evolvePokemon(mon.ankimon_id || mon.individual_id, key);
+      }
+      return { ok: false, error: "Item cannot be used here." };
+    },
+    exportSaveJson: function () {
+      var rec = this.getRecord();
+      if (!rec) return "";
+      return JSON.stringify({
+        ankimon_socrates_save: 1,
+        exportedAt: new Date().toISOString(),
+        collection: rec.collection,
+        teamIds: rec.teamIds,
+        pokecoins: rec.pokecoins,
+        bag: rec.bag,
+        pokedex: rec.pokedex
+      }, null, 2);
+    },
+    importSaveJson: function (rawText) {
+      var data = typeof rawText === "string" ? JSON.parse(rawText) : rawText;
+      var col = Array.isArray(data && data.collection) ? data.collection : Array.isArray(data) ? data : null;
+      if (!col || !col.length) return { ok: false, error: "Invalid Ankimon save JSON (missing collection array)." };
+      var normCol = col.map(normalizePokemon);
+      if (!normCol.some(function (p) { return p.is_main; })) normCol[0].is_main = true;
+      storeRoot().installed["1908235722"] = ensureAnkimonFields({
+        id: "1908235722",
+        name: "Ankimon",
+        version: "save-import",
+        source: "save-json",
+        installedAt: Date.now(),
+        collection: normCol,
+        teamIds: Array.isArray(data.teamIds) ? data.teamIds : [],
+        pokecoins: data.pokecoins != null ? Number(data.pokecoins) : 350,
+        bag: data.bag || {},
+        pokedex: data.pokedex || { seen: [], caught: [] },
+        encounterProgress: 0,
+        wild: null
+      });
+      if (G.OSROnigiri) {
+        var og = G.OSROnigiri.getConfig().onigimon;
+        var main = normCol.find(function (p) { return p.is_main; }) || normCol[0];
+        og.active_companion_id = main.ankimon_id;
+        og.enabled = true;
+      }
+      saveState(true);
+      return { ok: true, count: normCol.length };
     },
     onReview: function (grade) {
       var rec = this.getRecord();
       if (!rec || !(rec.collection && rec.collection.length)) return null;
       var main = (rec.collection || []).find(function (p) { return p.is_main; }) || rec.collection[0];
       if (!main) return null;
-      var gainedXp = Number(grade) === 1 ? 2 : Number(grade) === 2 ? 8 : Number(grade) === 3 ? 12 : 18;
+      var g = Number(grade || 3);
+      var gainedXp = g === 1 ? 2 : g === 2 ? 9 : g === 3 ? 14 : 20;
       main.xp = (main.xp || 0) + gainedXp;
-      var leveledUp = false;
-      var need = Math.max(40, (main.level || 5) * 25);
-      while (main.xp >= need) {
-        main.xp -= need;
-        main.level = (main.level || 5) + 1;
-        main.max_hp = (main.max_hp || 35) + 3;
-        main.hp = main.max_hp;
-        main.attack = (main.attack || 45) + 2;
-        main.defense = (main.defense || 40) + 2;
-        main.speed = (main.speed || 50) + 2;
-        leveledUp = true;
-        need = Math.max(40, main.level * 25);
-      }
+      if (g >= 3) rec.pokecoins = (rec.pokecoins || 0) + (g === 4 ? 10 : 6);
+      var lvRes = applyLevelUpAndAutoEvolve(rec, main);
+
+      var battleTurn = null;
       var spawnedWild = null;
-      if (Number(grade) >= 2) {
+      if (rec.wild) {
+        battleTurn = this.attackWild(g);
+      } else if (g >= 2) {
         rec.encounterProgress = (rec.encounterProgress || 0) + 1;
         if (rec.encounterProgress >= 12) {
           rec.encounterProgress = 0;
-          var pick = WILD_POOL[Math.floor(Math.random() * WILD_POOL.length)];
-          rec.wild = {
-            pokedex_id: pick.pokedex_id,
-            name: pick.name,
-            types: pick.types,
-            level: Math.max(2, Math.min(99, (main.level || 5) + Math.floor(Math.random() * 3) - 1)),
-            sprite_url: spriteForPokedexId(pick.pokedex_id)
-          };
-          spawnedWild = rec.wild;
+          spawnedWild = spawnWildRecord(rec, main);
           if (G.OSROnigiri && G.OSROnigiri.getConfig().onigimon.notifications_enabled !== false) {
             G.OSROnigiri.notify({
               id: "ankimon_wild",
               variant: "onigimon",
-              name: "Wild " + pick.name + " appeared!",
-              description: "Lv. " + rec.wild.level + " · Open Ankimon PC to catch it!",
-              iconImage: rec.wild.sprite_url
+              name: "Wild " + spawnedWild.name + " appeared!",
+              description: "Lv. " + spawnedWild.level + " · Battle or Catch from the HUD!",
+              iconImage: spawnedWild.sprite_url
             });
           }
         }
       }
       saveState(false);
-      return { leveledUp: leveledUp, level: main.level, wild: spawnedWild };
+      return { leveledUp: lvRes.leveledUp > 0, evolvedTo: lvRes.evolvedTo, level: main.level, wild: spawnedWild, battleTurn: battleTurn };
     }
   };
 
@@ -439,10 +922,22 @@
       storeRoot().installed["427107295"] = {
         id: "427107295",
         name: "Onigiri Kitchen",
-        version: "1.0-Socrates",
+        version: "1.4.2-Socrates",
         source: "builtin-port",
         installedAt: Date.now(),
         kitchenState: null
+      };
+      saveState(true);
+      return Promise.resolve({ ok: true, id: addonId, name: meta.name });
+    }
+    if (addonId === "516325516" || addonId === "1799253175" || addonId === "585575504") {
+      storeRoot().installed[addonId] = {
+        id: addonId,
+        name: meta.name,
+        version: "1.0-Socrates",
+        source: "builtin-port",
+        installedAt: Date.now(),
+        gameState: {}
       };
       saveState(true);
       return Promise.resolve({ ok: true, id: addonId, name: meta.name });

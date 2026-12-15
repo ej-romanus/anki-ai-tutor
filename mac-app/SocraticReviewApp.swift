@@ -72,7 +72,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = appName
-        window.titlebarAppearsTransparent = false
+        let seamlessOn = defaults.bool(forKey: "Seamless")
+        window.titlebarAppearsTransparent = seamlessOn
+        window.titleVisibility = seamlessOn ? .hidden : .visible
         window.minSize = NSSize(width: 420, height: 500)
         window.contentView = webView
         window.center()
@@ -378,6 +380,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
               let body = message.body as? [String: Any] else { return }
         let op = body["op"] as? String ?? ""
         if op == "ready" { reveal(); return }
+        if op == "seamless" {
+            let on = (body["enabled"] as? Bool) ?? false
+            defaults.set(on, forKey: "Seamless")
+            DispatchQueue.main.async {
+                self.window.titlebarAppearsTransparent = on
+                self.window.titleVisibility = on ? .hidden : .visible
+            }
+            return
+        }
         if op == "status", let st = body["status"] as? [String: Any] {
             updateMacReminders(st)
             return

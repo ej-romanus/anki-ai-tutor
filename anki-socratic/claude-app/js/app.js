@@ -233,7 +233,7 @@
     if (pref === "light" || pref === "dark") return pref;
     return t === "light" || t === "dark" ? t : null;
   }
-  app.cfg = function () { var s = app.settings(); return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, s.look, Store.image("wallpaper")); };
+  app.cfg = function () { var s = app.settings(); return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, s.look, Store.image("wallpaper"), s.onigiriExt); };
   app.theme = theme;
   app.image = function (n) { return Store.image(n); };
   app.setImage = function (n, data) { Store.setImage(n, data); };
@@ -491,6 +491,13 @@
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
     if (NAV[cmd]) {
       if (app.page === "review" && cmd === "decks" && G.OSROnigiri && G.OSROnigiri.focusDango) {
+        if (typeof G.OSROnigiri.openFocusDangoGuard === "function") {
+          var fdCfg = G.OSROnigiri.getConfig().focus_dango || {};
+          if (fdCfg.enabled) {
+            G.OSROnigiri.openFocusDangoGuard(function () { app.go(NAV[cmd], {}); });
+            return true;
+          }
+        }
         var check = G.OSROnigiri.focusDango.checkExit();
         if (!check.allow) {
           if (w && w.OSRTabs && w.OSRTabs.showFocusDangoLock) {

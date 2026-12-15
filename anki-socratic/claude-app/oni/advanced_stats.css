@@ -138,3 +138,24 @@
   border-radius: 50%;
   display: inline-block;
 }
+.ba-as-table {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+.ba-as-trow {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--rf-row-hover, rgba(127, 127, 127, .05));
+}
+.ba-as-tname {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

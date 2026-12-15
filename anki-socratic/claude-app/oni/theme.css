@@ -1325,3 +1325,29 @@ body::before {
 .ba-over #study:hover { filter: brightness(1.08); }
 }
 .ba-over #study:active { transform: scale(0.98); }
+
+/* Live Onigiri Customization Toggles (Counts, Welcome, Progress, Seamless, Full) */
+:root[data-oni-hide-counts="1"] .ad-list-new,
+:root[data-oni-hide-counts="1"] .ad-list-learn,
+:root[data-oni-hide-counts="1"] .ad-list-due,
+:root[data-oni-hide-counts="1"] .ad-list-header-cell--new,
+:root[data-oni-hide-counts="1"] .ad-list-header-cell--learn,
+:root[data-oni-hide-counts="1"] .ad-list-header-cell--due { visibility: hidden !important; }
+:root[data-oni-hide-progress="1"] .ba-rv-progress { display: none !important; }
+:root[data-oni-hide-welcome="1"] .ba-welcome { display: none !important; }
+:root[data-oni-hide-today="1"] .ba-side-today,
+:root[data-oni-hide-streak="1"] .ba-side-streak { display: none !important; }
+:root[data-oni-seamless="1"] .ba-side { padding-top: 34px; }
+:root[data-oni-full="1"] .ba-rv-head { opacity: 0.08; transition: opacity 160ms; }
+:root[data-oni-full="1"] .ba-rv-head:hover { opacity: 1; }
+:root[data-oni-kome-surface="1"] .ba-side {
+  opacity: var(--oni-side-op, 1);
+  backdrop-filter: blur(var(--oni-side-blur, 0px));
+}
+:root[data-oni-kome-surface="1"] .ba-home .ad-list-wrap,
+:root[data-oni-kome-surface="1"] .ba-practice .ba-heatmap-card,
+:root[data-oni-kome-surface="1"] .ba-practice .ba-review-chart,
+:root[data-oni-kome-surface="1"] .ba-as-card {
+  backdrop-filter: blur(var(--oni-deck-blur, 0px));
+}
+

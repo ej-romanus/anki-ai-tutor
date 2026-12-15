@@ -141,6 +141,15 @@
     scroll.addEventListener("focusout", onOut);
     scroll.addEventListener("mouseover", onOver);
     scroll.addEventListener("mouseout", onOut);
+
+    var grid = scroll.querySelector(".rf-hm-grid, table");
+    if (grid && window.Particles && !grid._oniPtc) {
+      var oniCfg = window.OSROnigiri && window.OSROnigiri.getConfig && window.OSROnigiri.getConfig();
+      var ptcOn = !oniCfg || !oniCfg.things_theme || oniCfg.things_theme.heatmap_particles !== false;
+      if (ptcOn) {
+        try { grid._oniPtc = new window.Particles(grid); } catch (e) {}
+      }
+    }
   }
 
   function scan() {

@@ -114,8 +114,14 @@
         hashi: "openHashiNotes",
         hashi_gallery: "openHashiGallery",
         prep: "openPrepStation",
-        kitchen: "openKitchen"
+        kitchen: "openKitchen",
+        birthday: "openBirthday",
+        guide: "openGuide"
       };
+      if (parts[1] === "bento" && O.openBentoGame) {
+        O.openBentoGame(parts[2] || "516325516");
+        return;
+      }
       var fn = map[parts[1]];
       if (fn && O[fn]) O[fn]();
       return;
@@ -510,21 +516,35 @@
       if (field.type === "immersion_ladder") {
         var wrap = el(doc, "div", "osw-ladder");
         var curStep = cfg.maxHide ? "zen" : cfg.flowMode ? "flow" : cfg.hideNativeHeaderAndBottomBar === false ? "off" : "focus";
+        var activeIdx = Math.max(0, field.steps.findIndex(function (x) { return x.id === curStep; }));
+        var activeObj = field.steps[activeIdx] || field.steps[0];
         if (curStep === "off") wrap.classList.add("is-off");
-        var headL = el(doc, "div", "osw-ladder-head");
-        headL.appendChild(el(doc, "div", "osw-ladder-eyebrow", "CURRENT IMMERSION"));
-        var activeObj = field.steps.filter(function (x) { return x.id === curStep; })[0] || field.steps[0];
+
+        var headTop = el(doc, "div", "osw-ladder-head-top");
+        var headText = el(doc, "div", "osw-ladder-head-text");
+        headText.appendChild(el(doc, "div", "osw-ladder-eyebrow", "IMMERSION"));
         var stateTitle = el(doc, "div", "osw-ladder-state", activeObj.label);
-        var stateCap = el(doc, "div", "osw-ladder-caption", activeObj.caption);
-        headL.appendChild(stateTitle);
-        headL.appendChild(stateCap);
-        var stepsGrid = el(doc, "div", "osw-ladder-steps");
-        field.steps.forEach(function (st) {
-          var sb = el(doc, "button", "osw-ladder-step" + (st.id === curStep ? " is-active" : ""));
-          sb.type = "button";
-          sb.appendChild(el(doc, "b", "", st.label));
-          sb.appendChild(el(doc, "span", "", st.id === "off" ? "All bars visible" : st.id === "focus" ? "Quiet study" : st.id === "flow" ? "Minimal bars" : "Canvas only"));
-          sb.onclick = function () {
+        var stateCap = el(doc, "div", "osw-ladder-caption", activeObj.subtitle || activeObj.caption);
+        headText.appendChild(stateTitle);
+        headText.appendChild(stateCap);
+        headTop.appendChild(headText);
+
+        var notesUl = el(doc, "ul", "osw-ladder-notes");
+        (activeObj.notes || []).forEach(function (n) {
+          notesUl.appendChild(el(doc, "li", "", n));
+        });
+        headTop.appendChild(notesUl);
+        wrap.appendChild(headTop);
+
+        // Capsule horizontal ladder slider matching Onigiri WebUI Modes screenshot
+        var slCard = el(doc, "div", "osw-ladder-capsule");
+        var marks = el(doc, "div", "osw-ladder-marks");
+        field.steps.forEach(function (st, idx) {
+          var tick = el(doc, "button", "osw-ladder-tick" + (idx === activeIdx ? " is-active" : ""));
+          tick.type = "button";
+          tick.title = st.label;
+          tick.setAttribute("aria-label", st.label);
+          tick.onclick = function () {
             cfg.maxHide = st.id === "zen";
             cfg.flowMode = st.id === "flow" || st.id === "zen";
             cfg.hideNativeHeaderAndBottomBar = st.id !== "off";
@@ -533,11 +553,312 @@
             flashSaved();
             selectPage(pageId);
           };
-          stepsGrid.appendChild(sb);
+          marks.appendChild(tick);
         });
-        headL.appendChild(stepsGrid);
-        wrap.appendChild(headL);
+        var thumbPct = (activeIdx / Math.max(1, field.steps.length - 1)) * 100;
+        var fillBar = el(doc, "div", "osw-ladder-cap-fill");
+        fillBar.style.width = Math.max(8, thumbPct) + "%";
+        var thumb = el(doc, "div", "osw-ladder-cap-thumb");
+        thumb.style.left = "calc(" + thumbPct + "% - 4px)";
+        slCard.appendChild(fillBar);
+        slCard.appendChild(marks);
+        slCard.appendChild(thumb);
+        wrap.appendChild(slCard);
         return wrap;
+      }
+      if (field.type === "mode_card") {
+        var onVal = !!val;
+        var mc = el(doc, "div", "osw-modecard" + (onVal ? " is-on" : ""));
+        var badge = el(doc, "div", "osw-modecard-ico", field.icon === "cup" ? "☕" : "▭");
+        mc.appendChild(badge);
+        var txtM = el(doc, "div", "osw-modecard-body");
+        txtM.appendChild(el(doc, "div", "osw-row-label", field.label));
+        if (field.desc) txtM.appendChild(el(doc, "div", "osw-row-desc", field.desc));
+        if (field.notes && field.notes.length) {
+          var ul = el(doc, "ul", "osw-modecard-notes");
+          field.notes.forEach(function (nt) { ul.appendChild(el(doc, "li", "", nt)); });
+          txtM.appendChild(ul);
+        }
+        mc.appendChild(txtM);
+        mc.appendChild(renderSwitch(onVal, function (nv) {
+          setFieldVal(field, nv);
+          mc.classList.toggle("is-on", !!nv);
+        }));
+        return mc;
+      }
+      if (field.type === "color") {
+        var rowC = el(doc, "div", "osw-row");
+        if (field.advanced) rowC.dataset.advancedSetting = "true";
+        var txtC = el(doc, "div", "osw-row-text");
+        txtC.appendChild(el(doc, "div", "osw-row-label", field.label));
+        if (field.desc) txtC.appendChild(el(doc, "div", "osw-row-desc", field.desc));
+        rowC.appendChild(txtC);
+        var ctlC = el(doc, "div", "osw-row-control");
+        var cp = el(doc, "input", "osw-color");
+        cp.type = "color";
+        cp.value = /^#[0-9a-f]{6}$/i.test(val || "") ? val : "#2386d8";
+        cp.oninput = function () { setFieldVal(field, cp.value); flashSaved(); };
+        var clr = el(doc, "button", "osw-btn is-neutral", "Reset");
+        clr.type = "button";
+        clr.onclick = function () { setFieldVal(field, ""); flashSaved(); selectPage(pageId); };
+        ctlC.appendChild(cp);
+        ctlC.appendChild(clr);
+        rowC.appendChild(ctlC);
+        return rowC;
+      }
+      if (field.type === "profile_preview") {
+        var ppWrap = el(doc, "div", "osw-pcard");
+        var previewDark = !!cfg._previewDark;
+        function drawPreview() {
+          ppWrap.innerHTML = "";
+          var top = el(doc, "div", "osw-pcard-top");
+          top.appendChild(el(doc, "div", "osw-pcard-title", "Preview"));
+
+          var rCtl = el(doc, "div", "osw-pcard-controls");
+          var dynLbl = el(doc, "label", "osw-pcard-dyn", "DYNAMIC MODE");
+          dynLbl.appendChild(renderSwitch(cfg.profileDynamicMode !== false, function (nv) {
+            cfg.profileDynamicMode = !!nv; O.save(); drawPreview();
+          }));
+          rCtl.appendChild(dynLbl);
+
+          var styLbl = el(doc, "span", "osw-pcard-lbl", "PROFILE STYLE");
+          rCtl.appendChild(styLbl);
+          var segP = el(doc, "div", "osw-seg");
+          [["bar", "Bar"], ["ring", "Ring"], ["minimal", "Minimal"]].forEach(function (pair) {
+            var b = el(doc, "button", (cfg.profileStyle || "ring") === pair[0] ? "is-active" : "", pair[1]);
+            b.type = "button";
+            b.onclick = function () { cfg.profileStyle = pair[0]; O.save(); flashSaved(); drawPreview(); };
+            segP.appendChild(b);
+          });
+          rCtl.appendChild(segP);
+
+          var moonBtn = el(doc, "button", "osw-btn is-neutral", previewDark ? "☀️" : "🌙");
+          moonBtn.type = "button"; moonBtn.title = "Toggle preview Light/Dark";
+          moonBtn.onclick = function () { cfg._previewDark = !previewDark; previewDark = cfg._previewDark; drawPreview(); };
+          rCtl.appendChild(moonBtn);
+
+          var rstBtn = el(doc, "button", "osw-btn is-neutral", "Reset");
+          rstBtn.type = "button";
+          rstBtn.onclick = function () {
+            cfg.profileStyle = "ring"; cfg.profilePictureMode = "image"; cfg.profilePictureContentType = "image";
+            cfg.profilePictureDataLight = ""; cfg.profilePictureDataDark = ""; cfg.profilePictureFileName = "";
+            cfg.profileRingColorLight = "#0077c8"; cfg.profileRingColorDark = "#38bdf8";
+            O.save(); selectPage(pageId);
+          };
+          rCtl.appendChild(rstBtn);
+          top.appendChild(rCtl);
+          ppWrap.appendChild(top);
+
+          var stage = el(doc, "div", "osw-pcard-stage" + (previewDark ? " is-dark" : " is-light"));
+          var nookP = O.nook.getProgress();
+          var sty = cfg.profileStyle || "ring";
+          var pm = cfg.profilePictureMode || "image";
+          var ct = cfg.profilePictureContentType || "image";
+          var picData = previewDark ? (cfg.profilePictureDataDark || cfg.profilePictureDataLight) : (cfg.profilePictureDataLight || cfg.profilePictureDataDark);
+          var picBg = pm === "accent" ? "var(--osw-accent,#0ea5e9)" : pm === "color" ? (previewDark ? (cfg.profilePictureColorDark || "#475569") : (cfg.profilePictureColorLight || "#cbd5e1")) : (picData ? "transparent" : "#9ca3af");
+          var ringCol = previewDark ? (cfg.profileRingColorDark || "#38bdf8") : (cfg.profileRingColorLight || "#0077c8");
+          var av = el(doc, "div", "osw-pcard-av" + (sty === "ring" ? " has-ring" : ""));
+          av.style.background = picBg;
+          if (sty === "ring") av.style.boxShadow = "0 0 0 3px " + ringCol;
+          if (pm === "image" && ct === "image" && picData) {
+            var im = el(doc, "img"); im.src = picData; im.alt = "";
+            av.appendChild(im);
+          } else if (ct === "letter") {
+            av.textContent = ((cfg.profilePictureLetter || cfg.userName || "U")[0]).toUpperCase();
+          } else if (ct === "icon") {
+            av.textContent = "🍙";
+          }
+          var meta = el(doc, "div", "osw-pcard-meta");
+          meta.appendChild(el(doc, "div", "osw-pcard-name", cfg.userName || "USER"));
+          meta.appendChild(el(doc, "div", "osw-pcard-sub", "Level " + nookP.level + " · " + (cfg.profile_level_game === "hexagon" ? "Hexagon" : cfg.profile_level_game === "onigimon" ? "Onigimon" : "Nook")));
+          if (sty === "bar") {
+            var bar = el(doc, "div", "osw-pcard-bar");
+            var fillB = el(doc, "i"); fillB.style.width = Math.max(12, nookP.pct) + "%"; fillB.style.background = ringCol;
+            bar.appendChild(fillB);
+            meta.appendChild(bar);
+          }
+          stage.appendChild(av);
+          stage.appendChild(meta);
+          ppWrap.appendChild(stage);
+        }
+        drawPreview();
+        return ppWrap;
+      }
+      if (field.type === "profile_pic_picker") {
+        var pk = el(doc, "div", "osw-picdrop");
+        var lblP = el(doc, "div", "osw-row-label", field.label || "Profile Picture");
+        var rowP = el(doc, "div", "osw-picdrop-box");
+        var fileInpP = el(doc, "input"); fileInpP.type = "file"; fileInpP.accept = "image/*"; fileInpP.style.display = "none";
+        fileInpP.onchange = function () {
+          var f = fileInpP.files && fileInpP.files[0]; if (!f) return;
+          var rdr = new FileReader();
+          rdr.onload = function () {
+            cfg.profilePictureFileName = f.name;
+            cfg.profilePictureDataLight = String(rdr.result || "");
+            cfg.profilePictureMode = "image";
+            cfg.profilePictureContentType = "image";
+            if (O.gallery) O.gallery.add("profile", f.name, cfg.profilePictureDataLight);
+            O.save(); flashSaved(); selectPage(pageId, "picture");
+          };
+          rdr.readAsDataURL(f);
+        };
+        var chooseBtn = el(doc, "button", "osw-picdrop-btn"); chooseBtn.type = "button";
+        chooseBtn.innerHTML = '<span style="opacity:.75;">🖼</span> <span>' + (cfg.profilePictureFileName || "Click to choose profile image…") + '</span>';
+        chooseBtn.onclick = function () { fileInpP.click(); };
+        rowP.appendChild(fileInpP);
+        rowP.appendChild(chooseBtn);
+        if (cfg.profilePictureDataLight || cfg.profilePictureFileName) {
+          var rmPic = el(doc, "button", "osw-btn is-neutral", "Clear");
+          rmPic.type = "button";
+          rmPic.onclick = function () {
+            cfg.profilePictureDataLight = ""; cfg.profilePictureDataDark = ""; cfg.profilePictureFileName = "";
+            O.save(); selectPage(pageId, "picture");
+          };
+          rowP.appendChild(rmPic);
+        }
+        pk.appendChild(lblP);
+        pk.appendChild(rowP);
+        return pk;
+      }
+      if (field.type === "theme_gallery") {
+        var tg = el(doc, "div", "osw-tgal");
+        var ytHead = el(doc, "div", "osw-tgal-head");
+        var ytTxt = el(doc, "div");
+        ytTxt.appendChild(el(doc, "div", "osw-section-title", "YOUR THEMES"));
+        ytTxt.appendChild(el(doc, "div", "osw-row-desc", "Themes you've created or imported."));
+        ytHead.appendChild(ytTxt);
+
+        var ytActs = el(doc, "div", "osw-tgal-acts");
+        var impInp = el(doc, "input"); impInp.type = "file"; impInp.accept = ".onigiri,.json,.zip"; impInp.style.display = "none";
+        impInp.onchange = function () {
+          var f = impInp.files && impInp.files[0]; if (!f) return;
+          f.arrayBuffer().then(function (buf) {
+            var res = O.themes.importOnigiriBytes(new Uint8Array(buf), f.name);
+            if (!res.ok) O.notify({ title: "Theme Import Error", body: res.error, emoji: "⚠️" });
+            else { O.notify({ title: "Theme Imported", body: "Applied " + res.theme.name, emoji: "🎨" }); selectPage(pageId); }
+          });
+        };
+        var impB = el(doc, "button", "osw-btn is-neutral", "Import Theme"); impB.type = "button"; impB.onclick = function () { impInp.click(); };
+        var expB = el(doc, "button", "osw-btn is-neutral", "Export Current Theme"); expB.type = "button";
+        expB.onclick = function () {
+          O.themes.exportOnigiriFile(cfg.activeThemeName || "My Onigiri Theme");
+          O.notify({ title: "Theme Exported", body: "Downloaded .onigiri theme bundle.", emoji: "📦" });
+        };
+        var rstB = el(doc, "button", "osw-btn is-neutral", "Reset Theme to Default"); rstB.type = "button";
+        rstB.onclick = function () { O.themes.resetTheme(); O.notify({ title: "Theme Reset", body: "Restored default Socrates colors.", emoji: "🍙" }); selectPage(pageId); };
+        ytActs.appendChild(impInp); ytActs.appendChild(impB); ytActs.appendChild(expB); ytActs.appendChild(rstB);
+        ytHead.appendChild(ytActs);
+        tg.appendChild(ytHead);
+
+        var userList = O.themes ? O.themes.listUser() : [];
+        if (!userList.length) {
+          var emp = el(doc, "div", "osw-tgal-empty");
+          emp.innerHTML = '<div style="font-weight:600;margin-bottom:3px;">No custom themes have been imported yet.</div><div style="font-size:12px;opacity:.68;">Import a .onigiri file, or export your current setup to start one.</div>';
+          tg.appendChild(emp);
+        } else {
+          var uGrid = el(doc, "div", "osw-tgal-grid");
+          userList.forEach(function (ut) { uGrid.appendChild(renderWaveCard(ut, true)); });
+          tg.appendChild(uGrid);
+        }
+
+        var offHead = el(doc, "div", "osw-tgal-offhead");
+        offHead.appendChild(el(doc, "div", "osw-section-title", "OFFICIAL THEMES"));
+        offHead.appendChild(el(doc, "div", "osw-row-desc", "Choose from 30 built-in Onigiri color palettes."));
+        tg.appendChild(offHead);
+
+        var offGrid = el(doc, "div", "osw-tgal-grid");
+        offGrid.innerHTML = "<div style='opacity:.6;font-size:12px;'>Loading palettes…</div>";
+        tg.appendChild(offGrid);
+
+        function renderWaveCard(th, isUser) {
+          var lt = th.light || {}, dk = th.dark || {};
+          var bgL = lt["--bg"] || "#eef2f8";
+          var acc = lt["--accent-color"] || dk["--accent-color"] || "#2563eb";
+          var bgD = dk["--bg"] || "#171c2b";
+          var isActive = cfg.activeThemeName === th.name;
+          var card = el(doc, "button", "osw-tcard" + (isActive ? " is-active" : ""));
+          card.type = "button";
+          card.innerHTML =
+            '<div class="osw-tcard-wave">' +
+              '<svg viewBox="0 0 160 112" preserveAspectRatio="none" aria-hidden="true">' +
+                '<rect width="160" height="112" fill="' + bgL + '"/>' +
+                '<path d="M0 44 Q80 24 160 44 L160 112 L0 112 Z" fill="' + acc + '"/>' +
+                '<path d="M0 78 Q80 58 160 78 L160 112 L0 112 Z" fill="' + bgD + '"/>' +
+              '</svg>' +
+            '</div>' +
+            '<div class="osw-tcard-name">' + th.name + '</div>' +
+            '<div class="osw-tcard-dots"><i style="background:' + bgL + ';border:1px solid rgba(127,127,127,.3)"></i><i style="background:' + acc + '"></i><span>Light · Dark</span></div>';
+          card.onclick = function () {
+            O.themes.applyTheme(th, th.name);
+            flashSaved();
+            selectPage(pageId);
+          };
+          return card;
+        }
+
+        O.themes.listOfficial().then(function (arr) {
+          if (!offGrid.isConnected) return;
+          offGrid.innerHTML = "";
+          (arr || []).forEach(function (th) { offGrid.appendChild(renderWaveCard(th, false)); });
+        });
+        return tg;
+      }
+      if (field.type === "image_gallery") {
+        var ig = el(doc, "div", "osw-fields");
+        var folders = (O.gallery && O.gallery.FOLDERS) || [];
+        var curFolder = cfg._galleryFolder || (folders[0] && folders[0][0]) || "profile";
+        var fTabs = el(doc, "div", "osw-tabs-row");
+        folders.forEach(function (pair) {
+          var b = el(doc, "button", "osw-subtab" + (curFolder === pair[0] ? " is-active" : ""), pair[1]);
+          b.type = "button";
+          b.onclick = function () { cfg._galleryFolder = pair[0]; selectPage(pageId); };
+          fTabs.appendChild(b);
+        });
+        ig.appendChild(fTabs);
+
+        var upRow = el(doc, "div", "osw-row");
+        upRow.appendChild(el(doc, "div", "osw-row-label", "Upload into " + ((folders.find(function (x) { return x[0] === curFolder; }) || ["", curFolder])[1])));
+        var gInp = el(doc, "input"); gInp.type = "file"; gInp.accept = "image/*"; gInp.style.display = "none";
+        gInp.onchange = function () {
+          var f = gInp.files && gInp.files[0]; if (!f) return;
+          var r = new FileReader();
+          r.onload = function () {
+            O.gallery.add(curFolder, f.name, String(r.result || ""));
+            flashSaved();
+            selectPage(pageId);
+          };
+          r.readAsDataURL(f);
+        };
+        var gUp = el(doc, "button", "osw-btn", "+ Upload Image"); gUp.type = "button"; gUp.onclick = function () { gInp.click(); };
+        upRow.appendChild(gInp); upRow.appendChild(gUp);
+        ig.appendChild(upRow);
+
+        var listI = (O.gallery && O.gallery.list(curFolder)) || [];
+        var gGrid = el(doc, "div", "osw-scenario-grid");
+        if (!listI.length) {
+          gGrid.appendChild(el(doc, "div", "osw-row-desc", "No images uploaded in this category yet."));
+        } else {
+          listI.forEach(function (item) {
+            var card = el(doc, "div", "osw-scenario-item");
+            var im = el(doc, "img"); im.src = item.dataUrl; im.alt = item.name;
+            var cap = el(doc, "span", "", item.name);
+            var delB = el(doc, "button", "osw-btn is-danger", "×");
+            delB.type = "button";
+            delB.style.cssText = "position:absolute;top:5px;right:5px;height:22px;padding:0 7px;font-size:12px;";
+            delB.onclick = function (e) { e.stopPropagation(); O.gallery.remove(curFolder, item.id); selectPage(pageId); };
+            card.onclick = function () {
+              if (curFolder === "profile") { cfg.profilePictureDataLight = item.dataUrl; cfg.profilePictureFileName = item.name; cfg.profilePictureMode = "image"; }
+              else if (curFolder === "main_bg") { cfg.things_theme.background_image = item.dataUrl; }
+              else if (curFolder === "profile_bg") { cfg.profileBgImage = item.dataUrl; }
+              O.save(); O.applyChrome && O.applyChrome(G); flashSaved();
+              O.notify({ title: "Image Applied", body: item.name, emoji: "🖼️" });
+            };
+            card.appendChild(im); card.appendChild(cap); card.appendChild(delB);
+            gGrid.appendChild(card);
+          });
+        }
+        ig.appendChild(gGrid);
+        return ig;
       }
       if (field.type === "language_selector") {
         var lwrap = el(doc, "div", "osw-lang");
@@ -762,10 +1083,10 @@
       if (field.type === "bento_cards") {
         var bw = el(doc, "div", "osw-bento");
         var list = [
-          { id: "427107295", title: "Onigiri Kitchen", thumb: "oni/assets/games/nook_folder/sushi/onigiri_stand.jpg", desc: "Cook handcrafted onigiri and bento orders with ingredients earned from daily card reviews.", playable: true },
-          { id: "516325516", title: "Focumon", thumb: "oni/assets/peace_logos/Focumon.png", desc: "Focus session monster trainer integration.", playable: false },
-          { id: "1799253175", title: "Lofi Town", thumb: "oni/assets/peace_logos/lofi_town.png", desc: "Cozy ambient study town integration.", playable: false },
-          { id: "585575504", title: "Senchado", thumb: "oni/assets/peace_logos/Senchado.png", desc: "Tea brewing timer and study mindfulness companion.", playable: false }
+          { id: "427107295", title: "Onigiri Kitchen", thumb: "oni/assets/games/nook_folder/sushi/onigiri_stand.jpg", desc: "Cook handcrafted onigiri and bento orders with ingredients earned from daily card reviews.", playable: true, openAct: "open:kitchen" },
+          { id: "516325516", title: "Focumon", thumb: "oni/assets/peace_logos/Focumon.png", desc: "Focus session monster trainer integration.", playable: true, openAct: "open:bento:516325516" },
+          { id: "1799253175", title: "Lofi Town", thumb: "oni/assets/peace_logos/lofi_town.png", desc: "Cozy ambient study town integration.", playable: true, openAct: "open:bento:1799253175" },
+          { id: "585575504", title: "Senchado", thumb: "oni/assets/peace_logos/Senchado.png", desc: "Tea brewing timer and study mindfulness companion.", playable: true, openAct: "open:bento:585575504" }
         ];
         list.forEach(function (item) {
           var inst = A && A.isInstalled(item.id);
@@ -785,7 +1106,7 @@
             if (item.playable) {
               var playBtn = el(doc, "button", "osw-btn", "Play " + item.title);
               playBtn.type = "button";
-              playBtn.onclick = function () { triggerAction("open:kitchen"); };
+              playBtn.onclick = function () { triggerAction(item.openAct || "open:kitchen"); };
               acts.appendChild(playBtn);
             }
             var rmBtn = el(doc, "button", "osw-btn is-danger", "Uninstall");
@@ -876,15 +1197,19 @@
         defs.forEach(function (d) {
           var curF = custom[d.num] || {};
           var rowF = el(doc, "div", "osw-flag-row");
-          var dot = el(doc, "span", "osw-flag-dot");
-          dot.style.background = curF.color || d.color;
+          var dot = el(doc, "input", "osw-color");
+          dot.type = "color";
+          dot.value = /^#[0-9a-f]{6}$/i.test(curF.color || d.color) ? (curF.color || d.color) : d.color;
           var inpF = el(doc, "input", "osw-input");
           inpF.value = curF.label || ("Flag " + d.num + " · " + d.name);
-          inpF.onchange = function () {
-            cfg.onigiri_reviewer_flag_icons[d.num] = { label: inpF.value, color: curF.color || d.color };
+          function saveFlag() {
+            if (!cfg.onigiri_reviewer_flag_icons) cfg.onigiri_reviewer_flag_icons = {};
+            cfg.onigiri_reviewer_flag_icons[d.num] = { label: inpF.value, color: dot.value };
             O.save();
             flashSaved();
-          };
+          }
+          dot.oninput = saveFlag;
+          inpF.onchange = saveFlag;
           rowF.appendChild(dot);
           rowF.appendChild(inpF);
           fg.appendChild(rowF);
@@ -949,6 +1274,11 @@
               openG.type = "button";
               openG.onclick = function () { triggerAction("open:" + item.game); };
               actsA.appendChild(openG);
+            } else if (item.id === "516325516" || item.id === "1799253175" || item.id === "585575504") {
+              var openB = el(doc, "button", "osw-btn", "Play " + item.name);
+              openB.type = "button";
+              openB.onclick = function () { triggerAction("open:bento:" + item.id); };
+              actsA.appendChild(openB);
             }
             var unBtn = el(doc, "button", "osw-btn is-danger", "Uninstall");
             unBtn.type = "button";

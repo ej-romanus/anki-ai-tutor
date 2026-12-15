@@ -1,87 +1,21 @@
-/* Onigiri Reviewer Dock, 7 Custom Flags, Pomodoro Pill & Immersion Modes */
-.oni-rv-dock {
-  position: fixed;
-  left: 18px;
-  bottom: 18px;
-  z-index: 410;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--rf-line, rgba(0, 0, 0, .12));
-  background: var(--rf-surface, var(--rf-bg, rgba(255, 255, 255, .92)));
-  color: var(--rf-ink, #1d1d1f);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, .12);
-  backdrop-filter: blur(12px);
-  font-family: var(--rf-font, 'Poppins', system-ui, sans-serif);
-}
-:root[data-rf-theme="dark"] .oni-rv-dock {
-  background: rgba(30, 30, 36, .92);
-  border-color: rgba(255, 255, 255, .12);
-}
-.oni-rv-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: 500 12px/1 inherit;
-  cursor: pointer;
-  transition: background-color 120ms ease;
-}
-.oni-rv-btn:hover { background: rgba(127, 127, 127, .12); }
-.oni-rv-btn.is-active { background: var(--rf-accent, #2386d8); color: #fff; }
-.oni-rv-pop {
-  position: fixed;
-  left: 18px;
-  bottom: 66px;
-  z-index: 430;
-  min-width: 210px;
-  padding: 8px;
-  border-radius: 16px;
-  border: 1px solid var(--rf-line, rgba(0, 0, 0, .12));
-  background: var(--rf-bg, #fff);
-  color: var(--rf-ink, #1d1d1f);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .18);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-:root[data-rf-theme="dark"] .oni-rv-pop {
-  background: #222228;
-  border-color: rgba(255, 255, 255, .12);
-}
-.oni-rv-pop-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: 10px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: 500 12px/1.2 inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.oni-rv-pop-row:hover { background: rgba(127, 127, 127, .11); }
-.oni-rv-pop-row.is-on { background: rgba(59, 130, 246, .14); font-weight: 600; }
-.oni-rv-flagdot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; }
-
-/* Immersion Flow / Zen chrome overrides in Reviewer */
+/* Onigiri Reviewer Immersion Modes & Custom Bar Styling */
 :root[data-oni-mode="zen"] .ba-rv-head {
   opacity: 0.14;
   transition: opacity 160ms ease;
 }
 :root[data-oni-mode="zen"] .ba-rv-head:hover { opacity: 1; }
 :root[data-oni-mode="flow"] .ba-rv-counts { opacity: 0.45; }
-@media (max-width: 720px) {
-  .oni-rv-dock { left: 10px; bottom: 72px; padding: 4px 6px; }
-  .oni-rv-btn { height: 28px; padding: 0 8px; font-size: 11px; }
+
+/* Optional Onigiri Reviewer card width / text scale / custom bar colors */
+:root[data-oni-prog-colored="1"] .ba-rv-progress {
+  background: var(--oni-prog-bg, var(--rf-line, rgba(127, 127, 127, .16)));
+}
+:root[data-oni-prog-colored="1"] .ba-rv-progress-fill,
+:root[data-oni-prog-colored="1"] .ba-rv-progress > span {
+  background: var(--oni-prog-fg, var(--rf-accent, #2386d8));
+}
+:root[data-oni-bar-colored="1"] .ba-rv-foot,
+:root[data-oni-bar-colored="1"] .ba-rv-actions {
+  background: var(--oni-rv-bar-bg);
+  color: var(--oni-rv-bar-fg);
 }

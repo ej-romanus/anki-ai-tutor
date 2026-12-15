@@ -100,6 +100,7 @@
       userName: "USER",
       userBirthday: "",
       profile_bio: "",
+      studyMusicUrl: "",
       statsTitle: "Welcome to Onigiri!",
       studyNowText: "Study Now",
       hideWelcomeMessage: false,
@@ -107,6 +108,8 @@
       hideNativeHeaderAndBottomBar: true,
       flowMode: false,
       maxHide: false,
+      fullHideMode: false,
+      hideMacTitleBar: false,
       sidebarCollapsed: false,
       sidebarPosition: "left",
       showCongratsProfileBar: true,
@@ -115,6 +118,60 @@
       showNextLearningCardNoticeOnOverview: true,
       congratsMessage: "Congratulations! You have finished this deck for now.",
       language: "English (Default)",
+      onigiriThemeMode: "system",
+      activeThemeName: "",
+      colors: { light: {}, dark: {} },
+      userThemes: [],
+      profileStyle: "ring",
+      profileDynamicMode: true,
+      profilePictureMode: "image",
+      profilePictureContentType: "image",
+      profilePictureLetter: "U",
+      profilePictureIcon: "person.svg",
+      profilePictureFileName: "",
+      profilePictureDataLight: "",
+      profilePictureDataDark: "",
+      profilePictureColorLight: "#cbd5e1",
+      profilePictureColorDark: "#475569",
+      profileRingColorLight: "#0077c8",
+      profileRingColorDark: "#38bdf8",
+      profileNameFont: "sync",
+      profileNameSize: 15,
+      profileNameColorLight: "",
+      profileNameColorDark: "",
+      profileLevelFont: "sync",
+      profileLevelSize: 11,
+      profileLevelColorLight: "",
+      profileLevelColorDark: "",
+      profileLevelBarMode: "accent",
+      profileLevelBarCustomColor: "#0077c8",
+      profileBgMode: "color",
+      profileBgColorLight: "",
+      profileBgColorDark: "",
+      profileBgImage: "",
+      profileBgBlur: 0,
+      profileBgOpacity: 100,
+      profilePageBgMode: "color",
+      profilePageBgLight1: "",
+      profilePageBgLight2: "",
+      profilePageBgDark1: "",
+      profilePageBgDark2: "",
+      profileSidebarCoverImage: "",
+      onigiriProfilePanel: {
+        show_active_cards: true,
+        show_today_stats: true,
+        show_weekly_chart: true,
+        show_nook_level: true,
+        show_hexagon_land: true,
+        show_onigimon_hp: true
+      },
+      gallery: {
+        profile: [],
+        profile_bg: [],
+        main_bg: [],
+        sidebar_bg: [],
+        reviewer_bg: []
+      },
       profile_level_game: "nook",
       g_nook_profile_bar: true,
       g_nook_profile_page: true,
@@ -135,6 +192,27 @@
         show_today: true,
         show_streak: true,
         show_heatmap: true,
+        heatmap_particles: true,
+        heatmap_color: "",
+        weekly_reviews_color: "",
+        progress_color: "",
+        background_light: "",
+        background_dark: "",
+        sidebar_background_light: "",
+        sidebar_background_dark: "",
+        background_image: "",
+        active_cards_colors: {
+          new: "#55a8ee",
+          learning: "#ffd33d",
+          relearning: "#eb3f70",
+          young: "#6fc66f",
+          mature: "#78b8b4"
+        },
+        surface_effects: {
+          sidebar: { opacity: 100, blur: 0 },
+          deck: { opacity: 100, blur: 0 },
+          widgets: { opacity: 100, blur: 0 }
+        },
         advanced_stats: false,
         deck_tree_startup: "remember",
         deck_drag_move: true,
@@ -145,16 +223,18 @@
         reviewer_card_styling: false,
         show_progress: true,
         reviewer_card_width: "medium",
-        reviewer_font_size: "medium"
+        reviewer_font_size: "medium",
+        reviewer_progress_bar_colors: { enabled: false, fg: "#2386d8", bg: "" },
+        reviewer_bottom_bar_colors: { enabled: false, bg: "", fg: "" }
       },
       reviewer_dock: {
-        enabled: true,
-        mode: "dock",
-        show_flags: true,
-        show_more: true,
-        show_tutor: true,
-        show_edit: true,
-        show_pomodoro: true
+        enabled: false,
+        mode: "off",
+        show_flags: false,
+        show_more: false,
+        show_tutor: false,
+        show_edit: false,
+        show_pomodoro: false
       },
       restaurant_level: {
         enabled: false,
@@ -337,6 +417,9 @@
       }
     }
     try { G.dispatchEvent(new CustomEvent("osr-onigiri-save")); } catch (e) {}
+    if (G.OSR && typeof G.OSR.refreshChrome === "function") {
+      try { G.OSR.refreshChrome(true); } catch (e) {}
+    }
   }
 
   function todayIso() {
@@ -435,6 +518,33 @@
     return { level: level, xpIntoLevel: 0, xpToNextLevel: 50, fraction: 0 };
   }
 
+  var DAILY_SPECIAL_POOL = [
+    { id: "shio_musubi", name: "Shio Musubi", jp: "塩むすび", rarity: "common", tipBonus: 1, desc: "Classic sea-salt rice ball pressed warm by hand." },
+    { id: "shake_onigiri", name: "Salmon Onigiri", jp: "鮭おにぎり", rarity: "common", tipBonus: 1, desc: "Flaked grilled Hokkaido salmon tucked in crisp nori." },
+    { id: "ume_onigiri", name: "Ume Plum Onigiri", jp: "梅おにぎり", rarity: "common", tipBonus: 1, desc: "Tart pickled plum to wake up your study session." },
+    { id: "tuna_mayo", name: "Tuna Mayo Onigiri", jp: "ツナマヨ", rarity: "common", tipBonus: 1, desc: "Comforting convenience-store favorite." },
+    { id: "mentai_butter", name: "Seared Mentaiko Butter", jp: "炙り明太バター", rarity: "rare", tipBonus: 3, desc: "Rich spiced cod roe seared with cultured butter." },
+    { id: "yaki_onigiri", name: "Soy Yaki-Onigiri", jp: "焼きおにぎり", rarity: "rare", tipBonus: 3, desc: "Binchotan-toasted rice triangle glazed in dashi soy." },
+    { id: "ikura_musubi", name: "Glittering Ikura Crown", jp: "いくら御結び", rarity: "epic", tipBonus: 5, desc: "Jewel-bright salmon roe over seasoned koshihikari rice." },
+    { id: "matcha_ochazuke", name: "Matcha Gold-Leaf Ochazuke", jp: "金箔抹茶茶漬け", rarity: "legendary", tipBonus: 8, desc: "Imperial emerald Uji tea poured over toasted rice & sea bream." }
+  ];
+
+  function rollDailySpecialDish(rl) {
+    var ds = ensureDailySpecial(rl);
+    if (ds.claimed && ds.dish) return ds.dish;
+    rl.specials_book = Array.isArray(rl.specials_book) ? rl.specials_book : [];
+    var r = Math.random();
+    var rarity = r < 0.06 ? "legendary" : r < 0.22 ? "epic" : r < 0.55 ? "rare" : "common";
+    var pool = DAILY_SPECIAL_POOL.filter(function (d) { return d.rarity === rarity; });
+    var pick = pool[Math.floor(Math.random() * pool.length)] || DAILY_SPECIAL_POOL[0];
+    ds.claimed = true;
+    ds.dish = Object.assign({ earnedOn: todayIso() }, pick);
+    var existing = rl.specials_book.find(function (x) { return x.id === pick.id; });
+    if (existing) existing.count = (existing.count || 1) + 1;
+    else rl.specials_book.push(Object.assign({ count: 1, earnedOn: todayIso() }, pick));
+    return ds.dish;
+  }
+
   function ensureDailySpecial(rl) {
     var today = todayIso();
     var ds = rl.daily_special || (rl.daily_special = {});
@@ -525,10 +635,11 @@
           ds.completed = true;
           var bonusCoins = 15 * mult;
           rl.taiyaki_coins = (rl.taiyaki_coins || 0) + bonusCoins;
+          var awardedDish = rollDailySpecialDish(rl);
           notifs.push({
             id: "daily_special_complete",
             name: tr("daily_special_complete_msg", "Daily Special complete!"),
-            description: ds.target + "/" + ds.target + " cards · +" + bonusCoins + " Taiyaki Coins",
+            description: (awardedDish ? (awardedDish.jp + " " + awardedDish.name + " (" + awardedDish.rarity + ") · ") : "") + "+" + bonusCoins + " Taiyaki Coins",
             iconImage: assetUrl("oni/assets/games/Tayaki_coin.webp")
           });
         } else if (!ds.notified75 && pct >= 0.75) {
@@ -545,6 +656,19 @@
       touchAndSave();
       return notifs;
     },
+    getSpecialsBook: function () {
+      var rl = ensureStore().restaurant_level;
+      return Array.isArray(rl.specials_book) ? rl.specials_book.slice() : [];
+    },
+    claimDailySpecial: function () {
+      var rl = ensureStore().restaurant_level;
+      var ds = ensureDailySpecial(rl);
+      if (!ds.completed) return { ok: false, error: "Complete today's review goal (" + (ds.progress || 0) + "/" + (ds.target || 50) + ") to cook today's Daily Special!" };
+      if (ds.claimed) return { ok: false, error: "Today's Daily Special was already added to your Specials Book." };
+      var dish = rollDailySpecialDish(rl);
+      touchAndSave(true);
+      return { ok: true, dish: dish, book: rl.specials_book.slice() };
+    },
     onReview: function (grade) {
       var xp = NOOK_XP_MAP[grade] || 5;
       nookXpHistory.push(xp);
@@ -558,7 +682,7 @@
     },
     setName: function (name) {
       var p = this.getProgress();
-      if (p.level < 5) return { ok: false, error: "Reach Level 5 to rename your Nook." };
+      if (p.level < 5) return { ok: false, needLevel: 5, error: "Reach Level 5 to rename your Nook." };
       var clean = String(name || "").trim().slice(0, 40) || "Nook Level";
       ensureStore().restaurant_level.name = clean;
       touchAndSave(true);
@@ -677,12 +801,32 @@
     return 1 + Math.min(4, Math.floor(count / 12)) + Math.min(3, Math.floor(habitats / 4)) + (st.keys_of_the_island ? 0.5 : 0);
   }
 
+  var HEX_SPOTS = ["top_left", "top_right", "middle_left", "center", "middle_right", "bottom_left", "bottom_right", "top", "bottom"];
+  var hexUndoStack = [];
+
+  function pushHexUndo(st) {
+    hexUndoStack.push({ tiles: clone(st.tiles || {}), hex_coins: st.hex_coins || 0, owned_items: clone(st.owned_items || []) });
+    if (hexUndoStack.length > 25) hexUndoStack.shift();
+  }
+
   var hexagon = {
     KEYS_COST: KEYS_COST,
+    SPOT_KEYS: HEX_SPOTS,
     levelFromLands: hexLevelFromLands,
     landsForLevel: hexLandsForLevel,
     levelTitle: hexLevelTitle,
     coinRate: function () { return hexCoinRate(ensureStore().hexagon_land); },
+    canUndo: function () { return hexUndoStack.length > 0; },
+    undo: function () {
+      if (!hexUndoStack.length) return { ok: false, error: "Nothing to undo." };
+      var st = ensureStore().hexagon_land;
+      var prev = hexUndoStack.pop();
+      st.tiles = prev.tiles;
+      st.hex_coins = prev.hex_coins;
+      st.owned_items = prev.owned_items;
+      touchAndSave(true);
+      return { ok: true, state: this.getState() };
+    },
     getState: function () {
       var st = ensureStore().hexagon_land;
       var lands = Object.keys(st.tiles || {}).length;
@@ -693,7 +837,8 @@
         level_title: hexLevelTitle(lvl),
         next_level_lands: hexLandsForLevel(lvl + 1),
         coin_rate: hexCoinRate(st),
-        keys_cost: KEYS_COST
+        keys_cost: KEYS_COST,
+        can_undo: hexUndoStack.length > 0
       });
     },
     onReview: function (grade) {
@@ -720,6 +865,7 @@
       var n = Object.keys(st.tiles).length;
       var price = Number(costCoins != null ? costCoins : Math.min(180, 15 + Math.floor(n * 3)));
       if ((st.hex_coins || 0) < price) return { ok: false, error: "Not enough Hex Coins (" + price + " needed)." };
+      pushHexUndo(st);
       st.hex_coins -= price;
       st.tiles[key] = { terrain: terrainKey || "grass", spots: {} };
       st.last_message = "Expanded island at (" + key + ").";
@@ -732,32 +878,43 @@
       if (!t) return { ok: false, error: "Select an existing tile first." };
       var token = "terrain:" + terrainKey;
       var isOwned = (st.owned_items || []).indexOf(token) >= 0;
-      var price = isOwned ? 0 : Number(costCoins || 15);
+      var price = isOwned ? 0 : Number(costCoins != null ? costCoins : 15);
       if ((st.hex_coins || 0) < price) return { ok: false, error: "Not enough Hex Coins." };
+      pushHexUndo(st);
       st.hex_coins -= price;
       if (!isOwned) st.owned_items.push(token);
       t.terrain = terrainKey;
       touchAndSave(true);
       return { ok: true, state: this.getState() };
     },
-    placeSpot: function (coordKey, spotKey, category, itemKey, costCoins) {
+    placeSpot: function (coordKey, spotKey, category, itemKey, costCoins, partsMeta) {
       var st = ensureStore().hexagon_land;
       var t = st.tiles[coordKey];
       if (!t) return { ok: false, error: "Select an existing tile first." };
-      var token = category + ":" + itemKey;
-      var isOwned = (st.owned_items || []).indexOf(token) >= 0;
-      var price = isOwned ? 0 : Number(costCoins || 20);
-      if ((st.hex_coins || 0) < price) return { ok: false, error: "Not enough Hex Coins (" + price + " needed)." };
-      st.hex_coins -= price;
-      if (!isOwned) st.owned_items.push(token);
+      var sk = HEX_SPOTS.indexOf(spotKey) >= 0 ? spotKey : "center";
       t.spots = t.spots || {};
       if (!itemKey || category === "erase") {
-        delete t.spots[spotKey || "center"];
-      } else {
-        t.spots[spotKey || "center"] = { category: category, item: itemKey };
+        if (!t.spots[sk]) return { ok: false, error: "Spot is already empty." };
+        pushHexUndo(st);
+        delete t.spots[sk];
+        touchAndSave(true);
+        return { ok: true, state: this.getState() };
       }
+      var token = category + ":" + itemKey;
+      var isOwned = (st.owned_items || []).indexOf(token) >= 0;
+      var price = isOwned ? 0 : Number(costCoins != null ? costCoins : 20);
+      if ((st.hex_coins || 0) < price) return { ok: false, error: "Not enough Hex Coins (" + price + " needed)." };
+      pushHexUndo(st);
+      st.hex_coins -= price;
+      if (!isOwned) st.owned_items.push(token);
+      t.spots[sk] = Object.assign({ category: category, item: itemKey }, partsMeta || {});
       touchAndSave(true);
       return { ok: true, state: this.getState() };
+    },
+    placeItem: function (q, r, slot, itemId, category, costCoins, partsMeta) {
+      var coordKey = String(q).indexOf(",") >= 0 ? String(q) : (q + "," + r);
+      if (category === "terrain") return this.paintTerrain(coordKey, itemId, costCoins);
+      return this.placeSpot(coordKey, slot || "center", category || "decor", itemId, costCoins, partsMeta);
     },
     buyKeys: function () {
       var st = ensureStore().hexagon_land;
@@ -823,10 +980,22 @@
       };
     } else {
       var rec = st.companions[id];
-      rec.name = baseMon.name || rec.name;
-      rec.level = Number(baseMon.level || rec.level);
-      if (baseMon.sprite_url) rec.sprite_url = baseMon.sprite_url;
-      if (baseMon.types && baseMon.types.length) rec.types = baseMon.types;
+      if (rec) {
+        rec.name = baseMon.name || rec.name;
+        rec.pokedex_id = Number(baseMon.pokedex_id || rec.pokedex_id);
+        rec.level = Number(baseMon.level || rec.level);
+        rec.xp = Number(baseMon.xp != null ? baseMon.xp : rec.xp || 0);
+        rec.hp = Number(baseMon.hp != null ? baseMon.hp : rec.hp || 45);
+        rec.max_hp = Number(baseMon.max_hp || rec.max_hp || 45);
+        rec.attack = Number(baseMon.attack || rec.attack || 50);
+        rec.defense = Number(baseMon.defense || rec.defense || 45);
+        rec.speed = Number(baseMon.speed || rec.speed || 50);
+        rec.status = String(baseMon.status || "");
+        rec.shiny = !!baseMon.shiny;
+        if (baseMon.sprite_url) rec.sprite_url = baseMon.sprite_url;
+        if (baseMon.animated_sprite_url) rec.animated_sprite_url = baseMon.animated_sprite_url;
+        if (baseMon.types && baseMon.types.length) rec.types = baseMon.types;
+      }
     }
     return st.companions[id];
   }
@@ -877,7 +1046,9 @@
       var s = ensureStore();
       var st = s.onigimon;
       var bStatus = this.bridgeStatus();
+      var bridge = G.OSRAddons && G.OSRAddons.ankimon;
       var comp = bStatus === "ready" ? this.activeCompanion() : null;
+      var ankStatus = (bridge && bridge.getStatus) ? bridge.getStatus() : {};
       var diff = ONIGIMON_DIFF[st.difficulty] || ONIGIMON_DIFF.pikachu;
       return {
         enabled: !!st.enabled,
@@ -888,6 +1059,13 @@
         show_reviewer_hud: st.show_reviewer_hud !== false,
         scenario: st.scenario || "oni/assets/games/onigimon/scenarios/nature/default.jpg",
         companion: comp,
+        wild: ankStatus.wild || null,
+        party: ankStatus.party || [],
+        pokecoins: ankStatus.pokecoins || 0,
+        bag: ankStatus.bag || {},
+        battleLog: ankStatus.battleLog || [],
+        pokedex: ankStatus.pokedex || { seen: [], caught: [] },
+        encounterProgress: ankStatus.encounterProgress || 0,
         inventory: clone(st.inventory || {}),
         star_pieces: st.star_pieces || 0,
         comet_shards: st.comet_shards || 0,
@@ -898,6 +1076,7 @@
         reward_interval: Math.max(4, Math.round(8 * diff.reward_multiplier)),
         last_message: st.last_message || "",
         daily_gift_claimed: st.last_daily_gift_day === todayIso(),
+        hudPos: st.hudPos || null,
         market: this.getMarket()
       };
     },
@@ -1020,8 +1199,12 @@
       if (Number(grade) === 1) {
         comp.happiness = clamp100(comp.happiness - diff.wrong_answer_penalty);
         st.reviews_since_reward = Math.max(0, (st.reviews_since_reward || 0) - diff.reward_setback);
+        var wildTurn = null;
+        if (G.OSRAddons && G.OSRAddons.ankimon && G.OSRAddons.ankimon.getStatus && G.OSRAddons.ankimon.getStatus().wild) {
+          wildTurn = G.OSRAddons.ankimon.onReview(1);
+        }
         touchAndSave();
-        return { wrong: true };
+        return { wrong: true, encounter: wildTurn };
       }
       if (st.last_study_day !== today) {
         st.today_review_count = 0;
@@ -1480,11 +1663,346 @@
   };
 
   // ============================================================
+  // 8b. ONIGIRI KITCHEN REVIEW TRACKER (427107295)
+  // ============================================================
+  var kitchen = {
+    defaultState: function () {
+      var today = todayIso();
+      return {
+        version: 2,
+        mon: 35,
+        owned: [],
+        owned_on: {},
+        hidden: [],
+        guests: [],
+        serving: [],
+        pending: {},
+        takeout: { count: 0, mon: 0 },
+        served_total: 0,
+        served_by_deck: {},
+        onigiri_made: 0,
+        fish_fed: 0,
+        first_seen: today,
+        tutorial_done: false,
+        puffle_colors: [],
+        puffle_color: "",
+        bird_colors: [],
+        bird_color: "",
+        pet_names: {},
+        today: { date: today, reviews: 0, focus_done: 0, leech_guests: 0, by_deck: {} },
+        pet: {
+          species: null,
+          name: "Tama",
+          tummy: 65,
+          love: 65,
+          energy: 65,
+          updated: Math.floor(Date.now() / 1000),
+          last_seen: Math.floor(Date.now() / 1000),
+          study_days: 0,
+          last_study_day: "",
+          total_reviews: 0,
+          night_reviews: 0,
+          leeches: 0,
+          fish: 3,
+          gifts: {},
+          last_gift: 0,
+          last_brush: 0,
+          times_petted: 0,
+          pet_points: 0,
+          collar: "red",
+          hat: "",
+          bed: ""
+        },
+        pets_extra: {},
+        conf: {
+          reviews_per_guest: 10,
+          focus_minutes: 25,
+          short_break_minutes: 5,
+          long_break_minutes: 15,
+          sessions_before_long: 4,
+          endless_focus: false,
+          sound: true,
+          celebrate: true,
+          theme_mode: "anki"
+        },
+        log: {
+          since: today,
+          focus: [],
+          breaks: [],
+          idle: 0,
+          resets: 0,
+          mon_earned: 0,
+          mon_spent: 0,
+          mon_by: {},
+          guests_by_kind: {},
+          days: {}
+        }
+      };
+    },
+    getData: function () {
+      var s = ensureStore();
+      s.addons = s.addons || { installed: {} };
+      s.addons.installed = s.addons.installed || {};
+      var rec = s.addons.installed["427107295"];
+      var d = this.defaultState();
+      if (!rec) return d;
+      if (!rec.kitchenData || typeof rec.kitchenData !== "object") {
+        // Preserve any legacy starter-pack fields if present
+        rec.kitchenData = d;
+        if (rec.kitchenState && typeof rec.kitchenState === "object") {
+          Object.assign(rec.kitchenData, rec.kitchenState);
+        }
+      }
+      var kd = rec.kitchenData;
+      kd.today = kd.today || d.today;
+      kd.pet = kd.pet || d.pet;
+      kd.conf = Object.assign({}, d.conf, kd.conf || {});
+      kd.log = Object.assign({}, d.log, kd.log || {});
+      kd.owned = Array.isArray(kd.owned) ? kd.owned : [];
+      kd.hidden = Array.isArray(kd.hidden) ? kd.hidden : [];
+      kd.guests = Array.isArray(kd.guests) ? kd.guests : [];
+      kd.serving = Array.isArray(kd.serving) ? kd.serving : [];
+      kd.pending = kd.pending || {};
+      var today = todayIso();
+      if (kd.today.date !== today) {
+        kd.guests = [];
+        kd.serving = [];
+        kd.pending = {};
+        kd.today = { date: today, reviews: 0, focus_done: 0, leech_guests: 0, by_deck: {} };
+      }
+      return kd;
+    },
+    onReview: function (card, grade) {
+      if (!G.OSRAddons || !G.OSRAddons.isInstalled("427107295")) return null;
+      var kd = this.getData();
+      var today = todayIso();
+      var col = G.OSR && G.OSR.col;
+      var did = (card && (card.odid || card.did)) || 1;
+      var deckName = (col && col.deck && col.deck[did] && col.deck[did].name) || "Deck";
+      var key = String(did);
+      kd.today.reviews = (kd.today.reviews || 0) + 1;
+      kd.today.by_deck = kd.today.by_deck || {};
+      kd.today.by_deck[key] = (kd.today.by_deck[key] || 0) + 1;
+      kd.pending[key] = (kd.pending[key] || 0) + 1;
+
+      var perGuest = Math.max(1, Math.round(Number((kd.conf && kd.conf.reviews_per_guest) || 10)));
+      var newGuest = false;
+      if (kd.pending[key] >= perGuest) {
+        kd.pending[key] -= perGuest;
+        kd.guests.push({ deck: deckName, kind: "regular", reviews: perGuest, ts: Math.floor(Date.now() / 1000) });
+        newGuest = true;
+      }
+      // Check leech recovery (lapses >= 4 & answered >= 2, max 3/day)
+      if (Number(grade) >= 2 && card && (card.lapses || 0) >= 4 && (kd.today.leech_guests || 0) < 3) {
+        kd.today.leech_guests = (kd.today.leech_guests || 0) + 1;
+        kd.guests.push({ deck: deckName, kind: "leech", reviews: 1, ts: Math.floor(Date.now() / 1000) });
+        if (kd.pet) kd.pet.leeches = (kd.pet.leeches || 0) + 1;
+        newGuest = true;
+      }
+      if (kd.pet) {
+        kd.pet.tummy = Math.min(100, (kd.pet.tummy || 60) + 0.6);
+        kd.pet.total_reviews = (kd.pet.total_reviews || 0) + 1;
+        var hr = new Date().getHours();
+        if (hr >= 22 || hr < 4) kd.pet.night_reviews = (kd.pet.night_reviews || 0) + 1;
+        if (kd.pet.last_study_day !== today) {
+          kd.pet.last_study_day = today;
+          kd.pet.study_days = (kd.pet.study_days || 0) + 1;
+        }
+      }
+      touchAndSave(false);
+      if (newGuest) {
+        try { G.dispatchEvent(new CustomEvent("osr-kitchen-guests", { detail: { count: kd.guests.length } })); } catch (e) {}
+      }
+      return { newGuest: newGuest, guestsWaiting: kd.guests.length };
+    }
+  };
+
+  // ============================================================
+  // 8c. OFFICIAL & CUSTOM .ONIGIRI THEMES + IMAGE GALLERY
+  // ============================================================
+  var officialThemesPromise = null;
+  var themes = {
+    listOfficial: function () {
+      if (!officialThemesPromise) {
+        officialThemesPromise = loadJson("oni/assets/themes.json").catch(function () { return []; });
+      }
+      return officialThemesPromise;
+    },
+    listUser: function () {
+      var s = ensureStore();
+      s.userThemes = Array.isArray(s.userThemes) ? s.userThemes : [];
+      return s.userThemes;
+    },
+    applyTheme: function (themeObj, name) {
+      if (!themeObj || (!themeObj.light && !themeObj.dark)) return { ok: false, error: "Invalid theme palette." };
+      var s = ensureStore();
+      s.colors = {
+        light: clone(themeObj.light || {}),
+        dark: clone(themeObj.dark || {})
+      };
+      s.activeThemeName = String(name || themeObj.name || "Custom Theme");
+      var custom = themeObj.customization && themeObj.customization.addon_config;
+      if (custom && typeof custom === "object") {
+        if (custom.things_theme && typeof custom.things_theme === "object") mergeDeep(s.things_theme, custom.things_theme);
+        ["profileStyle", "profileDynamicMode", "profilePictureMode", "profileRingColorLight", "profileRingColorDark"].forEach(function (k) {
+          if (custom[k] != null) s[k] = custom[k];
+        });
+      }
+      if (s.colors.light && s.colors.light["--heatmap-color"]) s.things_theme.heatmap_color = s.colors.light["--heatmap-color"];
+      touchAndSave(true);
+      try { G.dispatchEvent(new CustomEvent("osr-theme-applied", { detail: { name: s.activeThemeName } })); } catch (e) {}
+      return { ok: true, name: s.activeThemeName };
+    },
+    resetTheme: function () {
+      var s = ensureStore();
+      s.colors = { light: {}, dark: {} };
+      s.activeThemeName = "";
+      if (s.things_theme) {
+        s.things_theme.heatmap_color = "";
+        s.things_theme.weekly_reviews_color = "";
+        s.things_theme.progress_color = "";
+        s.things_theme.background_light = "";
+        s.things_theme.background_dark = "";
+        s.things_theme.sidebar_background_light = "";
+        s.things_theme.sidebar_background_dark = "";
+      }
+      touchAndSave(true);
+      return { ok: true };
+    },
+    exportThemePayload: function (name) {
+      var s = ensureStore();
+      var colLook = (G.OSR && G.OSR.col && G.OSR.col.d && G.OSR.col.d.settings && G.OSR.col.d.settings.look) || {};
+      var l = Object.assign({
+        "--bg": "#eeeeee", "--canvas-inset": "#ffffff", "--fg": "#212121", "--fg-subtle": "#6b6b6b", "--border": "#e0e0e0", "--accent-color": "#0077c8"
+      }, (s.colors && s.colors.light) || {}, colLook.light || {});
+      var d = Object.assign({
+        "--bg": "#171717", "--canvas-inset": "#2c2c2c", "--fg": "#e0e0e0", "--fg-subtle": "#9e9e9e", "--border": "#424242", "--accent-color": "#0077c8"
+      }, (s.colors && s.colors.dark) || {}, colLook.dark || {});
+      return {
+        name: String(name || s.activeThemeName || "My Onigiri Theme"),
+        exportedAt: new Date().toISOString(),
+        light: l,
+        dark: d,
+        customization: {
+          addon_config: {
+            things_theme: clone(s.things_theme || {}),
+            profileStyle: s.profileStyle || "ring",
+            profileDynamicMode: !!s.profileDynamicMode,
+            profilePictureMode: s.profilePictureMode || "image",
+            profileRingColorLight: s.profileRingColorLight || "#0077c8",
+            profileRingColorDark: s.profileRingColorDark || "#38bdf8"
+          }
+        }
+      };
+    },
+    exportOnigiriFile: function (name) {
+      var pay = this.exportThemePayload(name);
+      var jsonStr = JSON.stringify(pay, null, 2);
+      var slug = pay.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "onigiri_theme";
+      var blob = null;
+      if (G.fflate && typeof G.fflate.zipSync === "function" && typeof G.fflate.strToU8 === "function") {
+        var zipU8 = G.fflate.zipSync({ "theme.json": G.fflate.strToU8(jsonStr) });
+        blob = new Blob([zipU8], { type: "application/zip" });
+      } else {
+        blob = new Blob([jsonStr], { type: "application/json" });
+      }
+      try {
+        var url = URL.createObjectURL(blob);
+        var a = G.document.createElement("a");
+        a.href = url;
+        a.download = slug + ".onigiri";
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      } catch (e) {}
+      return pay;
+    },
+    importOnigiriBytes: function (u8, fileName) {
+      var data = null;
+      var arr = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8 || []);
+      // Support real ZIP `.onigiri` archives AND UTF-8 JSON `.onigiri`/`.json`
+      if (arr.length >= 2 && arr[0] === 0x50 && arr[1] === 0x4b) {
+        var unzipFn = (G.OSRColpkg && G.OSRColpkg.unzip) || (G.OSRApkg && G.OSRApkg.unzip) || (G.fflate && G.fflate.unzipSync);
+        if (!unzipFn) return { ok: false, error: "ZIP extractor unavailable in this context." };
+        var entries = unzipFn(arr);
+        var tjKey = Object.keys(entries).find(function (k) { return /(^|\/)theme\.json$/i.test(k); }) || Object.keys(entries).find(function (k) { return /\.json$/i.test(k); });
+        if (!tjKey) return { ok: false, error: "Archive is missing theme.json." };
+        data = JSON.parse(new TextDecoder().decode(entries[tjKey]));
+      } else {
+        data = JSON.parse(new TextDecoder().decode(arr));
+      }
+      if (!data || (!data.light && !data.dark)) {
+        return { ok: false, error: "Invalid .onigiri theme (missing light/dark palettes)." };
+      }
+      var nm = String(data.name || (fileName || "Custom Theme").replace(/\.(onigiri|json)$/i, "").replace(/_/g, " ").trim() || "Custom Theme");
+      data.name = nm;
+      var s = ensureStore();
+      s.userThemes = Array.isArray(s.userThemes) ? s.userThemes.filter(function (x) { return x && x.name !== nm; }) : [];
+      s.userThemes.unshift(data);
+      this.applyTheme(data, nm);
+      return { ok: true, theme: data };
+    },
+    deleteUserTheme: function (name) {
+      var s = ensureStore();
+      s.userThemes = (s.userThemes || []).filter(function (x) { return x && x.name !== name; });
+      if (s.activeThemeName === name) this.resetTheme();
+      else touchAndSave(true);
+      return true;
+    }
+  };
+
+  var gallery = {
+    FOLDERS: [
+      ["profile", "Profile Pictures"],
+      ["profile_bg", "Profile Backgrounds"],
+      ["main_bg", "Main Wallpapers"],
+      ["sidebar_bg", "Sidebar Backgrounds"],
+      ["reviewer_bg", "Reviewer Backgrounds"]
+    ],
+    list: function (folder) {
+      var s = ensureStore();
+      s.gallery = s.gallery || {};
+      return Array.isArray(s.gallery[folder]) ? s.gallery[folder] : [];
+    },
+    add: function (folder, name, dataUrl) {
+      var s = ensureStore();
+      s.gallery = s.gallery || {};
+      var arr = s.gallery[folder] = Array.isArray(s.gallery[folder]) ? s.gallery[folder] : [];
+      var item = { id: "img_" + Date.now() + "_" + Math.floor(Math.random() * 1000), name: String(name || "Image").slice(0, 48), dataUrl: String(dataUrl || ""), addedAt: Date.now() };
+      arr.unshift(item);
+      if (arr.length > 16) arr.length = 16;
+      touchAndSave(true);
+      return item;
+    },
+    remove: function (folder, id) {
+      var s = ensureStore();
+      if (!s.gallery || !Array.isArray(s.gallery[folder])) return false;
+      s.gallery[folder] = s.gallery[folder].filter(function (x) { return x.id !== id; });
+      touchAndSave(true);
+      return true;
+    }
+  };
+
+  // ============================================================
   // 9. IMMERSION MODES & REVIEW ORCHESTRATION
   // ============================================================
+  function applyTranslations(doc) {
+    var d = doc || activeDoc();
+    if (!d) return;
+    ensureTranslations().then(function () {
+      try {
+        d.querySelectorAll("[data-oni-tr]").forEach(function (el) {
+          var key = el.getAttribute("data-oni-tr");
+          var fb = el.getAttribute("data-oni-tr-fallback") || el.textContent;
+          if (key) el.textContent = tr(key, fb);
+        });
+      } catch (e) {}
+    });
+  }
+
   function applyChrome(win) {
     var w = win || G;
     var s = ensureStore();
+    var tt = s.things_theme || {};
     try {
       var doc = w.document;
       if (!doc || !doc.documentElement) return;
@@ -1492,10 +2010,35 @@
       var mode = s.maxHide ? "zen" : s.flowMode ? "flow" : s.hideNativeHeaderAndBottomBar ? "focus" : "off";
       root.setAttribute("data-oni-mode", mode);
       root.setAttribute("data-oni-sidebar-pos", s.sidebarPosition === "right" ? "right" : "left");
+      root.setAttribute("data-oni-hide-counts", s.hideDeckCounts ? "1" : "0");
+      root.setAttribute("data-oni-hide-welcome", s.hideWelcomeMessage ? "1" : "0");
+      root.setAttribute("data-oni-hide-progress", tt.show_progress === false ? "1" : "0");
+      root.setAttribute("data-oni-hide-today", tt.show_today === false ? "1" : "0");
+      root.setAttribute("data-oni-hide-streak", tt.show_streak === false ? "1" : "0");
+      root.setAttribute("data-oni-seamless", s.hideMacTitleBar ? "1" : "0");
+      root.setAttribute("data-oni-full", s.fullHideMode ? "1" : "0");
+      var se = tt.surface_effects || {};
+      var sbOp = se.sidebar && se.sidebar.opacity != null ? Number(se.sidebar.opacity) : 100;
+      var sbBl = se.sidebar && se.sidebar.blur != null ? Number(se.sidebar.blur) : 0;
+      var dkBl = se.deck && se.deck.blur != null ? Number(se.deck.blur) : 0;
+      if (sbOp < 100 || sbBl > 0 || dkBl > 0) {
+        root.setAttribute("data-oni-kome-surface", "1");
+        root.style.setProperty("--oni-side-op", String(Math.max(0.2, sbOp / 100)));
+        root.style.setProperty("--oni-side-blur", sbBl + "px");
+        root.style.setProperty("--oni-deck-blur", dkBl + "px");
+      } else {
+        root.removeAttribute("data-oni-kome-surface");
+      }
+      if (G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.socrates) {
+        try { G.webkit.messageHandlers.socrates.postMessage({ op: "seamless", enabled: !!s.hideMacTitleBar }); } catch (e) {}
+      }
       if (doc.body) {
         var isRight = s.sidebarPosition === "right";
         var side = doc.querySelector(".ba-side");
-        if (side) side.classList.toggle("is-right", isRight);
+        if (side) {
+          side.classList.toggle("is-right", isRight);
+          if (s.sidebarCollapsed) side.classList.add("is-collapsed");
+        }
       }
       w.onigiriNotificationMode = s.onigiri_reviewer_notification_mode || "classic";
       w.onigiriNotificationDuration = Number(s.onigiri_notification_duration_ms || 5200);
@@ -1503,6 +2046,14 @@
       w.onigiriNotificationPositionCssText = (w.OnigiriNotifications && w.OnigiriNotifications.positionCssFor)
         ? w.OnigiriNotifications.positionCssFor(s.onigiri_reviewer_notification_position || "top-center")
         : "";
+      applyTranslations(doc);
+      // Birthday toast check once per calendar year
+      var yr = String(new Date().getFullYear());
+      if (comms.isBirthdayToday() && s._bdayNotifiedYear !== yr) {
+        s._bdayNotifiedYear = yr;
+        touchAndSave();
+        setTimeout(function () { openModalModule("oni/modules/birthday.js", "openBirthday"); }, 600);
+      }
     } catch (e) {}
   }
 
@@ -1512,6 +2063,7 @@
     if (s.hexagon_land && s.hexagon_land.enabled) hexagon.onReview(grade);
     if (s.onigimon && s.onigimon.enabled) onigimon.onReview(grade);
     if (s.mochi_messages && s.mochi_messages.enabled) mochi.onReview();
+    if (G.OSRAddons && G.OSRAddons.isInstalled && G.OSRAddons.isInstalled("427107295")) kitchen.onReview(card, grade);
     if (G.OSRAddons && typeof G.OSRAddons.onReview === "function") G.OSRAddons.onReview(card, grade, ms);
     try { G.dispatchEvent(new CustomEvent("osr-onigiri-review", { detail: { grade: grade } })); } catch (e) {}
   }
@@ -1658,6 +2210,7 @@
     loadModule: loadModule,
     ensureCss: ensureCss,
     ensureTranslations: ensureTranslations,
+    applyTranslations: applyTranslations,
     tr: tr,
     getConfig: ensureStore,
     save: touchAndSave,
@@ -1668,12 +2221,15 @@
     nook: nook,
     hexagon: hexagon,
     onigimon: onigimon,
+    kitchen: kitchen,
     focusDango: focusDango,
     mochi: mochi,
     comms: comms,
     pomodoro: pomodoro,
     hashi: hashi,
     prep: prep,
+    themes: themes,
+    gallery: gallery,
     openSettingsUI: openSettingsUI,
     openSettingsPage: openSettingsPage,
     showModal: showModal,
@@ -1684,8 +2240,19 @@
     openOnigimon: function () { return openModalModule("oni/modules/onigimon.js", "openOnigimon"); },
     openHashiNotes: function (a) { return openModalModule("oni/modules/hashi.js", "openNotes", a); },
     openHashiGallery: function () { return openModalModule("oni/modules/hashi.js", "openGallery"); },
+    toggleHashiDrawer: function () { return openModalModule("oni/modules/hashi.js", "toggleDrawer"); },
     openPrepStation: function () { return openModalModule("oni/modules/prep_station.js", "openPrep"); },
-    openKitchen: function () { return openModalModule("oni/modules/onigiri_kitchen.js", "openKitchen"); }
+    openKitchen: function () { return openModalModule("oni/modules/onigiri_kitchen.js", "openKitchen"); },
+    openFocusDangoGuard: function (onAllowExit) {
+      return loadModule("oni/modules/focus_dango_modal.js").then(function () {
+        if (G.OSROnigiriUI && typeof G.OSROnigiriUI.openFocusDangoGuard === "function") {
+          return G.OSROnigiriUI.openFocusDangoGuard(onAllowExit);
+        }
+      });
+    },
+    openBentoGame: function (id) { return openModalModule("oni/modules/bento_mini.js", "openBentoGame", { id: id }); },
+    openBirthday: function () { return openModalModule("oni/modules/birthday.js", "openBirthday"); },
+    openGuide: function () { return openModalModule("oni/modules/guide.js", "openGuide"); }
   };
 
   // Preload translations silently when idle so localization strings work everywhere

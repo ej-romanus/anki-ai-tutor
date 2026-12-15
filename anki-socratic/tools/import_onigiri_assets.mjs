@@ -13,6 +13,7 @@ const ASSETS_OUT = path.join(REPO_APP, "oni", "assets");
 
 const ADDONS = process.env.ANKI_ADDONS_DIR || path.join(os.homedir(), "Library/Application Support/Anki2/addons21");
 const ONIGIRI = path.join(ADDONS, "1011095603");
+const KITCHEN = path.join(ADDONS, "427107295");
 const SYS = path.join(ONIGIRI, "system_files");
 
 if (!fs.existsSync(ONIGIRI)) {
@@ -237,6 +238,98 @@ print("Exported games_catalog.json:", round(pathlib.Path(${JSON.stringify(catalo
 `;
 const catRes = execFileSync("python3", ["-c", catScript], { encoding: "utf8" }).trim();
 console.log(catRes);
+
+// 9. Export 1:1 Onigiri Kitchen (427107295) web engine + state/pet catalogs
+let esbuildMod = null;
+try {
+  esbuildMod = await import(path.resolve(HERE, "..", "companion", "build", "node_modules", "esbuild", "lib", "main.js"));
+} catch {}
+
+if (fs.existsSync(KITCHEN)) {
+  const kOut = path.join(ASSETS_OUT, "kitchen");
+  fs.mkdirSync(kOut, { recursive: true });
+  for (const fname of ["kitchen.html", "kitchen.css", "kitchen.js", "sound.js", "celebrate.js", "stats.html", "stats.css", "stats.js"]) {
+    const srcPath = path.join(KITCHEN, "web", fname);
+    if (!fs.existsSync(srcPath)) continue;
+    let body = fs.readFileSync(srcPath, "utf8");
+    if (esbuildMod && fname.endsWith(".js")) {
+      body = esbuildMod.transformSync(body, { loader: "js", minify: true, target: "es2020" }).code;
+    } else if (esbuildMod && fname.endsWith(".css")) {
+      body = esbuildMod.transformSync(body, { loader: "css", minify: true }).code;
+    }
+    fs.writeFileSync(path.join(kOut, fname), body);
+  }
+  const kScript = `
+import ast, json, pathlib
+kroot = pathlib.Path(${JSON.stringify(KITCHEN)})
+def eval_mod(rel, names):
+    tree = ast.parse((kroot / rel).read_text(encoding="utf-8"))
+    env = {}
+    for node in tree.body:
+        targets = []
+        val_node = None
+        if isinstance(node, ast.Assign):
+            targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            val_node = node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            targets = [node.target.id]
+            val_node = node.value
+        for name in targets:
+            if name in ("CATALOG", "CATALOG_BY_ID") and isinstance(val_node, ast.BinOp):
+                continue
+            try:
+                env[name] = ast.literal_eval(val_node)
+            except Exception:
+                pass
+    return {k: env[k] for k in names if k in env}
+
+st_d = eval_mod("state.py", ["CATALOG", "PETS", "ANIMALS", "REWARDS", "PUFFLE_COLORS", "BIRD_COLORS", "PUFFLE_COLOR_PRICE", "DARUMA_SESSIONS", "DARUMA_BONUS"])
+pt_d = eval_mod("pet.py", ["STAGE_DAYS", "SPECIES", "GIFTS", "RARE_GIFTS", "MILESTONES", "PETS_PER_DAY", "FORTUNES", "COLLAR_COLORS", "SET_BONUS_MON"])
+catalog = list(st_d.get("CATALOG", [])) + list(st_d.get("PETS", [])) + list(st_d.get("ANIMALS", [])) + list(st_d.get("REWARDS", []))
+st_d["CATALOG"] = catalog
+sp_pay = {}
+stage_days = pt_d.get("STAGE_DAYS", [0, 3, 10, 25])
+for sid, sp in (pt_d.get("SPECIES", {})).items():
+    entry = {k: v for k, v in sp.items() if k not in ("stages", "traits")}
+    entry["stages"] = [{"days": d, "jp": jp, "name": nm} for d, (jp, nm) in zip(stage_days, sp.get("stages", []))]
+    entry["traits"] = {tk: {"jp": tjp, "name": tn, "desc": td} for tk, (tjp, tn, td) in sp.get("traits", {}).items()}
+    sp_pay[sid] = entry
+pt_d["petSpecies"] = sp_pay
+cat_path = pathlib.Path(${JSON.stringify(catalogOut)})
+existing = json.loads(cat_path.read_text(encoding="utf-8"))
+existing["kitchen"] = {"state": st_d, "pet": pt_d}
+cat_path.write_text(json.dumps(existing, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+print("Merged 427107295 kitchen catalog:", len(catalog), "items,", len(sp_pay), "pet species")
+`;
+  console.log(execFileSync("python3", ["-c", kScript], { encoding: "utf8" }).trim());
+} else {
+  console.warn("Onigiri Kitchen add-on not found at:", KITCHEN);
+}
+
+// 10. Copy Particles.js into oni/particles.js
+const particlesSrc = path.join(ONIGIRI, "web", "Particles.js");
+if (fs.existsSync(particlesSrc)) {
+  let pJs = fs.readFileSync(particlesSrc, "utf8");
+  pJs = pJs.replace("'.heatmap-day-cell:not(.empty)'", "'.heatmap-day-cell:not(.empty), .rf-hm-cell:not(.rf-hm-empty)'");
+  pJs = pJs.replace("cell.querySelector('.day-shape')", "(cell.querySelector('.day-shape') || cell)");
+  pJs = pJs.replace("window.OnigiriParticles = { Particles };", "window.Particles = Particles;\n    window.OnigiriParticles = { Particles };");
+  fs.writeFileSync(path.join(REPO_APP, "oni", "particles.js"), pJs);
+  console.log("Imported oni/particles.js");
+}
+
+// 11. Export all 30 Official Onigiri Color Palettes from rendering/themes.py
+const themesOut = path.join(ASSETS_OUT, "themes.json");
+const themesPy = `
+import importlib.util, json, pathlib
+root = pathlib.Path(${JSON.stringify(ONIGIRI)})
+spec = importlib.util.spec_from_file_location("oni_themes", root / "rendering" / "themes.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+out = [{"name": name, "light": data.get("light", {}), "dark": data.get("dark", {})} for name, data in sorted(mod.THEMES.items(), key=lambda kv: kv[0].lower())]
+pathlib.Path(${JSON.stringify(themesOut)}).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+print("Exported official themes:", len(out))
+`;
+console.log(execFileSync("python3", ["-c", themesPy], { encoding: "utf8" }).trim());
 
 const totalSize = walkFiles(ASSETS_OUT).reduce((s, f) => s + fs.statSync(f).size, 0);
 console.log("Total oni/assets size:", (totalSize / 1024).toFixed(0), "KB");
