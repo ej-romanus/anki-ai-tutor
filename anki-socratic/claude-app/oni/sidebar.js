@@ -328,8 +328,23 @@
     if (totalEl) {
       var totalText = fmtNum(total);
       totalEl.textContent = totalText;
-      totalEl.classList.toggle("is-compact", totalText.length >= 5);
-      totalEl.classList.toggle("is-tiny", totalText.length >= 7);
+      totalEl.style.fontSize = "";
+      totalEl.classList.toggle("is-compact", totalText.length >= 4);
+      totalEl.classList.toggle("is-tiny", totalText.length >= 6);
+      totalEl.classList.toggle("is-micro", totalText.length >= 7);
+      var fitDonutTotal = function () {
+        if (!totalEl.isConnected) return;
+        var rEl = totalEl.closest && totalEl.closest("[data-donut-ring]");
+        var maxW = rEl && rEl.clientWidth ? Math.floor(rEl.clientWidth * 0.58) : 45;
+        var sw = totalEl.scrollWidth || totalEl.getBoundingClientRect().width;
+        if (sw > maxW && maxW > 0) {
+          var cur = parseFloat(window.getComputedStyle(totalEl).fontSize) || 14;
+          var next = Math.max(8, Math.floor(cur * (maxW / sw) * 10) / 10);
+          totalEl.style.fontSize = next + "px";
+        }
+      };
+      fitDonutTotal();
+      if (window.requestAnimationFrame) window.requestAnimationFrame(fitDonutTotal);
     }
 
     var ring = scope.querySelector("[data-donut-ring]");
