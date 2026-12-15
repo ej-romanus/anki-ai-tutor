@@ -258,17 +258,6 @@
     } catch (_) {}
   }
 
-  function watch() {
-    if (!window.MutationObserver) return;
-    var mo = new MutationObserver(function () { mount(); });
-    try { mo.observe(document.documentElement, { childList: true, subtree: true }); }
-    catch (_) {}
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { mount(); watch(); });
-  } else {
-    mount();
-    watch();
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+  else mount();
 })();

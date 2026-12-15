@@ -55,7 +55,7 @@
   // The browser mirror is a transactionally replaced set of ordinary
   // collection documents plus a small overlay for answers. A grade never
   // has to serialise a chunk, pack a month, or wait for the account.
-  var mirror, baseline, patches = {}, months = {};
+  var mirror, baseline, patches = {}, months = {}, writes = 0, deltaCount = 0;
   function openMirror() {
     return new Promise(function (resolve) {
       // The iOS wrapper copies its old server origin via localStorage
@@ -81,14 +81,20 @@
           try {
             var map = {}, overlay = [];
             keys.result.forEach(function (key, i) {
-              if (key.indexOf("grade-") === 0) overlay.push(values.result[i]);
+              if (/^(grade-|delta-)/.test(key)) overlay.push(values.result[i]);
               else map[key] = values.result[i];
             });
             if (!map.meta) return resolve(lsGet());
             var data = assemble(map);
             if (overlay.length) {
               var notes = {}, cards = {};
-              overlay.sort(function (a, b) { return a.rev.id - b.rev.id; }).forEach(function (g) {
+              overlay.sort(function (a, b) { return (a.rev ? a.rev.id : Infinity) - (b.rev ? b.rev.id : Infinity); }).forEach(function (g) {
+                if (g.change) {
+                  if (g.change === "note") { deltaCount++; notes[g.note.id] = g.note; patches[g.note.k || 0] = 1; }
+                  if (g.change === "card") cards[g.card.id] = g.card;
+                  if (g.change === "review") { data.revlog.push(g.rev); months[month(g.rev.id)] = 1; deltaCount++; }
+                  return;
+                }
                 notes[g.note.id] = g.note;
                 g.cards.forEach(function (c) { cards[c.id] = c; });
                 data.revlog.push(g.rev);
@@ -106,8 +112,11 @@
     });
   }
   function persist(out, full, compact) {
-    var tx;
+    var tx, done = false;
+    writes++;
     function status(ok) {
+      if (done) return;
+      done = true; writes--;
       if (!ok) { baseline = null; T("Browser save failed"); }
       if (S.localOk !== ok) { S.localOk = ok; S.onStatus(); }
     }
@@ -115,7 +124,7 @@
       tx = mirror.transaction("docs", "readwrite");
       var st = tx.objectStore("docs");
       if (full) st.clear();
-      else if (compact) st.delete(G.IDBKeyRange.bound("grade-", "grade-\uffff"));
+      else if (compact) ["grade-", "delta-"].forEach(function (key) { st.delete(G.IDBKeyRange.bound(key, key + "\uffff")); });
       Object.keys(out).forEach(function (key) {
         var val = out[key];
         if (val === null || (key.indexOf("n-") === 0 && !val.notes.length)) st.delete(key);
@@ -163,6 +172,9 @@
       for (var m in months) out["r-" + m] = { rev: months[m] };
     }
     if (!only || only.sources) (d.sources || []).forEach(function (s) { if (!only || !only.sources || only.sources[s.id]) out["s-" + s.id] = s; });
+    if (only && only.sources) Object.keys(only.sources).forEach(function (id) {
+      if (only.sources[id] === "delete") out["s-" + id] = null;
+    });
     return out;
   }
   function assemble(map) {
@@ -172,9 +184,9 @@
     d.notes = []; d.cards = []; d.revlog = []; d.sources = [];
     Object.keys(map).forEach(function (key) {
       var v = map[key];
-      if (key.indexOf("n-") === 0) { d.notes = d.notes.concat(v.notes || []); d.cards = d.cards.concat(v.cards || []); }
+      if (key.indexOf("n-") === 0) { (v.notes || []).forEach(function (n) { d.notes.push(n); }); (v.cards || []).forEach(function (c) { d.cards.push(c); }); }
       else if (key.indexOf("r-") === 0) (v.rev || []).forEach(function (a) { d.revlog.push(unpackRev(a)); });
-      else if (key.indexOf("s-") === 0) d.sources.push(v);
+      else if (key.indexOf("s-") === 0 && v && (!meta.sources || meta.sources.some(function (s) { return s.id === v.id; }))) d.sources.push(v);
     });
     d.revlog.sort(function (a, b) { return a.id - b.id; });
     var srcMeta = meta.sources || [];
@@ -314,12 +326,28 @@
     if (S.idle != null) G.cancelIdleCallback(S.idle);
     S.timer = S.idle = null;
   }
+  // A field-only edit cannot change chunk membership. Fall back to the
+  // document path for added clozes, sync, other dirty work or compaction.
+  function saveNote(col, note) {
+    if (!mirror || baseline !== col.d || S.mode !== "local" || S.timer || S.idle != null ||
+        deltaCount >= 128 || col.dirty.full || col.dirty.sources || col.dirty.revlog) return false;
+    var out = {};
+    out["delta-note-" + note.id] = { change: "note", note: note };
+    patches[note.k || 0] = 1; deltaCount++;
+    persist(out, false, false);
+    delete col.dirty.notes[note.k || 0];
+    col.dirty.meta = false;
+    return true;
+  }
   function save(col, now, grade) {
     // General edits, undo and account writes use the normal document path.
     // Never discard a queued edit merely because a grade arrived after it.
-    if (grade && mirror && baseline === col.d && S.mode === "local" && !S.timer && S.idle == null) {
+    if (grade && deltaCount < 128 && mirror && baseline === col.d && S.mode === "local" && !S.timer && S.idle == null) {
       var card = col.card[grade.cid], note = col.note[card.nid], out = {};
-      out["grade-" + grade.id] = { rev: grade, note: note, cards: col.cardsOf[note.id] };
+      out["delta-review-" + grade.id] = { change: "review", rev: grade };
+      out["delta-note-" + note.id] = { change: "note", note: note };
+      col.cardsOf[note.id].forEach(function (c) { out["delta-card-" + c.id] = { change: "card", card: c }; });
+      deltaCount++;
       patches[note.k || 0] = months[month(grade.id)] = 1;
       persist(out, false, false);
       col.dirty = { notes: {}, meta: false, revlog: false };
@@ -355,13 +383,13 @@
     // the first time, the browser copy needs every document
     if (mirror) {
       var replace = full || baseline !== col.d;
-      if (replace || compact) { patches = {}; months = {}; }
+      if (replace || compact) { deltaCount = 0; patches = {}; months = {}; }
       baseline = col.d;
       persist(replace && !full ? docs(col) : out, replace, compact);
     } else S.localOk = lsIndex() || full ? lsWrite(out, full) : lsWrite(docs(col), true);
     if (S.mode !== "db" || !S.db) { S.onStatus(); return; }
     Object.keys(out).forEach(function (k) {
-      if (k.indexOf("n-") === 0 && !out[k].notes.length) write(k, null);
+      if (out[k] === null || (k.indexOf("n-") === 0 && !out[k].notes.length)) write(k, null);
       else write(k, out[k]);
     });
   }
@@ -376,8 +404,8 @@
     flush(col);
   }
   function remove(key) { if (mirror) persist({ [key]: null }, false, false); else lsRemove(key); if (S.mode === "db" && S.db) write(key, null); }
-  function pending() { return Object.keys(S.writing).some(function (k) { return S.writing[k]; }); }
+  function pending() { return writes > 0 || !!S.timer || S.idle != null || Object.keys(S.writing).some(function (k) { return S.writing[k]; }); }
 
   G.OSRStore = { S: S, load: load, retry: retry, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
-    remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
+    saveNote: saveNote, remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
 })(window);

@@ -55,30 +55,20 @@
       return groups[key] || (groups[key] = { key: key, name: seg[Math.min(seg.length, depth + 1) - 1], kids: false, cards: 0, cur: [0, 0], prev: [0, 0], due7: 0, fix: 0, own: key === n && key === path });
     }
     Object.keys(hid).forEach(function () { hiddenN++; });
-    var cg = {};
-    C.d.cards.forEach(function (c) {
-      var g = groupOf(c); if (!g) return;
-      cg[c.id] = g; g.cards++;
-      var dn = deckOf(C, c).name;
-      if (dn.split("::").length > depth + 1) g.kids = true;
-      if (c.queue === 2 || c.queue === 3) { var dd = c.due - t; if (dd <= 6) g.due7++; }
+    var stats = C.summaryCached() || (C._summary = K.summary(C.summaryInput()));
+    Object.keys(stats.decks).forEach(function (did) {
+      var g = groupOf({ did: did }); if (!g) return;
+      var b = stats.decks[did];
+      g.cards += b.cards; g.due7 += b.due7;
+      if (C.deck[did].name.split("::").length > depth + 1) g.kids = true;
+      ["cur", "prev"].forEach(function (key) { g[key][0] += b[key][0]; g[key][1] += b[key][1]; });
     });
-    var all = { cur: [0, 0], prev: [0, 0] }, week = { n: 0, ms: 0 }, msN = 0, msSum = 0;
-    C.d.revlog.forEach(function (r) {
-      var k = t - K.dayKey(r.id); if (k < 0) return;
-      if (k < 7) { week.n++; week.ms += Math.min(r.time || 0, 60000); }
-      if (k < WINDOW) { msN++; msSum += Math.min(r.time || 0, 60000); }
-      if (k >= 2 * WINDOW || !isReview(r)) return;
-      var g = cg[r.cid], ok = r.ease > 1 ? 1 : 0, b = k < WINDOW ? "cur" : "prev";
-      all[b][0]++; all[b][1] += ok;
-      if (g) { g[b][0]++; g[b][1] += ok; }
-    });
-    var mistakes = O.mistakes ? O.mistakes({}) : [];
-    mistakes.forEach(function (m) { var c = C.card[m.cid], g = c && cg[c.id]; if (g) g.fix++; });
+    var mistakes = stats.mistakes || (stats.mistakes = O.mistakes ? O.mistakes({}) : []);
+    mistakes.forEach(function (m) { var c = C.card[m.cid], g = c && groupOf(c); if (g) g.fix++; });
     var list = Object.keys(groups).map(function (k) { return groups[k]; });
     list.forEach(function (g) {
       g.acc = pct(g.cur[1], g.cur[0]); g.accPrev = pct(g.prev[1], g.prev[0]);
-      g.did = (Object.keys(C.deck).map(function (k) { return C.deck[k]; }).filter(function (d) { return d.name === g.key; })[0] || {}).id;
+      g.did = (C.deckByName[g.key.toLowerCase()] || {}).id;
     });
     // weakest first; decks with no reviews in the window go last, by size
     list.sort(function (a, b) {
@@ -86,28 +76,33 @@
       if (a.acc == null) return b.cards - a.cards;
       return (a.acc - b.acc) || (b.cur[0] - a.cur[0]);
     });
-    // forecast: the next 14 days, overdue counted today
-    var fut = [], i, overdue = 0;
-    for (i = 0; i < 14; i++) fut.push(0);
-    C.d.cards.forEach(function (c) {
-      var dk = deckOf(C, c); if (!dk || hid[dk.id]) return;
-      if (c.queue === 2 || c.queue === 3) { var dd = c.due - t; if (dd < 0) overdue++; else if (dd < 14) fut[dd]++; }
-      else if (c.queue === 1) fut[0]++;
-    });
-    fut[0] += overdue;
-    return { C: C, t: t, path: path, groups: list, all: all, week: week, secs: msN ? msSum / msN / 1000 : 8, fut: fut, overdue: overdue, mistakes: mistakes, hiddenN: hiddenN, hid: hid };
+    return { C: C, t: t, path: path, groups: list, all: stats.all, week: stats.week,
+      secs: stats.msN ? stats.msSum / stats.msN / 1000 : 8, fut: stats.fut, overdue: stats.overdue, mistakes: mistakes, hiddenN: hiddenN, hid: hid };
   }
 
   // ------------------------------------------------------------ view
   function render(body) {
     css();
+    var C = col();
+    if (!C.summaryCached() && O.jobs && C.d.cards.length + C.d.revlog.length > 4000) {
+      var input = C.summaryInput(), token = body._request = {};
+      body.innerHTML = '<p class="dim" role="status">Updating progress…</p>';
+      O.jobs.task("summary", input, function () { return K.summary(C.summaryInput()); }).then(function (result) {
+        if (col() !== C || body._request !== token || pv.view !== "progress") return;
+        C._summary = result; render(body);
+      });
+      return;
+    }
     var d = gather(), hb = CH.habit(d.C), html = "";
-    html += hero(d, hb);
+    if (!C.d.revlog.length) html += '<section class="osr-card-panel"><h3>Start tracking progress</h3><p class="dim">Your first review will fill in the calendar. Accuracy compares the last 30 days with the previous 30.</p><button class="osr-btn primary" data-start>' + (C.d.cards.length ? "Choose a deck" : "Add a card") + '</button></section>';
+    else html += hero(d, hb);
     html += calendar(d, hb);
-    html += mistakesPanel(d);
+    if (C.d.revlog.length || d.mistakes.length) html += mistakesPanel(d);
     html += decksPanel(d);
     html += forecastPanel(d);
     body.innerHTML = '<div class="osr-pg">' + html + "</div>";
+    var start = $("[data-start]", body);
+    if (start) start.onclick = function () { O.go(C.d.cards.length ? "home" : "add", {}); };
     CH.wireCharts(body);
     wire(body, d);
     O.studyLab.progress(body);

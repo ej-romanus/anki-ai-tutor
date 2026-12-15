@@ -159,7 +159,7 @@
       + (collapsed ? ' ad-list-chev--collapsed' : '')
       + '" type="button" data-did="' + did + '"'
       + ' aria-label="' + (collapsed ? window.onigiriText('Expand') : window.onigiriText('Collapse'))
-      + ' sub-decks" tabindex="-1">'
+      + ' sub-decks" aria-expanded="' + !collapsed + '">'
       + CHEV_SVG + '</button>';
   }
 
@@ -189,6 +189,7 @@
   // Update a chevron element's collapsed state visually + aria. Used by
   // page-specific click handlers after toggle().
   function paintChev(chevEl, collapsed) {
+    chevEl.setAttribute("aria-expanded", String(!collapsed));
     chevEl.classList.toggle("ad-list-chev--collapsed", collapsed);
     chevEl.setAttribute("aria-label",
       (collapsed ? window.onigiriText("Expand") : window.onigiriText("Collapse")) + " sub-decks");
@@ -416,19 +417,14 @@
         e.preventDefault();
         return;
       }
-      var all = rowsOf(container);
-      var idx = all.indexOf(row);
+      var all = container.__adNodes;
       drag.did = rowDid(row);
+      var idx = all.findIndex(function (n) { return String(n.did) === drag.did; });
       drag.depth = rowDepth(row);
-      drag.blocked = {};
-      drag.blocked[drag.did] = 1;
-      var i;
-      for (i = idx + 1; i < all.length; i++) {       // descendants
-        if (rowDepth(all[i]) <= drag.depth) break;
-        drag.blocked[rowDid(all[i])] = 1;
-      }
-      for (i = idx - 1; i >= 0; i--) {                // current parent
-        if (rowDepth(all[i]) < drag.depth) { drag.blocked[rowDid(all[i])] = 1; break; }
+      drag.blocked = {}; drag.blocked[drag.did] = 1;
+      for (var i = idx + 1; i < all.length && all[i].depth > drag.depth; i++) drag.blocked[all[i].did] = 1;
+      for (i = idx - 1; i >= 0; i--) {
+        if (all[i].depth < drag.depth) { drag.blocked[all[i].did] = 1; break; }
       }
       try {
         e.dataTransfer.effectAllowed = 'move';
@@ -489,20 +485,58 @@
     opts = opts || {};
     var nodes = annotateParents(decks);
     var state = initialState(nodes);
+    var flat = [], pool = new Map(), top = document.createElement("div"), bottom = document.createElement("div");
+    var movable = opts.dragMove !== false && listOpts().dragMove !== false;
+    container.__adNodes = nodes;
+    container.innerHTML = opts.header !== false ? HEADER_HTML : "";
+    container.append(top, bottom);
+    var raf, previous = "";
+    function paint() {
+      raf = 0;
+      if (container.closest("[hidden]")) return;
+      var height = parseFloat(getComputedStyle(container).getPropertyValue("--osr-row-height")) || 40;
+      var start = flat.length > 90 ? Math.min(flat.length - 1, Math.max(0, Math.floor(-top.getBoundingClientRect().top / height) - 10)) : 0;
+      var end = flat.length > 90 ? Math.min(flat.length, start + Math.ceil(innerHeight / height) + 24) : flat.length;
+      var key = start + "/" + end + "/" + height;
+      if (key === previous) return;
+      previous = key;
+      top.style.height = start * height + "px"; bottom.style.height = (flat.length - end) * height + "px";
+      var next = new Map(), before = bottom;
+      for (var i = end - 1; i >= start; i--) {
+        var n = flat[i], row = pool.get(n.did);
+        if (!row) {
+          var temp = document.createElement("template");
+          temp.innerHTML = rowHTML(n, state); row = temp.content.firstElementChild;
+          row.draggable = movable;
+        } else if (n.isParent) paintChev(row.querySelector("button.ad-list-chev"), !!state[n.did]);
+        if (row.nextElementSibling !== before) container.insertBefore(row, before);
+        next.set(n.did, row); before = row;
+      }
+      pool.forEach(function (row, id) { if (!next.has(id)) row.remove(); }); pool = next;
+    }
     function visibleRows(s) {
-      var hiddenBelow = Infinity, html = opts.header !== false ? HEADER_HTML : "";
+      state = s; flat = []; previous = "";
+      var hiddenBelow = Infinity;
       nodes.forEach(function (n) {
         if (n.depth > hiddenBelow) return;
         hiddenBelow = s[n.did] ? n.depth : Infinity;
-        html += rowHTML(n, s);
+        flat.push(n);
       });
-      container.innerHTML = html;
-      if (opts.dragMove !== false && listOpts().dragMove !== false)
-        rowsOf(container).forEach(function (r) { r.draggable = true; });
+      container.dataset.visibleCount = flat.length;
+      paint();
     }
     container.__adPaint = visibleRows;
     visibleRows(state);
-
+    if (container.__stopRows) container.__stopRows();
+    function layout() { if (!raf) raf = requestAnimationFrame(paint); }
+    window.addEventListener("scroll", layout, { passive: true });
+    window.addEventListener("resize", layout);
+    container.__stopRows = function () {
+      window.removeEventListener("scroll", layout); window.removeEventListener("resize", layout);
+      cancelAnimationFrame(raf);
+    };
+    if (window.osrDispose) window.osrDispose(container.__stopRows);
+    window.__osrRows = paint;
     if (!container.__adWired) {
       container.__adWired = true;
       container.addEventListener('click', function (e) {

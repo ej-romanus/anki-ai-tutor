@@ -257,9 +257,9 @@ body::before {
 :root[data-rf-background="image"] {
   background-color: var(--rf-paper) !important;
   background-image: var(--rf-background-image) !important;
-  background-position: center !important;
+  background-position: var(--osr-wall-pos, center) !important;
   background-repeat: no-repeat !important;
-  background-size: cover !important;
+  background-size: var(--osr-wall-size, cover) !important;
   background-attachment: fixed !important;
 }
 :root[data-rf-background="image"] body {
@@ -268,9 +268,9 @@ body::before {
      such as the Things sidebar. */
   background-color: transparent !important;
   background-image: var(--rf-background-image) !important;
-  background-position: center !important;
+  background-position: var(--osr-wall-pos, center) !important;
   background-repeat: no-repeat !important;
-  background-size: cover !important;
+  background-size: var(--osr-wall-size, cover) !important;
   background-attachment: fixed !important;
 }
 .descfont { color: var(--rf-ink-dim) !important; }

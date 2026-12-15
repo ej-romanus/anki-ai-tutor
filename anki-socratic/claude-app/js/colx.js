@@ -4,9 +4,10 @@
    duplicates, repositioning, the FSRS optimizer, and the FSRS Helper
    add-on's postpone, advance and disperse-siblings tools.
    Pure logic: no DOM, no storage. */
-(function (G) {
+(function installTools(G) {
   "use strict";
   var K = G.OSRCore, P = K.Col.prototype, stripHtml = K.stripHtml, esc = K.esc;
+  K.installTools = installTools;
   var DAY = 86400;
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
 
@@ -85,7 +86,7 @@
 
   P.compileTerm = function (raw) {
     var self = this, t = K.today(), now = K.nowS(), sk = splitKey(raw), key = sk[0] == null ? "" : unesc(sk[0]).toLowerCase(), v = sk[1];
-    function fieldsText(note) { return note.f.map(stripHtml).join("\u001f"); }
+    function fieldsText(note) { return self.indexNote(note).plain; }
     function cmpOp(op, a, b) { return { "<": a < b, ">": a > b, "<=": a <= b, ">=": a >= b, "=": a === b, ":": a === b, "!=": a !== b }[op]; }
     function nameGlob(dkName, g) {
       if (g.test(dkName)) return true;
@@ -225,6 +226,36 @@
       var l = build(e.a), r = build(e.b);
       return e.op === "and" ? function (c, n) { return l(c, n) && r(c, n); } : function (c, n) { return l(c, n) || r(c, n); };
     }
+    if (tree.op === "all") return this.d.cards.slice();
+    // A single simple term can use the compact inverted lists. Use the
+    // normal parser for wildcards, escaped values and compound searches.
+    if (tree.op === "term" && /^(?:deck:(?!current$|filtered$)[^*\\_]+|tag:(?!none::)[^*\\_]+|is:(?:new|learn|review|buried|suspended)|flag:[0-7])$/i.test(tree.v)) {
+      var index = this._facets;
+      if (!index || index.gen !== this.gen) {
+        index = this._facets = { gen: this.gen, lists: new Map() };
+        this.d.cards.forEach(function (c) {
+          var n = self.note[c.nid]; if (!n) return;
+          var terms = new Set(["flag:" + (c.flags || 0)]);
+          function path(prefix, name) {
+            var p = name.toLowerCase().split("::");
+            while (p.length) { terms.add(prefix + p.join("::")); p.pop(); }
+          }
+          [c.did, c.odid].forEach(function (did) { if (self.deck[did]) path("deck:", self.deck[did].name); });
+          n.tags.forEach(function (tag) { if (!/^none(::|$)/i.test(tag)) path("tag:", tag); });
+          if (!n.tags.length) terms.add("tag:none");
+          if (c.type === 0) terms.add("is:new");
+          if (c.type === 1 || c.type === 3 || c.queue === 1 || c.queue === 3) terms.add("is:learn");
+          if (c.type === 2 || c.type === 3) terms.add("is:review");
+          if (c.queue === -1) terms.add("is:suspended");
+          if (c.queue === -2 || c.queue === -3) terms.add("is:buried");
+          terms.forEach(function (term) {
+            if (!index.lists.has(term)) index.lists.set(term, []);
+            index.lists.get(term).push(c);
+          });
+        });
+      }
+      return (index.lists.get(tree.v.toLowerCase()) || []).slice();
+    }
     var fn = build(tree);
     return this.d.cards.filter(function (c) { var n = self.note[c.nid]; return !!n && fn(c, n); });
   };
@@ -235,10 +266,14 @@
   };
 
   // ================================================================ tags
+  var tagsOrder = new Intl.Collator(undefined, { sensitivity: "base" });
   P.allTags = function () {
+    if (this._tags && this._tags.gen === this.gen) return this._tags.list;
     var count = {};
     this.d.notes.forEach(function (n) { n.tags.forEach(function (t) { var k = t; count[k] = (count[k] || 0) + 1; }); });
-    return Object.keys(count).sort(function (a, b) { return a.localeCompare(b, undefined, { sensitivity: "base" }); }).map(function (t) { return { tag: t, n: count[t] }; });
+    var list = Object.keys(count).sort(tagsOrder.compare).map(function (t) { return { tag: t, n: count[t] }; });
+    this._tags = { gen: this.gen, list: list };
+    return list;
   };
   P.setTags = function (note, tags) {
     var seen = {}, out = [];
@@ -304,9 +339,83 @@
     });
     return Object.keys(groups).filter(function (k) { return groups[k].length > 1; }).map(function (k) { return { text: k, nids: groups[k] }; });
   };
+  // Field text is shared by sibling cards. Template text also depends on
+  // card ordinal, flags and deck. Keep the index out of exported data.
+  P.indexNote = function (n) {
+    var index = this._index || (this._index = { notes: new Map(), duplicates: new Map(), cursor: 0 });
+    var row = index.notes.get(n.id);
+    if (row && row.fields === n.f && row.mid === n.mid && row.tags === n.tags) return row;
+    if (row) {
+      var ids = index.duplicates.get(row.key);
+      ids.delete(n.id);
+      if (!ids.size) index.duplicates.delete(row.key);
+    }
+    var key = n.mid + "\0" + normDupe(n.f[0]);
+    if (!index.duplicates.has(key)) index.duplicates.set(key, new Set());
+    index.duplicates.get(key).add(n.id);
+    var texts = n.f.map(stripHtml);
+    row = { fields: n.f, tags: n.tags, mid: n.mid, key: key, plain: texts.join("\u001f"),
+      summary: texts.join(" · "), cards: {} };
+    row.lower = row.summary.toLowerCase();
+    index.notes.set(n.id, row);
+    return row;
+  };
+  P.indexBatch = function (count) {
+    var notes = this.d.notes;
+    if (!notes.length) return true;
+    if (!this._index) this.indexNote(notes[0]);
+    var index = this._index;
+    while (count-- > 0 && index.cursor < notes.length) this.indexNote(notes[index.cursor++]);
+    return index.cursor >= notes.length;
+  };
   P.isDupe = function (mid, first, exceptNid) {
-    var k = normDupe(first); if (!k) return false;
-    return this.d.notes.some(function (n) { return n.mid === mid && n.id !== exceptNid && normDupe(n.f[0]) === k; });
+    var k = normDupe(first);
+    if (!k || !this.d.notes.length) return false;
+    this.indexBatch(this.d.notes.length);
+    var ids = this._index.duplicates.get(mid + "\0" + k);
+    return !!ids && ids.size > (ids.has(exceptNid) ? 1 : 0);
+  };
+  P.listText = function (c) {
+    var n = this.note[c.nid], row = this.indexNote(n), cached = row.cards[c.id];
+    var deck = (this.deck[c.odid || c.did] || {}).name || "";
+    if (cached && cached.deck === deck && cached.flags === c.flags && cached.ord === c.ord && cached.gen === this.gen) return cached;
+    var r = this.renderCard(c), q = stripHtml(r.qText).replace(/\s+/g, " ").trim();
+    [deck, deck.split("::").pop()].forEach(function (name) {
+      if (name && q.indexOf(name + " ") === 0) q = q.slice(name.length).trim();
+    });
+    return row.cards[c.id] = { deck: deck, flags: c.flags, ord: c.ord, gen: this.gen, question: q,
+      answer: stripHtml(r.aText).replace(stripHtml(r.qText), "").replace(/\s+/g, " ").trim() };
+  };
+  P.browseRows = function (query, notes, sort, dir) {
+    var C = this, result = C.search(query), seen = new Set();
+    if (notes) result = result.filter(function (c) {
+      if (seen.has(c.nid)) return false;
+      seen.add(c.nid); return true;
+    });
+    function key(c) {
+      var n = C.note[c.nid], m = C.d.models[n.mid];
+      switch (sort) {
+        case "sfld": return stripHtml(n.f[m.sortf || 0] || "").replace(/\s+/g, " ").trim().toLowerCase();
+        case "question": case "answer": return C.listText(c)[sort].toLowerCase();
+        case "deck": return ((C.deck[c.did] || {}).name || "").split("::").pop().toLowerCase();
+        case "ntype": return m.name.toLowerCase();
+        case "tmpl": return (m.cloze ? "Cloze " + (c.ord + 1) : (m.tmpls[c.ord] || {}).name || "").toLowerCase();
+        case "tags": return n.tags.join(" ").toLowerCase();
+        case "due": return c.queue < 0 ? 1e12 + c.queue : c.type === 0 ? 1e11 + c.due : c.queue === 1 ? K.dayKey(c.due * 1000) : c.due;
+        case "ivl": return c.type === 2 ? c.ivl : -1;
+        case "dif": return c.d || 0;
+        case "stab": return c.s || 0;
+        case "ret": var r = C.retrievability(c); return r == null ? 2 : r;
+        case "created": return K.idMs(n.id);
+        case "edited": return n.mod || 0;
+        case "cards": return C.cardsOf[n.id].length;
+        case "pos": return c.type === 0 ? c.due : 1e12;
+        default: return c[sort] || 0;
+      }
+    }
+    return result.map(function (c) { return { id: c.id, value: key(c) }; }).sort(function (a,b) {
+      return (a.value < b.value ? -dir : a.value > b.value ? dir : a.id - b.id);
+    }).map(function (x) { return x.id; });
   };
   // New cards' order: start, step, random, and shifting the cards after.
   P.reposition = function (cids, start, step, random, shift) {

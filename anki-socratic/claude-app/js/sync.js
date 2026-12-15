@@ -4,7 +4,7 @@
    their real times with the app's FSRS schedule, new and edited notes,
    card and deck changes, deletions), then Anki's current state is
    pulled. Anki's own AnkiWeb sync carries it on to other devices. */
-(function (G) {
+(function installSync(G) {
   "use strict";
   var K = G.OSRCore;
   var SERVER = "host:anki";
@@ -168,7 +168,16 @@
     return n;
   };
   P.push = function (progress) {
-    var self = this, col = this.app.col, d = col.d, all = this.changes();
+    var self = this, col = this.app.col, gen = col.gen;
+    function local() { return self.changes(); }
+    if (!this.app.jobs || col.d.cards.length < 2000) return this.pushChanges(progress, local());
+    return this.app.jobs.task("sync", col.d, local).then(function (all) {
+      if (col !== self.app.col) throw Error("Collection changed during sync");
+      return self.pushChanges(progress, col.gen === gen ? all : local());
+    });
+  };
+  P.pushChanges = function (progress, all) {
+    var self = this, col = this.app.col, d = col.d;
     if (all.decks.length || all.presets.length || all.models.length || all.retype.length) {
       // presets, note types and decks first, so every later batch can name
       // them by their Anki ids; then notes that changed type
@@ -441,5 +450,6 @@
   };
   P.media = function (name) { return this.call("media", { name: name }); };
 
+  K.installSync = installSync;
   G.OSRSync = Sync;
 })(window);

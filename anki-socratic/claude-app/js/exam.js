@@ -24,7 +24,7 @@
     if (!Array.isArray(x.history)) x.history = [];
     return x;
   }
-  function commit() { col().touch(); save(); }
+  function commit() { col().touchView(); save(); }
   // older papers kept a spec reference in place of a topic
   function topicOf(q) { return q.topic || q.ref || "General"; }
   function titleOf(h) { return h.subject || "Practice paper"; }
@@ -225,7 +225,10 @@
   }
 
   // ------------------------------------------------------------ the page
+  D.addEventListener("keydown", function (e) { if (W.__osrExamKeys && T.page === "exam") W.__osrExamKeys(e); });
+  if (W.osrDispose) W.osrDispose(function () { stopTick(); W.__osrExamKeys = null; });
   var tick = null;
+  T.stopClock = stopTick;
   function stopTick() { if (tick) { clearInterval(tick); tick = null; } }
 
   TABS.exam = function (body, args, tools) {
@@ -272,8 +275,12 @@
       "</section>" + past(X) + weak(X);
     var sel = $('[data-x="deck"]', body);
     if (!$('option[value="' + opt.did + '"]', sel)) { opt.did = 0; sel.value = "0"; }
+    var poolGen, poolDeck, poolSize;
     function sync() {
-      var L = LENGTHS[opt.len], secs = Math.round(L.marks * SEC_PER_MARK * PACE[opt.pace].f), n = pool(opt.did).length;
+      if (poolGen !== col().gen || poolDeck !== opt.did) {
+        poolDeck = opt.did; poolGen = col().gen; poolSize = pool(poolDeck).length;
+      }
+      var L = LENGTHS[opt.len], secs = Math.round(L.marks * SEC_PER_MARK * PACE[opt.pace].f), n = poolSize;
       $('[data-x="sum"]', body).textContent = "About " + L.q + " questions and " + L.marks + " marks" + (secs ? " in " + fmtMins(secs) : ", no time limit") + ". " + (n ? plural(n, "card") + " to draw on." : "No cards to draw on.");
       s.exam = { did: opt.did, style: opt.style, len: opt.len, pace: opt.pace, mcq: opt.mcq };
     }
@@ -397,6 +404,7 @@
       var un = run.qs.filter(function (q, i) { return !answered(i); }).length;
       $('[data-x="left"]', body).textContent = un ? plural(un, "question") + " not answered" : "Every question answered";
     }
+    T.flushExam = flushText;
     function flushText() { if (saveT) { clearTimeout(saveT); saveT = null; commit(); } }
     function scrollTop() { var p = $(".osr-exam-paper", body); if (p && p.getBoundingClientRect().top < 0) p.scrollIntoView({ block: "start" }); }
     $('[data-x="prev"]', body).onclick = function () { flushText(); show(run.cur - 1); scrollTop(); };
@@ -449,7 +457,7 @@
       if ((!t && e.key === "]") || (e.altKey && e.key === "ArrowRight")) { e.preventDefault(); $('[data-x="next"]', body).click(); }
       else if ((!t && e.key === "[") || (e.altKey && e.key === "ArrowLeft")) { e.preventDefault(); $('[data-x="prev"]', body).click(); }
     };
-    if (!W.__osrExamKeyOn) { W.__osrExamKeyOn = 1; D.addEventListener("keydown", function (e) { if (W.__osrExamKeys) W.__osrExamKeys(e); }); }
+
     show(run.cur || 0);
   }
   function ctxHtml(s) {

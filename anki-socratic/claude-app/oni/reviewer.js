@@ -109,12 +109,10 @@
       cleanupBody();
       wrapAnswer();
     });
-    mo.observe(document.body, {
-      attributes: true,
-      attributeFilter: ["style"],
-      childList: true,
-      subtree: true,
-    });
+    mo.observe(document.body, { attributes: true, attributeFilter: ["style"] });
+    var qa = document.getElementById("qa");
+    if (qa) mo.observe(qa, { childList: true, subtree: true });
+    if (window.osrDispose) window.osrDispose(function () { mo.disconnect(); });
   }
 
   // Click-the-card to reveal: clicking anywhere on the card area while in

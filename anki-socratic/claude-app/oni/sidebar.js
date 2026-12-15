@@ -130,25 +130,18 @@
     if (it.dot) inner += '<span class="ba-side-dot"></span>';
     if (it.key) inner += '<span class="ba-side-key">' + it.key + "</span>";
     b.innerHTML = inner;
-    var host = (window.OSRHostWin || window.parent).OSR, pressed = false, hover;
+    var host = (window.OSRHostWin || window.parent).OSR, hover;
     var navigate = host && host.press && /^(decks|browse|stats|settings|add|import|exam)$/.test(it.cmd);
     if (navigate) {
       b.addEventListener("pointerenter", function (e) {
         if (e.pointerType === "mouse") hover = setTimeout(function () { host.prepare(it.cmd); }, 50);
       });
       b.addEventListener("pointerleave", function () { clearTimeout(hover); });
-      b.addEventListener("pointerdown", function (e) {
-        pressed = false;
-        if (e.button !== 0 || !e.isPrimary) return;
-        // Touch can start a swipe in the scrolling sidebar or action pager.
-        if (e.pointerType !== "mouse" && !window.matchMedia("(max-width: 700px)").matches) return;
-        pressed = true; host.press(it.cmd, window);
-      });
-      b.addEventListener("pointercancel", function () { pressed = false; });
     }
+    // :active provides immediate feedback. Only commit navigation after
+    // the pager has had the chance to cancel a drag.
     b.addEventListener("click", function (e) {
       e.preventDefault();
-      if (pressed && e.detail) { pressed = false; return; }
       if (navigate) host.press(it.cmd, window);
       else send(it.cmd);
     });
@@ -758,6 +751,8 @@
     for (var i = 0; i < els.length; i++) {
       if (els[i].getAttribute("data-cmd") === cmd) els[i].setAttribute("data-active", "true");
       else els[i].removeAttribute("data-active");
+      if (els[i].hasAttribute("data-active")) els[i].setAttribute("aria-current", "page");
+      else els[i].removeAttribute("aria-current");
     }
   }
   // The sync row drives a small state machine:
@@ -877,20 +872,4 @@
   if (document.readyState !== "loading") inject();
   else document.addEventListener("DOMContentLoaded", inject);
 
-  var moScheduled = false;
-  try {
-    new MutationObserver(function () {
-      if (moScheduled) return;
-      moScheduled = true;
-      requestAnimationFrame(function () {
-        moScheduled = false;
-        // Socratic Review shows its screens in one page when frames are
-        // blocked (a file opened from disk). Leaving a screen should stop
-        // this observer, but if it outlives home it must not draw the
-        // sidebar onto the review screen, which has no sidebar styles.
-        if (document.documentElement.dataset.page === "review") return;
-        if (!document.querySelector(".ba-side")) inject();
-      });
-    }).observe(document.documentElement, { childList: true, subtree: true });
-  } catch (e) {}
 })();

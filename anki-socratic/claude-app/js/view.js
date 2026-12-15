@@ -56,30 +56,13 @@
 
   // ------------------------------------------------------------ in the host's page
   if (W.OSR) {
-    // the screen scripts; listeners, observers and timers they start are theirs
-    var PAGE_JS = /\/(?:oni\/[\w-]+|js\/tabsx?|b\/[\w-]+)\.js/;
-    var URL_RE = /((?:https?|blob|file):[^\s()@]+?):\d+:\d+/;
     var live = null, first = null, seq = 0;
-    // Whether the code calling a wrapper below is a screen's: the stack is
-    // fromPage, the wrapper, then its caller. Safari sometimes leaves the
-    // wrapper's frame out (WebKit bug 276187), so the caller is the first
-    // frame after fromPage's that isn't in the wrapper's own file. Without
-    // this the screen's observers outlived it, and home's sidebar drew
-    // itself, unstyled, onto the review screen.
+    // Screen scripts own synchronous registrations. Delayed resources
+    // explicitly register disposal rather than inspecting a JS stack.
+    W.osrDispose = function (fn) { if (live) live.cleanup.push(fn); };
     function fromPage() {
-      // Most registrations happen synchronously in our own script tags.
-      // Keep the stack fallback for delayed callbacks in file/sandbox mode.
-      if (W.document.currentScript) return !!W.document.currentScript.dataset.osrPage;
-      var urls = [];
-      String(new Error().stack || "").split("\n").forEach(function (l) { var m = URL_RE.exec(l); if (m) urls.push(m[1]); });
-      if (urls.length >= 2) {
-        var caller = urls[1] !== urls[0] ? urls[1] : urls[2];
-        if (caller) return PAGE_JS.test(caller);
-      }
-      // No usable stack: a screen script running its own top-level code is
-      // still the one starting the observer or timer.
-      var cs = W.document.currentScript;
-      return !!cs && (PAGE_JS.test(cs.src || "") || PAGE_JS.test(String(cs.text || "").slice(-200)));
+      var tag = W.document.currentScript;
+      return !!(tag && tag.dataset.osrPage);
     }
     function patch() {
       var D = W.document;
@@ -115,6 +98,7 @@
     function clear() {
       var D = W.document, d = D.documentElement;
       if (!live) return;
+      live.cleanup.forEach(function (fn) { fn(); });
       live.listeners.forEach(function (l) { try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (e) {} });
       live.observers.forEach(function (o) { try { o.disconnect(); } catch (e) {} });
       live.timers.forEach(function (t) { try { t[0].call(W, t[1]); } catch (e) {} });
@@ -173,7 +157,7 @@
           clear();
           head.forEach(function (n) { n.media = "all"; n.onload = n.onerror = null; });
           var before = {}; Object.keys(W).forEach(function (k) { before[k] = 1; });
-          live = { listeners: [], observers: [], timers: [], head: head, globals: Object.keys(spec.globals || {}) };
+          live = { cleanup: [], listeners: [], observers: [], timers: [], head: head, globals: Object.keys(spec.globals || {}) };
           W.scrollTo(0, 0);
           fill(W, host, spec, scriptsFor(host, spec), function () {
             Object.keys(W).forEach(function (k) { if (!before[k] && live && live.globals.indexOf(k) < 0) live.globals.push(k); });

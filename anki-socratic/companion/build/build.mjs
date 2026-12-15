@@ -4,6 +4,7 @@ import esbuild from "esbuild";
 import * as fflate from "fflate";
 
 import os from "os";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "url";
 
@@ -14,6 +15,12 @@ const APP_DIR = process.env.OSR_APP_DIR || path.join(BUILD_DIR, "out", "app");
 const DIST_DIR = process.env.OSR_DIST_DIR || path.join(BUILD_DIR, "..", "dist");
 
 fs.mkdirSync(DIST_DIR, { recursive: true });
+let revision = "local";
+try {
+  revision = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { cwd: BUILD_DIR, encoding: "utf8" }).trim();
+  if (execFileSync("git", ["status", "--porcelain", "--", "../../claude-app", "../../tools/build_app.mjs", "src", "build.mjs"], { cwd: BUILD_DIR }).length) revision += "-dirty";
+} catch {}
+const stamp = new Date().toISOString().slice(0, 16) + "Z " + revision;
 
 // 1. Re-extract pristine Socratic Review.zip into APP_DIR so build is 100% idempotent
 fs.rmSync(APP_DIR, { recursive: true, force: true });
@@ -54,8 +61,7 @@ const zstdWasmB64 = fs.readFileSync(
   path.join(BUILD_DIR, "node_modules/@bokuweb/zstd-wasm/dist/web/zstd.wasm")
 ).toString("base64");
 
-const colpkgBuild = await esbuild.build({
-  entryPoints: [path.join(BUILD_DIR, "src/entry_colpkg.js")],
+const options = {
   bundle: true,
   minify: true,
   format: "iife",
@@ -68,7 +74,15 @@ const colpkgBuild = await esbuild.build({
     "process.env.NODE_ENV": '"production"',
     "import.meta.url": '"https://osr.local/js/colpkg.bundle.js"',
   },
-});
+};
+const srcDir = path.join(BUILD_DIR, "src");
+const entry = path.join(srcDir, "entry_colpkg.js");
+const [colpkgBuild, webBuild, fileBuild] = await Promise.all([
+  esbuild.build({ ...options, entryPoints: [entry] }),
+  esbuild.build({ ...options, stdin: { resolveDir: srcDir,
+    contents: fs.readFileSync(entry, "utf8").replace('import "./colpkg.js";', 'import "./defer_colpkg.js";') } }),
+  esbuild.build({ ...options, entryPoints: [path.join(srcDir, "colpkg.js")] })
+]);
 
 const bridgeFiles = {
   "socratic-bridge.mjs": fs.readFileSync(path.join(DIST_DIR, "socratic-bridge.mjs"), "utf8"),
@@ -435,7 +449,7 @@ function htmlPatchOnce(src, from, to, what) {
 indexHtml = htmlPatchOnce(
   indexHtml,
   /window\.OSR_BUILD\s*=\s*"[^"]+"/,
-  'window.OSR_BUILD = "2026-12-10T18:00"',
+  'window.OSR_BUILD = "' + stamp + '"',
   "window.OSR_BUILD"
 );
 indexHtml = htmlPatchOnce(
@@ -572,7 +586,7 @@ ${engines}</head>
 <div id="boot" role="status"><div><div class="ring"></div><div id="bootmsg">Opening your decks\u2026</div><pre id="bootdiag" hidden></pre></div></div>
 <script>
 window.OSR_INLINE = true;
-window.OSR_BUILD = "2026-12-10T18:00-standalone";
+window.OSR_BUILD = "${stamp}";
 window.OSRTrace = [];
 window.osrTrace = function (m) { if (OSRTrace.length < 300) OSRTrace.push([Math.round(performance.now()), String(m).slice(0, 400)]); };
 addEventListener("error", function (e) { var t = e.target; osrTrace(t && t !== window && (t.src || t.href) ? "could not load " + (t.src || t.href) : "error: " + e.message); }, true);
@@ -603,15 +617,16 @@ console.log("Wrote single self-contained HTML:", outHtmlPath, "(" + (singleHtml.
 // Static hosting variant. Only .colpkg import/export fetches the engines.
 const web = path.join(DIST_DIR, "web");
 fs.mkdirSync(path.join(web, "js"), { recursive: true });
-const hosted = singleHtml.replace(engines, `<script>
+const fileEngine = wasmJs + fileBuild.outputFiles[0].text;
+const hosted = singleHtml.replace(safeScript(colpkgInlineJs), () => safeScript(bridgeHeader + webBuild.outputFiles[0].text)).replace(engines, `<script>
 if (window.isSecureContext && "serviceWorker" in navigator && !window.webkit?.messageHandlers?.socrates) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js")
     .catch(e => console.warn("Offline cache unavailable", e)));
 }
 </script>`);
-const version = createHash("sha256").update(hosted).update(wasmJs).digest("hex").slice(0, 16);
+const version = createHash("sha256").update(hosted).update(fileEngine).digest("hex").slice(0, 16);
 const worker = fs.readFileSync(path.join(BUILD_DIR, "src/sw.js"), "utf8").replace("__VERSION__", version);
 fs.writeFileSync(path.join(web, "index.html"), hosted);
-fs.writeFileSync(path.join(web, "js/colpkg.wasm.js"), wasmJs);
+fs.writeFileSync(path.join(web, "js/colpkg.wasm.js"), fileEngine);
 fs.writeFileSync(path.join(web, "sw.js"), worker);
 console.log("Static web app:", web, "(" + (hosted.length / 1024).toFixed(0) + " KB initial HTML)");

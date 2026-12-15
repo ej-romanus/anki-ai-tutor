@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 function fixture() {
   const context = vm.createContext({ window: {} });
-  for (const file of ["core", "pages"])
+  for (const file of ["core", "colx", "pages"])
     vm.runInContext(readFileSync(new URL("../claude-app/js/" + file + ".js", import.meta.url), "utf8"), context);
   const { OSRCore: K, OSRPages: pages } = context.window;
   const col = new K.Col();
@@ -67,4 +67,41 @@ test("filtered learning counts expire at the learn-ahead boundary", () => {
   assert.equal(col.treeCounts()[child].learn, 0);
   clock += 1000;
   assert.equal(col.treeCounts()[child].learn, 1);
+});
+
+test("simple indexed searches match compound syntax after edits", () => {
+  const { col, child } = fixture();
+  const n = col.d.notes[0], c = col.cardsOf[n.id][0];
+  col.updateNote(n, ["First", "Answer"], ["Topic::Kid"]);
+  col.flag([c.id], 3);
+  for (const term of ["deck:Default", "deck:Default::A10", "tag:Topic", "tag:none", "is:new", "flag:3", "is:review"])
+    assert.deepEqual(col.search(term), col.search("(" + term + ") deck:*"), term);
+  assert.equal(col.listText(c).question, "First");
+  assert.ok(col.isDupe(n.mid, "First"));
+  assert.ok(!col.isDupe(n.mid, "First", n.id));
+  col.updateNote(n, ["Rewritten", "Second"], []);
+  assert.equal(col.search("tag:Topic").length, 0);
+  assert.equal(col.listText(c).question, "Rewritten");
+  assert.ok(!col.isDupe(n.mid, "First"));
+  assert.equal(col.browseRows("deck:Default", false, "question", 1).length, 2);
+  assert.equal(col.nextCard(child).card, c);
+});
+
+test("queue and progress buckets invalidate on grade, undo and rollover", () => {
+  const { col, child, K } = fixture();
+  let now = Date.now();
+  K.clock.now = () => now;
+  const q = col.queue(child);
+  col.touchView();
+  assert.equal(col.queue(child), q);
+  col._summary = K.summary(col.summaryInput());
+  const card = col.nextCard(child).card;
+  col.answer(card, 3, 700);
+  assert.notEqual(col.queue(child), q);
+  assert.deepEqual(col.summaryCached(), K.summary(col.summaryInput()));
+  assert.equal(col.undoLast(), card);
+  assert.equal(col.summaryCached(), null);
+  col._summary = K.summary(col.summaryInput());
+  now += 86400000;
+  assert.equal(col.summaryCached(), null);
 });

@@ -21,10 +21,12 @@
     var col = app.col, days = opts.days || 30, since = Date.now() - days * DAY, t = K.today(), dids = opts.dids || null;
     var hid = col.hiddenDeckIds ? col.hiddenDeckIds() : {}, by = {};
     function rec(cid) { return by[cid] || (by[cid] = { cid: cid, n: 0, last: 0, gaps: [], tutorG: 0 }); }
-    col.d.revlog.forEach(function (r) {
-      if (r.id < since || r.ease !== 1 || (r.type === 0 && r.confidence !== "Sure") || r.type > 3) return;
+    for (var i = col.d.revlog.length - 1; i >= 0; i--) {
+      var r = col.d.revlog[i];
+      if (r.id < since) break;
+      if (r.ease !== 1 || (r.type === 0 && r.confidence !== "Sure") || r.type > 3) continue;
       var m = rec(r.cid); if (r.confidence === "Sure") m.confident = true; m.n++; if (r.id > m.last) m.last = r.id;
-    });
+    }
     (col.d.tutorLog || []).forEach(function (x) {
       if (x.t < since || !(x.g === 1 || x.g === 2)) return;
       var m = rec(x.cid);

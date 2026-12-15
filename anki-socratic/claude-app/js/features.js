@@ -243,7 +243,7 @@
     // First-launch 4-step welcome guide (never auto-popup under webdriver tests)
     if (C.d.sample && !st.welcomeSeen && !(W.navigator && W.navigator.webdriver) && !W.__osrWelcomeShown) {
       W.__osrWelcomeShown = true;
-      setTimeout(showWelcomeGuide, 250);
+      setTimeout(function () { if (home.isConnected && !home.hidden && T.page === "home" && C === col()) showWelcomeGuide(); }, 250);
     }
   }
 
@@ -539,7 +539,10 @@
       '<hr class="osr-sep">' +
       '<div class="osr-actions left"><button type="button" class="osr-btn small" data-es="welcome">Replay welcome guide</button><button type="button" class="osr-btn small" data-es="starters">Add 5 starter cards</button></div>' +
       '</section>');
-    body.appendChild(sec);
+    var study = $('[data-settings-panel="Studying"]', body);
+    (study || body).appendChild(sec);
+    var content = $(".osr-tab-body", body);
+    if (content && content._filterSettings) content._filterSettings();
 
     $('[data-es="monthly"]', sec).onchange = function (e) { st.monthlyOptimize = !!e.target.checked; C.touch(); save(); };
     $('[data-es="checkOpt"]', sec).onclick = function () {

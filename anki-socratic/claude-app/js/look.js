@@ -14,7 +14,14 @@
   function settings() { return O.settings(); }
   function look() { var s = settings(); return s.look || (s.look = {}); }
   function profile() { var s = settings(); return s.profile || (s.profile = {}); }
-  function changed(live) { if (!live) { col().touch(); save(); } O.applyLook(); }
+  var frame, refreshPreview;
+  function changed(live) {
+    if (!live) { col().touchView(); save(); }
+    if (frame) return;
+    frame = W.requestAnimationFrame(function () {
+      frame = null; O.applyLook(); if (refreshPreview) refreshPreview();
+    });
+  }
 
   // ------------------------------------------------------------ colours
   function hex(v) {
@@ -92,13 +99,20 @@
   function shrink(file, max, quality, limit) {
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file), img = new Image();
-      img.onload = function () {
+      img.onload = async function () {
         var q = quality, m = max, out;
         do {
           var sc = Math.min(1, m / Math.max(img.width, img.height)), c = D.createElement("canvas");
           c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
           c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-          out = c.toDataURL("image/jpeg", q); q -= 0.1; m = Math.round(m * 0.85);
+          var blob = await new Promise(function (resolve) { c.toBlob(resolve, "image/jpeg", q); });
+          if (!blob) { URL.revokeObjectURL(url); rej(Error("Could not resize picture")); return; }
+          out = await new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function () { resolve(reader.result); };
+            reader.onerror = function () { URL.revokeObjectURL(url); rej(reader.error); resolve(""); };
+            reader.readAsDataURL(blob);
+          }); q -= 0.1; m = Math.round(m * 0.85);
         } while (out.length > limit && q > 0.35);
         URL.revokeObjectURL(url); res(out);
       };
@@ -252,6 +266,119 @@
   };
 
   // ------------------------------------------------------------ Appearance page
+  // Keep undo local to this editing session. Saved looks travel with
+  // collection preferences, while wallpaper bytes stay in local storage.
+  var history = [], redo = [], last, previewPage = "Home", previewMode;
+  function snapshot() {
+    return { look: JSON.stringify(look()), theme: settings().theme || "system", image: O.image("wallpaper") };
+  }
+  function checkpoint() {
+    var next = snapshot();
+    if (last && (last.look !== next.look || last.theme !== next.theme || last.image !== next.image)) {
+      history.push(last); if (history.length > 20) history.shift(); redo = [];
+    }
+    last = next;
+  }
+  function appearanceTools(body, remount) {
+    var s = settings(), L = look(), library = s.themeLibrary || [], favorites = s.favoriteThemes || [];
+    checkpoint();
+    var preview = el('<section class="osr-card-panel osr-live"><div class="osr-actions left">' +
+      '<select aria-label="Preview screen">' + ["Home", "Browse", "Review"].map(function (x) { return "<option>" + x + "</option>"; }).join("") + '</select>' +
+      '<button class="osr-link" data-action="mode"></button><button class="osr-link" data-action="undo">Undo</button><button class="osr-link" data-action="redo">Redo</button>' +
+      '<span class="dim small" role="status"></span></div><div class="osr-sample"></div></section>');
+    body.prepend(preview);
+    var select = $("select", preview), sample = $(".osr-sample", preview), toggle = $('[data-action="mode"]', preview);
+    var undo = $('[data-action="undo"]', preview), again = $('[data-action="redo"]', preview);
+    function move(from, to) {
+      if (!from.length) return;
+      to.push(snapshot()); last = from.pop(); s.look = JSON.parse(last.look); s.theme = last.theme;
+      if (O.image("wallpaper") !== last.image) O.setImage("wallpaper", last.image || "");
+      changed(); remount();
+    }
+    undo.onclick = function () { move(history, redo); };
+    again.onclick = function () { move(redo, history); };
+    refreshPreview = function () {
+      if (!preview.isConnected && T.page !== "appearance") return;
+      var m = previewMode || mode(), b = base();
+      function color(key) { return hex(getVal(key, m) || defaultOf(key, m, b)); }
+      var ratio = Math.min(contrast(color("fg"), color("bg")), contrast(color("fg"), color("inset")));
+      var label = $("[role=status]", preview);
+      label.textContent = "Contrast " + ratio.toFixed(1) + "∶1" + (ratio < 4.5 ? " · Low" : "");
+      toggle.textContent = m === "dark" ? "Preview light" : "Preview dark";
+      undo.disabled = !history.length; again.disabled = !redo.length;
+      sample.style.backgroundColor = color("bg"); sample.style.color = color("fg");
+      sample.style.setProperty("--sample-accent", color("accent"));
+      sample.style.setProperty("--sample-panel", color("inset"));
+      sample.innerHTML = previewPage === "Review" ?
+        '<b>What powers the cell?</b><span>Mitochondria</span><div>' + ["again", "hard", "good", "easy"].map(function (key) { return '<strong style="color:' + color(key) + '">' + key + '</strong>'; }).join("") + '</div>' :
+        previewPage === "Browse" ? '<b>Question · Deck · Due</b><span>What powers the cell? · Biology · Today</span>' :
+        '<b>Today’s goal</b><span>Biology <strong>12 new</strong></span><span>Languages <strong>5 due</strong></span>';
+    };
+    select.value = previewPage;
+    select.onchange = function () { previewPage = select.value; refreshPreview(); };
+    toggle.onclick = function () { previewMode = (previewMode || mode()) === "dark" ? "light" : "dark"; refreshPreview(); };
+    refreshPreview();
+    var presets = $(".osr-presets", body);
+    var controls = el('<div class="osr-actions left osr-theme-search"><input type="search" aria-label="Search themes" class="osr-search" placeholder="Find a theme">' +
+      '<button class="osr-link" data-fav>Favourites</button><button class="osr-link" data-save>Save theme…</button></div>');
+    presets.before(controls);
+    var search = $("input", controls), fav = $("[data-fav]", controls), only = false;
+    function filter() {
+      fav.setAttribute("aria-pressed", String(only));
+      $$(".osr-theme-item", presets).forEach(function (node) {
+        node.hidden = (only && !node.querySelector('[aria-pressed="true"]')) || !node.textContent.toLowerCase().includes(search.value.toLowerCase().trim());
+      });
+    }
+    search.oninput = filter;
+    fav.onclick = function () { only = !only; filter(); };
+    $("[data-save]", controls).onclick = function () {
+      ask("Save theme", "Name for this colour and layout preset", "", "Save", function (name) {
+        name = name.trim().slice(0, 60); if (!name) return;
+        library.push({ name: name, id: "local-" + Date.now(), look: JSON.stringify(L) });
+        s.themeLibrary = library; save(); remount();
+      });
+    };
+    library.forEach(function (item) {
+      var bt = el('<button class="osr-preset">' + esc(item.name) + '</button>');
+      bt.onclick = function () { s.look = JSON.parse(item.look); changed(); remount(); };
+      presets.appendChild(bt);
+    });
+    $$(".osr-preset", presets).forEach(function (bt, i) {
+      var item = library[i - PRESETS.length], id = item ? item.id : bt.dataset.p;
+      var group = el('<div class="osr-theme-item"></div>'), star = el('<button class="osr-link">☆</button>');
+      bt.before(group); group.append(bt, star);
+      star.setAttribute("aria-label", "Favourite " + bt.textContent);
+      function marked() {
+        var on = favorites.includes(id); star.setAttribute("aria-pressed", String(on)); star.textContent = on ? "★" : "☆";
+      }
+      marked();
+      star.onclick = function () {
+        favorites = favorites.includes(id) ? favorites.filter(function (v) { return v !== id; }) : favorites.concat(id);
+        s.favoriteThemes = favorites; marked(); filter(); save();
+      };
+      if (item) {
+        var del = el('<button class="osr-link" aria-label="Remove saved theme">×</button>');
+        group.appendChild(del);
+        del.onclick = function () {
+          T.confirm("Remove this theme?", item.name, "Remove", function () {
+            s.themeLibrary = library.filter(function (x) { return x !== item; }); save(); remount();
+          });
+        };
+      }
+    });
+    $$(".osr-look-colors, .osr-wall, [data-o=font], [data-lk=radius]", body).forEach(function (box) {
+      var section = box.closest("section"), reset = el('<button class="osr-link">Reset section</button>');
+      section.appendChild(reset);
+      reset.onclick = function () {
+        if (box.classList.contains("osr-wall")) { delete L.surfaces; O.setImage("wallpaper", ""); }
+        else if (box.dataset.lk) { delete L.radius; delete L.glass; }
+        else if (box.matches("select")) ["font","density","fontSize","cardWidth"].forEach(function (key) { delete L[key]; });
+        else ["light","dark","active","progress","weekly","heatmap","preset"].forEach(function (key) { delete L[key]; });
+        changed(); remount();
+      };
+    });
+    body.onchange = function () { checkpoint(); refreshPreview(); };
+  }
   TABS.appearance = function (body) {
     var s = settings(), L = look(), b = base(), cur = mode();
     var swatch = function (key, m) {
@@ -260,7 +387,7 @@
     };
     var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">↺</button>'; };
     var html =
-      '<section class="osr-card-panel"><h3>Theme</h3><div class="osr-seg osr-look-mode">' + [["system", "Match Claude"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<button type="button" data-theme="' + o[0] + '"' + ((s.theme || "system") === o[0] ? ' class="on"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div>" +
+      '<section class="osr-card-panel"><h3>Theme</h3><div class="osr-seg osr-look-mode">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<button type="button" data-theme="' + o[0] + '"' + ((s.theme || "system") === o[0] ? ' class="on"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div>" +
       '<div class="osr-presets">' + PRESETS.map(function (pr) {
         var m = cur, P = pr[m] || {}, bg = P.bg || defaultOf("bg", m, b), ins = P.inset || defaultOf("inset", m, b), acc = P.accent || defaultOf("accent", m, b), sb = P.sidebar || bg;
         var on = (L.preset || "") === pr.id;
@@ -290,6 +417,8 @@
       '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="wall">' + (img ? "Change picture…" : "Choose a picture…") + "</button>" + (img ? '<button type="button" class="osr-btn" data-x="nowall">Remove</button>' : "") + "</div></div>" +
       '<p class="dim small">Shows behind your decks, as in Onigiri. The sidebar, the deck list and the widgets can let it show through.</p>' +
       '<div class="osr-ranges">' +
+        slider("wall", "x", "Horizontal crop", 0, 100, 50, "%") + slider("wall", "y", "Vertical crop", 0, 100, 50, "%") +
+        slider("wall", "zoom", "Zoom", 100, 220, 100, "%") +
         slider("sidebar", "opacity", "Sidebar opacity", 20, 100, 100, "%") + slider("sidebar", "blur", "Sidebar blur", 0, 30, 0, "px") +
         slider("decks", "opacity", "Deck list opacity", 20, 100, 100, "%") + slider("decks", "blur", "Deck list blur", 0, 30, 0, "px") +
         slider("widgets", "opacity", "Widgets opacity", 20, 100, 100, "%") + slider("widgets", "blur", "Widgets blur", 0, 30, 0, "px") +
@@ -302,6 +431,7 @@
       '<label class="osr-range"><span>Glass effect</span><input type="range" min="0" max="100" value="' + glassVal + '" data-lk="glass"><output>' + glassVal + '%</output></label>' +
       '</div></section>' +
       '<section class="osr-card-panel"><h3>Type and cards</h3><div class="osr-row">' +
+      '<label class="osr-field"><span>Density</span>' + opt("density", [["", "Comfortable"], ["compact", "Compact"], ["roomy", "Roomy"]], L.density) + '</label>' +
       '<label class="osr-field"><span>Font</span>' + opt("font", [["", "Poppins (Onigiri)"], ["system", "System"], ["rounded", "Rounded"], ["serif", "Serif"], ["mono", "Monospace"]], L.font) + "</label>" +
       '<label class="osr-field"><span>Card width</span>' + opt("cardWidth", [["", "Onigiri’s (" + bc.cardWidth + ")"], ["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"], ["full", "Full width"]], L.cardWidth) + "</label>" +
       '<label class="osr-field"><span>Card text</span>' + opt("fontSize", [["", "Onigiri’s (" + bc.fontSize + ")"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"], ["x-large", "Extra large"]], L.fontSize) + "</label>" +
@@ -310,6 +440,7 @@
       '<button type="button" class="osr-btn" data-x="exportTheme">Export theme (.json)</button><button type="button" class="osr-btn" data-x="importTheme">Import theme (.json)</button>' +
       '<button type="button" class="osr-btn" data-x="copy">Copy theme</button><button type="button" class="osr-btn" data-x="paste">Paste a theme…</button><button type="button" class="osr-btn danger" data-x="resetall">Reset everything</button></div></section>';
     body.innerHTML = html;
+    appearanceTools(body, remount);
 
     function warn() {
       var m = mode(), msgs = [];
@@ -330,7 +461,7 @@
       };
     });
     $$("[data-theme]", body).forEach(function (bt) {
-      bt.onclick = function () { s.theme = bt.dataset.theme; col().touch(); save(); O.applyLook(); remount(); };
+      bt.onclick = function () { previewMode = null; s.theme = bt.dataset.theme; col().touchView(); save(); O.applyLook(); remount(); };
     });
     $$("[data-p]", body).forEach(function (bt) {
       bt.onclick = function () {

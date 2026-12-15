@@ -79,7 +79,7 @@ async function measure(browser) {
   console.log(JSON.stringify({ rate, ...results, grade }));
   if (process.env.CHECK) {
     assert.ok(results.sameSidebar);
-    assert.equal(results.rows, 530);
+    assert.ok(results.rows > 1 && results.rows < 90, "Home should only mount the visible window");
     await page.waitForTimeout(300);
     await page.reload();
     await page.waitForFunction(() => OSR.mounts);
@@ -89,7 +89,8 @@ async function measure(browser) {
       d.querySelector("button.ad-list-chev").click();
       if (d.querySelectorAll(".ad-list-row").length !== 1) throw Error("Collapsed children still mounted");
       d.querySelector("button.ad-list-chev").click();
-      if (d.querySelectorAll(".ad-list-row").length !== 530) throw Error("Could not expand deck");
+      const list = d.querySelector("[data-visible-count]");
+      if (Number(list.dataset.visibleCount) !== 530 || list.querySelectorAll(".ad-list-row").length >= 90) throw Error("Could not expand deck");
       OSRStore.flush(OSR.col);
       OSR.study(1);
     });
@@ -114,6 +115,88 @@ async function measure(browser) {
     await ui.locator('[data-tab="stats"]').waitFor({ state: "visible" });
     await press("browse");
     assert.equal(await ui.locator("#osr-search").inputValue(), "Question");
+    if (single || hosted) {
+      // Verify the actual result, not just a quick return from dispatch.
+      await page.waitForFunction(() => document.querySelector(".osr-cards tbody tr[data-id]"));
+      await page.evaluate(async () => {
+        const C = OSR.col, D = document, root = D.querySelector(".osr-tablewrap");
+        const done = async () => {
+          const start = performance.now();
+          while (root.getAttribute("aria-busy")) {
+            if (performance.now() - start > 15000) throw Error("Browse job timed out");
+            await new Promise(r => setTimeout(r, 20));
+          }
+        };
+        await done();
+        const query = D.querySelector("#osr-search");
+        function search(text) {
+          query.value = text;
+          query.dispatchEvent(new Event("input"));
+          query.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+        }
+        search("");
+        await done();
+        root.querySelector("th[data-k=question] button").click();
+        await done();
+        if (!OSR.jobs.active()) throw Error("Worker unavailable");
+        const rows = root.querySelectorAll("tr[data-id]");
+        if (rows.length >= 90 || rows.length < 3) throw Error("Incorrect viewport size");
+        if (rows[2].dataset.id != C.d.cards[10].id) throw Error("Question sort failed");
+        let renders = 0;
+        const original = C.renderCard;
+        C.renderCard = function (...args) { renders++; return original.apply(this, args); };
+        rows[0].click();
+        if (renders > 2 || !rows[0].isConnected) throw Error("Selection rebuilt results");
+        const originalNote = C.note[C.card[rows[0].dataset.id].nid];
+        const other = C.note[C.card[rows[1].dataset.id].nid];
+        const before = other.f[0];
+        const field = D.querySelector(".osr-editor .osr-fld"), tags = D.querySelector(".osr-editor [data-x=tags]");
+        field.innerHTML = "<b>Edited first</b>"; field.dispatchEvent(new Event("input", { bubbles: true }));
+        tags.value = "blue"; tags.dispatchEvent(new Event("input", { bubbles: true }));
+        rows[1].click();
+        if (other.f[0] !== before || originalNote.tags[0] !== "blue" || !originalNote.f[0].includes("Edited first"))
+          throw Error("Wrong note edited");
+        C.renderCard = original;
+        search("no-match-here");
+        await done();
+        if (root.querySelector("tr[data-id]") || D.querySelector(".osr-editor .osr-fld")) throw Error("Stale filtered selection");
+        search("");
+        await done();
+        root.scrollTop = root.scrollHeight;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        if (!root.querySelector('tr[aria-rowindex="20001"]')) throw Error("Final row unreachable");
+        async function openPanel(name, selector) {
+          OSR.go(name);
+          const start = performance.now();
+          while (!D.querySelector(selector)) {
+            if (performance.now() - start > 5000) throw Error("Missing " + name);
+            await new Promise(r => setTimeout(r, 10));
+          }
+        }
+        await openPanel("settings", "[data-group=Data]");
+        D.querySelector("[data-group=Data]").click();
+        if (!D.querySelector("[data-x=backup]").getClientRects().length) throw Error("Missing backup");
+        await openPanel("appearance", "[data-p=ocean]");
+        D.querySelector("[data-p=ocean]").click();
+        if (OSR.settings().look.preset !== "ocean") throw Error("Preset missing");
+        D.querySelector("[data-action=undo]").click();
+        if (OSR.settings().look.preset === "ocean") throw Error("Undo theme");
+        D.querySelector("[data-action=redo]").click();
+        if (OSR.settings().look.preset !== "ocean") throw Error("Redo theme");
+        OSR.go("add");
+      });
+      await page.waitForSelector(".osr-add .osr-fld");
+      await page.evaluate(() => {
+        const field = document.querySelector(".osr-add .osr-fld");
+        field.innerHTML = "<b>Keep this draft</b>";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.reload();
+      await page.waitForFunction(() => window.OSR?.ready && OSR.page === "add");
+      assert.equal(await page.locator(".osr-add .osr-fld b").first().textContent(), "Keep this draft");
+      assert.equal(await page.evaluate(() => OSR.col.search("tag:blue").length), 1);
+      console.log("Passed worker sort, editor isolation, filtering, scroll, settings, theme history and draft reload");
+    }
     if (hosted) {
       await page.evaluate(async () => { await navigator.serviceWorker.ready; });
       assert.equal(await page.evaluate(() => !!window.__OSR_WASM__), false);
@@ -121,7 +204,10 @@ async function measure(browser) {
         const fixture = fs.readFileSync(process.env.FIXTURE).toString("base64");
         await page.evaluate(async bytes => {
           const handle = await OSRColpkg.open(Uint8Array.from(atob(bytes), x => x.charCodeAt(0)));
+          const exported = await OSRColpkg.save(handle);
           handle.db.close();
+          const copy = await OSRColpkg.open(exported);
+          copy.db.close();
         }, fixture);
       }
       assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)));

@@ -56,6 +56,7 @@
     c.radius = look.radius != null ? Math.max(0, Math.min(24, +look.radius)) : null;
     c.glass = look.glass != null ? Math.max(0, Math.min(100, +look.glass)) : null;
     c.surfaces = look.surfaces || {};
+    c.density = look.density;
     c.image = typeof image === "string" && /^data:image\//.test(image) ? image : "";
     return c;
   }
@@ -117,7 +118,12 @@
       decl.push("--rf-" + mode + "-weekly-reviews-color:" + color(c.weekly, acc) + ";");
       decl.push("--rf-" + mode + "-progress-color:" + color(c.progress, acc) + ";");
     });
-    var sf = c.surfaces || {};
+    var sf = c.surfaces || {}, wall = sf.wall || {};
+    function pct(key, fallback) { return Math.min(100, Math.max(0, wall[key] == null ? fallback : +wall[key] || 0)) + "%"; }
+    decl.push("--osr-wall-pos:" + pct("x", 50) + " " + pct("y", 50) + ";");
+    decl.push("--osr-wall-size:" + (+wall.zoom > 100 ? Math.min(220, +wall.zoom) + "% auto" : "cover") + ";");
+    if (c.density === "compact") decl.push("--osr-row-height:36px!important;--osr-gap:8px!important;");
+    if (c.density === "roomy") decl.push("--osr-row-height:52px!important;--osr-gap:18px!important;");
     ["sidebar", "decks", "widgets"].forEach(function (s) {
       var o = sf[s] || {}, op = c.image && o.opacity != null ? Math.max(0, Math.min(100, +o.opacity)) : 100, bl = c.image && o.blur != null ? Math.max(0, Math.min(40, +o.blur)) : 0;
       decl.push("--rf-" + s + "-filter:" + (bl > 0 ? "blur(" + bl + "px)" : "none") + ";");
@@ -166,7 +172,7 @@
   }
   function deckTree(col, current) {
     var tc = col.treeCounts(), prev = col._rows, conf = col.d.conf;
-    if (prev && prev.tc === tc && prev.current === current && prev.shown === conf.showHiddenDecks) return prev.rows;
+    if (prev && prev.tc === tc && prev.view === col.viewGen && prev.current === current && prev.shown === conf.showHiddenDecks) return prev.rows;
     var doneToday = col.revToday().byDeck;
     var rows = [], hid = col.hiddenDeckIds(), showHid = !!col.d.conf.showHiddenDecks;
     col.decksSorted().forEach(function (dk) {
@@ -179,7 +185,7 @@
         new: n.new, learn: n.learn, review: n.review, done: done, current: dk.id === current, filtered: !!dk.dyn, hidden: !!hid[dk.id],
         collapsed: !!(col.d.conf.collapsed || {})[dk.id] && col.children(dk.id).length > 0 });
     });
-    col._rows = { tc: tc, current: current, shown: conf.showHiddenDecks, rows: rows };
+    col._rows = { tc: tc, view: col.viewGen, current: current, shown: conf.showHiddenDecks, rows: rows };
     return rows;
   }
   function standing(col, c) {
@@ -262,6 +268,7 @@
     function sd(idx) { var d = dateOf(idx, t); return idx === t ? "Today" : MONTHS[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== dateOf(t, t).getFullYear() ? ", " + d.getFullYear() : ""); }
     return '<section class="ba-review-chart" aria-label="Weekly review counts over the last ' + days + ' days">' +
       '<div class="ba-analytics-head"><span>Weekly reviews</span><strong>' + total.toLocaleString() + "<small> total</small></strong></div>" +
+      (total ? "" : '<div class="osr-chart-hint">Study a card to start your weekly chart.</div>') +
       '<svg class="ba-review-chart-svg" viewBox="0 0 640 150" preserveAspectRatio="none" aria-hidden="true">' +
       '<line x1="12" y1="22" x2="628" y2="22" class="ba-chart-grid" /><line x1="12" y1="69" x2="628" y2="69" class="ba-chart-grid" />' +
       '<line x1="12" y1="116" x2="628" y2="116" class="ba-chart-grid" /><path d="' + area + '" class="ba-chart-area" /><path d="' + line + '" class="ba-chart-line" /></svg>' +
@@ -311,6 +318,7 @@
     congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", OSR_CSS]),
       js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
   };
+  Object.keys(ASSETS).forEach(function (key) { ASSETS[key].css.push("css/things.css"); });
   function home(col, c, theme) {
     return {
       page: "home", theme: theme, bg: c.image ? "image" : "", style: style(c, theme), css: ASSETS.home.css, js: ASSETS.home.js,

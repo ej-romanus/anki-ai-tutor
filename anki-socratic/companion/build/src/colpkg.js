@@ -285,9 +285,9 @@ export async function openColpkg(bytes, opts = {}) {
   // In importOnly mode, first unzip only the database + media index + meta so huge media decks don't exhaust RAM.
   const coreNames = new Set(["collection.anki21b", "collection.anki21", "collection.anki2", "media", "meta"]);
   const baseName = (name) => String(name || "").split("/").pop();
-  const zipEntries = opts.importOnly
-    ? fflate.unzipSync(u8, { filter: (f) => coreNames.has(baseName(f.name)) })
-    : fflate.unzipSync(u8);
+  const filters = opts.importOnly ? { filter: f => coreNames.has(baseName(f.name)) } : {};
+  const zipEntries = typeof Worker === "undefined" ? fflate.unzipSync(u8, filters) :
+    await new Promise((resolve, reject) => fflate.unzip(u8, filters, (err, entries) => err ? reject(err) : resolve(entries)));
 
   const findEntry = (target) => {
     if (zipEntries[target] && zipEntries[target].length) return target;
@@ -532,7 +532,8 @@ export async function saveColpkg(handle) {
       zipInput[k] = [data, { level: 6 }];
     }
   }
-  return fflate.zipSync(zipInput);
+  if (typeof Worker === "undefined") return fflate.zipSync(zipInput);
+  return new Promise((resolve, reject) => fflate.zip(zipInput, (err, bytes) => err ? reject(err) : resolve(bytes)));
 }
 
 // ---- Read full collection metadata, notes, cards, revlog from opened handle ----

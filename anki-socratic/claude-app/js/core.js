@@ -3,7 +3,7 @@
    Anki's v3 queue rules and the FSRS-6 scheduler, so cards can be studied
    for weeks away from Anki and the reviews replayed into Anki later.
    Pure logic: no DOM, no storage. */
-(function (G) {
+(function installCore(G) {
   "use strict";
   var DAY = 86400;
 
@@ -244,6 +244,7 @@
 
   P.reindex = function () {
     var d = this.d; this._dbd = this._rbd = this._today = this._hierarchy = null;
+    this._index = this._agenda = this._sortedNew = null;
     this.gen = (this.gen || 0) + 1;
     this.deck = {}; this.deckByName = {}; this.note = {}; this.card = {}; this.cardsOf = {};
     var top = 0;
@@ -260,7 +261,16 @@
     }
     seeUid(top);
   };
-  P.touch = function (note) { if (note) { note.dirty = 1; this.dirty.notes[note.k || 0] = 1; } this.dirty.meta = true; this.gen = (this.gen || 0) + 1; };
+  // Presentation-only edits must not discard scheduler or search results.
+  P.touchView = function () { this.dirty.meta = true; this.viewGen = (this.viewGen || 0) + 1; };
+  P.touch = function (note) {
+    if (this._index && note) {
+      var previous = this._index.notes.get(note.id);
+      if (previous) previous.fields = null;
+      this.indexNote(note);
+    }
+    this._agenda = null;
+    if (note) { note.dirty = 1; this.dirty.notes[note.k || 0] = 1; } this.dirty.meta = true; this.gen = (this.gen || 0) + 1; };
   P.confFor = function (did) {
     var dk = this.deck[did]; if (dk && dk.dyn) dk = null;
     var id = dk ? dk.conf : 1;
@@ -751,6 +761,49 @@
     if (r.type === 0 && !r.notFirst) out.newDone[c.did] = (out.newDone[c.did] || 0) + 1;
     if (r.type === 1) out.revDone[c.did] = (out.revDone[c.did] || 0) + 1;
   }
+  // Rolling 30-day comparison and forecast. Drilldowns combine buckets,
+  // so changing a deck path never scans the review history again.
+  function countCard(out, c, sign) {
+    var did = c.odid || c.did, decks = out.decks;
+    var b = decks[did] || (decks[did] = { cards: 0, due7: 0, cur: [0,0], prev: [0,0] });
+    b.cards += sign;
+    if (out.hidden[did]) return;
+    if (c.queue === 2 || c.queue === 3) {
+      var n = c.due - out.day;
+      if (n < 7) b.due7 += sign;
+      if (n < 0) out.overdue += sign;
+      if (n < 14) out.fut[Math.max(n, 0)] += sign;
+    } else if (c.queue === 1) out.fut[0] += sign;
+  }
+  function countReview(out, r, c) {
+    var k = out.day - dayKey(r.id); if (k < 0 || k >= 60) return;
+    var ms = Math.min(r.time || 0, 60000);
+    if (k < 7) { out.week.n++; out.week.ms += ms; }
+    if (k < 30) { out.msN++; out.msSum += ms; }
+    if (r.type !== 1 && r.type !== 3) return;
+    var key = k < 30 ? "cur" : "prev", ok = r.ease > 1 ? 1 : 0;
+    out.all[key][0]++; out.all[key][1] += ok;
+    var deck = c && out.decks[c.odid || c.did];
+    if (deck) { deck[key][0]++; deck[key][1] += ok; }
+  }
+  function summary(input) {
+    C.rollover = input.roll;
+    var out = { day: input.day, gen: input.gen, roll: input.roll, hidden: input.hidden, decks: {},
+      all: { cur: [0,0], prev: [0,0] }, week: { n: 0, ms: 0 }, msN: 0, msSum: 0, fut: Array(14).fill(0), overdue: 0 };
+    var cards = {};
+    input.cards.forEach(function (c) { cards[c.id] = c; countCard(out, c, 1); });
+    input.log.forEach(function (r) { countReview(out, r, cards[r.cid]); });
+    return out;
+  }
+  P.summaryInput = function () {
+    var day = today(), log = this.d.revlog, i = log.length;
+    while (i && dayKey(log[i-1].id) > day - 60) i--;
+    return { cards: this.d.cards, log: log.slice(i), day: day, gen: this.gen, roll: C.rollover, hidden: this.hiddenDeckIds() };
+  };
+  P.summaryCached = function () {
+    var x = this._summary;
+    return x && x.day === today() && x.gen === this.gen && x.roll === C.rollover ? x : null;
+  };
   P.revToday = function () {
     var t = today(), cache = this._today, list = this.d.revlog;
     if (cache && cache.gen === this.gen && cache.day === t && cache.roll === C.rollover && cache.n === list.length) return cache.out;
@@ -806,6 +859,14 @@
   // would show, following the preset's display order: due learning first,
   // then reviews and new cards gathered, sorted and mixed as set.
   P.queue = function (root) {
+    var now = nowS(), last = this._agenda;
+    if (last && last.root === root && last.at === now && last.roll === C.rollover && last.gen === this.gen)
+      return last.value;
+    var value = this.buildQueue(root);
+    this._agenda = { root: root, at: now, gen: this.gen, roll: C.rollover, value: value };
+    return value;
+  };
+  P.buildQueue = function (root) {
     var rd = this.deck[root];
     if (rd && rd.dyn) return this.dynQueue(root);
     var self = this, t = today(), now = nowS(), cf = this.confFor(root), lim = this.limits(root), ids = this.subtreeIds(root);
@@ -1122,6 +1183,13 @@
       tally(cache.out, r, c);
       cache.gen = this.gen; cache.n++;
     }
+    var stats = this._summary;
+    if (stats && stats.gen === this.gen - 1 && stats.day === today() && stats.roll === C.rollover &&
+        (before.odid || before.did) === (c.odid || c.did)) {
+      countCard(stats, before, -1); countCard(stats, c, 1);
+      buried.forEach(function (sib) { countCard(stats, sib, -1); countCard(stats, this.card[sib.id], 1); }, this);
+      countReview(stats, r, c); delete stats.mistakes; stats.gen = this.gen;
+    }
     return { revlog: r, leech: tagged };
   };
   P._ridUsed = function (rid) {
@@ -1328,7 +1396,7 @@
     return fsrs(this.cconf(c).w).R(elapsedDays(c), c.s);
   };
 
-  G.OSRCore = { idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, params: params, W6: W6, fuzz: fuzz,
+  G.OSRCore = { summary: summary, install: installCore, idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, params: params, W6: W6, fuzz: fuzz,
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,
