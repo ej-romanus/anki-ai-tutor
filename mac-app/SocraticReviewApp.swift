@@ -1,137 +1,60 @@
-// Socrates for Mac: a small native window around the Socratic Review page.
+// Socrates for Mac: opens directly into the bundled HTML app with the Socratic Bridge built in.
 //
-// Render the bundled page from disk and start the bridge concurrently.
-// Retain the original HTTP base URL for the existing browser collection,
-// pairing token, and same-origin AI and sync requests.
+// Zero Node.js or external scripts required: CompanionServer (Bridge.swift) runs in-process on
+// http://127.0.0.1:18765, serves the bundled HTML + WASM assets, auto-pairs this WebView, runs
+// signed-in CLIs (Antigravity, Claude, Gemini, ChatGPT) with your normal credits, runs Apple Vision
+// OCR (/api/ocr), and proxies AnkiConnect (/api/ankiconnect).
 //
 // Settings (optional, via `defaults write com.socraticreview.mac <key> <value>`):
-//   BridgeDirectory  folder holding socratic-bridge.mjs and Socratic Review.html
-//   Port             bridge port (default 18765)
-//   NodePath         full path to node, if it is not found automatically
+//   Port  bridge port (default 18765)
+//   LAN   bool: also listen on Wi-Fi / Tailscale for phone & iPad pairing
 
 import AppKit
 import WebKit
+import UserNotifications
 
 let appName = "Socrates"
 let dataDir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Socrates Study Data")
+let logPath = "\(NSHomeDirectory())/Library/Logs/Socrates Bridge.log"
 let defaults = UserDefaults.standard
 
-func bridgeDirectory() -> String {
-    if let d = defaults.string(forKey: "BridgeDirectory"), !d.isEmpty {
-        return (d as NSString).expandingTildeInPath
-    }
-    let home = NSHomeDirectory()
-    let candidates = [
-        "\(home)/.gemini/antigravity/scratch/socratic-review-dist",
-        "\(home)/Socratic Review",
-        "\(home)/socratic-bridge",
-        Bundle.main.resourcePath.map { "\($0)/bridge" } ?? "",
-    ]
-    for c in candidates where !c.isEmpty {
-        if FileManager.default.fileExists(atPath: "\(c)/socratic-bridge.mjs") { return c }
-    }
-    return candidates[0]
-}
-
-let port: Int = {
+let port: UInt16 = {
     let p = defaults.integer(forKey: "Port")
-    return p > 0 ? p : 18765
+    return (p > 1024 && p < 65535) ? UInt16(p) : 18765
 }()
 let baseURL = URL(string: "http://127.0.0.1:\(port)/")!
 
-func findNode() -> String? {
-    if let n = defaults.string(forKey: "NodePath"), FileManager.default.isExecutableFile(atPath: n) { return n }
-    let home = NSHomeDirectory()
-    var dirs = ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "\(home)/.volta/bin"]
-    // nvm installs: pick the newest version folder.
-    let nvm = "\(home)/.nvm/versions/node"
-    if let vs = try? FileManager.default.contentsOfDirectory(atPath: nvm) {
-        dirs += vs.sorted().reversed().map { "\(nvm)/\($0)/bin" }
+func bridgeLog(_ line: String) {
+    let text = ISO8601DateFormatter().string(from: Date()) + "  " + line + "\n"
+    DispatchQueue.global(qos: .utility).async {
+        if !FileManager.default.fileExists(atPath: logPath) { FileManager.default.createFile(atPath: logPath, contents: nil) }
+        guard let h = FileHandle(forWritingAtPath: logPath) else { return }
+        defer { try? h.close() }
+        _ = try? h.seekToEnd(); try? h.write(contentsOf: Data(text.utf8))
     }
-    for d in dirs {
-        let p = "\(d)/node"
-        if FileManager.default.isExecutableFile(atPath: p) { return p }
-    }
-    return nil
-}
-
-/// True when the bridge answers HTTP on the port.
-func bridgeIsUp(timeout: TimeInterval = 1.5) async -> Bool {
-    var req = URLRequest(url: baseURL.appendingPathComponent("api/ai/health"))
-    req.timeoutInterval = timeout
-    req.cachePolicy = .reloadIgnoringLocalCacheData
-    do {
-        let (_, resp) = try await URLSession.shared.data(for: req)
-        return (resp as? HTTPURLResponse) != nil
-    } catch {
-        return false
-    }
-}
-
-enum BridgeError: Error, CustomStringConvertible {
-    case noBridge(String), noNode, didNotStart(String)
-    var description: String {
-        switch self {
-        case .noBridge(let d): return "Couldn't find socratic-bridge.mjs in \(d). Set the folder with: defaults write com.socraticreview.mac BridgeDirectory \"/path/to/folder\""
-        case .noNode: return "Couldn't find Node.js. Install it, or set its path with: defaults write com.socraticreview.mac NodePath /path/to/node"
-        case .didNotStart(let log): return "The bridge didn't start. See the log at \(log)"
-        }
-    }
-}
-
-let logPath = "\(NSHomeDirectory())/Library/Logs/Socratic Review Bridge.log"
-
-/// Starts the bridge as its own process (it keeps running after the app quits, like
-/// the old "Start Socratic Review.command" did) and waits until it answers.
-func startBridge() async throws {
-    let dir = bridgeDirectory()
-    let script = "\(dir)/socratic-bridge.mjs"
-    guard FileManager.default.fileExists(atPath: script) else { throw BridgeError.noBridge(dir) }
-    guard let node = findNode() else { throw BridgeError.noNode }
-
-    FileManager.default.createFile(atPath: logPath, contents: nil)
-    let log = FileHandle(forWritingAtPath: logPath)
-    log?.seekToEndOfFile()
-
-    // Run through a login shell so the bridge sees the same PATH as Terminal
-    // (it calls the claude / codex / gemini command-line tools).
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-    p.arguments = ["-lc", "exec \"$OSR_NODE\" \"$OSR_SCRIPT\""]
-    var env = ProcessInfo.processInfo.environment
-    env["OSR_NODE"] = node
-    env["OSR_SCRIPT"] = script
-    env["OSR_PORT"] = String(port)
-    let extra = ["\(NSHomeDirectory())/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-    env["PATH"] = (extra + [env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"]).joined(separator: ":")
-    p.environment = env
-    p.currentDirectoryURL = URL(fileURLWithPath: dir)
-    p.standardInput = FileHandle.nullDevice
-    p.standardOutput = log
-    p.standardError = log
-    try p.run()
-
-    for _ in 0..<40 {  // up to ~20 s
-        try await Task.sleep(nanoseconds: 500_000_000)
-        if await bridgeIsUp(timeout: 1) { return }
-        if !p.isRunning { break }
-    }
-    throw BridgeError.didNotStart(logPath)
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var webView: WKWebView!
+    private var presented = false
+    private var lanMenuItem: NSMenuItem?
+    private var statusMenuItem: NSMenuItem?
+    private var lanEnabled: Bool {
+        get { defaults.bool(forKey: "LAN") }
+        set { defaults.set(newValue, forKey: "LAN") }
+    }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
 
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()  // keeps the page's saved data between launches
+        config.websiteDataStore = .default()  // keeps IndexedDB collection & media between launches
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15 SocratesMac/1.1"
-        // Study recorder: saves a lasting record of study activity to dataDir.
+        config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15 SocratesMac/2.0"
+
+        // Study recorder: mirrors study activity to ~/Documents/Socrates Study Data.
         if let js = Bundle.main.url(forResource: "StudyRecorder", withExtension: "js").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) {
             config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
@@ -154,11 +77,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.center()
         window.setFrameAutosaveName("SocraticReviewMain")
         window.isReleasedWhenClosed = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.reveal() }
-        openBundle()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.reveal() }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.startBuiltInBridge()
+            if let pairJS = self.autoPairScript() {
+                self.webView.configuration.userContentController.addUserScript(WKUserScript(source: pairJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            }
+            self.openAppPage()
+        }
     }
 
-    private var presented = false
+    @MainActor private func startBuiltInBridge() async {
+        var cfg = CompanionServer.Config()
+        cfg.port = port
+        cfg.lan = lanEnabled
+        cfg.webDir = Bundle.main.resourceURL?.appendingPathComponent("web")
+        cfg.page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web")
+            ?? Bundle.main.url(forResource: "Socratic Review", withExtension: "html")
+        cfg.log = bridgeLog
+        do {
+            try await CompanionServer.shared.start(cfg)
+            bridgeLog("Built-in Socratic Bridge started on \(cfg.lan ? "0.0.0.0" : "127.0.0.1"):\(port)")
+        } catch {
+            bridgeLog("Built-in Socratic Bridge start note: \(error.localizedDescription)")
+        }
+        updateBridgeMenuStatus()
+    }
+
+    private func autoPairScript() -> String? {
+        let token = CompanionServer.shared.localAppToken()
+        guard let literal = try? JSONSerialization.data(withJSONObject: [token]) else { return nil }
+        let arr = String(decoding: literal, as: UTF8.self)
+        return "(function(){try{var t=\(arr)[0],k='osr.bridgeToken:'+location.origin;if(localStorage.getItem(k)!==t)localStorage.setItem(k,t);}catch(e){}})();"
+    }
+
     private func reveal() {
         guard !presented else { return }
         presented = true
@@ -166,33 +119,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func openBundle() {
-        guard let file = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web"),
-              let html = try? String(contentsOf: file, encoding: .utf8) else {
-            Task { await self.connect() }
+    private func openAppPage() {
+        if let file = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web"),
+           let html = try? String(contentsOf: file, encoding: .utf8) {
+            // Keep http://127.0.0.1:<port>/ origin for IndexedDB collection, WASM engine, and same-origin bridge APIs.
+            webView.loadHTMLString(html, baseURL: baseURL)
             return
-        }
-        // A file:// origin would strand existing cards and break bridge pairing.
-        webView.loadHTMLString(html, baseURL: baseURL)
-        Task {
-            if await !bridgeIsUp() {
-                do { try await startBridge() }
-                catch { NSLog("Socrates bridge unavailable: %@", error.localizedDescription); return }
-                _ = try? await webView.evaluateJavaScript("window.OSR && OSR.sync && void OSR.sync.connect()")
-            }
-        }
-    }
-
-    @MainActor func connect() async {
-        if await !bridgeIsUp() {
-            do { try await startBridge() } catch {
-                showMessage("Couldn't start the bridge", detail: "\(error)", retry: true)
-                return
-            }
         }
         var req = URLRequest(url: baseURL)
         req.cachePolicy = .reloadRevalidatingCacheData
         webView.load(req)
+    }
+
+    private func updateBridgeMenuStatus() {
+        let srv = CompanionServer.shared
+        let label: String
+        if srv.running {
+            label = lanEnabled
+                ? "Built-in Bridge: Running (Wi-Fi / Tailscale · :\(port))"
+                : "Built-in Bridge: Running (Local · :\(port))"
+        } else if let err = srv.failure {
+            label = "Built-in Bridge: \(err)"
+        } else {
+            label = "Built-in Bridge: Using existing :\(port)"
+        }
+        statusMenuItem?.title = label
+        lanMenuItem?.state = lanEnabled ? .on : .off
     }
 
     func showMessage(_ title: String, detail: String, retry: Bool = false) {
@@ -226,9 +178,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         appMenu.addItem(withTitle: "Open Study Data Folder", action: #selector(openDataFolder), keyEquivalent: "")
         appMenu.addItem(withTitle: "Save Study Data Now", action: #selector(saveNow), keyEquivalent: "s")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Open Bridge Log", action: #selector(openLog), keyEquivalent: "")
-        appMenu.addItem(withTitle: "Show Bridge Folder", action: #selector(showBridgeFolder), keyEquivalent: "")
-        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
@@ -237,6 +186,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         appMenu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
+
+        let bridgeItem = NSMenuItem()
+        let bridgeMenu = NSMenu(title: "Bridge")
+        let st = NSMenuItem(title: "Built-in Bridge", action: nil, keyEquivalent: "")
+        st.isEnabled = false
+        statusMenuItem = st
+        bridgeMenu.addItem(st)
+        bridgeMenu.addItem(.separator())
+        let lanItem = NSMenuItem(title: "Allow Phone / iPad Access (Wi-Fi / Tailscale)", action: #selector(toggleLAN), keyEquivalent: "")
+        lanItem.state = lanEnabled ? .on : .off
+        lanMenuItem = lanItem
+        bridgeMenu.addItem(lanItem)
+        bridgeMenu.addItem(withTitle: "Pair Phone / iPad (Copy Code)…", action: #selector(copyPairingCode), keyEquivalent: "")
+        bridgeMenu.addItem(.separator())
+        bridgeMenu.addItem(withTitle: "Open in Web Browser", action: #selector(openInBrowser), keyEquivalent: "")
+        bridgeMenu.addItem(withTitle: "Open Bridge Log", action: #selector(openLog), keyEquivalent: "")
+        bridgeItem.submenu = bridgeMenu
+        main.addItem(bridgeItem)
+        updateBridgeMenuStatus()
 
         let editItem = NSMenuItem()
         let edit = NSMenu(title: "Edit")
@@ -257,7 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let viewItem = NSMenuItem()
         let view = NSMenu(title: "View")
         view.addItem(withTitle: "Reload", action: #selector(reload), keyEquivalent: "r")
-        let hard = view.addItem(withTitle: "Reload Latest Build", action: #selector(hardReload), keyEquivalent: "r")
+        let hard = view.addItem(withTitle: "Reload from Built-in Bridge", action: #selector(hardReload), keyEquivalent: "r")
         hard.keyEquivalentModifierMask = [.command, .shift]
         view.addItem(.separator())
         view.addItem(withTitle: "Actual Size", action: #selector(zoomReset), keyEquivalent: "0")
@@ -284,11 +252,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         NSApp.mainMenu = main
     }
 
-    @objc func reload() {
-        openBundle()
+    @objc func toggleLAN() {
+        lanEnabled.toggle()
+        CompanionServer.shared.stop()
+        Task { @MainActor [weak self] in await self?.startBuiltInBridge() }
     }
+
+    @objc func copyPairingCode() {
+        let code = CompanionServer.shared.newCode()
+        let addr = CompanionServer.shared.sharedAddress() ?? baseURL.absoluteString
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(code, forType: .string)
+        let a = NSAlert()
+        a.messageText = "Pairing code copied: \(code)"
+        a.informativeText = "Open \(addr) on your phone or iPad and enter \(code) within 10 minutes." +
+            (lanEnabled ? "" : "\n\nTip: enable Bridge → Allow Phone / iPad Access so other devices on Wi-Fi or Tailscale can connect.")
+        a.beginSheetModal(for: window)
+    }
+
+    @objc func openInBrowser() { NSWorkspace.shared.open(baseURL) }
+    @objc func openLog() {
+        if !FileManager.default.fileExists(atPath: logPath) { FileManager.default.createFile(atPath: logPath, contents: nil) }
+        NSWorkspace.shared.open(URL(fileURLWithPath: logPath))
+    }
+    @objc func reload() { openAppPage() }
     @objc func hardReload() {
-        Task { await connect() }
+        var req = URLRequest(url: baseURL)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        webView.load(req)
     }
     @objc func zoomIn() { webView.pageZoom = min(webView.pageZoom + 0.1, 3) }
     @objc func zoomOut() { webView.pageZoom = max(webView.pageZoom - 0.1, 0.5) }
@@ -301,19 +293,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         webView.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in }
     }
 
-    // Writes from StudyRecorder.js. Only plain relative paths inside dataDir are allowed.
+    // Writes from StudyRecorder.js, WASM engine loader, ready signal, and Mac study reminders.
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "socrates", message.frameInfo.isMainFrame,
               let host = message.frameInfo.securityOrigin.host as String?, host == "127.0.0.1" || host == "localhost",
               let body = message.body as? [String: Any] else { return }
-        if body["op"] as? String == "ready" { reveal(); return }
-        if body["op"] as? String == "engine" {
+        let op = body["op"] as? String ?? ""
+        if op == "ready" { reveal(); return }
+        if op == "status", let st = body["status"] as? [String: Any] {
+            updateMacReminders(st)
+            return
+        }
+        if op == "engine" {
             let file = Bundle.main.url(forResource: "colpkg.wasm", withExtension: "js", subdirectory: "web/js")
             let script = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
             webView.evaluateJavaScript(script + "\nwindow.dispatchEvent(new Event('osr-engine'));")
             return
         }
-        guard body["op"] as? String == "write",
+        guard op == "write",
               let rel = body["path"] as? String, let content = body["content"] as? String else { return }
         let parts = rel.split(separator: "/").map(String.init)
         guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.hasPrefix(".") }) else { return }
@@ -333,33 +330,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
+    private func updateMacReminders(_ st: [String: Any]) {
+        let due = (st["due"] as? Int) ?? 0
+        let enabled = (st["reminders"] as? Bool) ?? false
+        let hour = min(23, max(0, (st["reminderHour"] as? Int) ?? 17))
+        DispatchQueue.main.async {
+            NSApp.dockTile.badgeLabel = enabled && due > 0 ? "\(due)" : nil
+        }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["socrates.mac.daily"])
+        guard enabled, due > 0 else { return }
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Time to study"
+            content.body = due == 1 ? "1 card is due for review today." : "\(due) cards are due for review today."
+            content.sound = .default
+            var comps = DateComponents(); comps.hour = hour; comps.minute = 0
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+            center.add(UNNotificationRequest(identifier: "socrates.mac.daily", content: content, trigger: trigger))
+        }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard webView?.url?.host == "127.0.0.1" else { return .terminateNow }
+        guard webView?.url?.host == "127.0.0.1" else {
+            CompanionServer.shared.stop()
+            return .terminateNow
+        }
         webView.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { sender.reply(toApplicationShouldTerminate: true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                CompanionServer.shared.stop()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
         }
         return .terminateLater
     }
-
-    @objc func openLog() { NSWorkspace.shared.open(URL(fileURLWithPath: logPath)) }
-    @objc func showBridgeFolder() { NSWorkspace.shared.open(URL(fileURLWithPath: bridgeDirectory())) }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { window.makeKeyAndOrderFront(nil) }
         return true
     }
 
-    // MARK: Navigation: keep the app on the bridge, send other links to the browser
+    // MARK: Navigation: keep app URLs in WebView, send external links to default browser
 
     func isAppURL(_ url: URL) -> Bool {
         if url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" { return true }
-        return (url.host == "127.0.0.1" || url.host == "localhost") && (url.port ?? 80) == port
+        return (url.host == "127.0.0.1" || url.host == "localhost") && UInt16(url.port ?? 80) == port
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
-        if url.scheme == "osr-app" { decisionHandler(.cancel); Task { await connect() }; return }
+        if url.scheme == "osr-app" { decisionHandler(.cancel); openAppPage(); return }
         if action.shouldPerformDownload { return decisionHandler(.download) }
         if action.targetFrame?.isMainFrame == false { return decisionHandler(.allow) }
         if isAppURL(url) || url.scheme == nil { return decisionHandler(.allow) }
@@ -389,13 +411,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation nav: WKNavigation!, withError error: Error) {
         let e = error as NSError
-        if e.code == NSURLErrorCancelled || e.code == 102 { return }  // 102: frame load interrupted (downloads)
-        showMessage("Couldn't reach the bridge", detail: e.localizedDescription, retry: true)
+        if e.code == NSURLErrorCancelled || e.code == 102 { return }
+        showMessage("Couldn't open Socrates", detail: e.localizedDescription, retry: true)
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { openBundle() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { openAppPage() }
 
-    // target=_blank / window.open
     func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url {
