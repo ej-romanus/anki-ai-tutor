@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var presented = false
     private var lanMenuItem: NSMenuItem?
     private var statusMenuItem: NSMenuItem?
+    private var autoUpdateMenuItem: NSMenuItem?
     private var lanEnabled: Bool {
         get { defaults.bool(forKey: "LAN") }
         set { defaults.set(newValue, forKey: "LAN") }
@@ -85,6 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 self.webView.configuration.userContentController.addUserScript(WKUserScript(source: pairJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             }
             self.openAppPage()
+            AppUpdater.shared.startSchedule { [weak self] info in
+                self?.promptUpdate(info)
+            }
         }
     }
 
@@ -174,6 +178,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+        let autoUpd = NSMenuItem(title: "Automatically Check for Updates", action: #selector(toggleAutoCheck), keyEquivalent: "")
+        autoUpd.state = AppUpdater.shared.autoCheckEnabled ? .on : .off
+        autoUpdateMenuItem = autoUpd
+        appMenu.addItem(autoUpd)
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Open Study Data Folder", action: #selector(openDataFolder), keyEquivalent: "")
         appMenu.addItem(withTitle: "Save Study Data Now", action: #selector(saveNow), keyEquivalent: "s")
@@ -256,6 +265,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         lanEnabled.toggle()
         CompanionServer.shared.stop()
         Task { @MainActor [weak self] in await self?.startBuiltInBridge() }
+    }
+
+    @objc func toggleAutoCheck() {
+        let next = !AppUpdater.shared.autoCheckEnabled
+        AppUpdater.shared.autoCheckEnabled = next
+        autoUpdateMenuItem?.state = next ? .on : .off
+        if next {
+            AppUpdater.shared.startSchedule { [weak self] info in self?.promptUpdate(info) }
+        }
+    }
+
+    @objc func checkForUpdates() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let info = try await AppUpdater.shared.check(interactive: true)
+                if info.available {
+                    self.promptUpdate(info)
+                } else {
+                    let a = NSAlert()
+                    a.messageText = "Socrates is up to date"
+                    let commit = AppUpdater.shared.currentCommit
+                    a.informativeText = "Version \(AppUpdater.shared.currentVersion)" + (commit.isEmpty ? "" : " (\(commit))") + " matches the latest release (\(info.tag))."
+                    a.addButton(withTitle: "OK")
+                    a.addButton(withTitle: "Reinstall Latest…")
+                    a.beginSheetModal(for: self.window) { r in
+                        if r == .alertSecondButtonReturn { self.runInstall(info) }
+                    }
+                }
+            } catch {
+                let a = NSAlert()
+                a.messageText = "Couldn't check for updates"
+                a.informativeText = error.localizedDescription
+                a.beginSheetModal(for: self.window, completionHandler: nil)
+            }
+        }
+    }
+
+    @MainActor private func promptUpdate(_ info: UpdateInfo) {
+        reveal()
+        let a = NSAlert()
+        a.messageText = "Update available: \(info.title)"
+        let preview = info.notes.split(separator: "\n").prefix(6).joined(separator: "\n")
+        let sizeMB = info.assetSize > 0 ? String(format: "%.1f MB", Double(info.assetSize) / 1_048_576.0) : ""
+        a.informativeText = "Release \(info.tag)" + (sizeMB.isEmpty ? "" : " (\(sizeMB))") + "\n\n" + preview
+        a.addButton(withTitle: "Install & Relaunch")
+        a.addButton(withTitle: "Later")
+        a.addButton(withTitle: "Skip This Update")
+        a.beginSheetModal(for: window) { [weak self] resp in
+            if resp == .alertFirstButtonReturn {
+                self?.runInstall(info)
+            } else if resp == .alertThirdButtonReturn {
+                AppUpdater.shared.skip(info)
+            }
+        }
+    }
+
+    @MainActor private func runInstall(_ info: UpdateInfo) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await AppUpdater.shared.install(info)
+            } catch {
+                let a = NSAlert()
+                a.messageText = "Update failed"
+                a.informativeText = error.localizedDescription
+                a.beginSheetModal(for: self.window, completionHandler: nil)
+            }
+        }
     }
 
     @objc func copyPairingCode() {

@@ -488,6 +488,23 @@ final class CompanionServer:@unchecked Sendable {
             case ("/api/ai/logout","POST"): return await authAction(req.body,signIn:false)
             case ("/api/ocr","POST"): return await ocr(req.body)
             case ("/api/ankiconnect","POST"): return await ankiConnect(req.body)
+            case ("/api/app/update","GET"): return .json(200,AppUpdater.shared.statusDictionary())
+            case ("/api/app/update/check","POST"):
+                do {
+                    _ = try await AppUpdater.shared.check(interactive:true)
+                    return .json(200,AppUpdater.shared.statusDictionary())
+                } catch {
+                    var st = AppUpdater.shared.statusDictionary()
+                    st["ok"] = false; st["error"] = error.localizedDescription
+                    return .json(502,st)
+                }
+            case ("/api/app/update/install","POST"):
+                Task.detached { try? await AppUpdater.shared.install() }
+                return .json(200,["ok":true,"installing":true,"progress":"Downloading update…"])
+            case ("/api/app/update/autocheck","POST"):
+                let o = (try? JSONSerialization.jsonObject(with:req.body.isEmpty ? Data("{}".utf8) : req.body) as? [String:Any]) ?? [:]
+                if let enabled = o["enabled"] as? Bool { AppUpdater.shared.autoCheckEnabled = enabled }
+                return .json(200,AppUpdater.shared.statusDictionary())
             default: return .json(404,["error":"Not found"])
             }
         }

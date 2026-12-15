@@ -1316,6 +1316,90 @@
     probeHealth();
   }
 
+  // ---- Enhance Settings with Mac App Auto-Updates (when running inside Socrates.app with built-in bridge) ----
+  function enhanceSettingsUpdatePanel() {
+    var main = $("main.osr-tab");
+    if (!main || main.querySelector("[data-osr-updates]")) return;
+    var ai = host.OSRAI;
+    var st = app.settings ? app.settings() : {};
+    var bridgeBase = (ai && (st.aiBridgeUrl || ai.defaultBridgeUrl())) || location.origin;
+    var tok = "";
+    try { tok = localStorage.getItem("osr.bridgeToken:" + new URL(bridgeBase, location.href).origin) || ""; } catch (e) {}
+    if (!tok) return;
+
+    function api(path, method, body) {
+      var headers = { "X-OSR-Token": tok };
+      if (method === "POST") headers["Content-Type"] = "application/json";
+      return fetch(bridgeBase.replace(/\/+$/, "") + path, {
+        method: method || "GET",
+        headers: headers,
+        body: method === "POST" ? JSON.stringify(body || {}) : undefined,
+      }).then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); });
+    }
+
+    api("/api/app/update", "GET").then(function (res) {
+      if (res.status !== 200 || !res.data || !res.data.ok || !main.isConnected || main.querySelector("[data-osr-updates]")) return;
+      var sec = doc.createElement("section");
+      sec.className = "osr-card-panel";
+      sec.setAttribute("data-osr-updates", "1");
+
+      function draw(d) {
+        var ver = "v" + (d.currentVersion || "2.0") + (d.currentCommit ? " (" + d.currentCommit + ")" : "");
+        var lastStr = d.lastChecked ? "Last checked " + new Date(d.lastChecked).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "." : "Not checked yet.";
+        var statusLine = d.installing
+          ? "<b>" + esc(d.progress || "Installing update…") + "</b>"
+          : d.available && d.latest
+            ? '<b style="color:var(--osr-g3,#237a4b);">Update available: ' + esc(d.latest.title || d.latest.tag) + "</b>" +
+              (d.latest.assetSize ? ' <span class="dim small">(' + (d.latest.assetSize / 1048576).toFixed(1) + " MB)</span>" : "")
+            : d.error
+              ? '<span style="color:var(--osr-danger,#c0392b);">' + esc(d.error) + "</span>"
+              : '<span class="dim">Up to date (' + esc(ver) + "). " + esc(lastStr) + "</span>";
+        sec.innerHTML =
+          '<h3>App updates</h3>' +
+          '<p class="small" data-x="ustatus">' + statusLine + "</p>" +
+          '<label class="osr-check"><input type="checkbox" data-x="uauto"' + (d.autoCheck !== false ? " checked" : "") + "> Automatically check for updates on launch</label>" +
+          '<div class="osr-actions left">' +
+            '<button type="button" class="osr-btn' + (d.available ? "" : " primary") + '" data-x="ucheck"' + (d.checking || d.installing ? " disabled" : "") + '>' + (d.checking ? "Checking…" : "Check for updates") + "</button>" +
+            (d.available
+              ? '<button type="button" class="osr-btn primary" data-x="uinstall"' + (d.installing ? " disabled" : "") + '>' + (d.installing ? "Installing…" : "Install & relaunch") + "</button>"
+              : "") +
+          "</div>";
+
+        var autoCb = $('[data-x="uauto"]', sec);
+        if (autoCb) autoCb.onchange = function () {
+          api("/api/app/update/autocheck", "POST", { enabled: !!autoCb.checked }).then(function (r) { if (r.data) draw(r.data); });
+        };
+        var checkBtn = $('[data-x="ucheck"]', sec);
+        if (checkBtn) checkBtn.onclick = function () {
+          checkBtn.disabled = true; checkBtn.textContent = "Checking…";
+          api("/api/app/update/check", "POST", {}).then(function (r) {
+            draw(r.data || d);
+            if (r.data && r.data.available) tabs.toast("Update available: " + (r.data.latest && r.data.latest.title || "Socrates"));
+            else if (r.data && !r.data.error) tabs.toast("Socrates is up to date.");
+          }, function (err) {
+            d.error = (err && err.message) || "Check failed.";
+            draw(d);
+          });
+        };
+        var instBtn = $('[data-x="uinstall"]', sec);
+        if (instBtn) instBtn.onclick = function () {
+          instBtn.disabled = true; instBtn.textContent = "Installing…";
+          var stEl = $('[data-x="ustatus"]', sec);
+          if (stEl) stEl.innerHTML = "<b>Downloading and verifying update… Socrates will relaunch automatically.</b>";
+          api("/api/app/update/install", "POST", {}).catch(function (err) {
+            tabs.toast((err && err.message) || "Update failed.", "error");
+            draw(d);
+          });
+        };
+      }
+
+      draw(res.data);
+      var credits = main.querySelector(".osr-credits");
+      if (credits && credits.parentNode) credits.parentNode.insertBefore(sec, credits);
+      else main.appendChild(sec);
+    }).catch(function () {});
+  }
+
   // Wrap OSRTabs.mount and OSRTabs.refreshSettings so the enhanced Settings panels always mount cleanly
   var origMount = tabs.mount;
   tabs.mount = function (page, args) {
@@ -1324,6 +1408,7 @@
     if (page === "settings") {
       enhanceSettingsAIPanel();
       enhanceSettingsAnkiPanel();
+      enhanceSettingsUpdatePanel();
     }
     return r;
   };
