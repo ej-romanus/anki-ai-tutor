@@ -369,6 +369,7 @@
     var method = st.syncMethod || "auto";
     var acUrl = st.ankiConnectUrl || "http://localhost:8765";
     var mcpName = st.ankiMcpServer || "AnkiMCP";
+    var baUrl = st.bridgeAnkiUrl || (host.OSRBridgeAnki ? host.OSRBridgeAnki.defaultUrl(app) : "");
 
     var wrap = doc.createElement("div");
     wrap.className = "osr-sync-methods";
@@ -380,7 +381,8 @@
       '<div class="osr-row" style="margin-bottom:10px;">' +
         '<label class="osr-field"><span>Sync method</span>' +
           '<select data-x="syncMethod">' +
-            '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (AnkiMCP in Claude / AnkiConnect locally)</option>' +
+            '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (Bridge AnkiWeb / AnkiMCP / AnkiConnect)</option>' +
+            '<option value="bridge-anki"' + (method === "bridge-anki" ? " selected" : "") + '>Cloud VM / Bridge AnkiWeb (headless Anki \u2014 no quota, Mac off)</option>' +
             '<option value="colpkg"' + (method === "colpkg" ? " selected" : "") + '>Anki collection file (.colpkg) \u2014 no server</option>' +
             '<option value="ankimcp"' + (method === "ankimcp" ? " selected" : "") + '>Method 1: AnkiMCP connector (Claude)</option>' +
             '<option value="ankiconnect"' + (method === "ankiconnect" ? " selected" : "") + '>Method 2: AnkiConnect (localhost:8765)</option>' +
@@ -390,6 +392,19 @@
 
       '<div class="osr-actions left" style="margin-bottom:10px;">' +
         '<button type="button" class="osr-btn" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
+      '</div>' +
+
+      '<div data-x="baPanel" ' + (method === "bridge-anki" || (!host.claude && method === "auto" && app.sync && app.sync.backend === "bridge-anki") ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
+        '<div data-x="baStatus" class="small" style="margin-bottom:8px;">Checking Bridge AnkiWeb\u2026</div>' +
+        '<label class="osr-field"><span>Bridge URL (optional \u2014 defaults to this bridge / Tailscale VM)</span>' +
+          '<input type="text" data-x="bridgeAnkiUrl" value="' + esc(st.bridgeAnkiUrl || "") + '" placeholder="' + esc(baUrl || "https://your-vm.tailnet.ts.net") + '">' +
+        '</label>' +
+        '<div class="osr-actions left" style="margin-top:8px;flex-wrap:wrap;gap:6px;">' +
+          '<button type="button" class="osr-btn" data-x="baCheck">Check status</button>' +
+          '<button type="button" class="osr-btn primary" data-x="baSync">Sync with AnkiWeb now</button>' +
+          '<button type="button" class="osr-btn" data-x="baMedia">Sync media</button>' +
+        '</div>' +
+        '<p class="dim small" style="margin:8px 0 0;">Runs Anki\u2019s official headless Python sync engine on your Cloud VM (zero quotas, Mac can be off, lossless FSRS schedules &amp; history). Sign in once on the VM with <code>~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py login</code>.</p>' +
       '</div>' +
 
       '<div data-x="mcpPanel" ' + (method === "ankimcp" ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
@@ -419,21 +434,92 @@
     else section.appendChild(wrap);
 
     var sel = $('[data-x="syncMethod"]', wrap);
+    var baPanel = $('[data-x="baPanel"]', wrap);
+    var baStatus = $('[data-x="baStatus"]', wrap);
+    var baInput = $('[data-x="bridgeAnkiUrl"]', wrap);
     var mcpPanel = $('[data-x="mcpPanel"]', wrap);
     var acPanel = $('[data-x="acPanel"]', wrap);
     var mcpInput = $('[data-x="ankiMcpServer"]', wrap);
     var acInput = $('[data-x="ankiConnectUrl"]', wrap);
 
+    function refreshBridgeAnkiStatus() {
+      if (!baStatus || !host.OSRBridgeAnki) return;
+      var target = (baInput && baInput.value.trim()) || host.OSRBridgeAnki.defaultUrl(app);
+      baStatus.textContent = "Checking Bridge AnkiWeb\u2026";
+      host.OSRBridgeAnki.status(target).then(
+        function (d) {
+          if (!baStatus.isConnected) return;
+          if (d && d.loggedIn) {
+            var lastTxt = d.lastSyncAt ? " \xB7 last synced " + new Date(d.lastSyncAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+            baStatus.innerHTML =
+              '<span style="color:var(--osr-g3,#237a4b);font-weight:600;">\u25CF Signed in as ' + esc(d.user || "AnkiWeb") + "</span>" +
+              (d.cards ? ' <span class="dim">(' + Number(d.notes || 0).toLocaleString() + " notes, " + Number(d.cards || 0).toLocaleString() + " cards" + esc(lastTxt) + ")</span>" : "");
+            if (sel.value === "auto" && baPanel) baPanel.hidden = false;
+          } else if (d && d.available) {
+            baStatus.innerHTML = '<span style="opacity:.85;">Headless Anki is installed on the bridge, not signed in yet.</span> Run <code>anki-headless.py login</code> on the VM once.';
+          } else {
+            baStatus.innerHTML = '<span class="dim">Headless Anki isn\u2019t set up on this bridge yet (run <code>setup-cloud-vm.sh</code> on your Cloud VM).</span>';
+          }
+        },
+        function (err) {
+          if (!baStatus.isConnected) return;
+          baStatus.innerHTML = '<span class="dim">' + esc((err && err.message) || "Couldn't reach Bridge AnkiWeb.") + "</span>";
+        }
+      );
+    }
+
     sel.onchange = function () {
       st.syncMethod = sel.value;
       col.touch();
       save();
+      if (baPanel) baPanel.hidden = sel.value !== "bridge-anki";
       mcpPanel.hidden = sel.value !== "ankimcp";
       acPanel.hidden = !(sel.value === "ankiconnect" || (!host.claude && sel.value === "auto"));
+      if (sel.value === "bridge-anki") refreshBridgeAnkiStatus();
       if (app.sync) {
         app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); });
       }
     };
+
+    if (baInput) {
+      baInput.onchange = function () {
+        st.bridgeAnkiUrl = baInput.value.trim();
+        col.touch();
+        save();
+        refreshBridgeAnkiStatus();
+      };
+    }
+    var baCheckBtn = $('[data-x="baCheck"]', wrap);
+    if (baCheckBtn) baCheckBtn.onclick = function () {
+      refreshBridgeAnkiStatus();
+      if (app.sync) app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); });
+    };
+    var baSyncBtn = $('[data-x="baSync"]', wrap);
+    if (baSyncBtn) baSyncBtn.onclick = function () {
+      st.syncMethod = "bridge-anki";
+      sel.value = "bridge-anki";
+      col.touch();
+      save();
+      app.runSync({ ankiweb: true });
+    };
+    var baMediaBtn = $('[data-x="baMedia"]', wrap);
+    if (baMediaBtn) baMediaBtn.onclick = function () {
+      if (!host.OSRBridgeAnki) return;
+      var target = (baInput && baInput.value.trim()) || host.OSRBridgeAnki.defaultUrl(app);
+      baMediaBtn.disabled = true;
+      tabs.toast("Syncing media with AnkiWeb on bridge\u2026", "progress");
+      host.OSRBridgeAnki.call(target, "sync_media", {}).then(
+        function (res) {
+          baMediaBtn.disabled = false;
+          tabs.toast((res && res.status) || "Media synced with AnkiWeb.");
+        },
+        function (err) {
+          baMediaBtn.disabled = false;
+          tabs.toast((err && err.message) || "Media sync failed.", "error");
+        }
+      );
+    };
+    if (!nat && (method === "bridge-anki" || method === "auto")) refreshBridgeAnkiStatus();
 
     var mcpNative = $('[data-x="mcpNative"]', wrap);
     function renderMcpNative() {
@@ -1436,13 +1522,17 @@
         if (curTabs && curTabs.colpkgSyncDialog) curTabs.colpkgSyncDialog();
         return;
       }
-      if (sync.backend === "ankiconnect" || sync.backend === "ankimcp" || (sync.mode && (sync.mode() === "ankiconnect" || sync.mode() === "ankimcp"))) {
+      if (sync.backend === "bridge-anki" || sync.backend === "ankiconnect" || sync.backend === "ankimcp" || (sync.mode && (sync.mode() === "bridge-anki" || sync.mode() === "ankiconnect" || sync.mode() === "ankimcp"))) {
         var w = app.win;
+        var isBridgeAnki = sync.backend === "bridge-anki" || (sync.mode && sync.mode() === "bridge-anki");
         w && w.__baSetSync && w.__baSetSync("active");
         sync.run({
           full: !!opts.full,
-          // AnkiWeb only when asked, or when Settings says so (off by default)
-          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(app.settings && app.settings().ankiweb),
+          // Bridge AnkiWeb always syncs with AnkiWeb unless explicitly disabled; AnkiConnect/AnkiMCP follow Settings
+          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : (isBridgeAnki ? true : !!(app.settings && app.settings().ankiweb)),
+          allowFullUpload: !!opts.allowFullUpload,
+          allowFullDownload: !!opts.allowFullDownload,
+          syncMedia: !!opts.syncMedia,
           quiet: !!opts.quiet,
           progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); },
         }).then(
@@ -1453,6 +1543,7 @@
             if (p.notesNew) parts.push(localPlural(p.notesNew, "new note") + " sent");
             if (p.notesEdit) parts.push(localPlural(p.notesEdit, "edited note") + " sent");
             if (p.reviews) parts.push(localPlural(p.reviews, "review") + " sent");
+            if (!p.notesNew && !p.notesEdit && !p.reviews && p.pushed) parts.push(localPlural(p.pushed, "change") + " sent");
             if (p.pulledNotes) parts.push(localPlural(p.pulledNotes, "note") + " brought in from Anki");
             if (res.droppedExample) parts.push("the example deck was removed now that your Anki decks are here");
             if (p.unsentNote) parts.push(p.unsentNote);
@@ -1464,7 +1555,25 @@
             if (app.page === "home" || app.page === "settings" || app.page === "browse") app.go(app.page, app.args);
           },
           function (err) {
-            if (!opts.quiet) app.toast((err && err.message) || "Sync didn't finish.", "error");
+            if (!opts.quiet && err && err.code === "full_sync_required" && app.win && app.win.OSRTabs && app.win.OSRTabs._) {
+              var dir = err.fullSyncRequired === "download" ? "download" : "upload";
+              var t = app.win.OSRTabs;
+              var box = t._.modal(
+                '<h2>AnkiWeb requires a full ' + esc(dir) + '</h2>' +
+                '<p class="small">' + esc(err.message) + '</p>' +
+                '<div class="osr-actions">' +
+                  '<button type="button" class="osr-btn" data-x="no">Cancel</button>' +
+                  '<button type="button" class="osr-btn primary" data-x="yes">Confirm full ' + esc(dir) + '</button>' +
+                '</div>'
+              );
+              t._.$('[data-x="no"]', box).onclick = t._.closeModal;
+              t._.$('[data-x="yes"]', box).onclick = function () {
+                t._.closeModal();
+                app.runSync(dir === "download" ? { allowFullDownload: true, ankiweb: true } : { allowFullUpload: true, ankiweb: true });
+              };
+            } else if (!opts.quiet) {
+              app.toast((err && err.message) || "Sync didn't finish.", "error");
+            }
             app.win && app.win.__baSetSyncResult && app.win.__baSetSyncResult("error");
           }
         );

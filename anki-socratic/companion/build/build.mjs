@@ -84,10 +84,16 @@ const [colpkgBuild, webBuild, fileBuild] = await Promise.all([
   esbuild.build({ ...options, entryPoints: [path.join(srcDir, "colpkg.js")] })
 ]);
 
+const addonDir = path.resolve(BUILD_DIR, "..", "..", "addon");
 const bridgeFiles = {
   "socratic-bridge.mjs": fs.readFileSync(path.join(DIST_DIR, "socratic-bridge.mjs"), "utf8"),
+  "anki-headless.py": fs.readFileSync(path.join(DIST_DIR, "anki-headless.py"), "utf8"),
+  "anki_addon/__init__.py": "# Headless Anki sync helpers for Socratic Bridge\n",
+  "anki_addon/sync.py": fs.readFileSync(path.join(addonDir, "sync.py"), "utf8"),
+  "anki_addon/cards.py": fs.readFileSync(path.join(addonDir, "cards.py"), "utf8"),
   "Start Socratic Review.command": fs.readFileSync(path.join(DIST_DIR, "Start Socratic Review.command"), "utf8"),
   "Start Socratic Review.bat": fs.readFileSync(path.join(DIST_DIR, "Start Socratic Review.bat"), "utf8"),
+  "deploy-to-cloud-vm.sh": fs.readFileSync(path.join(DIST_DIR, "deploy-to-cloud-vm.sh"), "utf8"),
   "setup-cloud-vm.sh": fs.readFileSync(path.join(DIST_DIR, "setup-cloud-vm.sh"), "utf8"),
   "CLOUD_VM_SETUP.md": fs.readFileSync(path.join(DIST_DIR, "CLOUD_VM_SETUP.md"), "utf8"),
   "README.txt": [

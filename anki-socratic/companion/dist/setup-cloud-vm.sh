@@ -43,12 +43,18 @@ fi
 # 2. Copy bridge files into ~/socratic-bridge if run from another directory
 if [ "$SCRIPT_DIR" != "$APP_DIR" ]; then
   [ -f "$SCRIPT_DIR/socratic-bridge.mjs" ] && cp "$SCRIPT_DIR/socratic-bridge.mjs" "$APP_DIR/socratic-bridge.mjs"
+  [ -f "$SCRIPT_DIR/anki-headless.py" ] && cp "$SCRIPT_DIR/anki-headless.py" "$APP_DIR/anki-headless.py"
+  if [ -d "$SCRIPT_DIR/anki_addon" ]; then
+    mkdir -p "$APP_DIR/anki_addon"
+    cp -R "$SCRIPT_DIR/anki_addon/." "$APP_DIR/anki_addon/"
+  fi
   if [ -d "$SCRIPT_DIR/web" ]; then
     mkdir -p "$APP_DIR/web"
     cp -R "$SCRIPT_DIR/web/." "$APP_DIR/web/"
   fi
   [ -f "$SCRIPT_DIR/Socratic Review.html" ] && cp "$SCRIPT_DIR/Socratic Review.html" "$APP_DIR/Socratic Review.html"
 fi
+[ -f "$APP_DIR/anki-headless.py" ] && chmod +x "$APP_DIR/anki-headless.py"
 
 if [ ! -f "$APP_DIR/socratic-bridge.mjs" ]; then
   echo "ERROR: socratic-bridge.mjs not found in $APP_DIR or $SCRIPT_DIR."
@@ -125,15 +131,48 @@ if [[ "$INST_CODEX" =~ ^[Yy]$ ]] && command -v codex >/dev/null 2>&1; then
   fi
 fi
 
+# 5b. Optional Headless AnkiWeb Sync (Anki's official Python engine — zero quota, no GUI, Mac can be off)
+ANKI_VENV="$APP_DIR/anki-venv"
+ANKI_PY=""
+echo ""
+echo "[4b/6] Headless AnkiWeb Sync (keeps a copy of your Anki collection on this VM and syncs with AnkiWeb using Anki's own code):"
+read -r -p "  Set up Headless AnkiWeb Sync on this VM? [Y/n]: " INST_ANKI
+INST_ANKI="${INST_ANKI:-Y}"
+if [[ "$INST_ANKI" =~ ^[Yy]$ ]]; then
+  if [ ! -x "$ANKI_VENV/bin/python" ]; then
+    echo "  -> Installing Python venv & official Anki sync engine (pip install anki)..."
+    sudo apt-get update -y
+    sudo apt-get install -y python3 python3-venv python3-pip
+    python3 -m venv "$ANKI_VENV"
+  fi
+  "$ANKI_VENV/bin/pip" install --upgrade pip >/dev/null 2>&1 || true
+  "$ANKI_VENV/bin/pip" install --upgrade anki
+  ANKI_PY="$ANKI_VENV/bin/python"
+  if [ -f "$APP_DIR/anki-headless.py" ]; then
+    echo ""
+    read -r -p "  Sign into AnkiWeb once now? (Password is exchanged for Anki's sync key and never stored) [Y/n]: " DO_ANKI_LOGIN
+    DO_ANKI_LOGIN="${DO_ANKI_LOGIN:-Y}"
+    if [[ "$DO_ANKI_LOGIN" =~ ^[Yy]$ ]]; then
+      "$ANKI_PY" "$APP_DIR/anki-headless.py" login || true
+    fi
+  fi
+elif [ -x "$ANKI_VENV/bin/python" ]; then
+  ANKI_PY="$ANKI_VENV/bin/python"
+fi
+
 # 6. Install always-on systemd service (starts on boot, auto-restarts, bound to localhost only!)
 echo ""
 echo "[5/6] Setting up always-on systemd service (socratic-bridge.service)..."
 NODE_BIN="$(command -v node)"
 SERVICE_FILE="/etc/systemd/system/socratic-bridge.service"
+ANKI_ENV_LINE=""
+if [ -n "$ANKI_PY" ]; then
+  ANKI_ENV_LINE="Environment=OSR_ANKI_PYTHON=$ANKI_PY"
+fi
 
 sudo tee "$SERVICE_FILE" >/dev/null <<EOF
 [Unit]
-Description=Socratic Review Zero-API AI Bridge
+Description=Socratic Review Zero-API AI & Headless AnkiWeb Bridge
 After=network-online.target tailscaled.service
 Wants=network-online.target
 
@@ -145,6 +184,7 @@ Environment=OSR_HOST=127.0.0.1
 Environment=OSR_PORT=18765
 Environment=HOME=$HOME
 Environment=PATH=$HOME/.npm-global/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+$ANKI_ENV_LINE
 ExecStart=$NODE_BIN $APP_DIR/socratic-bridge.mjs
 Restart=always
 RestartSec=3

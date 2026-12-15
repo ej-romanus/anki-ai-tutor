@@ -491,7 +491,7 @@ async function askProvider({ provider, model, effort, prompt }, signal) {
   throw err;
 }
 
-const MAX_BODY_BYTES = 10 * 1024 * 1024;
+const MAX_BODY_BYTES = 20 * 1024 * 1024;
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -731,6 +731,255 @@ function vetAnkiRequest(raw) {
   return JSON.stringify(out);
 }
 
+// ---------------------------------------------------------------------------
+// Headless AnkiWeb sync worker (runs Anki's official Python `anki` package)
+// ---------------------------------------------------------------------------
+
+const HEADLESS_ANKI_SCRIPT = path.join(__dirname, "anki-headless.py");
+const HEADLESS_ANKI_AUTH = path.join(STATE_DIR, "ankiweb-auth.json");
+const HEADLESS_ANKI_META = path.join(STATE_DIR, "ankiweb-meta.json");
+const HEADLESS_ANKI_TOOLS = new Set([
+  "status",
+  "sync_down",
+  "pull_meta",
+  "pull_notes",
+  "pull_revlog",
+  "push",
+  "media",
+  "sync",
+  "sync_media",
+]);
+
+let cachedAnkiPy = undefined;
+let cachedAnkiPyAt = 0;
+
+function detectAnkiPython(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedAnkiPy !== undefined && now - cachedAnkiPyAt < 60000) {
+    return cachedAnkiPy;
+  }
+  cachedAnkiPyAt = now;
+  if (!fs.existsSync(HEADLESS_ANKI_SCRIPT)) {
+    cachedAnkiPy = null;
+    return null;
+  }
+  const candidates = [];
+  if (process.env.OSR_ANKI_PYTHON) {
+    candidates.push({ bin: process.env.OSR_ANKI_PYTHON, pyPath: process.env.OSR_ANKI_PYTHONPATH || "" });
+  }
+  const venvRel = IS_WIN ? path.join("anki-venv", "Scripts", "python.exe") : path.join("anki-venv", "bin", "python");
+  candidates.push({ bin: path.join(__dirname, venvRel), pyPath: "" });
+  candidates.push({ bin: path.join(STATE_DIR, venvRel), pyPath: "" });
+  if (process.platform === "darwin") {
+    candidates.push({
+      bin: "/Applications/Anki.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3",
+      pyPath: "/Applications/Anki.app/Contents/Resources/app_packages",
+    });
+  }
+  const sysPy = findBin(IS_WIN ? "python" : "python3", ["/usr/bin/python3", "/usr/local/bin/python3", "/opt/homebrew/bin/python3"], []);
+  if (sysPy) candidates.push({ bin: sysPy, pyPath: process.env.OSR_ANKI_PYTHONPATH || "" });
+
+  for (const c of candidates) {
+    if (!c.bin || !fs.existsSync(c.bin)) continue;
+    try {
+      const env = { ...process.env };
+      if (c.pyPath) env.OSR_ANKI_PYTHONPATH = c.pyPath;
+      const checkCode = c.pyPath
+        ? "import os,sys; sys.path[:0]=[p for p in os.environ.get('OSR_ANKI_PYTHONPATH','').split(os.pathsep) if p]; import anki.collection; print('ok')"
+        : "import anki.collection; print('ok')";
+      const out = execFileSync(c.bin, ["-c", checkCode], {
+        env,
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+      if (out === "ok") {
+        cachedAnkiPy = c;
+        return c;
+      }
+    } catch {}
+  }
+  cachedAnkiPy = null;
+  return null;
+}
+
+function readJsonQuiet(file) {
+  try {
+    const v = JSON.parse(fs.readFileSync(file, "utf8"));
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function getFastHeadlessAnkiStatus(forceRefresh = false) {
+  const py = detectAnkiPython(forceRefresh);
+  const auth = readJsonQuiet(HEADLESS_ANKI_AUTH);
+  const meta = readJsonQuiet(HEADLESS_ANKI_META);
+  return {
+    ok: true,
+    available: !!py,
+    loggedIn: !!(py && auth.hkey),
+    user: auth.user || "",
+    endpoint: process.env.ANKIWEB_ENDPOINT || auth.endpoint || "https://sync.ankiweb.net/",
+    notes: Number(meta.notes || 0),
+    cards: Number(meta.cards || 0),
+    lastSyncAt: Number(meta.lastSyncAt || 0),
+    lastError: String(meta.lastError || ""),
+  };
+}
+
+let ankiWorker = null;
+let ankiWorkerReady = null;
+let ankiWorkerSeq = 0;
+let ankiWorkerQueue = Promise.resolve();
+let ankiWorkerIdleTimer = null;
+const ankiWorkerPending = new Map();
+
+function stopAnkiWorker() {
+  if (ankiWorkerIdleTimer) {
+    clearTimeout(ankiWorkerIdleTimer);
+    ankiWorkerIdleTimer = null;
+  }
+  const w = ankiWorker;
+  ankiWorker = null;
+  ankiWorkerReady = null;
+  if (w) {
+    try { w.stdin.end(); } catch {}
+    setTimeout(() => {
+      try { if (!w.killed) w.kill("SIGTERM"); } catch {}
+    }, 1500).unref?.();
+  }
+}
+
+function bumpAnkiWorkerIdle() {
+  if (ankiWorkerIdleTimer) clearTimeout(ankiWorkerIdleTimer);
+  ankiWorkerIdleTimer = setTimeout(() => {
+    if (ankiWorkerPending.size === 0) stopAnkiWorker();
+  }, 5 * 60 * 1000);
+  if (ankiWorkerIdleTimer.unref) ankiWorkerIdleTimer.unref();
+}
+
+function ensureAnkiWorker() {
+  if (ankiWorker && ankiWorkerReady) return ankiWorkerReady;
+  const py = detectAnkiPython(true);
+  if (!py) {
+    const err = new Error(
+      "Headless Anki is not installed on this bridge. Install Python's `anki` package (or run setup-cloud-vm.sh)."
+    );
+    err.statusCode = 503;
+    return Promise.reject(err);
+  }
+  const env = { ...process.env, OSR_STATE_DIR: STATE_DIR, PYTHONUNBUFFERED: "1" };
+  if (py.pyPath) env.OSR_ANKI_PYTHONPATH = py.pyPath;
+  const child = spawn(py.bin, [HEADLESS_ANKI_SCRIPT, "worker"], {
+    cwd: __dirname,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  ankiWorker = child;
+  let buf = "";
+  let stderrTail = "";
+
+  const rejectAll = (msg) => {
+    for (const [, p] of ankiWorkerPending) {
+      clearTimeout(p.timer);
+      p.reject(new Error(msg));
+    }
+    ankiWorkerPending.clear();
+  };
+
+  ankiWorkerReady = new Promise((resolve, reject) => {
+    let settledReady = false;
+    const readyTimer = setTimeout(() => {
+      if (!settledReady) {
+        settledReady = true;
+        stopAnkiWorker();
+        reject(new Error("Headless Anki worker timed out on startup: " + stderrTail.slice(-300)));
+      }
+    }, 15000);
+
+    child.stdout.on("data", (chunk) => {
+      buf += chunk.toString("utf8");
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        let msg;
+        try { msg = JSON.parse(line); } catch { continue; }
+        if (!settledReady && msg.ready) {
+          settledReady = true;
+          clearTimeout(readyTimer);
+          resolve(child);
+          continue;
+        }
+        const entry = ankiWorkerPending.get(msg.id);
+        if (entry) {
+          ankiWorkerPending.delete(msg.id);
+          clearTimeout(entry.timer);
+          if (msg.error) entry.reject(new Error(String(msg.error)));
+          else entry.resolve(msg.result);
+        }
+      }
+    });
+    child.stderr.on("data", (d) => {
+      stderrTail = (stderrTail + d.toString("utf8")).slice(-2000);
+    });
+    child.on("error", (err) => {
+      if (ankiWorker === child) { ankiWorker = null; ankiWorkerReady = null; }
+      clearTimeout(readyTimer);
+      if (!settledReady) { settledReady = true; reject(err); }
+      rejectAll("Headless Anki worker failed: " + err.message);
+    });
+    child.on("close", (code) => {
+      if (ankiWorker === child) { ankiWorker = null; ankiWorkerReady = null; }
+      clearTimeout(readyTimer);
+      const why = "Headless Anki worker exited (" + code + ")" + (stderrTail ? ": " + stderrTail.trim().slice(-300) : "");
+      if (!settledReady) { settledReady = true; reject(new Error(why)); }
+      rejectAll(why);
+    });
+  });
+  return ankiWorkerReady;
+}
+
+function callHeadlessAnki(tool, input = {}) {
+  if (!HEADLESS_ANKI_TOOLS.has(tool)) {
+    const err = new Error(`Headless Anki tool "${tool}" is not allowed through the bridge.`);
+    err.statusCode = 403;
+    return Promise.reject(err);
+  }
+  const run = async () => {
+    const child = await ensureAnkiWorker();
+    bumpAnkiWorkerIdle();
+    const id = ++ankiWorkerSeq;
+    const timeoutMs = /^(sync|sync_down|sync_media)$/.test(tool) ? 180000 : 45000;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        ankiWorkerPending.delete(id);
+        stopAnkiWorker();
+        reject(new Error(`Headless Anki "${tool}" timed out after ${Math.round(timeoutMs / 1000)}s.`));
+      }, timeoutMs);
+      ankiWorkerPending.set(id, { resolve, reject, timer });
+      try {
+        child.stdin.write(JSON.stringify({ id, tool, input }) + "\n");
+      } catch (err) {
+        ankiWorkerPending.delete(id);
+        clearTimeout(timer);
+        stopAnkiWorker();
+        reject(err);
+      }
+    });
+  };
+  const next = ankiWorkerQueue.then(run, run);
+  ankiWorkerQueue = next.catch(() => {});
+  return next;
+}
+
+process.on("SIGTERM", () => { stopAnkiWorker(); process.exit(0); });
+process.on("SIGINT", () => { stopAnkiWorker(); process.exit(0); });
+
 // Cached + pre-compressed static HTML (huge speedup for iPhone over 5G/Tailscale + 304 Not Modified)
 let htmlCache = null;
 function getCachedHtml() {
@@ -822,7 +1071,49 @@ const server = http.createServer(async (req, res) => {
         gemini: !!(clis.gemini || clis.agy),
         chatgpt: !!clis.codex,
       },
+      ankiHeadless: getFastHeadlessAnkiStatus(refresh),
     }));
+    return;
+  }
+
+  if (url === "/api/anki/status" && req.method === "GET") {
+    const refresh = parsedUrl.searchParams.get("refresh") === "1";
+    const fast = getFastHeadlessAnkiStatus(refresh);
+    if (ankiWorker && fast.available) {
+      try {
+        const live = await callHeadlessAnki("status", {});
+        sendJson(res, 200, live);
+        return;
+      } catch {}
+    }
+    sendJson(res, 200, fast);
+    return;
+  }
+
+  if (url === "/api/anki/call" && req.method === "POST") {
+    let body;
+    try {
+      body = JSON.parse((await readBody(req)) || "{}");
+    } catch {
+      sendJson(res, 400, { error: "Invalid JSON request body." });
+      return;
+    }
+    const tool = body && typeof body.tool === "string" ? body.tool : "";
+    const input = body && body.input !== undefined ? body.input : {};
+    if (!HEADLESS_ANKI_TOOLS.has(tool)) {
+      sendJson(res, 403, { error: `Headless Anki tool "${tool}" is not allowed through the bridge.` });
+      return;
+    }
+    if (!isPlainObj(input)) {
+      sendJson(res, 400, { error: "input must be a JSON object." });
+      return;
+    }
+    try {
+      const out = await callHeadlessAnki(tool, input);
+      sendJson(res, 200, out);
+    } catch (err) {
+      sendJson(res, (err && err.statusCode) || 500, { error: (err && err.message) || String(err) });
+    }
     return;
   }
 
@@ -980,7 +1271,9 @@ server.listen(PORT, HOST, () => {
   if (HOST !== "127.0.0.1") console.log(`  Wi-Fi LAN: http://${lanIp}:${PORT}/`);
   if (tsHttps) console.log(`  iPhone (Tailscale HTTPS anywhere): ${tsHttps}/`);
   else if (tsIp) console.log(`  iPhone (Tailscale anywhere): http://${tsIp}:${PORT}/`);
+  const ankiSt = getFastHeadlessAnkiStatus();
   console.log(`  Ready providers (zero API): ${ready.join(", ") || "none"}`);
+  console.log(`  Headless AnkiWeb sync: ${ankiSt.loggedIn ? `ready (${ankiSt.user})` : ankiSt.available ? "installed (run anki-headless.py login)" : "not installed"}`);
   if (HOST === "127.0.0.1") console.log("  (Localhost only. Start with --lan to use it from your phone.)");
   const code = newPairingCode();
   console.log("");

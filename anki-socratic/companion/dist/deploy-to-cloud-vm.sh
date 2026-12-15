@@ -50,20 +50,32 @@ for ((i=0; i<${#SSH_ARGS[@]}; i++)); do
 done
 
 echo "Creating ~/socratic-bridge on $TARGET..."
-ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "mkdir -p ~/socratic-bridge"
+ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "mkdir -p ~/socratic-bridge/anki_addon"
 
-echo "Uploading Socratic Review.html, socratic-bridge.mjs, and setup-cloud-vm.sh..."
-scp ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} \
-  "$DIR/Socratic Review.html" \
-  "$DIR/socratic-bridge.mjs" \
-  "$DIR/setup-cloud-vm.sh" \
-  "$TARGET:~/socratic-bridge/"
+echo "Uploading Socratic Review, socratic-bridge.mjs, anki-headless.py, and setup-cloud-vm.sh..."
+UPLOAD_FILES=(
+  "$DIR/socratic-bridge.mjs"
+  "$DIR/setup-cloud-vm.sh"
+)
+[ -f "$DIR/Socratic Review.html" ] && UPLOAD_FILES+=("$DIR/Socratic Review.html")
+[ -f "$DIR/anki-headless.py" ] && UPLOAD_FILES+=("$DIR/anki-headless.py")
+scp ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} "${UPLOAD_FILES[@]}" "$TARGET:~/socratic-bridge/"
+
+if [ -d "$DIR/anki_addon" ]; then
+  scp -r ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} "$DIR/anki_addon/." "$TARGET:~/socratic-bridge/anki_addon/"
+elif [ -f "$DIR/../../addon/sync.py" ]; then
+  TMP_ADDON="$(mktemp -d)"
+  printf '# Headless Anki sync helpers for Socratic Bridge\n' > "$TMP_ADDON/__init__.py"
+  cp "$DIR/../../addon/sync.py" "$DIR/../../addon/cards.py" "$TMP_ADDON/"
+  scp -r ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} "$TMP_ADDON/." "$TARGET:~/socratic-bridge/anki_addon/"
+  rm -rf "$TMP_ADDON"
+fi
 
 if [ -d "$DIR/web" ]; then
   scp -r ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} "$DIR/web" "$TARGET:~/socratic-bridge/"
 fi
 
-ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "chmod +x ~/socratic-bridge/setup-cloud-vm.sh"
+ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "chmod +x ~/socratic-bridge/setup-cloud-vm.sh ~/socratic-bridge/anki-headless.py 2>/dev/null || true"
 
 if [ "$UPDATE_ONLY" -eq 1 ]; then
   echo "Restarting socratic-bridge service..."
