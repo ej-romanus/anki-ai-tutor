@@ -296,12 +296,18 @@
       "</div></section>";
     var opt = function (k, list, curV) { return '<select data-o="' + k + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (String(curV || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
     var bc = Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "");
-    html += '<section class="osr-card-panel"><h3>Type and cards</h3><div class="osr-row">' +
+    var radVal = L.radius != null ? L.radius : 12, glassVal = L.glass != null ? L.glass : 0;
+    html += '<section class="osr-card-panel"><h3>Shape &amp; glass</h3><div class="osr-ranges">' +
+      '<label class="osr-range"><span>Corner radius</span><input type="range" min="0" max="24" value="' + radVal + '" data-lk="radius"><output>' + radVal + 'px</output></label>' +
+      '<label class="osr-range"><span>Glass effect</span><input type="range" min="0" max="100" value="' + glassVal + '" data-lk="glass"><output>' + glassVal + '%</output></label>' +
+      '</div></section>' +
+      '<section class="osr-card-panel"><h3>Type and cards</h3><div class="osr-row">' +
       '<label class="osr-field"><span>Font</span>' + opt("font", [["", "Poppins (Onigiri)"], ["system", "System"], ["rounded", "Rounded"], ["serif", "Serif"], ["mono", "Monospace"]], L.font) + "</label>" +
       '<label class="osr-field"><span>Card width</span>' + opt("cardWidth", [["", "Onigiri’s (" + bc.cardWidth + ")"], ["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"], ["full", "Full width"]], L.cardWidth) + "</label>" +
       '<label class="osr-field"><span>Card text</span>' + opt("fontSize", [["", "Onigiri’s (" + bc.fontSize + ")"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"], ["x-large", "Extra large"]], L.fontSize) + "</label>" +
       "</div></section>" +
-      '<section class="osr-card-panel"><h3>Share or start again</h3><p class="dim small">Copy your theme to use it on another account, or paste one in.</p><div class="osr-actions left">' +
+      '<section class="osr-card-panel"><h3>Share or start again</h3><p class="dim small">Export or import a theme file, or copy and paste theme text.</p><div class="osr-actions left">' +
+      '<button type="button" class="osr-btn" data-x="exportTheme">Export theme (.json)</button><button type="button" class="osr-btn" data-x="importTheme">Import theme (.json)</button>' +
       '<button type="button" class="osr-btn" data-x="copy">Copy theme</button><button type="button" class="osr-btn" data-x="paste">Paste a theme…</button><button type="button" class="osr-btn danger" data-x="resetall">Reset everything</button></div></section>';
     body.innerHTML = html;
 
@@ -339,10 +345,18 @@
         changed(); remount();
       };
     });
-    $$(".osr-range input", body).forEach(function (r) {
+    $$(".osr-range input[data-s]", body).forEach(function (r) {
       r.oninput = function () {
         var sfx = L.surfaces = L.surfaces || {}, g = sfx[r.dataset.s] = sfx[r.dataset.s] || {};
         g[r.dataset.sk] = +r.value; r.nextElementSibling.textContent = r.value + (r.dataset.sk === "blur" ? "px" : "%");
+        changed(true);
+      };
+      r.onchange = function () { changed(); };
+    });
+    $$(".osr-range input[data-lk]", body).forEach(function (r) {
+      r.oninput = function () {
+        L[r.dataset.lk] = +r.value;
+        r.nextElementSibling.textContent = r.value + (r.dataset.lk === "radius" ? "px" : "%");
         changed(true);
       };
       r.onchange = function () { changed(); };
@@ -364,6 +378,33 @@
     };
     var nw = $('[data-x="nowall"]', body);
     if (nw) nw.onclick = function () { O.setImage("wallpaper", ""); changed(); remount(); };
+    function applyImportedTheme(raw) {
+      var j = JSON.parse(raw);
+      if (j && j.kind === "osr-theme" && typeof j.look === "object") {
+        s.look = j.look;
+      } else if (j && (typeof j.light === "object" || typeof j.dark === "object")) {
+        // Also accept native theme JSON shape
+        s.look = Object.assign({}, j.look || {}, { light: j.light || {}, dark: j.dark || {}, radius: j.radius, glass: j.glass });
+      } else {
+        throw new Error("That isn't a theme from this app.");
+      }
+      changed(); remount(); T.toast("Theme applied.");
+    }
+    $('[data-x="exportTheme"]', body).onclick = function () {
+      var t = JSON.stringify({ kind: "osr-theme", v: 1, look: JSON.parse(JSON.stringify(L)) }, null, 2);
+      if (H.download) { H.download("socrates-theme.json", t, "application/json"); return; }
+      var blob = new Blob([t], { type: "application/json" }), u = URL.createObjectURL(blob), a = D.createElement("a");
+      a.href = u; a.download = "socrates-theme.json"; D.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
+      T.toast("Theme exported.");
+    };
+    $('[data-x="importTheme"]', body).onclick = function () {
+      pickFile(".json,application/json", function (f) {
+        f.text().then(function (txt) {
+          try { applyImportedTheme(txt); } catch (e) { T.toast(e.message || "That isn't a theme from this app.", "error"); }
+        });
+      });
+    };
     $('[data-x="copy"]', body).onclick = function () {
       var t = JSON.stringify({ kind: "osr-theme", v: 1, look: (function () { var c = JSON.parse(JSON.stringify(L)); return c; })() });
       if (H.copyText) H.copyText("theme.json", t);
@@ -371,10 +412,8 @@
     };
     $('[data-x="paste"]', body).onclick = function () {
       ask("Paste a theme", "Paste the text from Copy theme.", "", "Use this theme", function (v) {
-        try {
-          var j = JSON.parse(v); if (!j || j.kind !== "osr-theme" || typeof j.look !== "object") throw new Error("That isn't a theme from this app.");
-          s.look = j.look; changed(); remount(); T.toast("Theme applied.");
-        } catch (e) { T.toast(e.message && /theme/.test(e.message) ? e.message : "That isn't a theme from this app.", "error"); }
+        try { applyImportedTheme(v); }
+        catch (e) { T.toast(e.message && /theme/.test(e.message) ? e.message : "That isn't a theme from this app.", "error"); }
       });
     };
     $('[data-x="resetall"]', body).onclick = function () {

@@ -372,6 +372,43 @@ export const OSRAnkiConnect = {
     return { ok: true, version: ver, deckCount: Array.isArray(decks) ? decks.length : 0 };
   },
 
+  async previewSync(app, url) {
+    const col = app.col;
+    const S = col.d;
+    const endpoint = url || (S.settings && S.settings.ankiConnectUrl) || DEFAULT_ANKICONNECT_URL;
+    const invoke = (action, params) => ankiConnectInvoke(endpoint, action, params);
+    await invoke("version");
+    const changes = app.sync.changes();
+    const lastPull = Number((S.sync && S.sync.last) || 0);
+    const remoteCardIds = (await invoke("findCards", { query: "" })) || [];
+    const localAnkiCids = new Set(S.cards.filter((c) => c.anki).map((c) => Number(c.anki)));
+    const incomingNewCards = remoteCardIds.filter((id) => !localAnkiCids.has(Number(id))).length;
+    const outgoingReviews = changes.cards.reduce((sum, c) => sum + ((c.reviews && c.reviews.length) || 0), 0);
+    const conflicts = [];
+    if (changes.notesEdit.length && lastPull) {
+      const editIds = changes.notesEdit.map((n) => Number(n.anki)).filter(Boolean);
+      const remoteNotes = editIds.length ? ((await invoke("notesInfo", { notes: editIds })) || []) : [];
+      remoteNotes.forEach((rn) => {
+        if (rn && Number(rn.mod || 0) > lastPull) {
+          const fields = rn.fields || {};
+          const firstKey = Object.keys(fields)[0];
+          const label = firstKey ? String((fields[firstKey] && fields[firstKey].value) || "").replace(/<[^>]+>/g, "").trim().slice(0, 80) : "Note #" + rn.noteId;
+          conflicts.push({ id: rn.noteId, reason: "Edited in both Socrates and Anki since last sync", label: label || "Note #" + rn.noteId });
+        }
+      });
+    }
+    return {
+      incomingNewCards,
+      remoteTotalCards: remoteCardIds.length,
+      outgoingNewNotes: changes.notesNew.length,
+      outgoingEditedNotes: changes.notesEdit.length,
+      outgoingReviews,
+      outgoingCardUpdates: changes.cards.length,
+      outgoingDeletes: (changes.notesDelete || []).length + (changes.cardsDelete || []).length + (changes.decksDelete || []).length,
+      conflicts,
+    };
+  },
+
   async pushAndSync(app, opts = {}) {
     const col = app.col;
     const S = col.d;

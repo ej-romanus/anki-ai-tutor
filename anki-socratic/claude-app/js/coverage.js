@@ -68,6 +68,12 @@
       const line = doc.createElement("div");
       line.className = "sr-row sr-point"+(item.count ? "" : " gap");
       line.innerHTML = '<div>'+esc(item.point)+'<br><b>'+(item.count ? item.count+' card'+(item.count === 1 ? "" : "s")+' · '+item.recall+'% recall' : 'Gap · No cards')+'</b></div>';
+      if (item.count && S.conceptCards) {
+        S.button(line,"Concept review",() => {
+          const ids = S.conceptCards(col,did,"spec-point",item.point);
+          if (ids.length) O.customSession(did,ids,{concept:item.point});
+        });
+      }
       S.button(line,"Make cards for this point",() => O.go("add",{did,mode:"claude",point:item.point}));
       area.appendChild(line);
     });

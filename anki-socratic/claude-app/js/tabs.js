@@ -245,10 +245,10 @@
   }
 
   // ------------------------------------------------------------ mount
-  var TITLES = { add: "Add", browse: "Browse", stats: "Statistics", settings: "Settings", options: "Deck options", import: "Import" };
-  var ACTIVE = { home: "decks", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "none", options: "decks", congrats: "decks", exam: "exam" };
+  var TITLES = { add: "Add", browse: "Browse", stats: "Statistics", settings: "Settings", options: "Deck options", import: "Import", reading: "Reading" };
+  var ACTIVE = { home: "decks", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "none", options: "decks", congrats: "decks", exam: "exam", reading: "reading" };
   // On phones these pages live behind the tab bar's More button, so More is the one lit.
-  var MORE_PAGES = { settings: 1, import: 1, notetypes: 1, profile: 1, appearance: 1, exam: 1 };
+  var MORE_PAGES = { settings: 1, import: 1, notetypes: 1, profile: 1, appearance: 1, exam: 1, reading: 1 };
   // Only the active main is attached. This preserves editors and scroll
   // positions without exposing duplicate IDs or hidden keyboard targets.
   var panels = Object.create(null), restoring = false;
@@ -368,6 +368,7 @@
     exam: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5"/><path d="M9.5 2.5h5"/><path d="M12 2.5v3.5"/>',
     profile: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
     appearance: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5C21 6.3 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+    reading: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 0 4 23V5.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v18h5.5a2.5 2.5 0 0 1 2.5 2V5.5z"/>',
     notetypes: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>'
   };
   function syncLine() {
@@ -378,7 +379,7 @@
   }
   function moreSheet() {
     var groups = [
-      [["exam", "Exam practice"], ["newdeck", "New deck"], ["import", "Import file"]],
+      [["reading", "Reading"], ["exam", "Exam practice"], ["newdeck", "New deck"], ["import", "Import file"]],
       [["settings", "Settings"], ["sync", "Sync now", syncLine()], ["profile", "Profile"], ["appearance", "Appearance"], ["notetypes", "Note types"]]
     ];
     var d = modal('<h2 class="osr-sheet-title">More</h2>' + groups.map(function (g) {
@@ -713,7 +714,7 @@
       '<form class="osr-tt-in"><div class="osr-tt-field"><textarea rows="1" placeholder="Your answer…" aria-label="Your answer"></textarea>' +
       (O.voice && O.voice.canListen() ? '<button type="button" class="osr-icon-btn osr-tt-mic" data-x="mic" title="Speak your answer" aria-label="Speak your answer">' + MIC_SVG + "</button>" : "") +
       '<button type="submit" class="osr-tt-send" aria-label="Send" title="Send (Enter)">' + SEND_SVG + "</button></div>" +
-      '<div class="osr-tt-hints"><button type="button" class="osr-link" data-x="dunno">I don\'t know</button><span class="osr-tt-kbd">Enter sends · Shift+Enter for a new line</span></div></form></div>' +
+      '<div class="osr-tt-hints"><button type="button" class="osr-link" data-x="dunno">I don\'t know</button><button type="button" class="osr-link" data-x="deeper">Go deeper</button><span class="osr-tt-kbd">Enter sends · Shift+Enter for a new line</span></div></form></div>' +
       '<div class="osr-tt-res" data-view="result" hidden></div></div>';
     $('[data-x="close"]', p).onclick = function () { T.toggleTutor(false); };
     var ta = $("textarea", p), form = $("form", p);
@@ -721,11 +722,23 @@
     ta.addEventListener("input", grow);
     ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
     form.onsubmit = function (e) { e.preventDefault(); send(); };
+    function guard() { if (!tutor.guard && O.studyLab && O.studyLab.tutorGuard) tutor.guard = O.studyLab.tutorGuard.create(); return tutor.guard; }
     function send() {
       var v = ta.value.trim(); if (!v || tutor.busy || !rc()) return;
-      ta.value = ""; grow(); tutor.turns.push({ who: "s", text: v, voice: !!(tutor.vc && tutor.vc.spoken()) }); tutorTurn();
+      ta.value = ""; grow();
+      if (O.studyLab && O.studyLab.tutorGuard) O.studyLab.tutorGuard.onStudentTurn(guard(), v, O.review && O.review.state === "answer");
+      tutor.turns.push({ who: "s", text: v, voice: !!(tutor.vc && tutor.vc.spoken()) }); tutorTurn();
     }
-    $('[data-x="dunno"]', p).onclick = function () { if (tutor.busy || !rc()) return; tutor.turns.push({ who: "s", text: "I don't know. Please tell me the answer." }); tutorTurn(); };
+    $('[data-x="dunno"]', p).onclick = function () {
+      if (tutor.busy || !rc()) return;
+      if (O.studyLab && O.studyLab.tutorGuard) O.studyLab.tutorGuard.onStudentTurn(guard(), "Hint", O.review && O.review.state === "answer");
+      tutor.turns.push({ who: "s", text: "I don't know. Please give me a hint." }); tutorTurn();
+    };
+    $('[data-x="deeper"]', p).onclick = function () {
+      if (tutor.busy || !rc()) return;
+      if (O.studyLab && O.studyLab.tutorGuard) O.studyLab.tutorGuard.onStudentTurn(guard(), "Go deeper", O.review && O.review.state === "answer");
+      tutor.turns.push({ who: "s", text: "Go deeper" }); tutorTurn();
+    };
     if (O.voice) tutor.vc = O.voice.attach({ root: p, ta: ta, mic: $('[data-x="mic"]', p), speaker: $('[data-x="voice"]', p), send: send, resize: grow, open: function () { return tutor.open && tutor.view === "chat"; }, toast: function (m) { T.toast(m); } });
   }
   // Show the chat or the result, sliding one out and the other in.
@@ -836,9 +849,14 @@
   function tutorTurn() {
     var c = rc(); if (!c) return;
     var cid = c.id; tutor.busy = true; tutor.err = null; syncChat();
-    O.ask(O.tutorPrompt(c, tutor.turns), tutor.turns.length < 2 ? "quick" : "default").then(function (r) {
+    if (!tutor.guard && O.studyLab && O.studyLab.tutorGuard) tutor.guard = O.studyLab.tutorGuard.create();
+    if (O.review && O.review.state === "answer" && O.studyLab && O.studyLab.tutorGuard) O.studyLab.tutorGuard.onReveal(tutor.guard);
+    function finishReply(r) {
       if (!rc() || rc().id !== cid) return;
       tutor.busy = false;
+      if (O.studyLab && O.studyLab.tutorGuard && !r.offline) {
+        r = O.studyLab.tutorGuard.applyReply(tutor.guard, r, answerParts(c).a);
+      }
       tutor.turns.push({ who: "t", text: String(r.message || "").trim() || "…" });
       var finished = r.done && !tutor.done;
       if (tutor.vc) tutor.vc.reply(tutor.turns[tutor.turns.length - 1].text, !!r.done);
@@ -847,22 +865,29 @@
         O.review.suggest = tutor.grade;
         if (r.missed && r.missed !== "null") { O.review.missed = tutor.missed = String(r.missed); }
         if (r.summary && r.summary !== "null") tutor.summary = String(r.summary);
-        O.review.tutorNote = { grade: tutor.grade, summary: tutor.summary || "", missed: tutor.missed || "" };
+        var wasAssisted = !!(tutor.guard && tutor.guard.assisted);
+        O.review.tutorNote = { grade: tutor.grade, summary: tutor.summary || "", missed: tutor.missed || "", assisted: wasAssisted };
         if (finished) {
           var lg = col().d.tutorLog || (col().d.tutorLog = []);
-          lg.push({ t: Date.now(), cid: c.id, g: tutor.grade, m: tutor.missed ? tutor.missed.slice(0, 240) : "" });
+          lg.push({ t: Date.now(), cid: c.id, g: tutor.grade, assisted: wasAssisted, m: tutor.missed ? tutor.missed.slice(0, 240) : "" });
           if (lg.length > 600) lg.splice(0, lg.length - 600);
           col().touch(); save();
         }
         if (O.review.state !== "answer") O.showAnswer(); else if (W.__baSetEase) W.__baSetEase(O.review.labels, tutor.grade, true);
       }
       syncChat();
-      var p = $("#osr-tutor"); if (p) $(".osr-tt-model", p).textContent = modelLabel();
+      var p = $("#osr-tutor"); if (p) $(".osr-tt-model", p).textContent = r.offline ? "Offline hints" : modelLabel();
       // let the last words land, then move to the result
       if (finished && tutor.open) setTimeout(function () { if (tutor.open && tutor.done && rc() && rc().id === cid && tutor.view === "chat") setView("result"); }, reduced() ? 300 : 1300);
       else focusTutor();
-    }, function (e) {
+    }
+    var lastStudent = tutor.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
+    O.ask(O.tutorPrompt(c, tutor.turns), tutor.turns.length < 2 ? "quick" : "default").then(finishReply, function (e) {
       if (!rc() || rc().id !== cid) return;
+      if (O.studyLab && O.studyLab.offlineTutor && (!e || e.code === "unavailable" || e.code === "not_setup" || /Set up AI|works when this page is open on claude\.ai/i.test(String(e.message || "")))) {
+        finishReply(O.studyLab.offlineTutor(col(), c, lastStudent ? lastStudent.text : "Hint"));
+        return;
+      }
       tutor.busy = false; tutor.err = O.askError(e); syncChat();
     });
   }

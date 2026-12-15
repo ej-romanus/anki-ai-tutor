@@ -380,6 +380,7 @@
         '</label>' +
         '<div class="osr-actions left" style="margin-top:8px;">' +
           '<button type="button" class="osr-btn" data-x="acTest">Test AnkiConnect</button>' +
+          '<button type="button" class="osr-btn" data-x="acPreview">Preview sync</button>' +
           '<button type="button" class="osr-btn" data-x="acPull">Pull decks from AnkiConnect</button>' +
         '</div>' +
         '<p class="dim small" style="margin:6px 0 0;">Requires Anki Desktop running with <b>AnkiConnect</b> (code <b>2055492159</b>) and <code>"file://"</code> or <code>"*"</code> in <code>webCorsOriginList</code>. Clicking Sync sends notes, media, reviews, review schedules, flags, deck moves, suspensions and deletions, then triggers AnkiWeb sync. Learning steps, deck renames, presets and note type edits wait for the Anki add-on or a .colpkg sync.</p>' +
@@ -462,9 +463,9 @@
       );
     };
 
-    $('[data-x="acPull"]', wrap).onclick = function () {
+    function runAnkiConnectSync() {
       if (!host.OSRAnkiConnect) return;
-      tabs.toast("Pulling decks from AnkiConnect\u2026", "progress");
+      tabs.toast("Syncing with AnkiConnect\u2026", "progress");
       host.OSRAnkiConnect.pushAndSync(app, {
         url: acInput.value.trim() || "http://localhost:8765",
         pull: true,
@@ -488,7 +489,34 @@
           tabs.toast((err && err.message) || "AnkiConnect sync failed.", "error");
         }
       );
+    }
+
+    var acPrevBtn = $('[data-x="acPreview"]', wrap);
+    if (acPrevBtn) acPrevBtn.onclick = function () {
+      if (!host.OSRAnkiConnect || !host.OSRAnkiConnect.previewSync) return;
+      tabs.toast("Checking AnkiConnect changes\u2026", "progress");
+      host.OSRAnkiConnect.previewSync(app, acInput.value.trim() || "http://localhost:8765").then(
+        function (p) {
+          var conflictsHtml = p.conflicts && p.conflicts.length
+            ? '<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(214,153,70,.16);"><b>' + p.conflicts.length + ' potential conflict' + (p.conflicts.length === 1 ? "" : "s") + ':</b><ul style="margin:4px 0 0;padding-left:18px;font-size:12px;">' +
+                p.conflicts.slice(0, 12).map(function (c) { return "<li>" + esc(c.label) + " — " + esc(c.reason) + "</li>"; }).join("") + "</ul></div>"
+            : '<p class="dim small">No conflicts detected.</p>';
+          var d = tabs._.modal(
+            '<h2>AnkiConnect sync preview</h2>' +
+            '<ul style="font-size:13px;line-height:1.6;padding-left:18px;">' +
+              '<li><b>Receive from Anki:</b> ' + p.incomingNewCards.toLocaleString() + ' new cards (' + p.remoteTotalCards.toLocaleString() + ' total in Anki)</li>' +
+              '<li><b>Send to Anki:</b> ' + p.outgoingNewNotes + ' new notes, ' + p.outgoingEditedNotes + ' edited notes, ' + p.outgoingReviews + ' reviews, ' + p.outgoingDeletes + ' deletions</li>' +
+            '</ul>' + conflictsHtml +
+            '<div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Apply sync</button></div>'
+          );
+          $('[data-x="no"]', d).onclick = tabs._.closeModal;
+          $('[data-x="go"]', d).onclick = function () { tabs._.closeModal(); runAnkiConnectSync(); };
+        },
+        function (err) { tabs.toast((err && err.message) || "Couldn't preview AnkiConnect sync.", "error"); }
+      );
     };
+
+    $('[data-x="acPull"]', wrap).onclick = runAnkiConnectSync;
   }
 
   // ---- Fix sidebar donut ring: cleanly separated arc segments (no overlapping circles!) ----

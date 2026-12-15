@@ -841,7 +841,14 @@
       added: function (a, b) { return a.nid - b.nid || a.ord - b.ord; },
       addedDesc: function (a, b) { return b.nid - a.nid || a.ord - b.ord; }
     };
-    var rs = RS[cf.reviewSort] || RS.day;
+    var rsBase = RS[cf.reviewSort] || RS.day;
+    var hasPri = !!(self.d.settings && ((self.d.settings.deckPriorities && Object.keys(self.d.settings.deckPriorities).length) || (self.d.settings.cardPriorities && Object.keys(self.d.settings.cardPriorities).length)));
+    function priOf(c) {
+      var dp = (self.d.settings && self.d.settings.deckPriorities && self.d.settings.deckPriorities[c.odid || c.did]) || 3;
+      var cp = c.priority != null ? c.priority : ((self.d.settings && self.d.settings.cardPriorities && self.d.settings.cardPriorities[c.id]) || 3);
+      return dp + cp;
+    }
+    var rs = hasPri ? function (a, b) { return priOf(a) - priOf(b) || rsBase(a, b); } : rsBase;
     var revAll;
     if (cf.interdayMix === "after") revAll = rev.sort(rs).concat(dayLearn.sort(RS.day));
     else if (cf.interdayMix === "before") revAll = dayLearn.sort(RS.day).concat(rev.sort(rs));

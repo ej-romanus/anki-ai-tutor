@@ -486,7 +486,8 @@
   function results(body, tools, h) {
     var s = score(h), pct = s.max ? Math.round(s.got / s.max * 100) : 0;
     var failed = h.qs.filter(function (q, i) { return h.res[i] && h.res[i].error; }).length;
-    var lost = {}; h.qs.forEach(function (q, i) { var r = h.res[i]; if (!r || r.error || r.marks < q.marks) q.cards.forEach(function (id) { if (col().card[id]) lost[id] = 1; }); });
+    var lost = {}, missedQs = [];
+    h.qs.forEach(function (q, i) { var r = h.res[i]; if (!r || r.error || r.marks < q.marks) { missedQs.push(JSON.parse(JSON.stringify(q))); q.cards.forEach(function (id) { if (col().card[id]) lost[id] = 1; }); } });
     var lostIds = Object.keys(lost).map(Number);
     var topics = Object.keys(s.topics).map(function (r) { return [r, s.topics[r][0], s.topics[r][1]]; });
     tools.innerHTML = '<button type="button" class="osr-btn" data-x="new">New paper</button>';
@@ -497,11 +498,25 @@
           "<p>" + esc(titleOf(h)) + ". " + plural(h.qs.length, "question") + " from " + esc(String(h.deckName || "").split("::").pop()) + ". " +
           (h.secs ? (h.timeUp ? "You used all " + fmtMins(h.secs) + "." : "You took " + fmtMins(h.used || 0) + " of " + fmtMins(h.secs) + ".") : "Untimed.") + "</p>" +
           (failed ? '<p class="osr-exam-err">' + plural(failed, "answer") + ' couldn’t be marked. <button type="button" class="osr-link" data-x="remark">Mark again</button></p>' : "") +
-          '<div class="osr-actions left">' + (lostIds.length ? '<button type="button" class="osr-btn primary" data-x="study">Study the ' + plural(lostIds.length, "card") + " behind lost marks</button>" : "") + "</div>" +
+          '<div class="osr-actions left">' +
+            (missedQs.length ? '<button type="button" class="osr-btn primary" data-x="retryMissed">Retry missed questions (' + missedQs.length + ')</button>' : "") +
+            (lostIds.length ? '<button type="button" class="osr-btn' + (missedQs.length ? "" : " primary") + '" data-x="study">Study the ' + plural(lostIds.length, "card") + " behind lost marks</button>" : "") +
+          "</div>" +
         "</div></section>" +
       '<section class="osr-card-panel"><h3>By topic</h3>' + topicRows(topics) + "</section>" +
       '<section class="osr-exam-review" aria-label="Your answers">' + h.qs.map(function (q, i) { return reviewQ(h, q, i); }).join("") + "</section>";
     $('[data-x="new"]', tools).onclick = function () { again({}); };
+    var retryBtn = $('[data-x="retryMissed"]', body);
+    if (retryBtn) retryBtn.onclick = function () {
+      var marks = missedQs.reduce(function (sum, q) { return sum + (q.marks || 1); }, 0);
+      var f = (PACE[h.pace] || PACE.exam).f;
+      var secs = f ? Math.round(marks * SEC_PER_MARK * f) : 0;
+      var now = Date.now();
+      store().run = { id: uid(), phase: "taking", at: now, started: now, deadline: secs ? now + secs * 1000 : 0, secs: secs,
+        pace: h.pace || "exam", did: h.did || 0, deckName: h.deckName || "", subject: titleOf(h) + " (missed)",
+        qs: missedQs, ans: {}, flags: {}, cur: 0 };
+      commit(); again({});
+    };
     var st = $('[data-x="study"]', body);
     if (st) st.onclick = function () {
       var did = h.did && col().deck[h.did] ? h.did : col().card[lostIds[0]].odid || col().card[lostIds[0]].did;

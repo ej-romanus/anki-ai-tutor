@@ -53,6 +53,8 @@
     if (look.cardWidth) c.cardWidth = look.cardWidth;
     if (look.fontSize) c.fontSize = look.fontSize;
     c.font = FONTS[look.font] ? look.font : "";
+    c.radius = look.radius != null ? Math.max(0, Math.min(24, +look.radius)) : null;
+    c.glass = look.glass != null ? Math.max(0, Math.min(100, +look.glass)) : null;
     c.surfaces = look.surfaces || {};
     c.image = typeof image === "string" && /^data:image\//.test(image) ? image : "";
     return c;
@@ -140,6 +142,15 @@
     if (eDark) extra += ':root,:root[data-rf-theme="dark"],:root.night-mode{' + eDark + "}" + '@media (prefers-color-scheme:dark){:root:not([data-rf-theme="light"]){' + eDark + "}}";
     if (eLight) extra += ':root[data-rf-theme="light"]{' + eLight + "}" + '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + eLight + "}}";
     if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important;--osr-ui-font:" + FONTS[c.font] + "}";
+    if (c.radius != null) {
+      decl.push("--osr-radius:" + c.radius + "px;--rf-radius:" + c.radius + "px;");
+      extra += ".osr-card-panel,.osr-dialog,.osr-modal>div,.osr-btn{border-radius:" + c.radius + "px}";
+    }
+    if (c.glass != null && c.glass > 0) {
+      var gb = Math.round(c.glass * 0.24), go = Math.round(100 - c.glass * 0.35);
+      decl.push("--osr-glass-blur:" + gb + "px;--osr-glass-opacity:" + go + "%;");
+      extra += ".osr-card-panel{backdrop-filter:blur(" + gb + "px);-webkit-backdrop-filter:blur(" + gb + "px);background-color:color-mix(in srgb,var(--canvas-inset,var(--rf-inset,#fff)) " + go + "%,transparent)!important}";
+    }
     return "html:not(.osr-ready) body{opacity:0}" + extra +
       ":root,.night-mode,body{--rf-accent:" + accent + ";" + decl.join("") + "}" +
       ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
@@ -292,13 +303,13 @@
   // each script list into one file (build.mjs); the sources load as listed.
   var ASSETS = {
     home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js"] },
+      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js"] },
+      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js", "js/tabsx.js", "js/look.js"] },
+      js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
     congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js"] }
+      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
   };
   function home(col, c, theme) {
     return {

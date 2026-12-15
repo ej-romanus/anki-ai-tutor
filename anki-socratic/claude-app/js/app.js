@@ -127,6 +127,8 @@
         d.onFinal(function (e) { if (app.dictSink) app.dictSink("final", e.text); });
         d.onState(function (e) { if (app.dictSink) app.dictSink("state", e.state); });
       });
+      if (app.studyLab && app.studyLab.checkMonthlyOptimize) app.studyLab.checkMonthlyOptimize(app.col);
+      if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.start(app);
       app.changed();
     }).catch(function (e) {
       // Say so rather than wait for ever; nothing is saved from a failed start.
@@ -200,6 +202,7 @@
     if (app.col.d.sample && (app.col.d.notes.length !== 6 || app.col.d.revlog.length)) delete app.col.d.sample;
     if (app.col.d.sample) return;
     Store.save(app.col, now, grade);
+    if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.notifyNative(app.col);
   };
   app.storageNote = function () {
     var S = Store.S;
@@ -579,9 +582,14 @@
     app.go("review", { name: app.col.deck[did].name, counts: nx.counts });
   };
   // Custom study: a fixed list of cards, answered with the normal scheduler.
-  app.customSession = function (did, cids) {
-    app.review = { did: did, total: cids.length, card: null, state: "question", custom: cids.slice(), seen: {} };
-    app.go("review", { name: app.col.deck[did].name + " (custom)", counts: app.col.counts(did) });
+  // Third arg can be boolean `practice` or `{ practice, concept, title }`.
+  app.customSession = function (did, cids, opts) {
+    var isObj = opts && typeof opts === "object";
+    var practice = isObj ? !!opts.practice : opts === true;
+    var concept = isObj ? (opts.concept || "") : "";
+    var title = isObj && opts.title ? opts.title : (concept ? concept + " (concept review)" : (app.col.deck[did] ? app.col.deck[did].name + " (custom)" : "Custom study"));
+    app.review = { did: did, total: cids.length, card: null, state: "question", custom: cids.slice(), seen: {}, practice: practice, concept: concept };
+    app.go("review", { name: title, counts: app.col.counts(did) });
   };
   function customNext(r) {
     var col = app.col, now = K.nowS(), list = r.custom.map(function (id) { return col.card[id]; }).filter(Boolean);
@@ -642,7 +650,7 @@
     var r = app.review, w = app.win; if (!r || !w) return;
     var fc = r.front && app.col.card[r.front]; r.front = null;
     var nx = fc && fc.queue >= 0 && !K.isBuried(fc, K.today()) ? { card: fc } : r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
-    if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast(r.mistakes ? "Mistakes session done." : "Custom session done."); } app.go("congrats", { did: did, drill:(r.drill || []).map(function (x) { return x.cid; }) }); return; }
+    if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast(r.concept ? "Concept review done: " + r.concept + "." : r.mistakes ? "Mistakes session done." : "Custom session done."); } app.go("congrats", { did: did, drill:(r.drill || []).map(function (x) { return x.cid; }) }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
     r.confidence = null; r.lockedConfidence = false;
     r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.typed = null;
@@ -777,10 +785,21 @@
     var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt);
     if (res.revlog && r.confidence) res.revlog.confidence = r.confidence;
     if (res.revlog && ease <= 2) (r.drill || (r.drill = [])).push(res.revlog);
-    r.state = "answered";
+    r.state = "answered"; // until the next card shows: a second key or click is ignored
     // Only the answered note and its siblings may have changed.
     if (prepared && prepared.gen === app.col.gen - 1 && prepared.card.nid !== card.nid) prepared.gen++;
-    // what the tutor sees of the session so far
+    // what the tutor sees of the session so far + record self-rating in tutorLog for the audit
+    if (tn) {
+      var lg = app.col.d.tutorLog || (app.col.d.tutorLog = []);
+      var lastLog = lg.length && lg[lg.length - 1];
+      if (lastLog && lastLog.cid === card.id && Date.now() - (lastLog.t || 0) < 600000) {
+        lastLog.self = ease;
+        if (tn.assisted) lastLog.assisted = true;
+      } else {
+        lg.push({ t: Date.now(), cid: card.id, g: tn.grade || 0, self: ease, assisted: !!tn.assisted, m: tn.missed ? String(tn.missed).slice(0, 240) : "" });
+        if (lg.length > 400) lg.splice(0, lg.length - 400);
+      }
+    }
     (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
     if (r.history.length > 30) r.history.shift();
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
@@ -898,7 +917,9 @@
         if (voice.url) URL.revokeObjectURL(voice.url);
         voice.url = voice.chunks.length ? URL.createObjectURL(new Blob(voice.chunks, { type: rec.mimeType || "audio/webm" })) : null;
         app.toast(voice.url ? "Recorded. Press V to hear it." : "Nothing was recorded.");
-        app.changed();
+        if (app.studyLab && app.studyLab.checkMonthlyOptimize) app.studyLab.checkMonthlyOptimize(app.col);
+      if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.start(app);
+      app.changed();
       };
       rec.start();
       return "recording";
@@ -960,7 +981,22 @@
       var name = src.split("/").pop();
       try { name = decodeURIComponent(name); } catch (e) {}
       img.removeAttribute("src"); img.classList.add("osr-img-wait"); img.alt = img.alt || name;
-      mediaGet(name).then(function (url) { if (url) { img.src = url; img.classList.remove("osr-img-wait"); } else { img.classList.add("osr-img-missing"); img.title = name + " is in Anki's media. Link to Anki in the Claude desktop app once and it's kept here."; } });
+      mediaGet(name).then(function (url) {
+        if (url) { img.src = url; img.classList.remove("osr-img-wait"); }
+        else {
+          img.classList.add("osr-img-missing");
+          img.title = name + " is in Anki's media. Sync media or edit this card.";
+          if (root && root.isConnected && !root.querySelector('.osr-missing-media[data-name="' + name.replace(/"/g, "") + '"]')) {
+            var warn = root.ownerDocument.createElement("div");
+            warn.className = "osr-missing-media";
+            warn.setAttribute("role", "status");
+            warn.dataset.name = name;
+            warn.textContent = "Missing media: " + name + " didn't come across. Sync media from Anki or replace the image.";
+            if (img.parentNode) img.parentNode.insertBefore(warn, img.nextSibling);
+            else root.appendChild(warn);
+          }
+        }
+      });
     });
     var walker = root.ownerDocument.createTreeWalker(root, 4), nodes = [];
     while (walker.nextNode()) if (/\[sound:[^\]]+\]/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
@@ -1088,7 +1124,7 @@
       "- Within a card, build each question on what they actually said, picking up their words, and use the opening scene again where it helps.\n" +
       "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the scene if there was one), and finish the card.\n" +
       "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
-      "Grade when you finish: 1 = couldn't recall or the answer had to be given, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure.\n" + rules + "\n" +
+      "Grade when you finish: 1 = couldn't recall or the answer had to be given or any hint/help was needed, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure. If the student asked for a hint, said 'I don't know', or saw the answer before recalling, grade MUST be 1 (Again) and require them to restate the answer in their own words before finishing. If the student says 'Go deeper', ask a transfer or counterexample probe.\n" + rules + "\n" +
       ioRule + spokenRule +
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       session + "\n" + (app.mistakeBrief ? app.mistakeBrief(card) : "") +
@@ -1123,7 +1159,7 @@
 
   G.addEventListener("hashchange", function () {
     var h = location.hash.slice(1); if (h === "preferences") h = "settings";
-    if (h && h !== app.page && /^(add|browse|stats|settings|import|notetypes)$/.test(h)) app.go(h, {});
+    if (h && h !== app.page && /^(add|browse|stats|settings|import|notetypes|reading|exam)$/.test(h)) app.go(h, {});
   });
   G.addEventListener("beforeunload", function () { if (app.col && !app.col.d.sample) Store.flush(app.col); });
   document.addEventListener("visibilitychange", function () { if (document.hidden && app.col && !app.col.d.sample) Store.flush(app.col); });

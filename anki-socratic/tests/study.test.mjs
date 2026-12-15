@@ -74,3 +74,79 @@ assert.equal(S.source(col,1,"Test notes").id,source.id);
 n.evidence = {id:source.id,passage:"Test notes"};
 assert(col.dirty.sources[source.id]);
 console.log("Spec and evidence checks passed");
+
+await import('../claude-app/js/planning.js');
+// Priorities & daily plan & backlog rescue
+S.setDeckPriority(col, 1, 1);
+assert.equal(S.deckPriority(col, 1), 1);
+S.setCardPriority(col, c, 2);
+assert.equal(S.cardPriority(col, c), 2);
+assert.equal(S.priorityScore(col, c), 3);
+const dp = S.dailyPlan(col, 15);
+assert(dp.minutes === 15 && dp.secondsPerCard >= 10 && dp.cards.length >= 1);
+// Make 4 overdue review cards and preview/apply backlog rescue
+const overdueIds = [];
+for (let k = 0; k < 4; k++) {
+  const on = col.addNote('basic', ['Overdue ' + k, 'Ans ' + k], 1, ['topicA']);
+  const oc = col.cardsOf[on.id][0];
+  oc.type = 2; oc.queue = 2; oc.due = K.today() - 5 - k; oc.ivl = 10; oc.s = 10; oc.d = 5;
+  overdueIds.push(oc.id);
+}
+const spreadPrev = S.previewSpread(col, 4, 7);
+assert.equal(spreadPrev.count, 4);
+const appliedSpread = S.applySpread(col, spreadPrev);
+assert.equal(appliedSpread, 4);
+assert(overdueIds.every(id => col.card[id].due > K.today()));
+
+// Optimal retention (CMRR)
+const cmrr = S.cmrr(col, 1, { trials: 40, horizon: 180 });
+assert(cmrr.optimalPct >= 70 && cmrr.optimalPct <= 97 && cmrr.curve.length === 28);
+
+// Concept review
+const concepts = S.concepts(col, 1);
+assert(concepts.some(g => g.kind === 'tag' && g.key === 'topica' && g.count === 4));
+assert.equal(S.conceptCards(col, 1, 'tag', 'topica').length, 4);
+
+// Incremental reading + cloze + transcript parser
+const rd = S.addReading(col, { title: 'Enzymes', source: 'Ch 4', text: 'Enzymes lower activation energy.\n\nTemperature increases kinetic energy.', did: 1, priority: 1 });
+assert.equal(S.passages(rd).length, 2);
+assert.equal(S.currentPassage(rd), 'Enzymes lower activation energy.');
+const clozeNote = S.makeClozeFromPassage(col, rd, 'activation energy');
+assert(clozeNote.f[0].includes('{{c1::activation energy}}') && clozeNote.evidence && clozeNote.evidence.passage.includes('Enzymes'));
+S.postponeReading(col, rd.id, 1);
+assert.equal(rd.due, K.today() + 1);
+S.advanceReading(col, rd.id);
+assert.equal(S.currentPassage(rd), 'Temperature increases kinetic energy.');
+const parsedVtt = S.parseTranscript('WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\n<b>ATP</b> powers cells.\n\n2\n00:00:04.000 --> 00:00:06.000\nATP powers cells.', 'lecture.vtt');
+assert.equal(parsedVtt, 'ATP powers cells.');
+
+// Offline tutor & tutor rules
+const hintReply = S.offlineTutor(col, c, 'Hint');
+assert(hintReply.offline && hintReply.assisted && hintReply.message.includes('Offline hint'));
+const deeperReply = S.offlineTutor(col, c, 'Go deeper');
+assert(deeperReply.offline && deeperReply.message.includes('counterexample'));
+const guardState = S.tutorGuard.create();
+S.tutorGuard.onStudentTurn(guardState, 'Hint', false);
+const capped = S.tutorGuard.applyReply(guardState, { message: 'Good try.', done: true, grade: 3, summary: 'Got it' }, 'Answer');
+assert.equal(capped.grade, 1);
+
+// Tutor vs self-rating audit & Review report
+col.d.tutorLog = [
+  { t: Date.now(), cid: c.id, g: 2, self: 3, assisted: true, m: 'gap' },
+  { t: Date.now(), cid: c.id, g: 3, self: 3, assisted: false, m: '' }
+];
+const audit = S.tutorAudit(col);
+assert.equal(audit.total, 2);
+assert.equal(audit.assisted, 1);
+assert.equal(audit.higher, 1);
+assert.equal(audit.same, 1);
+
+col.d.revlog.push({ cid: c.id, id: Date.now(), ease: 3, type: 1, time: 12000 });
+const rep = S.reviewReport(col, { did: 1, days: 30 });
+assert(rep.totalReviews >= 1 && rep.periods.length >= 1);
+
+// 5 starter cards
+const starters = S.addStarterCards(col);
+assert.equal(starters.added, 5);
+assert.equal(S.addStarterCards(col).added, 0);
+console.log("Planning, priorities, backlog rescue, CMRR, concept review, reading, offline tutor, audit, report and starters passed");

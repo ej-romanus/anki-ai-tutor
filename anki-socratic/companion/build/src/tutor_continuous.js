@@ -268,6 +268,7 @@
             '</div>' +
             '<div class="osr-tt-hints">' +
               '<button type="button" class="osr-link" data-x="dunno">I don\u2019t know</button>' +
+              '<button type="button" class="osr-link" data-x="deeper">Go deeper</button>' +
               '<span class="osr-tt-kbd">Enter sends \xB7 Shift+Enter new line \xB7 Scroll up for earlier cards</span>' +
             '</div>' +
           '</form>' +
@@ -345,6 +346,10 @@
       sendStudentInput();
     };
 
+    function ensureGuard(cur) {
+      if (!cur.guard && app.studyLab && app.studyLab.tutorGuard) cur.guard = app.studyLab.tutorGuard.create();
+      return cur.guard;
+    }
     function sendStudentInput() {
       var tt = ensureSession();
       if (!tt || !tt.cur || tt.cur.busy || tt.cur.rated || !app.review || !app.review.card) return;
@@ -353,6 +358,7 @@
       clearAutoTimer(tt);
       ta.value = "";
       resize();
+      if (app.studyLab && app.studyLab.tutorGuard) app.studyLab.tutorGuard.onStudentTurn(ensureGuard(tt.cur), txt, app.review.state === "answer");
       var spoken = !!(voiceCtl && voiceCtl.spoken());
       tt.cur.turns.push({ who: "s", text: txt, voice: spoken });
       tt.thread.push({ kind: "s", text: txt });
@@ -363,7 +369,20 @@
       var tt = ensureSession();
       if (!tt || !tt.cur || tt.cur.busy || tt.cur.rated || !app.review || !app.review.card) return;
       clearAutoTimer(tt);
-      var msg = "I don't know. Please tell me the answer.";
+      if (app.studyLab && app.studyLab.tutorGuard) app.studyLab.tutorGuard.onStudentTurn(ensureGuard(tt.cur), "Hint", app.review.state === "answer");
+      var msg = "I don't know. Please give me a hint.";
+      tt.cur.turns.push({ who: "s", text: msg });
+      tt.thread.push({ kind: "s", text: msg });
+      askTutor();
+    };
+
+    var deeperBtn = $('[data-x="deeper"]', el);
+    if (deeperBtn) deeperBtn.onclick = function () {
+      var tt = ensureSession();
+      if (!tt || !tt.cur || tt.cur.busy || tt.cur.rated || !app.review || !app.review.card) return;
+      clearAutoTimer(tt);
+      if (app.studyLab && app.studyLab.tutorGuard) app.studyLab.tutorGuard.onStudentTurn(ensureGuard(tt.cur), "Go deeper", app.review.state === "answer");
+      var msg = "Go deeper";
       tt.cur.turns.push({ who: "s", text: msg });
       tt.thread.push({ kind: "s", text: msg });
       askTutor();
@@ -887,15 +906,16 @@
     cur.err = null;
     renderThread(true);
 
-    app.ask(
-      app.tutorPrompt(card, cur.turns),
-      cur.turns.length < 2 ? "quick" : "default",
-      ac ? { signal: ac.signal } : undefined
-    ).then(
-      function (res) {
+    if (!cur.guard && app.studyLab && app.studyLab.tutorGuard) cur.guard = app.studyLab.tutorGuard.create();
+    if (rev.state === "answer" && app.studyLab && app.studyLab.tutorGuard) app.studyLab.tutorGuard.onReveal(cur.guard);
+
+    function handleSuccess(res) {
         if (tt.reqSeq !== reqId || tt.cur !== cur || !app.review || !app.review.card || app.review.card.id !== cid) return;
         tt.abortCtrl = null;
         cur.busy = false;
+        if (app.studyLab && app.studyLab.tutorGuard && res && !res.offline) {
+          res = app.studyLab.tutorGuard.applyReply(cur.guard, res, cardSummaryText(card).a);
+        }
         var replyText = String((res && res.message) || "").trim() || "\u2026";
         cur.turns.push({ who: "t", text: replyText });
         tt.thread.push({ kind: "t", text: replyText });
@@ -917,7 +937,8 @@
           if (!wrong.length && missed) wrong.push(missed);
           if (!improve.length && missed) improve.push("Review and actively recall: " + missed);
 
-          rev.tutorNote = { grade: cur.grade, summary: summary, missed: missed || wrong[0] || "" };
+          var wasAssisted = !!(cur.guard && cur.guard.assisted);
+          rev.tutorNote = { grade: cur.grade, summary: summary, missed: missed || wrong[0] || "", assisted: wasAssisted };
 
           var autoRate = !!app.settings().tutorAutoRate;
           var info = cardSummaryText(card);
@@ -946,7 +967,7 @@
 
           if (firstDone) {
             var logArr = (app.col.d.tutorLog = app.col.d.tutorLog || []);
-            logArr.push({ t: Date.now(), cid: card.id, g: cur.grade, m: (missed || wrong[0] || "").slice(0, 240) });
+            logArr.push({ t: Date.now(), cid: card.id, g: cur.grade, assisted: wasAssisted, m: (missed || wrong[0] || "").slice(0, 240) });
             if (logArr.length > 600) logArr.splice(0, logArr.length - 600);
             app.col.touch();
             save();
@@ -997,16 +1018,28 @@
         var el = getOverlay();
         if (el) {
           var mEl = $(".osr-tt-model", el);
-          if (mEl) mEl.textContent = activeModelLabel();
+          if (mEl) mEl.textContent = res && res.offline ? "Offline hints" : activeModelLabel();
         }
         renderThread(true);
         focusInput();
-      },
+    }
+
+    var lastS = cur.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
+    app.ask(
+      app.tutorPrompt(card, cur.turns),
+      cur.turns.length < 2 ? "quick" : "default",
+      ac ? { signal: ac.signal } : undefined
+    ).then(
+      handleSuccess,
       function (err) {
         // only a cancel of this request (a newer one, or rating) is silent;
         // any other failure must clear the spinner and show the error
         if (err && err.name === "AbortError" && ac && ac.signal.aborted) return;
         if (tt.reqSeq !== reqId || tt.cur !== cur || !app.review || !app.review.card || app.review.card.id !== cid) return;
+        if (app.studyLab && app.studyLab.offlineTutor && (!err || err.code === "unavailable" || err.code === "not_setup" || /Set up AI|works when this page is open on claude\.ai/i.test(String(err.message || "")))) {
+          handleSuccess(app.studyLab.offlineTutor(app.col, card, lastS ? lastS.text : "Hint"));
+          return;
+        }
         tt.abortCtrl = null;
         cur.busy = false;
         cur.err = app.askError ? app.askError(err) : String((err && err.message) || err);
