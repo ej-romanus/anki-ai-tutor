@@ -1010,10 +1010,13 @@
     var el = elapsedDays(c), out = {};
     var steps = (c.type === 3 || c.type === 2) ? cf.relearnSteps : cf.learnSteps;
     var max = cf.maxIvl || 36500, seed = (c.id % 100000) * 31 + c.reps;
+    var plan = G.OSR && G.OSR.studyLab && G.OSR.studyLab.plan(this,c);
+    // No positive day interval fits once the last pre-exam day arrives.
+    var deadline = plan && plan.days > 1 ? plan.days - 1 : max;
     var memNow = c.s ? { s: c.s, d: c.d } : null;
     function mem(g) { return memNow ? F.next(memNow, g, el) : F.init(g); }
     function grad(m, g, minIvl) {
-      var iv = F.ivl(m.s, cf.retention, max);
+      var iv = F.ivl(m.s, plan ? plan.target : cf.retention, max);
       iv = self.pickIvl(Math.max(iv, minIvl || 1), el, max, seed + g, cf);
       return { type: 2, queue: 2, due: t + iv, ivl: iv, left: 0, s: m.s, d: m.d, secs: iv * DAY };
     }
@@ -1051,6 +1054,13 @@
     if (out[3].queue === 2 && out[2].queue === 2 && out[2].ivl > out[3].ivl) { out[2].ivl = out[3].ivl; out[2].due = t + out[2].ivl; out[2].secs = out[2].ivl * DAY; }
     if (out[3].queue === 2 && out[4].queue === 2 && out[4].ivl <= out[3].ivl) { out[4].ivl = Math.min(max, out[3].ivl + 1); out[4].due = t + out[4].ivl; out[4].secs = out[4].ivl * DAY; }
     if (c.type === 2 && out[3].ivl <= out[2].ivl && out[2].queue === 2) { out[3].ivl = Math.min(max, out[2].ivl + 1); out[3].due = t + out[3].ivl; out[3].secs = out[3].ivl * DAY; if (out[4].ivl <= out[3].ivl) { out[4].ivl = Math.min(max, out[3].ivl + 1); out[4].due = t + out[4].ivl; out[4].secs = out[4].ivl * DAY; } }
+    // Apply after fuzz, load balancing and grade ordering. Never change FSRS memory.
+    if (plan && plan.days > 1) for (g = 1; g <= 4; g++) {
+      var next = out[g];
+      if (next.queue === 2 && next.ivl > deadline) {
+        next.ivl = deadline; next.due = t + deadline; next.secs = deadline * DAY;
+      }
+    }
     for (g = 1; g <= 4; g++) out[g].label = fmtIvl(out[g].secs);
     return out;
   };

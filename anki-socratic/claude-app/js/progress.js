@@ -110,6 +110,7 @@
     body.innerHTML = '<div class="osr-pg">' + html + "</div>";
     CH.wireCharts(body);
     wire(body, d);
+    O.studyLab.progress(body);
   }
 
   function trend(cur, prev) {

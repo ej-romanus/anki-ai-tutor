@@ -755,6 +755,7 @@
   // Messages are added, not redrawn, so each one can animate in.
   function syncChat() {
     var p = $("#osr-tutor"); if (!p || !p.querySelector(".osr-tt-log")) return;
+    O.studyLab.tutorConfidence(p);
     var log = $(".osr-tt-log", p);
     $$(".osr-msg.busy, .osr-msg.err, .osr-msg.note", log).forEach(function (n) { n.remove(); });
     if (tutor.shown > tutor.turns.length) { log.innerHTML = ""; tutor.shown = 0; }
@@ -1202,12 +1203,14 @@
   }
 
   // ---- Make with Claude
-  function genPrompt(material, n, deckName, existing, style) {
+  function genPrompt(material, n, deckName, existing, style, topic) {
     return "You write spaced-repetition flashcards for a student, to be reviewed with a Socratic tutor.\n" +
+      O.studyLab.rules + "\n" +
       "Write " + n + " cards from the material below. Rules:\n" +
+      "- For every card include passage, an exact continuous quote from MATERIAL supporting the answer (up to 900 characters).\\n" +
       "- One idea per card. The front is a question that makes the student retrieve or reason, not recognise; prefer why/how/what-happens-if over bare definitions where the material supports it.\n" +
       "- The answer is the shortest complete answer (one sentence or a short phrase). The elaboration (optional, under 30 words) gives the reason or link that makes it stick.\n" +
-      "- Use only what the material states or directly implies. Never invent figures, names, dates or claims. If the material can't support " + n + " good cards, write fewer.\n" +
+      (topic ? "" : "- Use only what the material states or directly implies. Never invent figures, names, dates or claims. If the material can't support " + n + " good cards, write fewer.\n") +
       "- No duplicates of each other or of the existing cards listed. No cards about the material's formatting or authors.\n" +
       "- command: the exam command word the question asks with (State, Describe, Explain, Compare, Evaluate, Calculate, Suggest, …); write the front so it fits that word.\n" +
       "- spec: the specification point or heading the card tests, copied from the material when it gives one (e.g. \"(c) (i) factors affecting membrane permeability\"), else \"\".\n" +
@@ -1215,7 +1218,7 @@
       (style ? "- The student asks: " + style + "\n" : "") +
       "Deck: " + deckName + "\n" + (existing.length ? "Existing cards (don't repeat):\n" + existing.join("\n") + "\n" : "") +
       "\nMATERIAL\n" + material +
-      '\n\nReply with JSON only: {"cards":[{"front":"...","answer":"...","elaboration":"...","command":"Explain","spec":"...","steps":["..."],"tags":["..."]}]}';
+      '\n\nReply with JSON only: {"cards":[{"front":"...","answer":"...","passage":"...","elaboration":"...","command":"Explain","spec":"...","steps":["..."],"tags":["..."]}]}';
   }
   // A Socratic Card's fields in its note type's order, by name.
   function socraticFields(c, by) { return c.d.models.socratic.fields.map(function (n) { return by[n] || ""; }); }
@@ -1223,39 +1226,51 @@
     var c = col(), srcs = O.sourcesFor(addState.did);
     body.innerHTML = '<div class="osr-card-panel"><div class="osr-row"><label class="osr-field"><span>Deck</span><select data-x="did">' + deckOptions(addState.did) + "</select></label>" +
       '<label class="osr-field narrow"><span>Cards</span><input type="number" min="1" max="40" value="10" data-x="n"></label></div>' +
-      '<label class="osr-field"><span>From</span><select data-x="from"><option value="text">The text below</option>' + srcs.map(function (s) { return '<option value="' + esc(s.id) + '">Source: ' + esc(s.name) + "</option>"; }).join("") + "</select></label>" +
-      '<label class="osr-field" data-x="textf"><span>Notes, a passage or a topic</span><textarea rows="7" data-x="text" placeholder="Paste lecture notes or a passage. A bare topic works too, but then Claude writes from its own knowledge: check those cards."></textarea></label>' +
+      '<label class="osr-field"><span>From</span><select data-x="from"><option value="text">The text below</option><option value="topic">Topic only · unverified</option>' + srcs.map(function (s) { return '<option value="' + esc(s.id) + '">Source: ' + esc(s.name) + "</option>"; }).join("") + "</select></label>" +
+      '<label class="osr-field" data-x="textf"><span>Notes or a passage</span><textarea rows="7" data-x="text" placeholder="Paste supporting notes. Adding cards also saves this text in deck Sources."></textarea></label>' +
       '<label class="osr-field"><span>Anything to focus on (optional)</span><input type="text" data-x="style" placeholder="e.g. mechanisms, not dates"></label>' +
       '<div class="osr-actions"><span class="dim small">' + esc(modelLabel()) + ' · change the model in Settings</span><button type="button" class="osr-btn primary" data-x="go">Make cards</button></div></div><div data-x="out"></div>';
     var from = $('[data-x="from"]', body);
-    from.onchange = function () { $('[data-x="textf"]', body).hidden = from.value !== "text"; };
+    var point = T.args && T.args.did === addState.did && T.args.point;
+    if (point) {
+      $('[data-x="style"]',body).value = "Cover this specification point: " + point;
+      if (srcs.length) { from.value = srcs[0].id; $('[data-x="textf"]',body).hidden = true; }
+    }
+    from.onchange = function () { $('[data-x="textf"]', body).hidden = from.value !== "text" && from.value !== "topic"; };
     $('[data-x="did"]', body).onchange = function (e) { addState.did = +e.target.value; addClaude(body); };
     $('[data-x="go"]', body).onclick = function () {
       var btn = this, n = Math.max(1, Math.min(40, +$('[data-x="n"]', body).value || 10)), material;
-      if (from.value === "text") material = $('[data-x="text"]', body).value.trim();
+      var topic = from.value === "topic";
+      if (topic || from.value === "text") material = $('[data-x="text"]', body).value.trim();
       else { var s = srcs.filter(function (x) { return x.id === from.value; })[0]; material = s ? s.text : ""; }
       if (!material) { T.toast(from.value === "text" ? "Paste something to make cards from." : "That source's text isn't loaded yet."); return; }
+      var selectedSource = s, generatedDid = addState.did;
+      material = material.slice(0,60000);
       var ids = c.subtreeIds(addState.did), existing = [];
       c.d.cards.forEach(function (x) { if (ids[x.did] && existing.length < 80 && x.ord === 0) existing.push("- " + K.stripHtml(c.note[x.nid].f[0]).slice(0, 120)); });
       btn.disabled = true; btn.textContent = "Writing cards…";
       var out = $('[data-x="out"]', body); out.innerHTML = '<p class="dim osr-pad">Claude is reading and writing cards. This can take half a minute.</p>';
-      O.ask(genPrompt(material.slice(0, 60000), n, c.deck[addState.did].name, existing, $('[data-x="style"]', body).value.trim()), "complex").then(function (r) {
+      O.ask(genPrompt(material.slice(0, 60000), n, c.deck[addState.did].name, existing, $('[data-x="style"]', body).value.trim(), topic), "complex").then(function (r) {
         btn.disabled = false; btn.textContent = "Make cards";
-        var cards = (r.cards || []).filter(function (x) { return x && x.front && x.answer; });
-        if (!cards.length) { out.innerHTML = '<p class="osr-pad">Claude didn\'t find enough in that to make cards.</p>'; return; }
+        var cards = (r.cards || []).filter(function (x) { return x && x.front && x.answer && (topic || O.studyLab.verified(material,x.passage)); });
+        if (!cards.length) { out.innerHTML = '<p class="osr-pad">No matching source quotes. Provide notes with enough detail and retry.</p>'; return; }
         out.innerHTML = '<div class="osr-card-panel"><h3>' + plural(cards.length, "card") + ' to review</h3><p class="dim small">Untick any you don\'t want. Click a field to edit it.</p><ul class="osr-gen">' +
           cards.map(function (x, i) {
-            var extra = (x.command ? '<span class="osr-chip">' + esc(x.command) + "</span> " : "") + (x.spec ? esc(x.spec) + " " : "") + (x.steps && x.steps.length ? "· " + plural(x.steps.length, "step") : "");
-            return '<li><label class="osr-check"><input type="checkbox" checked data-i="' + i + '"></label><div>' + (extra ? '<div class="dim small">' + extra + "</div>" : "") + '<div class="osr-g-f" contenteditable="true">' + esc(x.front) + '</div><div class="osr-g-a" contenteditable="true">' + esc(x.answer) + '</div><div class="osr-g-e dim" contenteditable="true">' + esc(x.elaboration || "") + "</div></div></li>";
+            var warnings = O.studyLab.lint(x.front,x.answer,existing.map(function (q) { return q.slice(2); }).concat(cards.filter(function (_,j) { return j !== i; }).map(function (y) { return y.front; })));
+            var extra = (warnings.length ? '<b style="color:var(--rf-hard)">' + esc(warnings.join(" · ")) + '</b> ' : '') + (x.command ? '<span class="osr-chip">' + esc(x.command) + "</span> " : "") + (x.spec ? esc(x.spec) + " " : "") + (x.steps && x.steps.length ? "· " + plural(x.steps.length, "step") : "");
+            return '<li><label class="osr-check"><input type="checkbox" ' + (warnings.length ? "" : "checked") + ' data-i="' + i + '"></label><div>' + (extra ? '<div class="dim small">' + extra + "</div>" : "") + '<details><summary>Supporting passage</summary>' + esc(topic ? "Topic only. Check this answer independently." : x.passage) + '</details><div class="osr-g-f" contenteditable="true">' + esc(x.front) + '</div><div class="osr-g-a" contenteditable="true">' + esc(x.answer) + '</div><div class="osr-g-e dim" contenteditable="true">' + esc(x.elaboration || "") + "</div></div></li>";
           }).join("") + '</ul><div class="osr-actions"><button type="button" class="osr-btn primary" data-x="keep">Add the ticked cards</button></div></div>';
         $('[data-x="keep"]', out).onclick = function () {
           var k = 0;
           $$(".osr-gen li", out).forEach(function (li, i) {
             if (!$("input", li).checked) return;
-            var f = socraticFields(c, { Front: $(".osr-g-f", li).innerHTML, Answer: $(".osr-g-a", li).innerHTML, Elaboration: $(".osr-g-e", li).innerHTML,
-              Spec: esc(cards[i].spec || ""), Command: esc(cards[i].command || K.commandWord($(".osr-g-f", li).innerHTML)),
+            if (!topic && !selectedSource) selectedSource = O.studyLab.source(c,generatedDid,material);
+            var f = socraticFields(c, { Source:topic ? "Unverified topic" : esc(selectedSource.name), Front: $(".osr-g-f", li).innerHTML, Answer: $(".osr-g-a", li).innerHTML, Elaboration: $(".osr-g-e", li).innerHTML,
+              Spec: esc(point || cards[i].spec || ""), Command: esc(cards[i].command || K.commandWord($(".osr-g-f", li).innerHTML)),
               Steps: (cards[i].steps || []).filter(Boolean).map(function (p) { return esc(String(p)); }).join("<br>") });
-            c.addNote("socratic", f, addState.did, (cards[i].tags || []).map(function (t) { return String(t).replace(/\s+/g, "_"); }).concat(["claude"])); k++;
+            var note = c.addNote("socratic", f, generatedDid, (cards[i].tags || []).map(function (t) { return String(t).replace(/\s+/g, "_"); }).concat(["claude"]));
+            if (!topic) note.evidence = { id:selectedSource.id, name:selectedSource.name, passage:cards[i].passage.trim() };
+            k++;
           });
           save(); T.toast(plural(k, "card") + " added to " + c.deck[addState.did].name + ".");
           out.innerHTML = "";
