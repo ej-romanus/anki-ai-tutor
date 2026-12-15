@@ -15,7 +15,7 @@ cp SocraticReviewApp.swift build/main.swift
 swiftc -O -target "$(uname -m)-apple-macos13.0" \
   -o "$APP/Contents/MacOS/Socrates" \
   build/main.swift Bridge.swift Updater.swift \
-  -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications
+  -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications -lsqlite3
 [ -x "$APP/Contents/MacOS/Socrates" ] || { echo "Build failed"; exit 1; }
 
 swift make-icon.swift build/icon-1024.png

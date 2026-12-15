@@ -263,6 +263,14 @@
     var np = $('[data-x="nophoto"]', body);
     if (np) np.onclick = function () { O.setImage("avatar", ""); T.mount("profile", {}); chip(); };
     $('[data-x="look"]', body).onclick = function () { O.go("appearance", {}); };
+    var OniP = (W.OSRHostWin || W.parent).OSROnigiri;
+    if (OniP && typeof OniP.openSettingsUI === "function") {
+      var profSecs = $$("section.osr-card-panel", body);
+      var PP = (W.OSRHostWin || W.parent).Promise || Promise;
+      PP.resolve().then(function () {
+        return OniP.openSettingsUI(body, { initialPage: "profile", legacyBundles: { profile: profSecs } });
+      });
+    }
   };
 
   // ------------------------------------------------------------ Appearance page
@@ -555,6 +563,14 @@
       var sy = main ? main.scrollTop : 0;
       T.mount("appearance", {});
       (D.scrollingElement || D.documentElement).scrollTop = y; if (main) main.scrollTop = sy;
+    }
+    var OniA = (W.OSRHostWin || W.parent).OSROnigiri;
+    if (OniA && typeof OniA.openSettingsUI === "function") {
+      var lookSecs = $$("section.osr-card-panel", body);
+      var PA = (W.OSRHostWin || W.parent).Promise || Promise;
+      PA.resolve().then(function () {
+        return OniA.openSettingsUI(body, { initialPage: "appearance", legacyBundles: { appearance: lookSecs } });
+      });
     }
   };
   H.copyText = H.copyText || T.copyText;

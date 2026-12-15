@@ -489,9 +489,9 @@ const assetCss = {};
 const assetJs = {};
 const svgDataUrls = {};
 
-// Encode all SVGs as data URLs
+// Encode only sidebar/deck SVG icons as eager boot data URLs (keep oni/assets/**/*.svg lazy in oniLazyBlocks!)
 for (const [rel, u8] of Object.entries(allFiles)) {
-  if (rel.endsWith(".svg")) {
+  if (rel.endsWith(".svg") && (rel.startsWith("oni/icons/") || rel.startsWith("oni/deck-icons/"))) {
     const b64 = Buffer.from(u8).toString("base64");
     svgDataUrls[rel] = "data:image/svg+xml;base64," + b64;
   }
@@ -551,10 +551,34 @@ const singleAppBundle = appBundle;
 // Safe inline script escape: escape </script to <\/script
 const safeScript = (js) => js.replace(/<\/script/gi, "<\\/script");
 
+// Lazy Onigiri modules & assets (served as external files in hosted dist/web/oni/, and stored
+// in inert <script type="text/plain"> blocks in single-file HTML so boot stays zero-parse fast).
+const oniLazyBlocks = [];
+for (const rel of Object.keys(allFiles).sort()) {
+  if (!rel.startsWith("oni/modules/") && !rel.startsWith("oni/assets/")) continue;
+  const u8 = allFiles[rel];
+  const ext = path.extname(rel).toLowerCase();
+  let val = "";
+  let enc = "utf8";
+  if (ext === ".svg") {
+    val = svgDataUrls[rel] || ("data:image/svg+xml;base64," + Buffer.from(u8).toString("base64"));
+    enc = "dataurl";
+  } else if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".woff2", ".wav"].includes(ext)) {
+    const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".woff2": "font/woff2", ".wav": "audio/wav" }[ext];
+    val = `data:${mime};base64,` + Buffer.from(u8).toString("base64");
+    enc = "dataurl";
+  } else {
+    val = Buffer.from(u8).toString("utf8");
+  }
+  const attrRel = rel.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  oniLazyBlocks.push(`<script type="text/plain" data-oni-file="${attrRel}" data-oni-enc="${enc}">${safeScript(val)}</script>`);
+}
+
 // Keep the portable file self contained. Its inert data blocks live
 // outside the body that view.js replaces on navigation.
 const engines = `<script type="text/plain" id="osr-wasm-sqlite">${sqliteWasmB64}</script>
 <script type="text/plain" id="osr-wasm-zstd">${zstdWasmB64}</script>
+${oniLazyBlocks.join("\n")}
 `;
 const singleHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -635,4 +659,11 @@ const worker = fs.readFileSync(path.join(BUILD_DIR, "src/sw.js"), "utf8").replac
 fs.writeFileSync(path.join(web, "index.html"), hosted);
 fs.writeFileSync(path.join(web, "js/colpkg.wasm.js"), fileEngine);
 fs.writeFileSync(path.join(web, "sw.js"), worker);
+// Copy lazy Onigiri assets & modules into dist/web/oni/{assets,modules}/ so hosted/Bridge/Socrates.app load them on demand
+for (const sub of ["assets", "modules"]) {
+  const srcSub = path.join(APP_DIR, "oni", sub);
+  const dstSub = path.join(web, "oni", sub);
+  fs.rmSync(dstSub, { recursive: true, force: true });
+  if (fs.existsSync(srcSub)) fs.cpSync(srcSub, dstSub, { recursive: true });
+}
 console.log("Static web app:", web, "(" + (hosted.length / 1024).toFixed(0) + " KB initial HTML)");

@@ -81,6 +81,9 @@ fs.writeFileSync(path.join(OUT, 'js', 'view.js'), await min(read('js/view.js'), 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 for (const f of walk(SRC).map((f) => path.relative(SRC, f))) {
   if (f.endsWith('.css')) fs.writeFileSync(path.join(OUT, f), await min(read(f), 'css'));
+  else if (f.startsWith('oni/modules/') && f.endsWith('.js') && !f.endsWith('.min.js')) {
+    fs.writeFileSync(path.join(OUT, f), await min(read(f), 'js'));
+  }
 }
 // drop the scripts that only a bundle uses (view.js stays: view.html loads it)
 for (const f of bundled) if (f !== 'js/view.js') fs.rmSync(path.join(OUT, f), { force: true });

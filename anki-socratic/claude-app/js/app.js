@@ -438,6 +438,7 @@
     w.scrollTo(0, pos ? pos.y : 0);
     if (page === "home") {
       if (w.__osrRows) w.__osrRows();
+      if (w.__baRefreshAdvancedStats) w.__baRefreshAdvancedStats();
       var source = app.col;
       var job = ++warmGeneration;
       idle(function warm() {
@@ -446,8 +447,9 @@
         if (!source.indexBatch(250)) setTimeout(warm, 8);
       });
     }
-    if (page === "review") app.showQuestion();
+    if (page === "review") { app.showQuestion(); if (G.OSROnigiri && G.OSROnigiri.focusDango) G.OSROnigiri.focusDango.resetSession(); }
     if (page === "congrats" && args && args.drill) app.studyLab.finish(w.document, args.drill);
+    if (G.OSROnigiri && G.OSROnigiri.applyChrome) G.OSROnigiri.applyChrome(w);
     app.refreshChrome(true);
     var id = navigation;
     G.requestAnimationFrame(function () {
@@ -487,7 +489,21 @@
   app.cmd = function (cmd, w) {
     var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
-    if (NAV[cmd]) { app.go(NAV[cmd], {}); return true; }
+    if (NAV[cmd]) {
+      if (app.page === "review" && cmd === "decks" && G.OSROnigiri && G.OSROnigiri.focusDango) {
+        var check = G.OSROnigiri.focusDango.checkExit();
+        if (!check.allow) {
+          if (w && w.OSRTabs && w.OSRTabs.showFocusDangoLock) {
+            w.OSRTabs.showFocusDangoLock(check, function () { app.go(NAV[cmd], {}); });
+            return true;
+          }
+          app.toast(check.message + (check.attemptsLeft ? " (" + check.attemptsLeft + " tries left)" : ""));
+          return true;
+        }
+      }
+      app.go(NAV[cmd], {});
+      return true;
+    }
     if ((m = /^open:(\d+)$/.exec(cmd)) || (m = /^study:(\d+)$/.exec(cmd))) { app.study(+m[1]); return true; }
     if ((m = /^create:(.*)$/.exec(cmd))) {
       var name = m[1]; try { name = decodeURIComponent(name); } catch (e) {} name = name.trim(); if (!name) return true;
@@ -859,6 +875,9 @@
     (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
     if (r.history.length > 30) r.history.shift();
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
+    if (G.OSROnigiri && G.OSROnigiri.onReview) {
+      try { G.OSROnigiri.onReview(card, ease, Date.now() - r.shownAt); } catch (e) {}
+    }
     r.suggest = null;
     app.save(false, res.revlog);
     if (app.review === r) app.showQuestion();
@@ -866,6 +885,9 @@
   app.undo = function () {
     var u = app.col.undo[app.col.undo.length - 1], c = app.col.undoLast();
     if (!c) { app.toast("Nothing to undo."); return; }
+    if (G.OSROnigiri && G.OSROnigiri.onUndo && u.kind !== "hide") {
+      try { G.OSROnigiri.onUndo(); } catch (e) {}
+    }
     app.save(); app.toast(u.kind === "hide" ? (u.before.length === 1 ? "Card is back." : u.before.length + " cards are back.") : "Undid the last answer.");
     // the card comes straight back, not wherever the queue would put it
     if (app.review && app.review.drill) app.review.drill = app.review.drill.filter(function (x) { return x.id !== u.rid; });

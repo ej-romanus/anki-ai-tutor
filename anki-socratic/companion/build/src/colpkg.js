@@ -2436,6 +2436,54 @@ export async function importAnkiPackage(app, fileBytes, opts = {}) {
   }
 }
 
+export async function readAnkimonDb(dbBytes, customWasmBytes) {
+  const sqlite3 = await getSqlite(customWasmBytes);
+  const u8 = dbBytes instanceof Uint8Array ? dbBytes : new Uint8Array(dbBytes);
+  const p = sqlite3.wasm.allocFromTypedArray(u8);
+  const db = new sqlite3.oo1.DB();
+  const rc = sqlite3.capi.sqlite3_deserialize(
+    db.pointer,
+    "main",
+    p,
+    u8.byteLength,
+    u8.byteLength,
+    sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_READONLY
+  );
+  if (rc) {
+    try { sqlite3.wasm.dealloc(p); } catch {}
+    db.close();
+    throw new Error("Could not open ankimon.db (SQLite " + rc + ")");
+  }
+  try {
+    const collection = [];
+    db.exec({
+      sql: "SELECT individual_id, is_main, data FROM captured_pokemon",
+      rowMode: "object",
+      callback: (r) => {
+        try {
+          const parsed = JSON.parse(r.data || "{}");
+          if (parsed && typeof parsed === "object") {
+            parsed.individual_id = String(parsed.individual_id || r.individual_id || "");
+            parsed.is_main = !!r.is_main;
+            collection.push(parsed);
+          }
+        } catch {}
+      },
+    });
+    const teamIds = [];
+    try {
+      db.exec({
+        sql: "SELECT individual_id FROM team ORDER BY slot_position ASC",
+        rowMode: "array",
+        callback: (r) => { if (r && r[0]) teamIds.push(String(r[0])); },
+      });
+    } catch {}
+    return { collection, teamIds };
+  } finally {
+    db.close();
+  }
+}
+
 export const OSRColpkg = {
   open: openColpkg,
   save: saveColpkg,
@@ -2444,6 +2492,8 @@ export const OSRColpkg = {
   pullInto: pullDataIntoCol,
   syncFile: syncColpkgFile,
   importPackage: importAnkiPackage,
+  readAnkimonDb,
+  unzip: (u8) => fflate.unzipSync(u8 instanceof Uint8Array ? u8 : new Uint8Array(u8)),
   sha1Bytes,
   fieldChecksum,
 };

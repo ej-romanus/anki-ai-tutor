@@ -825,6 +825,76 @@
     }, hold);
   }
 
+  function renderOnigiriHub(aside) {
+    if (!aside) aside = document.querySelector(".ba-side");
+    if (!aside) return;
+    var host = window.OSRHostWin || window.parent;
+    var Oni = host && host.OSROnigiri;
+    var Addons = host && host.OSRAddons;
+    if (!Oni || !Oni.getConfig) return;
+    var cfg = Oni.getConfig();
+    var isRight = cfg.sidebarPosition === "right";
+    aside.classList.toggle("is-right", isRight);
+    document.body.classList.toggle("ba-side-right", isRight);
+
+    var old = aside.querySelector(".ba-side-oni-hub");
+    var showStrip = !(cfg.things_theme && cfg.things_theme.sidebar_games_strip === false);
+    if (!showStrip) { if (old) old.remove(); return; }
+    var hub = old;
+    if (!hub) {
+      hub = document.createElement("div");
+      hub.className = "ba-side-oni-hub";
+      var foot = aside.querySelector(".ba-side-foot");
+      if (foot) aside.insertBefore(hub, foot);
+      else aside.appendChild(hub);
+    }
+
+    var src = cfg.profile_level_game || "nook";
+    var lvlText = "🍙 Nook Lv " + Oni.nook.getProgress().level + " · " + (cfg.restaurant_level.taiyaki_coins || 0) + "🥐";
+    var openLvl = function () { Oni.openNook(); };
+    if (src === "hexagon") {
+      var hl = Oni.hexagon.levelFromLands(Object.keys(Oni.hexagon.getState().tiles || {}).length);
+      lvlText = "⬡ Hexagon Lv " + hl + " · " + (Oni.hexagon.getState().hex_coins || 0);
+      openLvl = function () { Oni.openHexagon(); };
+    } else if (src === "onigimon") {
+      var mon = Oni.onigimon.activeCompanion();
+      lvlText = mon ? ("🐾 " + (mon.nickname || mon.name) + " Lv " + (mon.level || 1)) : "🐾 Onigimon";
+      openLvl = function () { Oni.openOnigimon(); };
+    }
+
+    var unread = Oni.comms ? Oni.comms.unreadCount() : 0;
+    var pst = Oni.pomodoro.state();
+    var pMin = Math.floor(Math.max(0, pst.remainingSec || 0) / 60);
+    var pSec = Math.round(Math.max(0, pst.remainingSec || 0) % 60);
+    var pClock = pMin + ":" + (pSec < 10 ? "0" : "") + pSec;
+
+    hub.innerHTML =
+      '<button type="button" class="ba-side-oni-lvl" data-oni-go="level"><span>' + lvlText + '</span><span>' + (unread ? "✉️ " + unread : "›") + '</span></button>' +
+      '<div class="ba-side-oni-pills">' +
+        '<button type="button" class="ba-side-oni-pill' + (pst.running ? " is-on" : "") + '" data-oni-go="pomo" title="Pomodoro Timer">🍅 ' + pClock + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="nook" title="Nook &amp; Store">🍙</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="hex" title="Hexagon Land">⬡</button>' +
+        '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("1908235722") ? " is-on" : "") + '" data-oni-go="mon" title="Onigimon">🐾</button>' +
+        '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("427107295") ? " is-on" : "") + '" data-oni-go="kit" title="Onigiri Kitchen">🍱</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="hashi" title="Hashi Notes">📝</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="prep" title="Prep Station">🎯</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="addons" title="Add-ons">🧩</button>' +
+      '</div>';
+
+    hub.querySelector('[data-oni-go="level"]').onclick = openLvl;
+    hub.querySelector('[data-oni-go="pomo"]').onclick = function () {
+      var st = Oni.pomodoro.state();
+      if (st.running) Oni.pomodoro.pause(); else Oni.pomodoro.start(st.phase === "idle" ? "work" : st.phase);
+    };
+    hub.querySelector('[data-oni-go="nook"]').onclick = function () { Oni.openNook(); };
+    hub.querySelector('[data-oni-go="hex"]').onclick = function () { Oni.openHexagon(); };
+    hub.querySelector('[data-oni-go="mon"]').onclick = function () { Oni.openOnigimon(); };
+    hub.querySelector('[data-oni-go="kit"]').onclick = function () { Oni.openKitchen(); };
+    hub.querySelector('[data-oni-go="hashi"]').onclick = function () { Oni.openHashiNotes(); };
+    hub.querySelector('[data-oni-go="prep"]').onclick = function () { Oni.openPrepStation(); };
+    hub.querySelector('[data-oni-go="addons"]').onclick = function () { Oni.openSettingsPage("addons"); };
+  }
+
   function inject() {
     if (document.querySelector(".ba-side")) return;
     var aside = build();
@@ -834,6 +904,16 @@
     if (pending.active)   applyActive(pending.active);
     if (pending.sync)     applySync(pending.sync);
     if (pending.tasks)    renderTasks(pending.tasks);
+    renderOnigiriHub(aside);
+    var host = window.OSRHostWin || window.parent;
+    if (host && !aside._oniWired) {
+      aside._oniWired = true;
+      host.addEventListener("osr-onigiri-save", function () { renderOnigiriHub(); });
+      host.addEventListener("osr-onigiri-review", function () { renderOnigiriHub(); });
+      if (host.OSROnigiri && host.OSROnigiri.pomodoro) {
+        host.OSROnigiri.pomodoro.onChange(function () { renderOnigiriHub(); });
+      }
+    }
   }
 
   // ---- public hooks ---------------------------------------------------- //

@@ -5,6 +5,7 @@ const prefix = "socratic-review:" + scope + ":";
 const version = prefix + "__VERSION__";
 const page = new URL("index.html", scope).href;
 const engines = new URL("js/colpkg.wasm.js", scope).href;
+const oniPrefix = new URL("oni/", scope).href;
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(version).then(cache => cache.add(new Request(page, { cache: "reload" }))));
@@ -22,10 +23,11 @@ self.addEventListener("fetch", event => {
   const url = new URL(req.url);
   url.hash = "";
   const navigation = req.mode === "navigate" && (url.href === scope || url.href === page);
-  if (!navigation && req.url !== engines) return;
+  const isOni = url.href.startsWith(oniPrefix);
+  if (!navigation && req.url !== engines && !isOni) return;
   event.respondWith((async () => {
     const cache = await caches.open(version);
-    const key = navigation ? page : engines;
+    const key = navigation ? page : url.href;
     const hit = await cache.match(key);
     if (hit) return hit;
     const response = await fetch(key, { cache: "reload" });

@@ -54,6 +54,12 @@ const MIME = {
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
   ".png": "image/png",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".json": "application/json; charset=utf-8",
+  ".wav": "audio/wav",
   ".txt": "text/plain; charset=utf-8",
 };
 
@@ -980,6 +986,85 @@ function callHeadlessAnki(tool, input = {}) {
 process.on("SIGTERM", () => { stopAnkiWorker(); process.exit(0); });
 process.on("SIGINT", () => { stopAnkiWorker(); process.exit(0); });
 
+// ---------------------------------------------------------------------------
+// Local Anki add-ons inspection & safe import (Ankimon 1908235722 / Kitchen 427107295)
+// ---------------------------------------------------------------------------
+
+const SUPPORTED_LOCAL_ADDONS = {
+  "1908235722": { id: "1908235722", name: "Ankimon", altDirs: ["1908235722", "Ankimon"] },
+  "427107295": { id: "427107295", name: "Onigiri Kitchen", altDirs: ["427107295"] },
+};
+
+function ankiAddonsDirs() {
+  if (process.env.OSR_ANKI_ADDONS_DIR) return [process.env.OSR_ANKI_ADDONS_DIR];
+  if (process.platform === "darwin") return [path.join(os.homedir(), "Library/Application Support/Anki2/addons21")];
+  if (IS_WIN) return [process.env.APPDATA ? path.join(process.env.APPDATA, "Anki2/addons21") : ""].filter(Boolean);
+  return [
+    path.join(os.homedir(), ".local/share/Anki2/addons21"),
+    path.join(os.homedir(), ".var/app/net.ankiweb.Anki/data/Anki2/addons21"),
+  ];
+}
+
+function findLocalAddon(id) {
+  const spec = SUPPORTED_LOCAL_ADDONS[String(id || "")];
+  if (!spec) return null;
+  for (const root of ankiAddonsDirs()) {
+    for (const dir of spec.altDirs) {
+      const full = path.join(root, dir);
+      if (fs.existsSync(full) && fs.statSync(full).isDirectory()) {
+        const man = readJsonQuiet(path.join(full, "manifest.json"));
+        return { id: spec.id, name: man.name || spec.name, version: String(man.version || "installed"), dir: full };
+      }
+    }
+  }
+  return null;
+}
+
+function readLocalAnkimon(dir) {
+  const dbPath = path.join(dir, "user_files", "ankimon.db");
+  if (!fs.existsSync(dbPath)) {
+    return { ok: true, id: "1908235722", name: "Ankimon", collection: [], teamIds: [] };
+  }
+  const py = findBin(IS_WIN ? "python" : "python3", ["/usr/bin/python3", "/usr/local/bin/python3", "/opt/homebrew/bin/python3"], []);
+  if (!py) throw new Error("python3 is needed to read Ankimon's SQLite database.");
+  const script = `
+import json, os, sqlite3, sys
+db_path = sys.argv[1]
+con = sqlite3.connect("file:" + db_path + "?mode=ro", uri=True)
+con.row_factory = sqlite3.Row
+col = []
+for r in con.execute("SELECT individual_id, is_main, data FROM captured_pokemon"):
+    try:
+        d = json.loads(r["data"] or "{}")
+    except Exception:
+        continue
+    if isinstance(d, dict):
+        d["individual_id"] = str(d.get("individual_id") or r["individual_id"] or "")
+        d["is_main"] = bool(r["is_main"])
+        col.append(d)
+team = []
+try:
+    team = [str(r[0]) for r in con.execute("SELECT individual_id FROM team ORDER BY slot_position ASC") if r and r[0]]
+except Exception:
+    pass
+con.close()
+print(json.dumps({"collection": col, "teamIds": team}))
+`;
+  const raw = execFileSync(py, ["-c", script, dbPath], { encoding: "utf8", timeout: 10000 });
+  const parsed = JSON.parse(raw);
+  return { ok: true, id: "1908235722", name: "Ankimon", collection: parsed.collection || [], teamIds: parsed.teamIds || [] };
+}
+
+function readLocalKitchen(dir) {
+  const uf = path.join(dir, "user_files");
+  let kitchenState = null;
+  if (fs.existsSync(uf)) {
+    const jsonName = fs.readdirSync(uf).find((n) => /^kitchen_.*\.json$/i.test(n) && n !== "kitchen.json");
+    if (jsonName) kitchenState = readJsonQuiet(path.join(uf, jsonName));
+  }
+  return { ok: true, id: "427107295", name: "Onigiri Kitchen", kitchenState };
+}
+
 // Cached + pre-compressed static HTML (huge speedup for iPhone over 5G/Tailscale + 304 Not Modified)
 let htmlCache = null;
 function getCachedHtml() {
@@ -1117,6 +1202,43 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url === "/api/addons/local" && req.method === "GET") {
+    const addons = Object.keys(SUPPORTED_LOCAL_ADDONS)
+      .map((id) => findLocalAddon(id))
+      .filter(Boolean)
+      .map((a) => ({ id: a.id, name: a.name, version: a.version }));
+    sendJson(res, 200, { ok: true, addons });
+    return;
+  }
+
+  if (url === "/api/addons/import" && req.method === "POST") {
+    let body;
+    try {
+      body = JSON.parse((await readBody(req)) || "{}");
+    } catch {
+      sendJson(res, 400, { error: "Invalid JSON request body." });
+      return;
+    }
+    const id = body && typeof body.id === "string" ? body.id.trim() : "";
+    if (!Object.prototype.hasOwnProperty.call(SUPPORTED_LOCAL_ADDONS, id)) {
+      sendJson(res, 403, { error: "That add-on id is not supported for import." });
+      return;
+    }
+    const found = findLocalAddon(id);
+    if (!found) {
+      sendJson(res, 404, { error: `Add-on ${id} was not found in your local Anki addons21 folder.` });
+      return;
+    }
+    try {
+      const out = id === "1908235722" ? readLocalAnkimon(found.dir) : readLocalKitchen(found.dir);
+      out.version = found.version;
+      sendJson(res, 200, out);
+    } catch (err) {
+      sendJson(res, 500, { error: (err && err.message) || String(err) });
+    }
+    return;
+  }
+
   if (url === "/api/ai/ask" && req.method === "POST") {
     if (inFlightAsk >= MAX_CONCURRENT_ASK) {
       res.writeHead(429, { "Content-Type": "application/json" });
@@ -1185,6 +1307,27 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(file)) {
       res.writeHead(200, { "Content-Type": MIME[".js"], "Cache-Control": "no-cache" });
       fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
+      return;
+    }
+  }
+
+  if (url.startsWith("/oni/")) {
+    let rel;
+    try {
+      rel = decodeURIComponent(url.slice(1));
+    } catch {
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end("Bad request");
+      return;
+    }
+    const resolvedWeb = path.resolve(WEB);
+    const full = path.resolve(resolvedWeb, rel);
+    if (full.startsWith(path.join(resolvedWeb, "oni") + path.sep) && fs.existsSync(full) && fs.statSync(full).isFile()) {
+      res.writeHead(200, {
+        "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream",
+        "Cache-Control": "public, max-age=3600",
+      });
+      fs.createReadStream(full).on("error", () => res.destroy()).pipe(res);
       return;
     }
   }

@@ -1,0 +1,75 @@
+/* Onigimon Floating Reviewer HUD (1:1 Onigiri port) */
+.onigimon-hud-host {
+  position: fixed;
+  right: 18px;
+  bottom: 84px;
+  z-index: 420;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--rf-line, rgba(0, 0, 0, .12));
+  background: var(--rf-surface, var(--rf-bg, rgba(255, 255, 255, .92)));
+  color: var(--rf-ink, #1d1d1f);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .14);
+  backdrop-filter: blur(12px);
+  font-family: var(--rf-font, 'Poppins', system-ui, sans-serif);
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+:root[data-rf-theme="dark"] .onigimon-hud-host {
+  background: rgba(30, 30, 36, .92);
+  border-color: rgba(255, 255, 255, .12);
+}
+.onigimon-hud-host:hover { transform: translateY(-2px); }
+.onigimon-hud-host.is-min { padding: 6px; border-radius: 999px; }
+.onigimon-hud-host.is-min .onigimon-hud-info { display: none; }
+.onigimon-hud-sprite {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex: 0 0 44px;
+}
+.onigimon-hud-info { min-width: 118px; }
+.onigimon-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.onigimon-hud-lv {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--rf-accent, #2386d8);
+  color: #fff;
+}
+.onigimon-hud-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 5px;
+}
+.onigimon-hud-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, .18);
+  overflow: hidden;
+}
+.onigimon-hud-bar i { display: block; height: 100%; transition: width .25s ease; }
+.onigimon-hud-min {
+  border: 0;
+  background: rgba(127, 127, 127, .14);
+  color: inherit;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  cursor: pointer;
+}
+@media (max-width: 640px) {
+  .onigimon-hud-host { right: 10px; bottom: 72px; }
+}

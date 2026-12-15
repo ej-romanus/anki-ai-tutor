@@ -320,9 +320,13 @@
   T.mount = function (page, args) {
     if (page !== "review") homeExtras();
     T.page = page; T.args = args;
-    if (page === "settings" && args.group) {
-      var button = $$("[data-group]").find(function (b) { return b.dataset.group === args.group; });
-      if (button) button.click();
+    if (page === "settings") {
+      if (args.onigiriPage) T._pendingOnigiriPage = args.onigiriPage;
+      if (args.group) {
+        T._pendingSettingsGroup = args.group;
+        var button = $$("[data-group]").find(function (b) { return b.dataset.group === args.group; });
+        if (button) button.click();
+      }
     }
     if (page === "review") {
       D.body.classList.toggle("osr-focus", !!O.settings().focusMode);
@@ -370,7 +374,10 @@
       }
     }
     if (T.page === "settings" && T.refreshSettings) T.refreshSettings();
-    if (T.page === "home") todayCard();
+    if (T.page === "home") {
+      todayCard();
+      if (W.__baRefreshAdvancedStats) W.__baRefreshAdvancedStats();
+    }
   };
 
   // ---- habit: streaks and the daily goal. A streak counts any day with a
@@ -2681,7 +2688,29 @@
     $('[data-x="reset"]', body).onclick = function () {
       ask("Start over?", "Type DELETE to remove every deck, card and review in this app. Anki keeps its own copy.", "", "Delete everything", function (v) { if (v.trim() === "DELETE") O.restore(null); else T.toast("Nothing was deleted."); });
     };
-    groupSettings(body);
+    var Oni = (W.OSRHostWin || W.parent).OSROnigiri;
+    if (Oni && typeof Oni.openSettingsUI === "function") {
+      var grpMap = { AI: "ai_tutor", Audio: "ai_tutor", Studying: "studying_fsrs", Collection: "studying_fsrs", Sync: "sync", Appearance: "appearance", Data: "data_backup", Advanced: "app_updates", General: "profile" };
+      var targetPage = T._pendingOnigiriPage || grpMap[T._pendingSettingsGroup || O.settingsGroup || ""] || (Oni.getConfig().activeTab) || "profile";
+      T._pendingOnigiriPage = null; T._pendingSettingsGroup = null;
+      function ownerSec(k) { var x = $('[data-x="' + k + '"]', body); return x ? x.closest("section") : null; }
+      var bundles = {
+        ai_tutor: [ownerSec("tutorMode"), ownerSec("voiceMode")].filter(Boolean),
+        studying_fsrs: [ownerSec("dailyGoal"), ownerSec("theme")].filter(Boolean),
+        sync: [ownerSec("sync")].filter(Boolean),
+        data_backup: [ownerSec("backup")].filter(Boolean),
+        app_updates: [$(".osr-credits", body)].filter(Boolean)
+      };
+      var credits = $(".osr-credits", body);
+      var build = (W.OSRHostWin || W.parent).OSR_BUILD;
+      if (credits && build) credits.appendChild(el('<p class="dim small">Build ' + esc(build) + '</p>'));
+      var P = (W.OSRHostWin || W.parent).Promise || Promise;
+      P.resolve().then(function () {
+        return Oni.openSettingsUI(body, { initialPage: targetPage, legacyBundles: bundles });
+      });
+    } else {
+      groupSettings(body);
+    }
     T.refreshSettings();
   };
   // shared with tabsx.js

@@ -309,14 +309,14 @@
   // Each kind of page's stylesheets and scripts. The published build bundles
   // each script list into one file (build.mjs); the sources load as listed.
   var ASSETS = {
-    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
-    tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
-    review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "reviewer.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
-    congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
+    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", O + "advanced_stats.css", OSR_CSS, "css/exam.css"]),
+      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", O + "advanced_stats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
+    tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
+      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
+    review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "onigimon_hud.css", O + "reviewer_extras.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "reviewer.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", O + "onigimon_hud.js", O + "reviewer_extras.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
+    congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", O + "notifications.css", OSR_CSS]),
+      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
   };
   Object.keys(ASSETS).forEach(function (key) { ASSETS[key].css.push("css/things.css"); });
   function home(col, c, theme) {

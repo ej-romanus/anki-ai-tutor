@@ -17,5 +17,9 @@ web="${1:-$here/Resources/web}"
 mkdir -p "$web/js"
 cp "$work/dist/web/index.html" "$web/index.html"
 cp "$work/dist/web/js/colpkg.wasm.js" "$web/js/"
+if [ -d "$work/dist/web/oni" ]; then
+  rm -rf "$web/oni"
+  cp -R "$work/dist/web/oni" "$web/oni"
+fi
 if [ "$#" -gt 0 ]; then cp "$work/dist/web/sw.js" "$web/"; fi
 echo "Built-in page: $web/index.html ($(wc -c < "$web/index.html") bytes)"

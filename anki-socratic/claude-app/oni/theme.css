@@ -318,7 +318,7 @@ body::before {
 }
 .ba-home.ba-single > .ad-list-wrap .ad-list--home { margin: 0 auto; }
 .ba-home > br { display: none; }
-.ba-home > :not(table):not(.ad-list--home):not(.ad-list-wrap):not(.ad-hidden-decks):not(.ba-practice):not(.osr-todaycard):not(.osr-home-extra):not(script):not(style):not(link) {
+.ba-home > :not(table):not(.ad-list--home):not(.ad-list-wrap):not(.ad-hidden-decks):not(.ba-practice):not(.osr-todaycard):not(.osr-home-extra):not(.ba-as-card):not(script):not(style):not(link) {
   display: none !important;
 }
 .ba-home > * {

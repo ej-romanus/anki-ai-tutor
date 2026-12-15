@@ -4,6 +4,7 @@ import Network
 import CryptoKit
 import Darwin
 import Vision
+import SQLite3
 
 struct CLIAccount: Codable, Equatable, Identifiable, Sendable {
     var id: String { provider }
@@ -488,6 +489,8 @@ final class CompanionServer:@unchecked Sendable {
             case ("/api/ai/logout","POST"): return await authAction(req.body,signIn:false)
             case ("/api/ocr","POST"): return await ocr(req.body)
             case ("/api/ankiconnect","POST"): return await ankiConnect(req.body)
+            case ("/api/addons/local","GET"): return .json(200,["ok":true,"addons":localAddonsList()])
+            case ("/api/addons/import","POST"): return importLocalAddon(req.body)
             case ("/api/app/update","GET"): return .json(200,AppUpdater.shared.statusDictionary())
             case ("/api/app/update/check","POST"):
                 do {
@@ -515,14 +518,15 @@ final class CompanionServer:@unchecked Sendable {
             return HTTPResponse(status:200,headers:[("Content-Type","text/html; charset=utf-8"),("ETag",etag),("Cache-Control","no-cache")],body:req.method == "HEAD" ? Data() : data)
         }
         if req.method == "GET" || req.method == "HEAD", let webDir = config.webDir {
-            let clean = path.hasPrefix("/") ? String(path.dropFirst()) : path
-            let parts = clean.split(separator:"/").map(String.init)
-            if !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.hasPrefix(".") }) {
+            let clean = (path.hasPrefix("/") ? String(path.dropFirst()) : path)
+            let parts = clean.split(separator:"/").compactMap { String($0).removingPercentEncoding }
+            if !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.hasPrefix(".") && !$0.contains("/") && !$0.contains("\\") }) {
                 let target = parts.reduce(webDir) { $0.appendingPathComponent($1) }
                 if let data = try? Data(contentsOf:target) {
                     let ext = target.pathExtension.lowercased()
                     let mime = ["js":"application/javascript; charset=utf-8","html":"text/html; charset=utf-8","css":"text/css; charset=utf-8",
-                                "svg":"image/svg+xml","woff2":"font/woff2","png":"image/png","json":"application/json"][ext] ?? "application/octet-stream"
+                                "svg":"image/svg+xml","woff2":"font/woff2","png":"image/png","webp":"image/webp","jpg":"image/jpeg",
+                                "jpeg":"image/jpeg","gif":"image/gif","wav":"audio/wav","json":"application/json; charset=utf-8"][ext] ?? "application/octet-stream"
                     let etag = "\"" + Insecure.SHA1.hash(data:data).prefix(8).map { String(format:"%02x",$0) }.joined() + "\""
                     if req.header("if-none-match") == etag { return HTTPResponse(status:304,headers:[("ETag",etag),("Cache-Control","no-cache")]) }
                     return HTTPResponse(status:200,headers:[("Content-Type",mime),("ETag",etag),("Cache-Control","no-cache")],body:req.method == "HEAD" ? Data() : data)
@@ -1032,6 +1036,91 @@ final class CompanionServer:@unchecked Sendable {
                 return HTTPResponse.json(500,["error":"OCR failed: \(error.localizedDescription)"])
             }
         }.value
+    }
+
+    // MARK: Local Anki Add-ons (Ankimon 1908235722 / Onigiri Kitchen 427107295)
+
+    private func ankiAddonsFolder() -> URL {
+        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/Anki2/addons21")
+    }
+    private func findLocalAddonDir(_ id:String) -> (id:String,name:String,version:String,dir:URL)? {
+        let map:[String:(name:String,dirs:[String])] = [
+            "1908235722": ("Ankimon",["1908235722","Ankimon"]),
+            "427107295": ("Onigiri Kitchen",["427107295"]),
+        ]
+        guard let spec = map[id] else { return nil }
+        let base = ankiAddonsFolder()
+        let fm = FileManager.default
+        for d in spec.dirs {
+            let full = base.appendingPathComponent(d)
+            var isDir:ObjCBool = false
+            if fm.fileExists(atPath:full.path,isDirectory:&isDir), isDir.boolValue {
+                let manData = try? Data(contentsOf:full.appendingPathComponent("manifest.json"))
+                let man = (manData.flatMap { try? JSONSerialization.jsonObject(with:$0) as? [String:Any] }) ?? [:]
+                return (id, man["name"] as? String ?? spec.name, man["version"] as? String ?? "installed", full)
+            }
+        }
+        return nil
+    }
+    private func localAddonsList() -> [[String:Any]] {
+        ["1908235722","427107295"].compactMap(findLocalAddonDir).map {
+            ["id":$0.id,"name":$0.name,"version":$0.version]
+        }
+    }
+    private func importLocalAddon(_ body:Data) -> HTTPResponse {
+        guard let o = try? JSONSerialization.jsonObject(with:body.isEmpty ? Data("{}".utf8) : body) as? [String:Any],
+              let id = (o["id"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines) else {
+            return .json(400,["error":"Missing add-on id."])
+        }
+        guard ["1908235722","427107295"].contains(id) else {
+            return .json(403,["error":"That add-on id is not supported for import."])
+        }
+        guard let found = findLocalAddonDir(id) else {
+            return .json(404,["error":"Add-on \(id) was not found in your local Anki addons21 folder."])
+        }
+        if id == "427107295" {
+            let uf = found.dir.appendingPathComponent("user_files")
+            var kitchenState:Any = NSNull()
+            if let names = try? FileManager.default.contentsOfDirectory(atPath:uf.path),
+               let f = names.first(where:{ $0.hasPrefix("kitchen_") && $0.hasSuffix(".json") }),
+               let d = try? Data(contentsOf:uf.appendingPathComponent(f)),
+               let j = try? JSONSerialization.jsonObject(with:d) {
+                kitchenState = j
+            }
+            return .json(200,["ok":true,"id":id,"name":found.name,"version":found.version,"kitchenState":kitchenState])
+        }
+        let dbURL = found.dir.appendingPathComponent("user_files/ankimon.db")
+        var collection = [[String:Any]]()
+        var teamIds = [String]()
+        if FileManager.default.fileExists(atPath:dbURL.path) {
+            var db:OpaquePointer?
+            if sqlite3_open_v2(dbURL.path,&db,SQLITE_OPEN_READONLY,nil) == SQLITE_OK {
+                defer { sqlite3_close(db) }
+                var stmt:OpaquePointer?
+                if sqlite3_prepare_v2(db,"SELECT individual_id, is_main, data FROM captured_pokemon",-1,&stmt,nil) == SQLITE_OK {
+                    defer { sqlite3_finalize(stmt) }
+                    while sqlite3_step(stmt) == SQLITE_ROW {
+                        let iid = sqlite3_column_text(stmt,0).map { String(cString:$0) } ?? ""
+                        let isMain = sqlite3_column_int(stmt,1) != 0
+                        guard let rawPtr = sqlite3_column_text(stmt,2) else { continue }
+                        let rawStr = String(cString:rawPtr)
+                        if var obj = (try? JSONSerialization.jsonObject(with:Data(rawStr.utf8))) as? [String:Any] {
+                            if obj["individual_id"] == nil { obj["individual_id"] = iid }
+                            obj["is_main"] = isMain
+                            collection.append(obj)
+                        }
+                    }
+                }
+                var tStmt:OpaquePointer?
+                if sqlite3_prepare_v2(db,"SELECT individual_id FROM team ORDER BY slot_position ASC",-1,&tStmt,nil) == SQLITE_OK {
+                    defer { sqlite3_finalize(tStmt) }
+                    while sqlite3_step(tStmt) == SQLITE_ROW {
+                        if let ptr = sqlite3_column_text(tStmt,0) { teamIds.append(String(cString:ptr)) }
+                    }
+                }
+            }
+        }
+        return .json(200,["ok":true,"id":id,"name":found.name,"version":found.version,"collection":collection,"teamIds":teamIds])
     }
 
     // MARK: AnkiConnect
