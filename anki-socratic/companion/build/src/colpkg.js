@@ -180,6 +180,15 @@ function loadWasmFile(key, scriptId) {
   if (wasmAvailable(key, scriptId)) return Promise.resolve();
   if (!_wasmFilePromise) {
     _wasmFilePromise = new Promise((resolve, reject) => {
+      const native = window.webkit?.messageHandlers?.socrates;
+      if (native && window.__socratesBundledEngine && /^https?:$/.test(location.protocol)) {
+        window.addEventListener("osr-engine", () => {
+          if (wasmAvailable(key, scriptId)) resolve();
+          else { _wasmFilePromise = null; reject(new Error("Missing bundled .colpkg engine.")); }
+        }, { once: true });
+        native.postMessage({ op: "engine" });
+        return;
+      }
       const s = document.createElement("script");
       s.src = WASM_SCRIPT_URL;
       s.async = true;

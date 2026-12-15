@@ -228,12 +228,13 @@ body::-webkit-scrollbar-thumb {
   background-clip: padding-box;
   border: 2px solid transparent;
   border-radius: 999px;
-  transition: background-color 160ms ease;
+  transition: background-color 110ms ease;
 }
-html::-webkit-scrollbar-thumb:hover,
-body::-webkit-scrollbar-thumb:hover {
+@media (hover: hover) and (pointer: fine) {
+html::-webkit-scrollbar-thumb:hover, body::-webkit-scrollbar-thumb:hover {
   background: var(--rf-ink-faint);
   background-clip: padding-box;
+}
 }
 /* Border-box everywhere inside our scopes so width:100% + padding never
    overflows the parent. Fixes the narrow-display card overflow. */
@@ -313,8 +314,7 @@ body::before {
   max-width: var(--rf-measure);
   margin: -6px auto 0;
   text-align: left;
-  animation: ba-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  animation-delay: 0.1s;
+  animation: ba-rise 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 .ba-home.ba-single > .ad-list-wrap .ad-list--home { margin: 0 auto; }
 .ba-home > br { display: none; }
@@ -326,22 +326,20 @@ body::before {
   max-width: var(--rf-measure);
 }
 
-/* page-load reveal: one calm staggered rise */
+/* page-load reveal: one short rise */
 @keyframes ba-rise {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(5px); }
 }
 .ba-home > table,
 .ba-home .ba-practice,
 .ba-home .ba-hero {
-  animation: ba-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: ba-rise 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.ba-home > table { animation-delay: 0.05s; }
-.ba-home .ba-practice { animation-delay: 0.18s; }
 /* A forwards-filled opacity animation makes this ancestor a backdrop root,
    preventing the widget cards from sampling the wallpaper even after the
    fade finishes. Keep the entrance movement without fading their parent. */
 @keyframes ba-rise-glass {
-  from { transform: translateY(10px); }
+  from { transform: translateY(5px); }
 }
 :where(:root[data-rf-background="image"]) .ba-home .ba-practice {
   animation-name: ba-rise-glass;
@@ -411,21 +409,27 @@ body::before {
   border-radius: 0 !important;
   padding: 8px 10px !important;
   vertical-align: middle;
-  transition: background 160ms ease;
+  transition: background 110ms ease;
 }
 .ba-home tr.deck td.decktd { padding-left: 4px !important; }
 .ba-home tr.deck td[align="end"] { padding: 8px 6px !important; }
 .ba-home tr.deck td.opts { padding: 6px 4px !important; }
+@media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td {
   background: var(--rf-row-hover) !important;
 }
+}
+@media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td:first-child {
   border-top-left-radius: 8px !important;
   border-bottom-left-radius: 8px !important;
 }
+}
+@media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td:last-child {
   border-top-right-radius: 8px !important;
   border-bottom-right-radius: 8px !important;
+}
 }
 .ba-home tr.deck.current td,
 .ba-home .current td {
@@ -459,7 +463,9 @@ body::before {
   letter-spacing: -0.005em;
   text-decoration: none !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-home a.deck:hover { color: var(--rf-ink-strong) !important; text-decoration: none !important; }
+}
 .ba-home a.deck.filtered {
   color: var(--rf-accent, #0077c8) !important;
   font-style: italic;
@@ -526,7 +532,9 @@ body::before {
   text-align: left !important;
   padding: 6px 0 6px 4px !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover td.opts .ad-list-gear { opacity: 0.85; }
+}
 
 /* Anki's <table>-based deck tree is replaced wholesale by the shared
    __adDeckList.render() output (homedeck.js). The styles above are kept
@@ -574,8 +582,8 @@ body::before {
     var(--rf-panel) var(--rf-widgets-opacity, 100%),
     transparent
   );
-  -webkit-backdrop-filter: blur(var(--rf-widgets-blur, 0px));
-  backdrop-filter: blur(var(--rf-widgets-blur, 0px));
+  -webkit-backdrop-filter: var(--rf-widgets-filter, none);
+  backdrop-filter: var(--rf-widgets-filter, none);
 }
 .ba-analytics-head {
   display: flex;
@@ -718,8 +726,10 @@ body::before {
      totals on the rare tall-bar case. */
   transition: opacity 180ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-today:has(.ba-today-bar-col:hover) .ba-today-head {
   opacity: 0;
+}
 }
 .ba-today-n {
   font-variant-numeric: tabular-nums;
@@ -803,18 +813,22 @@ body::before {
      coordinated piece instead of two unrelated visualisations. */
   background: var(--rf-hm-l4);
   border-radius: 3px 3px 0 0;
-  transition: background 160ms ease, filter 160ms ease;
+  transition: background 110ms ease, filter 160ms ease;
 }
 /* Hover lift: brighten the bar so the user can see which column the
    tooltip belongs to, while the count label above warms to ink to
    reinforce the focus. Light/dark themes both have headroom on a
    brightness(1.15) — l4 is the heatmap's most-saturated shade, not
    already white, so it still has somewhere to go. */
+@media (hover: hover) and (pointer: fine) {
 .ba-today-bar-col:hover .ba-today-bar {
   filter: brightness(1.15);
 }
+}
+@media (hover: hover) and (pointer: fine) {
 .ba-today-bar-col:hover .ba-today-bar-count {
   color: var(--rf-ink);
+}
 }
 
 /* ---------- TOOLTIP ----------
@@ -841,10 +855,12 @@ body::before {
   z-index: 10;
   transition: opacity 160ms ease, transform 200ms cubic-bezier(.2,.8,.2,1);
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-today-bar-col:hover .ba-today-bar-tip {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
   transition-delay: 60ms; /* tiny pause so quick scrub-overs don't strobe */
+}
 }
 .ba-today-bar-tip-h {
   display: block;
@@ -991,8 +1007,7 @@ body::before {
 
 /* Match the practice section's staggered entrance. */
 .ba-home .ba-pulse {
-  animation: ba-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  animation-delay: 0.18s;
+  animation: ba-rise 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .ba-home .ba-pulse { animation: none; }
@@ -1051,15 +1066,17 @@ body::before {
   cursor: pointer;
   color: var(--rf-ink-faint);
   opacity: 0.55;
-  transition: opacity 160ms ease, color 160ms ease, background 160ms ease;
+  transition: opacity 160ms ease, color 110ms ease, background 110ms ease;
   align-self: center;
   margin-bottom: 4px;
 }
 .ba-deck-opts svg { width: 18px; height: 18px; display: block; }
+@media (hover: hover) and (pointer: fine) {
 .ba-deck-opts:hover {
   opacity: 1;
   color: var(--rf-ink);
   background: var(--rf-row-hover);
+}
 }
 
 /* The card. Click anywhere to study. */
@@ -1082,7 +1099,7 @@ body::before {
   text-align: left;
   cursor: pointer;
   overflow: hidden;
-  transition: background 180ms ease, border-color 180ms ease;
+  transition: background 110ms ease, border-color 110ms ease;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -1090,9 +1107,13 @@ body::before {
    Earlier versions stacked an accent border, ring shadow, drop glow,
    gradient overlay, and translateY lift; together those read as a
    heavy dark blot on warm paper. */
-.ba-hero:hover,
 .ba-hero.is-hover {
   background: color-mix(in srgb, var(--rf-ink) 4%, var(--rf-panel));
+}
+@media (hover: hover) and (pointer: fine) {
+.ba-hero:hover {
+  background: color-mix(in srgb, var(--rf-ink) 4%, var(--rf-panel));
+}
 }
 .ba-hero:focus-visible {
   outline: 2px solid var(--rf-accent, #0077c8);
@@ -1102,8 +1123,10 @@ body::before {
   cursor: default;
   border-color: var(--rf-line);
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-hero.ba-hero--done:hover {
   background: var(--rf-panel);
+}
 }
 
 .ba-hero.ba-hero--done .ba-hero-go { display: none; }
@@ -1197,7 +1220,9 @@ body::before {
   margin: 0 0 26px !important;
   text-decoration: none !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-over .smallLink:hover { color: var(--rf-accent, #0077c8) !important; }
+}
 .ba-over .descfont,
 .ba-over .description {
   color: var(--rf-ink-dim) !important;
@@ -1296,5 +1321,7 @@ body::before {
   cursor: pointer;
   transition: filter 120ms ease, transform 90ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-over #study:hover { filter: brightness(1.08); }
+}
 .ba-over #study:active { transform: scale(0.98); }

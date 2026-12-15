@@ -30,6 +30,10 @@ OSR_SRC_ZIP="/tmp/Socratic Review.zip" node companion/build/build.mjs
 
 The results land in `companion/dist/` (ignored by git).
 
+- Open `Socratic Review.html` directly for a portable file with the .colpkg engines embedded.
+- For static hosting, serve the entire `web/` directory over HTTPS or localhost. Its `index.html` loads the .colpkg engines on demand. After the first online visit the page can reopen offline. Offline .colpkg use needs one online import or export first. Close existing tabs to pick up an updated service worker.
+- `Socratic Review.zip` contains the multi-file frame build.
+
 Start-up loads only what the first screen needs: the SQLite and zstd
 WebAssembly sit in `js/colpkg.wasm.js`, fetched the first time a .colpkg is
 opened or saved, and each screen loads its own small script plus shared

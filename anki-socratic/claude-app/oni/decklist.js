@@ -408,10 +408,6 @@
       } catch (_) {}
     }
 
-    rowsOf(container).forEach(function (row) {
-      row.setAttribute('draggable', 'true');
-    });
-
     container.addEventListener('dragstart', function (e) {
       var row = e.target.closest && e.target.closest('.ad-list-row');
       if (!row) return;
@@ -493,12 +489,19 @@
     opts = opts || {};
     var nodes = annotateParents(decks);
     var state = initialState(nodes);
-    var html = nodes
-      .map(function (n) { return rowHTML(n, state); })
-      .join('');
-    if (opts.header !== false) html = HEADER_HTML + html;
-    container.innerHTML = html;
-    applyVisibility(rowsOf(container), rowDid, rowDepth, state);
+    function visibleRows(s) {
+      var hiddenBelow = Infinity, html = opts.header !== false ? HEADER_HTML : "";
+      nodes.forEach(function (n) {
+        if (n.depth > hiddenBelow) return;
+        hiddenBelow = s[n.did] ? n.depth : Infinity;
+        html += rowHTML(n, s);
+      });
+      container.innerHTML = html;
+      if (opts.dragMove !== false && listOpts().dragMove !== false)
+        rowsOf(container).forEach(function (r) { r.draggable = true; });
+    }
+    container.__adPaint = visibleRows;
+    visibleRows(state);
 
     if (!container.__adWired) {
       container.__adWired = true;
@@ -511,8 +514,9 @@
           var did = chev.getAttribute('data-did');
           if (!did) return;
           var s = toggle(did);
-          paintChev(chev, !!s[did]);
-          applyVisibility(rowsOf(container), rowDid, rowDepth, s);
+          container.__adPaint(s);
+          var next = container.querySelector('.ad-list-chev[data-did="' + did + '"]');
+          if (next) next.focus({ preventScroll: true });
           return;
         }
         // Deck icon: open the same collection-backed chooser Classic uses.

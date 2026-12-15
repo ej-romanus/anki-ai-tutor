@@ -54,7 +54,9 @@
 /* multiple choice */
 .osr-exam-opts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
 .osr-exam-opt { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1px solid var(--rf-line-2); border-radius: 10px; background: var(--rf-panel); color: var(--rf-ink); font: 400 15px/1.45 var(--rf-sans); text-align: left; cursor: pointer; transition: background var(--osr-dur-1, 120ms), border-color var(--osr-dur-1, 120ms); }
+@media (hover: hover) and (pointer: fine) {
 button.osr-exam-opt:hover { background: var(--rf-row-hover); }
+}
 button.osr-exam-opt:active { transform: scale(.99); }
 .osr-exam-opt:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
 .osr-exam-letter { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1.5px solid var(--rf-ink-dim); border-radius: 4px; font-weight: 700; font-size: 13px; }
@@ -74,7 +76,9 @@ button.osr-exam-opt:active { transform: scale(.99); }
 /* question map */
 .osr-exam-dots { display: flex; flex-wrap: wrap; gap: 6px; }
 .osr-exam-dot { position: relative; width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--rf-line-2); background: var(--rf-panel); color: var(--rf-ink-dim); font: 600 13px/1 var(--rf-sans); font-variant-numeric: tabular-nums; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
 .osr-exam-dot:hover { background: var(--rf-row-hover); }
+}
 .osr-exam-dot:active { transform: scale(.96); }
 .osr-exam-dot:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
 .osr-exam-dot.done { background: color-mix(in srgb, var(--rf-accent) 14%, var(--rf-panel)); color: var(--rf-ink); border-color: color-mix(in srgb, var(--rf-accent) 45%, transparent); }
@@ -136,7 +140,9 @@ button.osr-exam-opt:active { transform: scale(.99); }
 .osr-exam-past { display: flex; flex-direction: column; }
 .osr-exam-pastrow { display: flex; align-items: center; gap: 14px; padding: 10px 6px; border: 0; border-top: 1px solid var(--rf-line); background: none; color: var(--rf-ink); text-align: left; font: inherit; cursor: pointer; border-radius: 8px; }
 .osr-exam-pastrow:first-child { border-top: 0; }
+@media (hover: hover) and (pointer: fine) {
 .osr-exam-pastrow:hover:not(:disabled) { background: var(--rf-row-hover); }
+}
 .osr-exam-pastrow:disabled { cursor: default; }
 .osr-exam-pastrow:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: 1px; }
 .osr-exam-pastpct { flex: none; width: 3.2em; font: 700 17px/1 var(--rf-sans); font-variant-numeric: tabular-nums; }

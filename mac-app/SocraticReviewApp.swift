@@ -1,10 +1,8 @@
 // Socrates for Mac: a small native window around the Socratic Review page.
 //
-// On launch it checks whether the companion bridge (socratic-bridge.mjs) answers on
-// http://127.0.0.1:18765/. If it does not, it starts the bridge with Node from the
-// bridge folder, waits for it, then shows the page in its own window. Because the page
-// is served by the bridge from "Socratic Review.html" in that folder, replacing that
-// file with a new build is all it takes to update the app (Cmd-R reloads).
+// Render the bundled page from disk and start the bridge concurrently.
+// Retain the original HTTP base URL for the existing browser collection,
+// pairing token, and same-origin AI and sync requests.
 //
 // Settings (optional, via `defaults write com.socraticreview.mac <key> <value>`):
 //   BridgeDirectory  folder holding socratic-bridge.mjs and Socratic Review.html
@@ -156,11 +154,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.center()
         window.setFrameAutosaveName("SocraticReviewMain")
         window.isReleasedWhenClosed = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.reveal() }
+        openBundle()
+    }
+
+    private var presented = false
+    private func reveal() {
+        guard !presented else { return }
+        presented = true
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
 
-        showMessage("Starting Socrates…", detail: "Waking up the companion bridge.")
-        Task { await self.connect() }
+    private func openBundle() {
+        guard let file = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web"),
+              let html = try? String(contentsOf: file, encoding: .utf8) else {
+            Task { await self.connect() }
+            return
+        }
+        // A file:// origin would strand existing cards and break bridge pairing.
+        webView.loadHTMLString(html, baseURL: baseURL)
+        Task {
+            if await !bridgeIsUp() {
+                do { try await startBridge() }
+                catch { NSLog("Socrates bridge unavailable: %@", error.localizedDescription); return }
+                _ = try? await webView.evaluateJavaScript("window.OSR && OSR.sync && void OSR.sync.connect()")
+            }
+        }
     }
 
     @MainActor func connect() async {
@@ -190,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         @keyframes r{to{transform:rotate(1turn)}}</style>
         <div class=b><h1>\(esc(title))</h1><p>\(esc(detail))</p>\(button)</div>
         """
+        reveal()
         webView.loadHTMLString(html, baseURL: nil)
     }
 
@@ -264,10 +285,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc func reload() {
-        if webView.url?.host == "127.0.0.1" { webView.reload() } else { Task { await connect() } }
+        openBundle()
     }
     @objc func hardReload() {
-        if webView.url?.host == "127.0.0.1" { webView.reloadFromOrigin() } else { Task { await connect() } }
+        Task { await connect() }
     }
     @objc func zoomIn() { webView.pageZoom = min(webView.pageZoom + 0.1, 3) }
     @objc func zoomOut() { webView.pageZoom = max(webView.pageZoom - 0.1, 0.5) }
@@ -284,7 +305,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "socrates", message.frameInfo.isMainFrame,
               let host = message.frameInfo.securityOrigin.host as String?, host == "127.0.0.1" || host == "localhost",
-              let body = message.body as? [String: Any], body["op"] as? String == "write",
+              let body = message.body as? [String: Any] else { return }
+        if body["op"] as? String == "ready" { reveal(); return }
+        if body["op"] as? String == "engine" {
+            let file = Bundle.main.url(forResource: "colpkg.wasm", withExtension: "js", subdirectory: "web/js")
+            let script = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+            webView.evaluateJavaScript(script + "\nwindow.dispatchEvent(new Event('osr-engine'));")
+            return
+        }
+        guard body["op"] as? String == "write",
               let rel = body["path"] as? String, let content = body["content"] as? String else { return }
         let parts = rel.split(separator: "/").map(String.init)
         guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.hasPrefix(".") }) else { return }
@@ -364,7 +393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         showMessage("Couldn't reach the bridge", detail: e.localizedDescription, retry: true)
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { openBundle() }
 
     // target=_blank / window.open
     func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,

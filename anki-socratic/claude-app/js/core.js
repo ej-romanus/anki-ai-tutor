@@ -243,7 +243,8 @@
   var P = Col.prototype;
 
   P.reindex = function () {
-    var d = this.d; this._dbd = null;
+    var d = this.d; this._dbd = this._rbd = this._today = this._hierarchy = null;
+    this.gen = (this.gen || 0) + 1;
     this.deck = {}; this.deckByName = {}; this.note = {}; this.card = {}; this.cardsOf = {};
     var top = 0;
     for (var i = 0; i < d.decks.length; i++) { this.deck[d.decks[i].id] = d.decks[i]; this.deckByName[d.decks[i].name.toLowerCase()] = d.decks[i]; if (d.decks[i].id > top && (!C.msIds || d.decks[i].id < 1e14)) top = d.decks[i].id; }
@@ -271,16 +272,32 @@
   P.cconf = function (c) { return this.confFor(c.odid || c.did); };
 
   // ------------------------------------------------------------ decks
-  P.decksSorted = function () {
-    return this.d.decks.slice().sort(function (a, b) {
-      var A = a.name.split("::"), B = b.name.split("::");
+  var deckOrder = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+  function hierarchy(col) {
+    if (col._hierarchy) return col._hierarchy;
+    var direct = {}, all = {}, parts = {};
+    var sorted = col.d.decks.slice();
+    sorted.forEach(function (dk) {
+      var path = parts[dk.id] = dk.name.split("::"), prefix = "";
+      for (var i = 0; i < path.length - 1; i++) {
+        prefix += (i ? "::" : "") + path[i].toLowerCase();
+        var parent = col.deckByName[prefix];
+        if (!parent) continue;
+        (all[parent.id] || (all[parent.id] = [])).push(dk);
+        if (i === path.length - 2) (direct[parent.id] || (direct[parent.id] = [])).push(dk);
+      }
+    });
+    sorted.sort(function (a, b) {
+      var A = parts[a.id], B = parts[b.id];
       for (var i = 0; i < Math.min(A.length, B.length); i++) {
-        var c = A[i].localeCompare(B[i], undefined, { sensitivity: "base", numeric: true });
+        var c = deckOrder.compare(A[i], B[i]);
         if (c) return c;
       }
       return A.length - B.length;
     });
-  };
+    return col._hierarchy = { sorted: sorted, direct: direct, all: all };
+  }
+  P.decksSorted = function () { return hierarchy(this).sorted.slice(); };
   P.deckId = function (name, create) {
     name = String(name).split("::").map(function (s) { return s.trim(); }).filter(Boolean).join("::") || "Default";
     var hit = this.deckByName[name.toLowerCase()];
@@ -290,18 +307,15 @@
       var sub = parts.slice(0, i).join("::"), ex = this.deckByName[sub.toLowerCase()];
       if (ex) { parentConf = ex.conf; continue; }
       var dk = { id: uid(), name: sub, conf: parentConf, dirty: 1 };
+      this._hierarchy = null;
       this.d.decks.push(dk); this.deck[dk.id] = dk; this.deckByName[sub.toLowerCase()] = dk;
     }
     this.touch();
     return this.deckByName[name.toLowerCase()].id;
   };
   P.children = function (did, all) {
-    var dk = this.deck[did]; if (!dk) return [];
-    var pre = dk.name.toLowerCase() + "::";
-    return this.d.decks.filter(function (x) {
-      var n = x.name.toLowerCase();
-      return n.indexOf(pre) === 0 && (all || n.slice(pre.length).indexOf("::") < 0);
-    });
+    var h = hierarchy(this);
+    return ((all ? h.all : h.direct)[did] || []).slice();
   };
   // Decks hidden from the deck list and from studying their parents (the
   // app's own setting, kept in the collection's local conf, never sent to
@@ -730,16 +744,23 @@
   };
 
   // ------------------------------------------------------------ counting
+  function tally(out, r, c) {
+    out.n++; out.ms += r.time || 0; out.byEase[r.ease]++;
+    if (!c) return;
+    out.byDeck[c.did] = (out.byDeck[c.did] || 0) + 1;
+    if (r.type === 0 && !r.notFirst) out.newDone[c.did] = (out.newDone[c.did] || 0) + 1;
+    if (r.type === 1) out.revDone[c.did] = (out.revDone[c.did] || 0) + 1;
+  }
   P.revToday = function () {
-    var t = today(), out = { newDone: {}, revDone: {}, n: 0, ms: 0, byEase: [0, 0, 0, 0, 0] };
-    var list = this.d.revlog;
+    var t = today(), cache = this._today, list = this.d.revlog;
+    if (cache && cache.gen === this.gen && cache.day === t && cache.roll === C.rollover && cache.n === list.length) return cache.out;
+    var out = { newDone: {}, revDone: {}, byDeck: {}, n: 0, ms: 0, byEase: [0, 0, 0, 0, 0] };
     for (var i = list.length - 1; i >= 0; i--) {
-      var r = list[i]; if (dayKey(r.id) !== t) { if (dayKey(r.id) < t) break; continue; }
-      var c = this.card[r.cid]; out.n++; out.ms += r.time || 0; out.byEase[r.ease]++;
-      if (!c) continue;
-      if (r.type === 0 && !r.notFirst) { out.newDone[c.did] = (out.newDone[c.did] || 0) + 1; }
-      if (r.type === 1) out.revDone[c.did] = (out.revDone[c.did] || 0) + 1;
+      var r = list[i], day = dayKey(r.id);
+      if (day < t) break;
+      if (day === t) tally(out, r, this.card[r.cid]);
     }
+    this._today = { gen: this.gen, day: t, roll: C.rollover, n: list.length, out: out };
     return out;
   };
   // Remaining limit for each deck when studying `root` (Anki v3: limits of
@@ -826,23 +847,26 @@
     else if (cf.interdayMix === "before") revAll = dayLearn.sort(RS.day).concat(rev.sort(rs));
     else revAll = dayLearn.concat(rev).sort(rs);
     var used = {}, revOut = [], rootDepth = cf.limitsFromTop ? 1 : this.deck[root].name.split("::").length;
+    var paths = {};
     function ancestors(c) {
+      if (paths[c.did]) return paths[c.did];
       var path = self.deck[c.did].name.split("::"), out = [];
       for (var i = rootDepth; i <= path.length; i++) { var anc = self.deckByName[path.slice(0, i).join("::").toLowerCase()]; if (anc && lim[anc.id]) out.push(anc); }
-      return out;
+      return paths[c.did] = out;
     }
     function take(list, kind, out) {
-      list.forEach(function (c) {
+      cards: for (var j = 0; j < list.length && out.length < lim[root][kind]; j++) {
+        var c = list[j];
         var anc = ancestors(c);
         for (var i = 0; i < anc.length; i++) {
           var a = anc[i];
-          if ((used[a.id + kind] || 0) >= lim[a.id][kind]) return;
+          if ((used[a.id + kind] || 0) >= lim[a.id][kind]) continue cards;
           // new cards also count against the review limit unless the preset says not to
-          if (kind === "new" && !cf.newIgnoreRevLimit && (used[a.id + "rev"] || 0) + (used[a.id + "new"] || 0) >= lim[a.id].rev) return;
+          if (kind === "new" && !cf.newIgnoreRevLimit && (used[a.id + "rev"] || 0) + (used[a.id + "new"] || 0) >= lim[a.id].rev) continue cards;
         }
         anc.forEach(function (a) { used[a.id + kind] = (used[a.id + kind] || 0) + 1; });
         out.push(c);
-      });
+      }
     }
     take(revAll, "rev", revOut);
     var G = {
@@ -853,7 +877,20 @@
       randomNotes: function (a, b) { return hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
       randomCards: function (a, b) { return H(a) - H(b); }
     };
-    neu.sort(G[cf.newGather] || G.deck);
+    // Deck order compares names, not individual cards. Bucket equal
+    // names together, preserving the original due/ordinal tie-breakers.
+    if (cf.newGather === "deck" || cf.newGather === "deckRandom") {
+      var groups = new Map(), cmp = G[cf.newGather];
+      neu.forEach(function (c) {
+        var key = dn(c).normalize();
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(c);
+      });
+      neu = [];
+      Array.from(groups.keys()).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (name) {
+        groups.get(name).sort(cmp).forEach(function (c) { neu.push(c); });
+      });
+    } else neu.sort(G[cf.newGather] || G.deck);
     var newOut = []; take(neu, "new", newOut);
     var gi = {}; newOut.forEach(function (c, i) { gi[c.id] = i; });
     var NS = {
@@ -905,8 +942,15 @@
   // deck list shows them).
   P.treeCounts = function () {
     var self = this, t = today(), end = dayEndS(), raw = {}, done = this.revToday();
+    var cached = this._tree, now = nowS();
+    if (cached && cached.gen === this.gen && cached.end === end && cached.day === t &&
+        cached.roll === C.rollover && now >= cached.at && now < cached.until) return cached.out;
+    var until = Infinity;
     this.d.decks.forEach(function (dk) { raw[dk.id] = { new: 0, learn: 0, review: 0, doneNew: done.newDone[dk.id] || 0, doneRev: done.revDone[dk.id] || 0 }; });
     this.d.cards.forEach(function (c) {
+      // A filtered deck counts a learning card when it enters the 20-minute window.
+      var due = c.previewDue || (c.queue === 1 && c.due);
+      if (due && due > now + 1200 && self.deck[c.did] && self.deck[c.did].dyn) until = Math.min(until, due - 1200);
       var r = raw[c.did]; if (!r || c.queue < 0 || isBuried(c, t) || c.odid) return;
       if (c.queue === 0) r.new++;
       else if (c.queue === 1) { if (c.due < end) r.learn++; }
@@ -923,6 +967,7 @@
       var rl = dk.revToday != null && dk.revTodayDay === t ? dk.revToday : cf.revPerDay;
       out[dk.id] = { new: Math.min(n, Math.max(0, nl - dn)), learn: l, review: Math.min(v, Math.max(0, rl - dr)), doneNew: dn, doneRev: dr };
     }
+    this._tree = { gen: this.gen, day: t, end: end, roll: C.rollover, at: now, until: until, out: out };
     return out;
   };
   P.nextCard = function (root) {
@@ -1054,6 +1099,12 @@
     this.undo.push({ kind: "answer", before: before, rid: rid, buried: buried });
     if (this.undo.length > 30) this.undo.shift();
     this.touch(this.note[c.nid]); this.dirty.revlog = true;
+    var cache = this._today;
+    if (cache && cache.gen === this.gen - 1 && cache.n === this.d.revlog.length - 1 &&
+        cache.day === dayKey(r.id) && cache.roll === C.rollover && before.did === c.did) {
+      tally(cache.out, r, c);
+      cache.gen = this.gen; cache.n++;
+    }
     return { revlog: r, leech: tagged };
   };
   P._ridUsed = function (rid) {
@@ -1232,21 +1283,18 @@
   // Reviews per study day. Kept until the review log, the day counts from
   // Anki or the rollover hour change; callers only read it.
   P.reviewsByDay = function () {
-    var rl = this.d.revlog, dc = this.d.dayCounts || {};
-    var key = rl.length + ":" + (rl.length ? rl[rl.length - 1].id + ":" + rl[0].id : "") + ":" + C.rollover + ":" + Object.keys(dc).length;
-    if (this._rbd && this._rbd.key === key && this._rbd.dc === dc) return this._rbd.out;
-    var out = this._reviewsByDay();
-    this._rbd = { key: key, dc: dc, out: out };
-    return out;
-  };
-  P._reviewsByDay = function () {
-    var out = {}, k;
-    for (k in this.d.dayCounts) out[k] = this.d.dayCounts[k];
-    // the local revlog wins for days it covers
-    var local = {};
-    this.d.revlog.forEach(function (r) { var d = dayKey(r.id); local[d] = (local[d] || 0) + 1; });
-    for (k in local) out[k] = Math.max(out[k] || 0, local[k]);
-    return out;
+    var log = this.d.revlog, dc = this.d.dayCounts, cache = this._rbd;
+    if (!cache || cache.log !== log || cache.roll !== C.rollover || cache.dc !== dc ||
+        cache.n > log.length || (cache.n && cache.last !== log[cache.n - 1])) {
+      cache = this._rbd = { log: log, dc: dc, roll: C.rollover, n: 0, local: {}, out: Object.assign({}, dc) };
+    }
+    // Imported totals can overlap the local log. Count only appended entries.
+    while (cache.n < log.length) {
+      var r = cache.last = log[cache.n++], day = dayKey(r.id);
+      cache.local[day] = (cache.local[day] || 0) + 1;
+      cache.out[day] = Math.max(dc[day] || 0, cache.local[day]);
+    }
+    return cache.out;
   };
   P.stateCounts = function (dids) {
     var out = { new: 0, learning: 0, relearning: 0, young: 0, mature: 0, suspended: 0 };

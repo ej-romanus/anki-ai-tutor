@@ -96,7 +96,14 @@
     if (oni && oni.reviewer_card_styling != null) return oni.reviewer_card_styling ? "onigiri" : "native";
     return "native";
   }
+  var lastStyle;
   function style(c, accentMode) {
+    var key = JSON.stringify(Object.assign({}, c, { image: undefined }));
+    if (!lastStyle || lastStyle.key !== key || lastStyle.image !== c.image || lastStyle.mode !== accentMode)
+      lastStyle = { key: key, image: c.image, mode: accentMode, css: renderStyle(c, accentMode) };
+    return lastStyle.css;
+  }
+  function renderStyle(c, accentMode) {
     var decl = [];
     ["light", "dark"].forEach(function (mode) {
       var p = c[mode];
@@ -111,6 +118,7 @@
     var sf = c.surfaces || {};
     ["sidebar", "decks", "widgets"].forEach(function (s) {
       var o = sf[s] || {}, op = c.image && o.opacity != null ? Math.max(0, Math.min(100, +o.opacity)) : 100, bl = c.image && o.blur != null ? Math.max(0, Math.min(40, +o.blur)) : 0;
+      decl.push("--rf-" + s + "-filter:" + (bl > 0 ? "blur(" + bl + "px)" : "none") + ";");
       decl.push("--rf-" + s + "-opacity:" + op + "%;--rf-" + s + "-blur:" + bl + "px;");
     });
     decl.push("--rf-background-image:" + (c.image ? 'url("' + c.image + '")' : "none") + ";");
@@ -132,7 +140,7 @@
     if (eDark) extra += ':root,:root[data-rf-theme="dark"],:root.night-mode{' + eDark + "}" + '@media (prefers-color-scheme:dark){:root:not([data-rf-theme="light"]){' + eDark + "}}";
     if (eLight) extra += ':root[data-rf-theme="light"]{' + eLight + "}" + '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + eLight + "}}";
     if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important;--osr-ui-font:" + FONTS[c.font] + "}";
-    return "html:not(.osr-ready) body{opacity:0}html.osr-ready body{transition:opacity .2s ease-out}" + extra +
+    return "html:not(.osr-ready) body{opacity:0}" + extra +
       ":root,.night-mode,body{--rf-accent:" + accent + ";" + decl.join("") + "}" +
       ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
       ':root[data-rf-theme="light"]{' + lv(l) + "}" +
@@ -146,28 +154,32 @@
     return s;
   }
   function deckTree(col, current) {
-    var tc = col.treeCounts(), doneToday = {}, t = K.today();
-    col.d.revlog.forEach(function (r) { if (K.dayKey(r.id) === t) { var c = col.card[r.cid]; if (c) doneToday[c.did] = (doneToday[c.did] || 0) + 1; } });
+    var tc = col.treeCounts(), prev = col._rows, conf = col.d.conf;
+    if (prev && prev.tc === tc && prev.current === current && prev.shown === conf.showHiddenDecks) return prev.rows;
+    var doneToday = col.revToday().byDeck;
     var rows = [], hid = col.hiddenDeckIds(), showHid = !!col.d.conf.showHiddenDecks;
     col.decksSorted().forEach(function (dk) {
       if (hid[dk.id] && !showHid) return;
       var parts = dk.name.split("::"), n = tc[dk.id] || { new: 0, learn: 0, review: 0 };
       var done = 0, sub = col.subtreeIds(dk.id);
       for (var k in sub) done += doneToday[k] || 0;
-      if (dk.id === 1 && dk.name === "Default" && col.d.decks.length > 1 && !col.d.cards.some(function (c) { return c.did === 1; })) return;
+      if (dk.id === 1 && dk.name === "Default" && col.d.decks.length > 1 && !col.children(dk.id, true).length && !col.d.cards.some(function (c) { return c.did === 1; })) return;
       rows.push({ did: dk.id, name: parts[parts.length - 1], path: dk.name, depth: parts.length - 1,
         new: n.new, learn: n.learn, review: n.review, done: done, current: dk.id === current, filtered: !!dk.dyn, hidden: !!hid[dk.id],
         collapsed: !!(col.d.conf.collapsed || {})[dk.id] && col.children(dk.id).length > 0 });
     });
+    col._rows = { tc: tc, current: current, shown: conf.showHiddenDecks, rows: rows };
     return rows;
   }
   function standing(col, c) {
-    var byDay = col.reviewsByDay(), t = K.today(), tree = deckTree(col), n = 0, l = 0, r = 0;
+    var hs = c.opts.sidebar.heroStat, tc = col.treeCounts(), prev = col._standing;
+    if (prev && prev.tc === tc && prev.hs === hs) return prev.data;
+    var byDay = col.reviewsByDay(), t = K.today(), tree = deckTree(col, col.d.conf.curDeck), n = 0, l = 0, r = 0;
     tree.forEach(function (x) { if (x.depth === 0 && !x.hidden) { n += x.new; l += x.learn; r += x.review; } });
     var rt = col.revToday(), total = 0;
     for (var k in byDay) total += byDay[k];
-    var hs = c.opts.sidebar.heroStat;
-    return {
+    col._standing = { tc: tc, hs: hs };
+    return col._standing.data = {
       streak: streak(byDay, t), due: r, new: n, learn: l,
       heroValue: { due: r, new: n, learn: l }[hs], heroLabel: { due: "Due Today", new: "New Today", learn: "Learning Today" }[hs],
       today: byDay[t] || 0, todayMin: Math.floor(rt.ms / 60000), total: total, singleDeck: false,
@@ -279,8 +291,8 @@
   // Each kind of page's stylesheets and scripts. The published build bundles
   // each script list into one file (build.mjs); the sources load as listed.
   var ASSETS = {
-    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js"] },
+    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", OSR_CSS, "css/exam.css"]),
+      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", OSR_CSS, "css/exam.css"]),
       js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", OSR_CSS]),

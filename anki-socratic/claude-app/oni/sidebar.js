@@ -130,7 +130,28 @@
     if (it.dot) inner += '<span class="ba-side-dot"></span>';
     if (it.key) inner += '<span class="ba-side-key">' + it.key + "</span>";
     b.innerHTML = inner;
-    b.addEventListener("click", function (e) { e.preventDefault(); send(it.cmd); });
+    var host = (window.OSRHostWin || window.parent).OSR, pressed = false, hover;
+    var navigate = host && host.press && /^(decks|browse|stats|settings|add|import|exam)$/.test(it.cmd);
+    if (navigate) {
+      b.addEventListener("pointerenter", function (e) {
+        if (e.pointerType === "mouse") hover = setTimeout(function () { host.prepare(it.cmd); }, 50);
+      });
+      b.addEventListener("pointerleave", function () { clearTimeout(hover); });
+      b.addEventListener("pointerdown", function (e) {
+        pressed = false;
+        if (e.button !== 0 || !e.isPrimary) return;
+        // Touch can start a swipe in the scrolling sidebar or action pager.
+        if (e.pointerType !== "mouse" && !window.matchMedia("(max-width: 700px)").matches) return;
+        pressed = true; host.press(it.cmd, window);
+      });
+      b.addEventListener("pointercancel", function () { pressed = false; });
+    }
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      if (pressed && e.detail) { pressed = false; return; }
+      if (navigate) host.press(it.cmd, window);
+      else send(it.cmd);
+    });
     return b;
   }
 

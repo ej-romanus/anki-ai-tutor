@@ -43,6 +43,10 @@ fi
 # 2. Copy bridge files into ~/socratic-bridge if run from another directory
 if [ "$SCRIPT_DIR" != "$APP_DIR" ]; then
   [ -f "$SCRIPT_DIR/socratic-bridge.mjs" ] && cp "$SCRIPT_DIR/socratic-bridge.mjs" "$APP_DIR/socratic-bridge.mjs"
+  if [ -d "$SCRIPT_DIR/web" ]; then
+    mkdir -p "$APP_DIR/web"
+    cp -R "$SCRIPT_DIR/web/." "$APP_DIR/web/"
+  fi
   [ -f "$SCRIPT_DIR/Socratic Review.html" ] && cp "$SCRIPT_DIR/Socratic Review.html" "$APP_DIR/Socratic Review.html"
 fi
 

@@ -64,7 +64,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let ws = scene as? UIWindowScene else { return }
         let w = UIWindow(windowScene: ws)
-        w.rootViewController = WebViewController()
+        let controller = WebViewController()
+        w.rootViewController = controller
+        controller.loadViewIfNeeded()
         w.makeKeyAndVisible()
         window = w
     }
@@ -125,7 +127,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.allowsBackForwardNavigationGestures = false
         webView.allowsLinkPreview = false
         if #available(iOS 16.4, *) { webView.isInspectable = true }
+        webView.alpha = 0
         view.addSubview(webView)
+        // Also expose diagnostics for an old server build or a failed load.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.webView.alpha = 1 }
 
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: UserDefaults.didChangeNotification, object: nil)
@@ -248,6 +253,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         <form action="osr-app://server" onsubmit="location.href='osr-app://server?u='+encodeURIComponent(this.u.value);return false">
         <input name=u type=url autocapitalize=off autocorrect=off value="\(esc(serverURL().absoluteString))"><br><button>Use this server</button></form></div>
         """
+        webView.alpha = 1
         webView.loadHTMLString(html, baseURL: nil)
     }
 
@@ -269,6 +275,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard message.name == "socrates", message.frameInfo.isMainFrame,
               isAppOrigin(message.frameInfo.securityOrigin),
               let body = message.body as? [String: Any] else { return }
+        if body["op"] as? String == "ready" { webView.alpha = 1; return }
+        if body["op"] as? String == "engine" {
+            // Server mode can also open its cached page without a connection.
+            let file = Bundle.main.url(forResource: "colpkg.wasm", withExtension: "js", subdirectory: "web/js")
+            let script = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+            webView.evaluateJavaScript(script + "\nwindow.dispatchEvent(new Event('osr-engine'));")
+            return
+        }
         if body["op"] as? String == "status", let st = body["status"] as? [String: Any] {
             Reminders.shared.update(with: st)
             return

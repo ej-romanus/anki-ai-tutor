@@ -61,6 +61,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :MinimumOSVersion" -c "Print :CFBundleShortVersionString" -c "Print :CFBundleExecutable" "$APP/Info.plist"
           ls "$APP"
           test -s "$APP/web/index.html"
+          test -s "$APP/web/js/colpkg.wasm.js"
           (cd stage && zip -qr -X ../Socrates.ipa Payload)
           unzip -l Socrates.ipa | head -8
           ls -la Socrates.ipa

@@ -56,25 +56,36 @@
   letter-spacing: 0.005em;
   color: var(--rf-ink, #1a1a1a);
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background 110ms ease, color 110ms ease;
 }
-.ad-menu .ad-menu-item:hover,
 .ad-menu .ad-menu-item:focus-visible {
   background: var(--rf-row-hover, rgba(0, 0, 0, 0.04));
   border: 0;
   box-shadow: none;
   outline: none;
 }
+@media (hover: hover) and (pointer: fine) {
+.ad-menu .ad-menu-item:hover {
+  background: var(--rf-row-hover, rgba(0, 0, 0, 0.04));
+  border: 0;
+  box-shadow: none;
+  outline: none;
+}
+}
 .ad-menu .ad-menu-item .ad-menu-icon {
   flex: none;
   width: 14px;
   height: 14px;
   color: var(--rf-ink-faint, #8b8576);
-  transition: color 120ms ease;
+  transition: color 110ms ease;
 }
-.ad-menu .ad-menu-item:hover .ad-menu-icon,
 .ad-menu .ad-menu-item:focus-visible .ad-menu-icon {
   color: var(--rf-ink-dim, #4a4538);
+}
+@media (hover: hover) and (pointer: fine) {
+.ad-menu .ad-menu-item:hover .ad-menu-icon {
+  color: var(--rf-ink-dim, #4a4538);
+}
 }
 .ad-menu .ad-menu-item .ad-menu-l {
   flex: 1;
@@ -90,14 +101,23 @@
 .ad-menu .ad-menu-item.ad-menu-danger {
   color: var(--rf-ink-dim, #4a4538);
 }
-.ad-menu .ad-menu-item.ad-menu-danger:hover,
 .ad-menu .ad-menu-item.ad-menu-danger:focus-visible {
   background: rgba(200, 68, 49, 0.08);
   color: #c84431;
 }
-.ad-menu .ad-menu-item.ad-menu-danger:hover .ad-menu-icon,
+@media (hover: hover) and (pointer: fine) {
+.ad-menu .ad-menu-item.ad-menu-danger:hover {
+  background: rgba(200, 68, 49, 0.08);
+  color: #c84431;
+}
+}
 .ad-menu .ad-menu-item.ad-menu-danger:focus-visible .ad-menu-icon {
   color: #c84431;
+}
+@media (hover: hover) and (pointer: fine) {
+.ad-menu .ad-menu-item.ad-menu-danger:hover .ad-menu-icon {
+  color: #c84431;
+}
 }
 
 /* Inline deck rename — see web/deckopts.js → startInlineRename. The

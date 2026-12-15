@@ -59,6 +59,10 @@ scp ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} \
   "$DIR/setup-cloud-vm.sh" \
   "$TARGET:~/socratic-bridge/"
 
+if [ -d "$DIR/web" ]; then
+  scp -r ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} "$DIR/web" "$TARGET:~/socratic-bridge/"
+fi
+
 ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "chmod +x ~/socratic-bridge/setup-cloud-vm.sh"
 
 if [ "$UPDATE_ONLY" -eq 1 ]; then

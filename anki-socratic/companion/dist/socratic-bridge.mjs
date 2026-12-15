@@ -35,7 +35,15 @@ const HOST = process.env.OSR_HOST || (ARGV.has("--lan") ? "0.0.0.0" : "127.0.0.1
 const STATE_DIR = process.env.OSR_STATE_DIR || path.join(os.homedir(), ".socratic-bridge");
 const STATE_FILE = path.join(STATE_DIR, "devices.json");
 const ANKICONNECT_KEY = process.env.ANKICONNECT_KEY || "";
-const STANDALONE_HTML = path.join(__dirname, "Socratic Review.html");
+const WEB = path.join(__dirname, "web");
+const HOSTED = path.join(WEB, "index.html");
+const PORTABLE = path.join(__dirname, "Socratic Review.html");
+function standaloneHtml() {
+  // A portable-only installation still works without a web directory.
+  if (fs.existsSync(HOSTED) && fs.existsSync(path.join(WEB, "js/colpkg.wasm.js")) &&
+      fs.existsSync(path.join(WEB, "sw.js"))) return HOSTED;
+  return PORTABLE;
+}
 const APP_DIR = path.resolve(__dirname, "../socratic-review-app");
 const ANKICONNECT_URL = process.env.ANKICONNECT_URL || "http://127.0.0.1:8765";
 
@@ -726,6 +734,7 @@ function vetAnkiRequest(raw) {
 // Cached + pre-compressed static HTML (huge speedup for iPhone over 5G/Tailscale + 304 Not Modified)
 let htmlCache = null;
 function getCachedHtml() {
+  const STANDALONE_HTML = standaloneHtml();
   if (!fs.existsSync(STANDALONE_HTML)) return null;
   const st = fs.statSync(STANDALONE_HTML);
   if (htmlCache && htmlCache.mtimeMs === st.mtimeMs && htmlCache.size === st.size) {
@@ -878,6 +887,15 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ result: null, error: "AnkiConnect unreachable: " + ((err && err.message) || err) }));
     }
     return;
+  }
+
+  if (url === "/sw.js" || url === "/js/colpkg.wasm.js") {
+    const file = path.join(WEB, url.slice(1));
+    if (fs.existsSync(file)) {
+      res.writeHead(200, { "Content-Type": MIME[".js"], "Cache-Control": "no-cache" });
+      fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
+      return;
+    }
   }
 
   if (url === "/" || url === "/standalone.html" || url === "/index.html") {

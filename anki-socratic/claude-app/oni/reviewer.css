@@ -200,13 +200,10 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   letter-spacing: 0;
   cursor: pointer;
   transform: none;
-  transition: color 160ms ease, opacity 160ms ease;
+  transition: color 110ms ease, opacity 160ms ease;
   opacity: 0.6;
 }
-.ba-rv-back:hover,
-.ba-rv-back:focus,
-.ba-rv-back:focus-visible,
-.ba-rv-back:active {
+.ba-rv-back:focus, .ba-rv-back:focus-visible, .ba-rv-back:active {
   color: var(--rf-ink);
   opacity: 1;
   background: transparent;
@@ -216,6 +213,19 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   padding: 0;
   width: var(--rf-icon-btn-size);
   height: var(--rf-icon-btn-size);
+}
+@media (hover: hover) and (pointer: fine) {
+.ba-rv-back:hover {
+  color: var(--rf-ink);
+  opacity: 1;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  transform: none;
+  padding: 0;
+  width: var(--rf-icon-btn-size);
+  height: var(--rf-icon-btn-size);
+}
 }
 
 /* Header counts breakdown — three quiet "N · label" units, dot-prefixed.
@@ -298,17 +308,14 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   color: var(--rf-ink-faint);
   opacity: 0.55;
   transform: none;
-  transition: color 160ms ease, opacity 160ms ease;
+  transition: color 110ms ease, opacity 160ms ease;
 }
 .ba-rv-icon-btn svg {
   width: calc(15px * var(--rf-chrome-scale, 1));
   height: calc(15px * var(--rf-chrome-scale, 1));
   display: block;
 }
-.ba-rv-icon-btn:hover,
-.ba-rv-icon-btn:focus,
-.ba-rv-icon-btn:focus-visible,
-.ba-rv-icon-btn:active {
+.ba-rv-icon-btn:focus, .ba-rv-icon-btn:focus-visible, .ba-rv-icon-btn:active {
   color: var(--rf-ink);
   opacity: 1;
   background: transparent;
@@ -318,6 +325,19 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   padding: 0;
   width: var(--rf-icon-btn-size);
   height: var(--rf-icon-btn-size);
+}
+@media (hover: hover) and (pointer: fine) {
+.ba-rv-icon-btn:hover {
+  color: var(--rf-ink);
+  opacity: 1;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  transform: none;
+  padding: 0;
+  width: var(--rf-icon-btn-size);
+  height: var(--rf-icon-btn-size);
+}
 }
 .ba-rv-icon-btn[hidden] { display: none !important; }
 
@@ -369,17 +389,23 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
    centered and never changes size, weight, or position on hover. The
    default (data-default) stays heavier; that's the only thing that
    distinguishes it idle. */
-.ba-rv-ease-key,
-.ba-rv-ease-key:hover,
-.ba-rv-ease-key:focus,
-.ba-rv-ease-key:focus-visible,
-.ba-rv-ease-key:active {
+.ba-rv-ease-key, .ba-rv-ease-key:focus, .ba-rv-ease-key:focus-visible, .ba-rv-ease-key:active {
   appearance: none !important;
   -webkit-appearance: none !important;
   border: 0 !important;
   outline: none !important;
   box-shadow: none !important;
   text-decoration: none !important;
+}
+@media (hover: hover) and (pointer: fine) {
+.ba-rv-ease-key:hover {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  text-decoration: none !important;
+}
 }
 /* ...except a keyboard focus ring, so Tab shows which key is focused. */
 .ba-rv-ease-key.ba-rv-ease-key:focus-visible {
@@ -403,14 +429,16 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   border-radius: 10px;
   opacity: 0.8;
   /* Only color these on hover — no transform, no padding change. */
-  transition: background-color 160ms ease, opacity 160ms ease;
+  transition: background-color 110ms ease, opacity 160ms ease;
 }
 .ba-rv-ease-key[hidden] { display: none !important; }
+@media (hover: hover) and (pointer: fine) {
 .ba-rv-ease-key:hover {
   /* Significant: a real surface appears so the user sees the click area.
      We don't touch font/weight/transform, so the text doesn't move. */
   background: color-mix(in oklab, var(--ba-key, var(--rf-ink-faint)) 12%, transparent);
   opacity: 1;
+}
 }
 .ba-rv-ease-1 { --ba-key: var(--rf-again); }
 .ba-rv-ease-2 { --ba-key: var(--rf-hard); }
@@ -533,11 +561,13 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   background-clip: padding-box;
   border: 2px solid transparent;
   border-radius: 999px;
-  transition: background-color 160ms ease;
+  transition: background-color 110ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 #qa::-webkit-scrollbar-thumb:hover {
   background: var(--rf-ink-faint);
   background-clip: padding-box;
+}
 }
 html:not([data-rf-cardstyle="native"]) #qa {
   font-size: var(--rf-card-font-size, 28px);
@@ -612,7 +642,6 @@ html:not([data-rf-cardstyle="native"]) #qa hr {
   height: 100%;
   width: 0%;
   background: var(--rf-accent);
-  transition: width 280ms cubic-bezier(.2, .7, .2, 1);
 }
 #reforge-progress-label { display: none !important; }
 
@@ -646,7 +675,7 @@ html:not([data-rf-cardstyle="native"]) #qa hr {
    real editable target; `display: inline` keeps the layout unchanged. */
 .ba-rv-field {
   display: inline;
-  transition: text-decoration-color 160ms ease;
+  transition: text-decoration-color 110ms ease;
 }
 
 /* While editing, ease selector + click-to-reveal go away. */
@@ -666,8 +695,10 @@ body.ba-editing [data-ba-field] {
   text-underline-offset: 6px;
   outline: none;
 }
+@media (hover: hover) and (pointer: fine) {
 body.ba-editing [data-ba-field]:hover {
   text-decoration-color: var(--rf-ink-dim);
+}
 }
 body.ba-editing [data-ba-field]:focus {
   outline: none;
@@ -741,7 +772,7 @@ body.ba-editing [data-ba-field]:focus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: color 140ms ease, background-color 140ms ease;
+  transition: color 110ms ease, background-color 110ms ease;
 }
 .ba-edit-fmt button b,
 .ba-edit-fmt button i,
@@ -749,9 +780,11 @@ body.ba-editing [data-ba-field]:focus {
 .ba-edit-fmt button b { font-weight: 700; }
 .ba-edit-fmt button i { font-style: italic; font-weight: 500; }
 .ba-edit-fmt button u { text-decoration: underline; font-weight: 500; }
+@media (hover: hover) and (pointer: fine) {
 .ba-edit-fmt button:hover {
   color: var(--rf-ink);
   background: var(--rf-row-hover);
+}
 }
 .ba-edit-fmt button:active {
   background: color-mix(in oklab, var(--rf-ink) 8%, transparent);
@@ -776,21 +809,25 @@ body.ba-editing [data-ba-field]:focus {
   padding: 6px 12px;
   border-radius: 7px;
   cursor: pointer;
-  transition: color 140ms ease, background-color 140ms ease,
-              border-color 140ms ease;
+  transition: color 110ms ease, background-color 110ms ease,
+              border-color 110ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-edit-actions button:hover {
   color: var(--rf-ink);
   background: var(--rf-row-hover);
+}
 }
 .ba-edit-actions .ba-edit-link {
   color: var(--rf-ink-faint);
   text-decoration: none;
   padding: 6px 6px;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-edit-actions .ba-edit-link:hover {
   color: var(--rf-ink-dim);
   background: transparent;
+}
 }
 .ba-edit-actions .ba-edit-primary {
   color: var(--rf-paper);
@@ -798,10 +835,12 @@ body.ba-editing [data-ba-field]:focus {
   border-color: var(--rf-ink);
   font-weight: 600;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-edit-actions .ba-edit-primary:hover {
   background: var(--rf-ink-dim);
   border-color: var(--rf-ink-dim);
   color: var(--rf-paper);
+}
 }
 
 /* When edit mode is active, dim everything outside the card area so the

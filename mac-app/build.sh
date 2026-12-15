@@ -21,6 +21,10 @@ done
 iconutil -c icns build/icon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 cp Info.plist "$APP/Contents/Info.plist"
 cp StudyRecorder.js "$APP/Contents/Resources/"
+../ios-app/build-page.sh "$PWD/$APP/Contents/Resources/web"
+mkdir -p "$APP/Contents/Resources/bridge"
+cp ../anki-socratic/companion/dist/socratic-bridge.mjs "$APP/Contents/Resources/bridge/"
+ln -s ../web "$APP/Contents/Resources/bridge/web"
 codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
 echo "Built $APP"
 

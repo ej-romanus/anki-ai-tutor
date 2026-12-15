@@ -196,10 +196,10 @@
       toastSoon(msg);
     }).catch(function (e) { toastSoon("Couldn't bring in the AnkiWeb sync: " + ((e && e.message) || e)); });
   }
-  app.save = function (now) {
+  app.save = function (now, grade) {
     if (app.col.d.sample && (app.col.d.notes.length !== 6 || app.col.d.revlog.length)) delete app.col.d.sample;
     if (app.col.d.sample) return;
-    Store.save(app.col, now);
+    Store.save(app.col, now, grade);
   };
   app.storageNote = function () {
     var S = Store.S;
@@ -229,22 +229,80 @@
     if (th) d.dataset.rfTheme = th; else delete d.dataset.rfTheme;
     if (c.image && (app.page === "home" || app.page === "congrats")) d.dataset.rfBackground = "image"; else delete d.dataset.rfBackground;
   };
+  function idle(fn) {
+    if (G.requestIdleCallback) G.requestIdleCallback(fn, { timeout: 1500 });
+    else setTimeout(fn, 80);
+  }
+  var shell, navigation = 0, press = 0, visited = {};
+  function currentShell() {
+    return shell && shell.win === app.win && shell.col === app.col && shell.tree === app.col.treeCounts() &&
+      shell.did === app.col.d.conf.curDeck && shell.style === Pg.style(app.cfg(), theme());
+  }
+  app.prepare = function (page) {
+    var owner = shell;
+    idle(function () {
+      if (!owner || shell !== owner || app.page === "review" || !currentShell()) return;
+      if (page === "card") prepareCard(null);
+      else owner.win.OSRTabs.prepare(page);
+    });
+  };
+  // Give the browser a paint before doing the work. A later press, keyboard
+  // navigation or a collection replacement supersedes a queued action.
+  app.press = function (cmd, w) {
+    var token = ++press;
+    if (NAV[cmd] && w.__baSetActive) {
+      w.__baSetActive(cmd);
+      if (NAV[cmd] === app.page && currentShell()) {
+        w.document.documentElement.classList.remove("osr-pressed");
+        return;
+      }
+    }
+    w.document.documentElement.classList.add("osr-pressed");
+    G.requestAnimationFrame(function () {
+      setTimeout(function () {
+        if (token !== press || w !== app.win) return;
+        w.document.documentElement.classList.remove("osr-pressed");
+        app.cmd(cmd, w);
+      }, 0);
+    });
+  };
   app.go = function (page, args) {
     if (!app.mounts) T("open " + page);
     if (!app.col) return;
     if (page !== "review" && app.review) app.endReview();
-    var c = app.cfg(), th = theme(), spec;
-    if (page === "home") spec = Pg.home(app.col, c, th);
+    var id = ++navigation, c = app.cfg(), th = theme(), spec;
+    press++;
+    if (app.win && app.win.document) app.win.document.documentElement.classList.remove("osr-pressed");
+    var shared = /^(home|browse|stats|settings)$/.test(page);
+    var reuse = shared && currentShell() && (page !== app.page || page === "home");
+    var first = shared && !reuse;
+    if (reuse) spec = null;
+    else if (first) spec = Pg.home(app.col, c, th);
     else if (page === "congrats") spec = Pg.congrats(app.col, c, th, args.did);
     else if (page === "review") spec = Pg.reviewer(app.col, c, th, args.name, args.counts);
     else spec = Pg.tab(app.col, c, th, page, args);
-    spec.after = function (w) { app.mounted(w, page, args); };
+    if (spec) {
+      shell = null;
+      var owner = first ? { col: app.col, tree: app.col.treeCounts(), did: app.col.d.conf.curDeck, style: spec.style } : null;
+      spec.after = function (w) {
+        if (id !== navigation) return;
+        if (owner) { shell = owner; owner.win = w; }
+        if (owner && page !== "home") {
+          w.OSRTabs.switchPanel(page, args || {});
+          app.mounted(w, page, args, false, true);
+        } else app.mounted(w, page, args);
+      };
+    }
     app.page = page; app.args = args || {};
     var hash = HASH[page] || page;
     if (page !== "review" && page !== "congrats" && page !== "home" && window.location.hash !== "#" + hash) {
       try { history.replaceState(null, "", "#" + hash); } catch (e) {}
     } else if (page === "home") { try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {} }
-    swap(spec);
+    if (reuse) {
+      app.win.document.documentElement.classList.toggle("osr-return", !!visited[page]);
+      app.win.OSRTabs.switchPanel(page, app.args);
+      app.mounted(app.win, page, args, true);
+    } else swap(spec);
   };
   // The first frame starts loading the home page's files as soon as the app
   // opens, and gets its page once the collection has loaded.
@@ -320,35 +378,46 @@
     document.getElementById("views").appendChild(next);
   }
   app.spec = function () { return app.pendingSpec; };
-  app.mounted = function (w, page, args) {
+  app.mounted = function (w, page, args, reused, switched) {
     if (!app.mounts) T("opened " + page);
     var frame = w.frameElement;
-    if (frame) {
-      // the new screen fades in over the old one, which goes once it has
-      Array.prototype.slice.call(document.querySelectorAll("#views iframe")).forEach(function (f) {
-        if (f === frame || f === app.warmFrame || f === app.pendingFrame) return;
-        f.classList.remove("on"); f.classList.add("off"); f.setAttribute("aria-hidden", "true");
-        setTimeout(function () { if (f.parentNode && !f.classList.contains("on")) f.remove(); }, 320);
-      });
-      frame.removeAttribute("aria-hidden"); frame.classList.remove("off");
-      void frame.offsetWidth; frame.classList.add("on");
+    if (frame && !app.inline && !reused) {
+      document.querySelectorAll("#views iframe").forEach(function (f) { if (f !== frame) f.remove(); });
+      frame.removeAttribute("aria-hidden"); frame.classList.add("on");
     }
     app.win = w; app.mounts = (app.mounts || 0) + 1;
     var boot = document.getElementById("boot");
-    if (!boot.hidden && !boot.classList.contains("out")) { boot.classList.add("out"); setTimeout(function () { boot.hidden = true; boot.classList.remove("out"); }, 260); }
-    try { w.focus(); } catch (e) {}
-    if (w.OSRTabs) w.OSRTabs.mount(page, args || {});
+    if (boot) boot.hidden = true;
+    if (!reused) {
+      w.document.documentElement.classList.toggle("osr-return", !!visited[page]);
+      if (!switched && w.OSRTabs) w.OSRTabs.mount(page, args || {});
+    }
+    visited[page] = true;
     if (page === "review") app.showQuestion();
-    app.refreshChrome();
+    app.refreshChrome(true);
+    var id = navigation;
+    G.requestAnimationFrame(function () {
+      setTimeout(function () {
+        if (id !== navigation) return;
+        if (!reused && !app.inline) try { w.focus(); } catch (e) {}
+        if (shell && page === "home") {
+          app.prepare("card"); app.prepare("browse"); app.prepare("stats");
+        }
+      }, 0);
+    });
+    if (!app.ready) {
+      app.ready = true;
+      G.dispatchEvent(new Event("osr-ready"));
+    }
   };
   // Live bits on whatever screen is showing.
-  app.refreshChrome = function () {
+  app.refreshChrome = function (mounted) {
     var w = app.win; if (!w || !app.col) return;
     if (w.__baSetSync) {
       var pend = app.sync && app.sync.state === "on" ? app.sync.pendingCount() : 0;
       w.__baSetSync(app.sync && app.sync.busy ? "active" : pend ? "pending" : "");
     }
-    if (w.OSRTabs) w.OSRTabs.refresh();
+    if (w.OSRTabs && mounted !== true) w.OSRTabs.refresh();
   };
   app.toast = function (msg, kind) {
     var w = app.win;
@@ -500,7 +569,9 @@
   // ------------------------------------------------------------ reviewer
   app.study = function (did) {
     if (!app.col.deck[did]) return;
-    app.col.d.conf.curDeck = did; app.col.touch(); app.save();
+    if (app.col.d.conf.curDeck !== did) {
+      app.col.d.conf.curDeck = did; app.col.touch(); app.save(true);
+    }
     var nx = app.col.nextCard(did);
     if (!nx.card) { app.go("congrats", { did: did }); return; }
     app.review = { did: did, total: 0, card: null, state: "question", shownAt: 0, tutor: null };
@@ -525,8 +596,8 @@
   };
   app.endReview = function () { clearTimeout(auto.timer); clearInterval(auto.tick); app.stopAudio(); if (app.review && app.review.tutor && app.review.tutor.abort) app.review.tutor.abort.abort(); app.review = null; };
   function counts() { return app.col.counts(app.review.did); }
-  app.progress = function () {
-    var r = app.review, w = app.win, c = counts(), rem = c.new + c.learn + c.review;
+  app.progress = function (current) {
+    var r = app.review, w = app.win, c = current || counts(), rem = c.new + c.learn + c.review;
     if (r.custom) { rem = r.custom.filter(function (id) { var x = app.col.card[id]; return x && (!r.seen[id] || (x.queue === 1 && x.due <= K.nowS() + 1200)); }).length; }
     if (rem > r.total) r.total = rem;
     var total = r.total || 1, done = Math.max(0, total - rem);
@@ -536,19 +607,53 @@
     var kind = !r.card ? "" : r.card.type === 0 ? "new" : (r.card.type === 1 || r.card.type === 3) ? "learn" : "due";
     w.document.body.dataset.cardKind = kind;
   };
+  // Prediction is a rendering hint only. The scheduler still chooses after
+  // the grade, including burial, relearning, filtered and custom sessions.
+  var prepared;
+  function prepareCard(r) {
+    var col = app.col, did = r ? r.did : col.d.conf.curDeck;
+    if (!col.deck[did] || (app.review || null) !== r) return;
+    var card = r && r.custom ? customNext(r) : col.queue(did).list.find(function (c) {
+      return !r || c !== r.card;
+    });
+    if (!card || (r && card === r.card)) return;
+    var scripts = scriptsOn(), html = col.renderCard(card, { scripts: scripts });
+    var hint = prepared = { col: col, gen: col.gen, card: card, html: html, scripts: scripts, images: [] };
+    // A template is inert. Don't run card scripts, play audio or contact
+    // third-party image hosts for a question the learner might never see.
+    var template = document.createElement("template");
+    template.innerHTML = html.q;
+    template.content.querySelectorAll("img[src]").forEach(function (img) {
+      var src = img.getAttribute("src");
+      if (/^(?:https?:|\/\/)/i.test(src)) return;
+      var name = src.split("/").pop();
+      try { name = decodeURIComponent(name); } catch (e) {}
+      var url = /^(?:data:|blob:)/i.test(src) ? Promise.resolve(src) : mediaGet(name);
+      url.then(function (u) {
+        if (!u || prepared !== hint) return;
+        var pic = new Image(); hint.images.push(pic); pic.src = u;
+        if (pic.decode) pic.decode().catch(function () {});
+      }).catch(function () {});
+    });
+    html.q.replace(/\[sound:([^\]]+)\]/g, function (_, name) { mediaGet(name).catch(function () {}); });
+  }
   app.showQuestion = function () {
     var r = app.review, w = app.win; if (!r || !w) return;
     var fc = r.front && app.col.card[r.front]; r.front = null;
     var nx = fc && fc.queue >= 0 && !K.isBuried(fc, K.today()) ? { card: fc } : r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
     if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast(r.mistakes ? "Mistakes session done." : "Custom session done."); } app.go("congrats", { did: did }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
-    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
+    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.typed = null;
+    var hint = prepared, scripts = scriptsOn();
+    prepared = null;
+    r.html = hint && hint.col === app.col && hint.card === nx.card && hint.gen === app.col.gen && hint.scripts === scripts
+      ? hint.html : app.col.renderCard(nx.card, { scripts: scripts });
     var qa = w.document.getElementById("qa");
     w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (app.settings().buttonLabels !== false ? " osr-labels" : "") + (auto.on ? " osr-auto" : "");
     qa.innerHTML = app.wrapFields(r.card, r.html.q, false);
-    // each new card slides in after the first
+    // Keep the question readable from the first frame.
     var tabs = w.OSRTabs;
-    if (r.shownOnce && tabs && tabs.fx && !(tabs.tutorOpen && tabs.tutorOpen())) tabs.fx(qa, [{ opacity: 0, transform: "translateX(18px)" }, { opacity: 1, transform: "none" }], 280);
+    if (r.shownOnce && tabs && tabs.fx && !(tabs.tutorOpen && tabs.tutorOpen())) tabs.fx(qa, [{ opacity: 0.85 }, { opacity: 1 }], 120);
     r.shownOnce = true;
     app.stopAudio();
     // media first: it can rewrite the card's HTML, which would drop the scripts
@@ -561,8 +666,9 @@
     var fl = w.document.getElementById("_flag"); if (fl) { fl.hidden = !r.card.flags; fl.dataset.flag = r.card.flags || 0; }
     var mk = w.document.getElementById("_mark"); if (mk) mk.hidden = (app.col.note[r.card.nid].tags.indexOf("marked") < 0);
     if (w.__baSetEase) w.__baSetEase({}, 3, false);
-    app.progress();
+    app.progress(nx.counts);
     if (w.OSRTabs) w.OSRTabs.newCard(r.card);
+    idle(function () { if (app.review === r && r.card === nx.card) prepareCard(r); });
   };
   // Answer timer and auto advance (Anki's deck options: Timers, Auto Advance).
   var auto = { on: false, timer: null, tick: null };
@@ -665,14 +771,16 @@
     clearTimeout(auto.timer);
     if (w.__baEaseFx) { try { w.__baEaseFx(ease); } catch (e) {} }
     var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt);
-    r.state = "answered"; // until the next card shows: a second key or click is ignored
+    r.state = "answered";
+    // Only the answered note and its siblings may have changed.
+    if (prepared && prepared.gen === app.col.gen - 1 && prepared.card.nid !== card.nid) prepared.gen++;
     // what the tutor sees of the session so far
     (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
     if (r.history.length > 30) r.history.shift();
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
     r.suggest = null;
-    app.save();
-    setTimeout(function () { if (app.review === r) app.showQuestion(); }, 140);
+    app.save(false, res.revlog);
+    if (app.review === r) app.showQuestion();
   };
   app.undo = function () {
     var u = app.col.undo[app.col.undo.length - 1], c = app.col.undoLast();

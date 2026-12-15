@@ -101,12 +101,12 @@
   }
   // Numbers count up from zero when a stats or results screen opens.
   function countUp(root, sel) {
-    if (reduced()) return;
+    if (reduced() || !root.isConnected || D.documentElement.classList.contains("osr-return")) return;
     $$(sel || ".osr-tile b", root).forEach(function (b) {
       var m = /^(\d[\d,]*)(\D.*)?$/.exec(b.textContent.trim()); if (!m) return;
       var n = +m[1].replace(/,/g, ""), rest = m[2] || ""; if (n < 2) return;
       var t0 = performance.now();
-      (function step(t) { var k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3); b.textContent = Math.round(n * e).toLocaleString() + rest; if (k < 1) requestAnimationFrame(step); })(t0);
+      (function step(t) { var k = Math.min(1, (t - t0) / 150), e = 1 - Math.pow(1 - k, 3); b.textContent = Math.round(n * e).toLocaleString() + rest; if (k < 1) requestAnimationFrame(step); })(t0);
     });
   }
   T.countUp = countUp;
@@ -249,6 +249,40 @@
   var ACTIVE = { home: "decks", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "none", options: "decks", congrats: "decks", exam: "exam" };
   // On phones these pages live behind the tab bar's More button, so More is the one lit.
   var MORE_PAGES = { settings: 1, import: 1, notetypes: 1, profile: 1, appearance: 1, exam: 1 };
+  // Only the active main is attached. This preserves editors and scroll
+  // positions without exposing duplicate IDs or hidden keyboard targets.
+  var panels = Object.create(null), restoring = false;
+  function panel(page, args) {
+    var main = D.createElement("main");
+    main.className = "osr-tab"; main.dataset.tab = page;
+    draw(main, page, args);
+    return main;
+  }
+  function draw(main, page, args) {
+    main.innerHTML = '<header class="osr-tab-head"><h1>' + esc(TITLES[page] || page) + '</h1><div class="osr-tab-tools"></div></header><div class="osr-tab-body"></div>';
+    TABS[page]($(".osr-tab-body", main), args, $(".osr-tab-tools", main));
+  }
+  T.prepare = function (page) {
+    if ((page === "browse" || page === "stats" || page === "settings") && !panels[page] && T.page !== page)
+      panels[page] = panel(page, {});
+  };
+  T.switchPanel = function (page, args) {
+    var home = $("center.ba-home"), old = $("main.osr-tab");
+    closeModal(); closeMenu();
+    if (old) old.remove();
+    home.hidden = page !== "home";
+    D.body.classList.toggle("osr-tab-page", home.hidden);
+    D.documentElement.dataset.page = home.hidden ? "tab" : "home";
+    if (home.hidden) {
+      if (!panels[page] || Object.keys(args).length) panels[page] = panel(page, args);
+      D.body.appendChild(panels[page]);
+    }
+    restoring = true;
+    try { T.mount(page, args); } finally { restoring = false; }
+    var input = page === "browse" && $("#osr-search");
+    if (input && !args.edit && !W.matchMedia("(pointer:coarse)").matches)
+      W.requestAnimationFrame(function () { if (input.isConnected) input.focus({ preventScroll: true }); });
+  };
   T.mount = function (page, args) {
     if (page !== "review") homeExtras();
     T.page = page; T.args = args;
@@ -256,10 +290,7 @@
     var more = $(".osr-more-tab");
     if (more) { more.classList.toggle("osr-on", !!MORE_PAGES[page]); if (MORE_PAGES[page]) more.setAttribute("aria-current", "page"); else more.removeAttribute("aria-current"); }
     var main = $("main.osr-tab");
-    if (main && TABS[page]) {
-      main.innerHTML = '<header class="osr-tab-head"><h1>' + esc(TITLES[page] || page) + '</h1><div class="osr-tab-tools"></div></header><div class="osr-tab-body"></div>';
-      TABS[page]($(".osr-tab-body", main), args || {}, $(".osr-tab-tools", main));
-    }
+    if (!restoring && main && TABS[page]) draw(main, page, args || {});
     T.refresh();
   };
   T.refresh = function () {
@@ -1287,14 +1318,14 @@
       '<div class="osr-seg small" role="tablist" aria-label="Show"><button type="button" data-mode="cards" class="' + (s.browseNotes ? "" : "on") + '">Cards</button><button type="button" data-mode="notes" class="' + (s.browseNotes ? "on" : "") + '">Notes</button></div>' +
       '<button type="button" class="osr-btn icon" data-x="tools" title="Browser tools" aria-label="Browser tools">&hellip;</button>';
     body.innerHTML = '<div class="osr-browse' + (br.side ? " with-side" : "") + '"><nav class="osr-bside" data-x="side" aria-label="Filters"></nav><div class="osr-bulk" data-x="bulk"></div><div class="osr-tablewrap" data-x="tw"></div><aside class="osr-editor" data-x="ed"></aside></div>';
-    var q = $("#osr-search"), timer;
+    var q = $("#osr-search", tools), timer;
     q.oninput = function () { clearTimeout(timer); timer = setTimeout(function () { br.q = q.value; br.limit = 150; run(body); }, 180); };
     q.onkeydown = function (e) { if (e.key === "Enter") { br.q = q.value; run(body); } };
     $$("[data-mode]", tools).forEach(function (b) { b.onclick = function () { s.browseNotes = b.dataset.mode === "notes"; save(); $$("[data-mode]", tools).forEach(function (x) { x.classList.toggle("on", x === b); }); run(body); }; });
     $('[data-x="tools"]', tools).onclick = function () { browserTools(this, body); };
     sidebar(body);
     run(body);
-    if (!args.edit && !W.matchMedia("(pointer:coarse)").matches) setTimeout(function () { q.focus(); }, 30);
+    if (q.isConnected && !args.edit && !W.matchMedia("(pointer:coarse)").matches) setTimeout(function () { if (q.isConnected) q.focus(); }, 30);
   };
   function setQuery(body, v, add) {
     var q = $("#osr-search");

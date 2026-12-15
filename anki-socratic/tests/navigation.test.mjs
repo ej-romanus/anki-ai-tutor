@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+function fixture() {
+  const context = vm.createContext({ window: {} });
+  for (const file of ["core", "pages"])
+    vm.runInContext(readFileSync(new URL("../claude-app/js/" + file + ".js", import.meta.url), "utf8"), context);
+  const { OSRCore: K, OSRPages: pages } = context.window;
+  const col = new K.Col();
+  const child = col.deckId("Default::A10", true);
+  const nested = col.deckId("Default::A2::B", true);
+  col.addNote("basic", ["Q", "A"], child);
+  col.addNote("basic", ["Second", "A"], nested);
+  return { col, child, nested, K, pages };
+}
+
+test("deck ordering and descendant lists follow edits", () => {
+  const { col, child, nested } = fixture();
+  assert.equal(col.decksSorted()[1].name, "Default::A2");
+  assert.equal(col.children(1).length, 2);
+  assert.equal(col.children(1, true).length, 3);
+  col.renameDeck(child, "Other");
+  assert.equal(col.children(1).length, 1);
+  col.deckId("Default::More", true);
+  assert.equal(col.children(1).length, 2);
+  col.setDeckHidden(nested, true);
+  assert.equal(col.treeCounts()[1].new, 0);
+  col.setDeckHidden(nested, false);
+  assert.equal(col.treeCounts()[1].new, 1);
+});
+
+test("rows, totals and history caches follow grade, undo and day rollover", () => {
+  const { col, child, K, pages } = fixture();
+  const cfg = pages.cfg();
+  const now = Date.now();
+  K.clock.now = () => now;
+  const rows = pages.deckTree(col, 1);
+  const stats = pages.standing(col, cfg);
+  assert.equal(pages.deckTree(col, 1), rows);
+  assert.equal(pages.standing(col, cfg), stats);
+  const card = col.nextCard(child).card;
+  col.answer(card, 3, 500);
+  assert.equal(col.revToday().byDeck[child], 1);
+  assert.equal(pages.deckTree(col, 1)[0].done, 1);
+  assert.equal(pages.standing(col, cfg).today, 1);
+  assert.equal(col.undoLast(), card);
+  assert.equal(pages.standing(col, cfg).today, 0);
+  col.answer(card, 4, 1000);
+  assert.equal(col.revToday().ms, 1000);
+  K.clock.now = () => now + 86400000;
+  assert.equal(pages.standing(col, cfg).today, 0);
+  assert.equal(pages.deckTree(col, 1)[0].done, 0);
+  assert.equal(col.revToday().n, 0);
+});
+
+test("filtered learning counts expire at the learn-ahead boundary", () => {
+  const { col, child, K } = fixture();
+  let clock = Date.now();
+  K.clock.now = () => clock;
+  col.deck[child].dyn = 1;
+  const card = col.d.cards[0];
+  card.queue = 1;
+  card.due = K.nowS() + 1201;
+  col.touch();
+  assert.equal(col.treeCounts()[child].learn, 0);
+  clock += 1000;
+  assert.equal(col.treeCounts()[child].learn, 1);
+});

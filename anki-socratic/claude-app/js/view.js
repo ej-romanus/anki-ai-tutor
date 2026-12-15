@@ -11,6 +11,7 @@
 (function () {
   "use strict";
   var W = window;
+  document.addEventListener("touchstart", function () {}, { passive: true });
 
   // Fill the document D of window W with spec's screen; done() once its
   // scripts have run.
@@ -33,6 +34,13 @@
     if (!left) return end();
     scripts.forEach(function (src) {
       var s = D.createElement("script");
+      s.dataset.osrPage = "1";
+      if (W.__OSR_JS__ && W.__OSR_JS__[src] != null) {
+        s.textContent = W.__OSR_JS__[src] + "\n//# sourceURL=https://osr.local/" + src;
+        D.body.appendChild(s);
+        if (--left === 0) setTimeout(end, 0);
+        return;
+      }
       s.src = src; s.async = false;
       s.onload = s.onerror = function () { if (--left === 0) end(); };
       D.body.appendChild(s);
@@ -59,6 +67,9 @@
     // this the screen's observers outlived it, and home's sidebar drew
     // itself, unstyled, onto the review screen.
     function fromPage() {
+      // Most registrations happen synchronously in our own script tags.
+      // Keep the stack fallback for delayed callbacks in file/sandbox mode.
+      if (W.document.currentScript) return !!W.document.currentScript.dataset.osrPage;
       var urls = [];
       String(new Error().stack || "").split("\n").forEach(function (l) { var m = URL_RE.exec(l); if (m) urls.push(m[1]); });
       if (urls.length >= 2) {
@@ -115,6 +126,23 @@
       D.body.removeAttribute("style");
       live = null;
     }
+    var sheets = Object.create(null);
+    function styles(D, spec) {
+      var head = [styleEl(D, spec.style, "osr-look")], adopted = [];
+      spec.css.forEach(function (href) {
+        var text = W.__OSR_CSS__ && W.__OSR_CSS__[href];
+        if (text == null) { head.push(linkEl(D, href)); return; }
+        if (D.adoptedStyleSheets && W.CSSStyleSheet && W.CSSStyleSheet.prototype.replaceSync) {
+          if (!sheets[href]) {
+            var sheet = new W.CSSStyleSheet();
+            sheet.replaceSync(text); sheets[href] = sheet;
+          }
+          adopted.push(sheets[href]);
+        } else head.push(styleEl(D, text));
+      });
+      if (adopted.length) D.adoptedStyleSheets = adopted;
+      return head;
+    }
     W.OSRView = {
       show: function (spec, host) {
         var D = W.document, me = ++seq;
@@ -129,11 +157,11 @@
           if (hs) hs.textContent = hs.textContent.split("/* boot */")[1] || "";
         }
         // The next screen's styles load first, switched off, so nothing shows unstyled.
-        var head = [styleEl(D, spec.style, "osr-look")].concat(spec.css.map(function (h) { return linkEl(D, h); }));
-        var waiting = head.length - 1;
+        var head = styles(D, spec);
+        var waiting = head.filter(function (n) { return n.tagName === "LINK"; }).length;
         head.forEach(function (n, i) {
           n.media = "not all";
-          if (i) n.onload = n.onerror = function () { if (--waiting === 0) go(); };
+          if (n.tagName === "LINK") n.onload = n.onerror = function () { if (--waiting === 0) go(); };
           D.head.appendChild(n);
         });
         var timer = setTimeout(go, 4000);
