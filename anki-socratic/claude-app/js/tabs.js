@@ -762,6 +762,8 @@
       '<section class="om-box om-list">' +
       '<div class="om-row">' + ic("bury") + '<span class="om-lbl" title="Hide until tomorrow">Bury</span><span class="om-pair"><button type="button" data-a="buryCard">Card ' + kb("-") + '</button><button type="button" data-a="buryNote">Note ' + kb("=") + "</button></span></div>" +
       '<div class="om-row">' + ic("pause") + '<span class="om-lbl" title="Hide until you unhide it">Suspend</span><span class="om-pair"><button type="button" data-a="suspendCard">Card ' + kb("@") + '</button><button type="button" data-a="suspendNote">Note ' + kb("!") + "</button></span></div>" +
+      '<button type="button" class="om-item osr-narrow-action" data-a="editHere">' + ic("sliders") + '<span class="om-lbl">Edit card</span></button>' +
+      '<button type="button" class="om-item osr-narrow-action" data-a="hideHere">' + ic("pause") + '<span class="om-lbl">Hide card</span></button>' +
       '<button type="button" class="om-item" data-a="focus">' + ic("sliders") + '<span class="om-lbl">' + (O.settings().focusMode ? "Leave focus mode" : "Focus mode") + '</span></button>' +
       '<hr><button type="button" class="om-item" data-a="due">' + ic("cal") + '<span class="om-lbl">Set Due Date</span>' + kb("Ctrl+Shift+D") + "</button>" +
       '<button type="button" class="om-item" data-a="reset">' + ic("reset") + '<span class="om-lbl">Reset Card</span>' + kb("Ctrl+Alt+N") + "</button>" +
@@ -778,6 +780,8 @@
     var acts = {
       mark: function () { markNote(); var on = col().note[c.nid].tags.indexOf("marked") >= 0; var t = $('[data-a="mark"]', p); t.classList.toggle("on", on); $("span", t).textContent = on ? "Marked" : "Mark Note"; },
       auto: function () { toggleAuto(); $('[data-a="auto"]', p).classList.toggle("on", D.body.classList.contains("osr-auto")); },
+      editHere: function () { W.pycmd("edit"); },
+      hideHere: function () { W.pycmd("hide"); },
       focus: function () { O.settings().focusMode = D.body.classList.toggle("osr-focus"); save(); },
       options: deckOptionsHere, info: function () { cardInfo(); },
       buryCard: buryCard, buryNote: buryNote, suspendCard: suspendCard, suspendNote: suspendNote,
@@ -1554,7 +1558,7 @@
     if (args.q != null) br.q = args.q;
     if (args.edit) { br.active = args.edit; br.sel = {}; br.sel[args.edit] = 1; }
     var s = O.settings();
-    tools.innerHTML = '<input type="search" id="osr-search" class="osr-search" placeholder="Search: deck:Name tag:x is:due flag:1 prop:ivl>21 …" aria-label="Search" value="' + esc(br.q) + '">' +
+    tools.innerHTML = '<input type="search" id="osr-search" class="osr-search" placeholder="Search cards or notes" aria-label="Search" value="' + esc(br.q) + '">' +
       '<div class="osr-seg small" role="tablist" aria-label="Show"><button type="button" data-mode="cards" class="' + (s.browseNotes ? "" : "on") + '">Cards</button><button type="button" data-mode="notes" class="' + (s.browseNotes ? "on" : "") + '">Notes</button></div>' +
       '<button type="button" class="osr-btn icon" data-x="tools" title="Browser tools" aria-label="Browser tools">&hellip;</button>';
     body.innerHTML = '<div class="osr-browse' + (br.side ? " with-side" : "") + '"><nav class="osr-bside" data-x="side" aria-label="Filters"></nav><div class="osr-bulk" data-x="bulk"></div><div class="osr-tablewrap" data-x="tw"></div><aside class="osr-editor" data-x="ed"></aside></div>';
@@ -1740,7 +1744,7 @@
       tbody.innerHTML = spacer(start * h) + res.slice(start, end).map(function (c, i) {
         var n = C.note[c.nid], cs = notesMode ? C.cardsOf[c.nid] : null;
         var cls = (br.sel[c.id] ? "sel " : "") + (c.queue === -1 ? "susp " : "") + (c.queue < -1 ? "buried " : "") + (c.flags ? "flag" + c.flags + " " : "") + (n.tags.indexOf("marked") >= 0 ? "marked " : "") + (br.active === c.id ? "active" : "");
-        var detail = [cellText("deck", c, n, C), dueText(c), c.queue < 0 ? "Hidden" : c.type === 0 ? "New" : c.type === 2 ? "Review" : "Learning", c.flags ? "Flag " + c.flags : "", n.tags.join(" ")].filter(Boolean).join(" · ");
+        var detail = [dueText(c), c.queue < 0 ? "Hidden" : c.type === 0 ? "" : c.type === 2 ? "Review" : "Learning", c.flags ? "Flag " + c.flags : "", cellText("deck", c, n, C).slice(0,24), n.tags.join(" ")].filter(Boolean).join(" · ");
         return '<tr tabindex="0" aria-rowindex="' + (start + i + 2) + '" data-id="' + c.id + '" class="' + cls + '"><td class="ck"><input type="checkbox" ' + (br.sel[c.id] ? "checked" : "") + ' aria-label="Select"></td>' +
           cols.map(function (cc, i) { return "<td" + (i === 0 ? ' class="q"' : "") + ">" + esc(cellText(cc, c, n, C, cs).slice(0, 160)) + (i ? "" : "<small>" + esc(detail) + "</small>") + "</td>"; }).join("") + "<td></td></tr>";
       }).join("") + spacer((res.length - end) * h);
@@ -1824,6 +1828,9 @@
       (rowIds.length ? '<button type="button" class="osr-btn" data-b="deck">Change deck</button><button type="button" class="osr-btn" data-b="susp" title="' + (ids.every(function (i) { return C.isHidden(C.card[i]); }) ? "Put back into review (unsuspend and unbury) (" + esc(keyLabel("Ctrl+J")) + ")" : "Suspend: hidden from review until you unhide (" + esc(keyLabel("Ctrl+J")) + ")") + '">' + (ids.every(function (i) { return C.isHidden(C.card[i]); }) ? "Unhide" : "Hide") + '</button><button type="button" class="osr-btn" data-b="more">More…</button>' : "");
     $('[data-b="side"]', b).onclick = function () { br.side = O.settings().browseSide = !br.side; save(); $(".osr-browse", body).classList.toggle("with-side", br.side); };
     if (!rowIds.length) return;
+    var tutor = el('<button class="osr-btn" data-b="tutor">Ask tutor</button>');
+    b.insertBefore(tutor, b.querySelector("[data-b=deck]"));
+    tutor.onclick = function () { O.go("exam", { tutorCards: ids.slice() }); };
     function done(msg) { save(); T.toast(msg); run(body); }
     $('[data-b="susp"]', b).onclick = function () { toggleHidden(C, ids, done); };
     $('[data-b="deck"]', b).onclick = function () {
@@ -2741,6 +2748,7 @@
       var targetPage = args.onigiriPage || T._pendingOnigiriPage || grpMap[args.group || T._pendingSettingsGroup || O.settingsGroup || ""] || (Oni.getConfig().activeTab) || "profile";
       T._pendingOnigiriPage = null; T._pendingSettingsGroup = null;
       function ownerSec(k) { var x = $('[data-x="' + k + '"]', body); return x ? x.closest("section") : null; }
+      ownerSec("dailyGoal").dataset.settingsPanel = "Studying";
       var bundles = {
         ai_tutor: [ownerSec("tutorMode"), ownerSec("voiceMode")].filter(Boolean),
         studying_fsrs: [ownerSec("dailyGoal"), ownerSec("theme")].filter(Boolean),
@@ -2753,7 +2761,7 @@
       if (credits && build) credits.appendChild(el('<p class="dim small">Build ' + esc(build) + '</p>'));
       var P = (W.OSRHostWin || W.parent).Promise || Promise;
       P.resolve().then(function () {
-        return Oni.openSettingsUI(body, { initialPage: targetPage, legacyBundles: bundles });
+        return Oni.openSettingsUI(body, { initialPage: targetPage, subtab: args.onigiriSubtab, legacyBundles: bundles });
       });
     } else {
       groupSettings(body);

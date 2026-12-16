@@ -242,6 +242,7 @@
     if (run && run.phase === "taking") return taking(body, tools, run);
     if (run && run.phase === "marking") return marking(body, tools, run);
     setup(body, tools, args);
+    if (T.sandbox) T.sandbox(body, tools, args);
   };
   function again(args) { T.mount("exam", args || {}); }
 

@@ -159,7 +159,8 @@
         '<button type="button" class="osr-btn small" data-x="goConcept">Concept review</button>' +
       '</div>' +
     '</section>');
-    home.appendChild(panel);
+    var charts = $(".ba-practice, .ba-analytics",home);
+    if(charts) charts.before(panel); else home.appendChild(panel);
 
     var minsIn = $('[data-x="mins"]', panel), startBtn = $('[data-x="startPlan"]', panel), planNote = $('[data-x="planNote"]', panel);
     function updatePlanUI() {

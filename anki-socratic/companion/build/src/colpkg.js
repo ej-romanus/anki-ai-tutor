@@ -215,7 +215,8 @@ function takeEmbeddedWasm(key, scriptId) {
   if (typeof document !== "undefined") {
     const el = document.getElementById(scriptId);
     if (el && el.textContent) {
-      const bytes = b64ToBytes(el.textContent.trim());
+      const raw = b64ToBytes(el.textContent.trim());
+      const bytes = el.dataset?.packed === "gzip" ? fflate.gunzipSync(raw) : raw;
       _wasmCache[key] = bytes;
       return bytes;
     }

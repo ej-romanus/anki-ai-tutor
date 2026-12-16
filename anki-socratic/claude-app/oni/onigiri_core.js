@@ -415,9 +415,10 @@
   function touchAndSave(immediate) {
     var col = G.OSR && G.OSR.col;
     if (col) {
-      col.touch();
+      if (col.touchView) col.touchView(); else col.touch();
       if (G.OSRStore) {
         if (immediate && G.OSRStore.flush) G.OSRStore.flush(col);
+        else if (G.OSRStore.save) G.OSRStore.save(col, true);
         else G.OSRStore.saveAll(col);
       }
     }
@@ -448,6 +449,7 @@
   // ---- Language & Localization ----
   var LANG_CODES = {
     "English (Default)": "en",
+    "Português": "pt-BR", "Español": "es-ES",
     "Português (Brasil)": "pt-BR",
     "Español (España)": "es-ES",
     "简体中文": "zh-CN",
@@ -486,7 +488,6 @@
         loadedLangs[code] = true;
         return d;
       }).catch(function () {
-        loadedLangs[code] = true;
         return translationsData;
       });
     });
@@ -2026,6 +2027,12 @@
     if (!d) return;
     ensureTranslations().then(function () {
       try {
+        d.querySelectorAll(".ba-side-item[data-cmd] .ba-side-l-text").forEach(function (node) {
+          var cmd=node.closest("[data-cmd]").dataset.cmd;
+          if (!["decks","browse","stats","settings","add","sync"].includes(cmd)) return;
+          if (!node.dataset.english) node.dataset.english=node.textContent;
+          node.textContent=tr(cmd,node.dataset.english);
+        });
         d.querySelectorAll("[data-oni-tr]").forEach(function (el) {
           var key = el.getAttribute("data-oni-tr");
           var fb = el.getAttribute("data-oni-tr-fallback") || el.textContent;
@@ -2315,6 +2322,7 @@
     loadJson: loadJson,
     loadModule: loadModule,
     ensureCss: ensureCss,
+    languageCode: function (name) { return LANG_CODES[name]; },
     ensureTranslations: ensureTranslations,
     applyTranslations: applyTranslations,
     tr: tr,

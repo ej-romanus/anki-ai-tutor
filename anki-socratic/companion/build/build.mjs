@@ -555,6 +555,7 @@ const safeScript = (js) => js.replace(/<\/script/gi, "<\\/script");
 // Keep game artwork, Pokédex JSON, Kitchen assets, icon packs, and translations out of the
 // single-file HTML (hosted dist/web, Socrates.app, and Socratic Bridge serve them on demand).
 const SINGLE_FILE_ONI_KEEP = new Set([
+  ...Object.keys(allFiles).filter(k => k.startsWith("oni/assets/i18n/")),
   "oni/assets/themes.json",
   "oni/modules/settings_schema.js",
   "oni/modules/settings_ui.js",
@@ -590,8 +591,15 @@ for (const rel of Object.keys(allFiles).sort()) {
 
 // Keep the portable file self contained. Its inert data blocks live
 // outside the body that view.js replaces on navigation.
-const engines = `<script type="text/plain" id="osr-wasm-sqlite">${sqliteWasmB64}</script>
-<script type="text/plain" id="osr-wasm-zstd">${zstdWasmB64}</script>
+// Keep both file readers offline without parsing their payloads at startup.
+const packEngine = bytes => Buffer.from(fflate.gzipSync(bytes, {level: 9})).toString("base64");
+const pdfLicense = fs.readFileSync(path.join(BUILD_DIR,"node_modules/pdfjs-dist/LICENSE"),"utf8");
+const pdfParts = '<script type="text/plain" id="pdfjs-license">PDF.js 5.4.624 · Mozilla Foundation\n' + safeScript(pdfLicense) + '</script>\n' + ["pdf", "pdf.worker"].map(name => {
+  const bytes = fs.readFileSync(path.join(BUILD_DIR, "node_modules/pdfjs-dist/build", name + ".min.mjs"));
+  return '<script type="text/plain" id="osr-' + name + '">' + packEngine(bytes) + '</script>';
+}).join("\n");
+const engines = `<script type="text/plain" data-packed="gzip" id="osr-wasm-sqlite">${packEngine(Buffer.from(sqliteWasmB64,"base64"))}</script>
+<script type="text/plain" data-packed="gzip" id="osr-wasm-zstd">${packEngine(Buffer.from(zstdWasmB64,"base64"))}</script>
 ${oniLazyBlocks.join("\n")}
 `;
 const singleHtml = `<!DOCTYPE html>
@@ -624,7 +632,7 @@ const singleHtml = `<!DOCTYPE html>
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #boot .ring { animation: none; } }
 </style>
-${engines}</head>
+${pdfParts}\n${engines}</head>
 <body>
 <div id="views"></div>
 <div id="boot" role="status"><div><div class="ring"></div><div id="bootmsg">Opening your decks\u2026</div><pre id="bootdiag" hidden></pre></div></div>
@@ -678,7 +686,10 @@ if (window.isSecureContext && "serviceWorker" in navigator && !window.webkit?.me
     .catch(e => console.warn("Offline cache unavailable", e)));
 }
 </script>`);
-const version = createHash("sha256").update(hosted).update(fileEngine).digest("hex").slice(0, 16);
+const hash = createHash("sha256").update(hosted).update(fileEngine);
+for (const key of Object.keys(allFiles).filter(k => k.startsWith("oni/")).sort())
+  hash.update(key).update(createHash("sha256").update(allFiles[key]).digest());
+const version = hash.digest("hex").slice(0, 16);
 const worker = fs.readFileSync(path.join(BUILD_DIR, "src/sw.js"), "utf8").replace("__VERSION__", version);
 fs.writeFileSync(path.join(web, "index.html"), hosted);
 fs.writeFileSync(path.join(web, "js/colpkg.wasm.js"), fileEngine);

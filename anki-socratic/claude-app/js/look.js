@@ -592,6 +592,15 @@
     var OniA = (W.OSRHostWin || W.parent).OSROnigiri;
     if (OniA && typeof OniA.openSettingsUI === "function") {
       var lookSecs = $$("section.osr-card-panel", body);
+      lookSecs.forEach(function (section) {
+        var title = section.querySelector("h3");
+        if(!title || title.textContent === "Theme")return;
+        var fold = D.createElement("details"), summary = D.createElement("summary");
+        summary.textContent = title.textContent;
+        title.remove(); fold.appendChild(summary);
+        while(section.firstChild)fold.appendChild(section.firstChild);
+        section.appendChild(fold);
+      });
       var PA = (W.OSRHostWin || W.parent).Promise || Promise;
       PA.resolve().then(function () {
         return OniA.openSettingsUI(body, { initialPage: "appearance", legacyBundles: { appearance: lookSecs } });

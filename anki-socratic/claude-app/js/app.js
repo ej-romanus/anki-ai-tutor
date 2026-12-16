@@ -884,21 +884,14 @@
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
     var revMs = Date.now() - r.shownAt;
     r.suggest = null;
+    // Persist every answer before yielding. Only visual updates may be coalesced.
+    app.save(false, res.revlog);
+    if (res.revlog && G.OSROnigiri && G.OSROnigiri.onReview) {
+      try { G.OSROnigiri.onReview(card, ease, revMs); } catch (e) {}
+    }
     if (app.review === r) app.showQuestion();
-    var pendingRevlog = res.revlog;
-    var gen = (app._gradeGen = (app._gradeGen || 0) + 1);
-    var flushGrade = function () {
-      if (app._gradeGen !== gen) return;
-      app.save(false, pendingRevlog);
-      if (G.OSROnigiri && G.OSROnigiri.onReview) {
-        try { G.OSROnigiri.onReview(card, ease, revMs); } catch (e) {}
-      }
-    };
-    if (typeof G.requestAnimationFrame === "function") G.requestAnimationFrame(function () { setTimeout(flushGrade, 0); });
-    else setTimeout(flushGrade, 0);
   };
   app.undo = function () {
-    app._gradeGen = (app._gradeGen || 0) + 1;
     var u = app.col.undo[app.col.undo.length - 1], c = app.col.undoLast();
     if (!c) { app.toast("Nothing to undo."); return; }
     if (G.OSROnigiri && G.OSROnigiri.onUndo && u.kind !== "hide") {

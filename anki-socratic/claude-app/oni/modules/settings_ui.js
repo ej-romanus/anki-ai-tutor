@@ -81,7 +81,7 @@
     if (field.storeIn === "osr") {
       var osr = (G.OSR && G.OSR.settings && G.OSR.settings()) || {};
       setByPath(osr, field.path, val);
-      if (G.OSR && G.OSR.col) G.OSR.col.touch();
+      if (G.OSR && G.OSR.col) G.OSR.col.touchView();
       if (G.OSR && G.OSR.save) G.OSR.save();
       return;
     }
@@ -208,7 +208,7 @@
     var activeSubtab = {};
     var searchQuery = "";
     var collapsed = false;
-    var complexity = cfg.settingsComplexity === "simple" ? "simple" : "advanced";
+    var complexity = cfg.settingsComplexity === "advanced" ? "advanced" : "simple";
 
     var legacyBundles = opts.legacyBundles || {};
     container.innerHTML = "";
@@ -288,10 +288,16 @@
     rail.appendChild(compWrap);
 
     var navEl = el(doc, "nav", "osw-nav");
+    const picker = el(doc, "select", "osw-picker");
+    picker.setAttribute("aria-label", "Settings category");
+    rail.appendChild(picker);
+    picker.onchange = () => { searchQuery = searchInput.value = ""; selectPage(picker.value); };
     rail.appendChild(navEl);
 
     var navBtns = {};
-    S.GROUPS.forEach(function (grp) {
+    const priority = ["socrates", "general", "study", "menu"];
+    const order = id => priority.includes(id) ? priority.indexOf(id) : 10;
+    S.GROUPS.slice().sort((a,b) => order(a.id)-order(b.id)).forEach(function (grp) {
       var grpPages = pages.filter(function (p) { return p.group === grp.id; });
       if (!grpPages.length) return;
       var grpLbl = el(doc, "div", "osw-nav-group-label", O.tr ? O.tr(grp.id, grp.label) : grp.label);
@@ -301,6 +307,8 @@
       grpPages.forEach(function (p) {
         var btn = el(doc, "button", "osw-nav-item");
         btn.type = "button";
+        const opt = el(doc,"option","",O.tr(p.id,p.title));
+        opt.value=p.id; opt.dataset.oniTr=p.id; opt.dataset.oniTrFallback=p.title; picker.appendChild(opt);
         btn.dataset.oswPage = p.id;
         if (p.dataGroup) btn.dataset.group = p.dataGroup;
         var ic = el(doc, "span", "osw-nav-icon");
@@ -352,6 +360,17 @@
 
     var saveFlashTimer = null;
     function flashSaved() {
+      clearTimeout(saveFlashTimer);
+      const store = G.OSRStore;
+      if (store && store.pending && store.pending()) {
+        autosaveEl.textContent = "Saving…";
+        saveFlashTimer = setTimeout(flashSaved, 120);
+        return;
+      }
+      if (store && (store.S.localOk === false || store.S.error)) {
+        autosaveEl.textContent = "Save failed";
+        return;
+      }
       autosaveEl.textContent = "Saved";
       autosaveEl.classList.add("is-saved");
       clearTimeout(saveFlashTimer);
@@ -688,8 +707,8 @@
             av.textContent = "🍙";
           }
           var meta = el(doc, "div", "osw-pcard-meta");
-          meta.appendChild(el(doc, "div", "osw-pcard-name", cfg.userName || "USER"));
-          meta.appendChild(el(doc, "div", "osw-pcard-sub", "Level " + nookP.level + " · " + (cfg.profile_level_game === "hexagon" ? "Hexagon" : cfg.profile_level_game === "onigimon" ? "Onigimon" : "Nook")));
+          meta.appendChild(el(doc, "div", "osw-pcard-name", (cfg.userName && cfg.userName !== "USER" ? cfg.userName : "Your profile")));
+          meta.appendChild(el(doc, "div", "osw-pcard-sub", (doc.querySelector(".osr-prof-t span") || {}).textContent || ("Nook level " + nookP.level)));
           if (sty === "bar") {
             var bar = el(doc, "div", "osw-pcard-bar");
             var fillB = el(doc, "i"); fillB.style.width = Math.max(12, nookP.pct) + "%"; fillB.style.background = ringCol;
@@ -922,7 +941,11 @@
           ct.appendChild(el(doc, "div", "osw-choice-label", l.nativeName));
           ct.appendChild(el(doc, "div", "osw-choice-sub", l.sub));
           cb.appendChild(ct);
-          cb.onclick = function () {
+          cb.onclick = async function () {
+            const data = await O.ensureTranslations(l.id);
+            if(l.code !== "en" && !data?.translations?.[O.languageCode(l.id)]) {
+              autosaveEl.textContent="Language unavailable · retry"; return;
+            }
             setFieldVal(field, l.id);
             flashSaved();
             if (O.ensureTranslations) {
@@ -1352,20 +1375,36 @@
       var count = 0;
       pages.forEach(function (p) {
         (p.sections || []).forEach(function (sec) {
+          const aliases = { "daily goal":"dailyGoal", "auto sync":"autoSync", "reminder":"rem", "read aloud":"readAloud", "rollover":"rollover", "pass/fail":"passFail", "api key":"tutorMode" };
+          const key = aliases[needle];
+          let target;
+          for (const bundle of (legacyBundles[sec.bundle] || [])) {
+            target = key && bundle.querySelector('[data-x="'+key+'"],[data-es="'+key+'"]');
+            if(!target) target = Array.from(bundle.querySelectorAll("label,button,h3")).find(n=>n.textContent.toLowerCase().includes(needle));
+            if(target)break;
+          }
           var hitSec = (p.title + " " + p.desc + " " + (sec.title || "")).toLowerCase().indexOf(needle) >= 0;
           var matchedFields = (sec.fields || []).filter(function (f) {
             return (f.label || f.title || f.desc || "").toLowerCase().indexOf(needle) >= 0;
           });
-          if (hitSec || matchedFields.length) {
+          if (target || hitSec || matchedFields.length) {
             count++;
             var item = el(doc, "button", "osw-search-result");
             item.type = "button";
             item.appendChild(el(doc, "div", "osw-search-result-trail", p.navGroup + " › " + p.title + (sec.title ? " › " + sec.title : "")));
-            item.appendChild(el(doc, "div", "osw-search-result-title", matchedFields.length ? matchedFields[0].label || matchedFields[0].title : p.title));
+            item.appendChild(el(doc, "div", "osw-search-result-title", target ? (target.closest("label")?.querySelector("span")?.textContent || q) : matchedFields.length ? matchedFields[0].label || matchedFields[0].title : p.title));
             item.onclick = function () {
               searchInput.value = "";
               searchQuery = "";
               selectPage(p.id, sec.subtab);
+              const section = Array.from(pageEl.querySelectorAll("[data-section]")).find(x=>x.dataset.section===sec.id);
+              let node = target || (matchedFields.length && section && section.querySelector(".osw-fields")?.children[sec.fields.indexOf(matchedFields[0])]) || section;
+              if(node){
+                if (node.closest("[data-advanced-setting=true]")) compWrap.querySelector('[data-complexity="advanced"]').click();
+                const field = node.matches("input,select,button")?node:node.querySelector("input,select,button");
+                if(field)field.focus({preventScroll:true});
+                node.scrollIntoView({block:"center"});
+              }
             };
             list.appendChild(item);
           }
@@ -1378,7 +1417,7 @@
     function selectPage(pageId, forcedSubtab) {
       var page = pageMap[pageId] || pages[0];
       if (!page) return;
-      currentPage = page.id;
+      currentPage = picker.value = page.id;
       cfg.activeTab = currentPage;
 
       Object.keys(navBtns).forEach(function (id) {
