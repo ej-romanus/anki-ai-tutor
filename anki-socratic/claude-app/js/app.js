@@ -882,12 +882,15 @@
     (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
     if (r.history.length > 30) r.history.shift();
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
-    if (G.OSROnigiri && G.OSROnigiri.onReview) {
-      try { G.OSROnigiri.onReview(card, ease, Date.now() - r.shownAt); } catch (e) {}
-    }
+    var revMs = Date.now() - r.shownAt;
     r.suggest = null;
     app.save(false, res.revlog);
     if (app.review === r) app.showQuestion();
+    if (G.OSROnigiri && G.OSROnigiri.onReview) {
+      var runOniRev = function () { try { G.OSROnigiri.onReview(card, ease, revMs); } catch (e) {} };
+      if (typeof G.requestAnimationFrame === "function") G.requestAnimationFrame(function () { setTimeout(runOniRev, 0); });
+      else setTimeout(runOniRev, 0);
+    }
   };
   app.undo = function () {
     var u = app.col.undo[app.col.undo.length - 1], c = app.col.undoLast();

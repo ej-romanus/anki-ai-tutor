@@ -1406,3 +1406,52 @@ body.card {
   margin-bottom: 12px;
 }
 
+/* Unified token-driven Onigiri modal styling (crisp light & dark themes) */
+:root[data-rf-theme="light"] .oni-m-box {
+  background: var(--canvas-inset, #ffffff);
+  color: var(--fg, #18181b);
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
+}
+:root[data-rf-theme="light"] .oni-m-card {
+  background: var(--bg, #f6f7fa);
+  border-color: var(--border, rgba(15, 23, 42, 0.12));
+  color: var(--fg, #18181b);
+}
+:root[data-rf-theme="light"] .oni-m-btn.is-ghost {
+  background: rgba(15, 23, 42, 0.05);
+  color: var(--fg, #18181b);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+:root[data-rf-theme="dark"] .oni-m-box {
+  background: var(--canvas-inset, #1e1f24);
+  color: var(--fg, #f4f4f5);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+.oni-kbd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.oni-kbd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12.5px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.12);
+}
+.oni-kbd-row:last-child { border-bottom: 0; }
+.oni-kbd-row kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(127, 127, 127, 0.16);
+  border: 1px solid rgba(127, 127, 127, 0.25);
+}
+

@@ -1489,7 +1489,10 @@ export const OSRBridgeAnki = {
     return "http://127.0.0.1:18765";
   },
 
-  async status(bridgeUrl) {
+  async status(bridgeUrl, opts) {
+    if (typeof location !== "undefined" && location.protocol === "file:" && !(opts && opts.manual)) {
+      return { ok: false, available: false, loggedIn: false, offlineFile: true };
+    }
     const base = String(bridgeUrl || this.defaultUrl()).replace(/\/+$/, "");
     const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ac ? setTimeout(() => ac.abort(), 6000) : null;

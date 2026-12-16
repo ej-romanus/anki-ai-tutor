@@ -194,6 +194,9 @@ function fetchWithTimeout(url, init, timeoutMs, externalSignal, authOpts) {
 export async function checkBridgeHealth(bridgeUrl, opts) {
   // The iPad app has no bridge: "ready" means an API key is saved for that provider.
   if (isNativeApp()) return directHealth();
+  if (typeof location !== "undefined" && location.protocol === "file:" && !(opts && opts.refresh)) {
+    return { ok: false, offlineFile: true, providers: {} };
+  }
   const base = (bridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
   const suffix = opts && opts.refresh ? "?refresh=1" : "";
   // Background checks don't re-prompt for a pairing code once the user has cancelled one.

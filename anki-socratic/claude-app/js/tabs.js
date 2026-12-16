@@ -543,6 +543,42 @@
       return;
     }
     var k = e.key;
+    if (k === "?" && !tutor.open) {
+      var Oni = (W.OSRHostWin || W.parent).OSROnigiri;
+      if (Oni && Oni.showModal) {
+        var existingKbd = D.getElementById("oni-active-modal");
+        if (existingKbd && existingKbd.dataset.oniKbd === "1") { existingKbd.remove(); e.preventDefault(); return; }
+        var km = Oni.showModal({ title: "Keyboard Shortcuts", subtitle: "Press ? or Esc to close", wide: true });
+        if (km) {
+          km.back.dataset.oniKbd = "1";
+          km.body.innerHTML =
+            '<div class="oni-kbd-grid">' +
+              '<div class="oni-m-card"><b>Reviewer</b>' +
+                '<div class="oni-kbd-row"><span>Show answer / Default grade</span><kbd>Space</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Again / Hard / Good / Easy</span><kbd>1 – 4</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Toggle Socratic Tutor</span><kbd>T</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Edit current card</span><kbd>E</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Hide / Bury / Suspend</span><kbd>H</kbd></div>' +
+                '<div class="oni-kbd-row"><span>More options</span><kbd>M</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Flag card (1–7)</span><kbd>⌘1 – ⌘7</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Undo last grade</span><kbd>⌘Z</kbd></div>' +
+              '</div>' +
+              '<div class="oni-m-card"><b>Navigation &amp; Tools</b>' +
+                '<div class="oni-kbd-row"><span>Command Palette</span><kbd>⌘K</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Decks / Home</span><kbd>D</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Add card</span><kbd>A</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Browse collection</span><kbd>B</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Stats &amp; Exam readiness</span><kbd>T</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Sync</span><kbd>Y</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Settings</span><kbd>,</kbd></div>' +
+                '<div class="oni-kbd-row"><span>Close modal / Go back</span><kbd>Esc</kbd></div>' +
+              '</div>' +
+            '</div>';
+        }
+        e.preventDefault();
+        return;
+      }
+    }
     if (T.page === "review") {
       var r = O.review; if (!r) return;
       if (tutor.open) {

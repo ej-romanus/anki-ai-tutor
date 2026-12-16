@@ -196,6 +196,12 @@
       actionsHtml;
 
     existing.querySelectorAll("img.onigimon-hud-sprite").forEach(function (img) {
+      var imgPid = Number(img.dataset.pid || 0);
+      if (imgPid && Addons && Addons.ankimon && Addons.ankimon.cacheSprite) {
+        Addons.ankimon.cacheSprite(imgPid, false).then(function (du) {
+          if (du && img.isConnected) img.src = du;
+        });
+      }
       img.onerror = function () {
         if (img.dataset.fbDone) return;
         img.dataset.fbDone = "1";

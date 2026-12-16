@@ -18,6 +18,22 @@
   cursor: pointer;
   user-select: none;
 }
+:root[data-rf-theme="light"] .onigimon-hud-host {
+  background: rgba(255, 255, 255, .95);
+  color: #18181b;
+  border-color: rgba(15, 23, 42, .14);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, .12);
+}
+:root[data-rf-theme="light"] .onigimon-hud-host .oh-act {
+  background: rgba(15, 23, 42, .06);
+  color: #18181b;
+  border-color: rgba(15, 23, 42, .14);
+}
+:root[data-rf-theme="light"] .onigimon-hud-host .oh-act.is-primary {
+  background: var(--rf-accent, #0077c8);
+  color: #fff;
+  border-color: transparent;
+}
 :root[data-rf-theme="dark"] .onigimon-hud-host {
   background: rgba(30, 30, 36, .94);
   border-color: rgba(255, 255, 255, .12);

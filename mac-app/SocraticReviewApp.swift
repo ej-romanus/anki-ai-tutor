@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let seamlessOn = defaults.bool(forKey: "Seamless")
         window.titlebarAppearsTransparent = seamlessOn
         window.titleVisibility = seamlessOn ? .hidden : .visible
+        window.isMovableByWindowBackground = seamlessOn
         window.minSize = NSSize(width: 420, height: 500)
         window.contentView = webView
         window.center()
@@ -386,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             DispatchQueue.main.async {
                 self.window.titlebarAppearsTransparent = on
                 self.window.titleVisibility = on ? .hidden : .visible
+                self.window.isMovableByWindowBackground = on
             }
             return
         }

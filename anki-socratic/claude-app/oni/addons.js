@@ -323,6 +323,19 @@
     return dbPromise;
   }
 
+  function idbGet(key) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction("a", "readonly");
+          var req = tx.objectStore("a").get(key);
+          req.onsuccess = function () { resolve(req.result || null); };
+          req.onerror = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    }).catch(function () { return null; });
+  }
+
   function idbSet(key, val) {
     return openDb().then(function (db) {
       return new Promise(function (resolve) {
@@ -375,8 +388,48 @@
     508: "oni/assets/games/onigimon/stoutland_pixel.webp"
   };
 
+  var spriteCacheMem = {};
+  var spriteInFlight = {};
+
+  function cacheSprite(id, shiny) {
+    var pid = Number(id || 25);
+    var k = "sprite_" + pid + (shiny ? "_s" : "");
+    if (spriteCacheMem[k]) return Promise.resolve(spriteCacheMem[k]);
+    if (spriteInFlight[k]) return spriteInFlight[k];
+    var remoteUrl = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/" + (shiny ? "shiny/" : "") + pid + ".png";
+    spriteInFlight[k] = idbGet(k).then(function (cached) {
+      if (cached && typeof cached === "string" && cached.indexOf("data:image/") === 0) {
+        spriteCacheMem[k] = cached;
+        return cached;
+      }
+      if (typeof fetch !== "function" || (G.navigator && G.navigator.onLine === false)) return null;
+      return fetch(remoteUrl).then(function (r) {
+        if (!r.ok) return null;
+        return r.blob();
+      }).then(function (blob) {
+        if (!blob || typeof FileReader === "undefined") return null;
+        return new Promise(function (resolve) {
+          var fr = new FileReader();
+          fr.onload = function () {
+            var du = String(fr.result || "");
+            if (du.indexOf("data:image/") === 0) {
+              spriteCacheMem[k] = du;
+              idbSet(k, du);
+              resolve(du);
+            } else resolve(null);
+          };
+          fr.onerror = function () { resolve(null); };
+          fr.readAsDataURL(blob);
+        });
+      }).catch(function () { return null; });
+    }).finally(function () { delete spriteInFlight[k]; });
+    return spriteInFlight[k];
+  }
+
   function spriteForPokedexId(id, shiny) {
     var pid = Number(id || 25);
+    var k = "sprite_" + pid + (shiny ? "_s" : "");
+    if (spriteCacheMem[k]) return spriteCacheMem[k];
     if (G.navigator && G.navigator.onLine === false) {
       if (EXACT_LOCAL_SPRITES[pid] && G.OSROnigiri) return G.OSROnigiri.assetUrl(EXACT_LOCAL_SPRITES[pid]);
       return OFFLINE_POKEBALL_SVG;
@@ -610,6 +663,7 @@
     loadFullPokedex: loadFullPokedex,
     loadFullMoves: loadFullMoves,
     getFullPokedexSync: function () { return fullDexCache || POKEDEX_SPECIES; },
+    cacheSprite: cacheSprite,
     spriteForPokedexId: spriteForPokedexId,
     typeMultiplier: typeMultiplier,
     detect: function () {
