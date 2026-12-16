@@ -127,6 +127,7 @@
       el.innerHTML = '<small>'+(i+1)+' / '+cards.length+' · '+(c.lapses || 0)+' lapses · Difficulty '+Number(c.d || 0).toFixed(1)+'</small><h3>'+esc(card.qText)+'</h3><p>'+esc(card.aText)+'</p>';
       button(el,"Next card",() => { i = (i+1)%cards.length; show(); });
       if (!f) { el.append(" Edit complex or media notes in Browse to preserve their fields."); return; }
+      S.link(el,f.note);
       const original = JSON.stringify(f.note.f);
       const suggest = button(el,"Suggest a fix",async () => {
         suggest.disabled = true;
@@ -134,7 +135,10 @@
         result.textContent = "Checking clarity and interference…";
         try {
           const data = {question:K.stripHtml(f.note.f[f.q]),answer:K.stripHtml(f.note.f[f.a])};
-          const reply = await O.ask(rules+' Explain the issue, rewrite or split into up to five cards. JSON only {"reason":"...","cards":[{"front":"...","answer":"..."}]} '+JSON.stringify(data),"complex");
+          const linked = f.note.evidence;
+          if (linked) data.passage = linked.passage;
+          const factCheck = linked ? " Check the answer against the passage. In reason, state whether it is supported, contradicted or not established, and why. Only propose supported facts." : "";
+          const reply = await O.ask(rules+factCheck+' Explain the issue, rewrite or split into up to five cards. JSON only {"reason":"...","cards":[{"front":"...","answer":"..."}]} '+JSON.stringify(data),"complex");
           const parts = reply.cards;
           if (!Array.isArray(parts) || !parts.length || parts.length > 5 || !parts.every(x => x && typeof x.front === "string" && typeof x.answer === "string")) throw Error("No valid rewrite. Try again.");
           result.textContent = String(reply.reason || "");

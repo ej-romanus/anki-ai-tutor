@@ -1087,3 +1087,9 @@ html:has(body.card), body.card { overscroll-behavior: none; }
 .sr-track i { display:block; height:100%; background:var(--rf-good); border-radius:6px; }
 .sr-chart>div:nth-of-type(2) i { background:var(--rf-hard); }
 .sr-chart>div:nth-of-type(3) i { background:var(--rf-again); }
+.sr-spec { border-top:1px solid var(--rf-line); padding-top:12px; }
+.sr-point { border-inline-start:3px solid var(--rf-good); padding:6px 10px; margin-top:12px; overflow-wrap:anywhere; }
+.sr-point.gap { border-color:var(--rf-again); }
+.sr-point.gap b { color:var(--rf-again); }
+.sr-point b { font:500 13px var(--rf-sans); }
+.sr-inner mark { background:color-mix(in srgb,var(--rf-easy) 20%,transparent); color:inherit; }
