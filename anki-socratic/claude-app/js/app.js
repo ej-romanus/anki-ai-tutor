@@ -31,6 +31,21 @@
   G.OSRHostWin = G; // screens reach the app through this, framed or not
   app.K = K; app.esc = esc; app.MODELS = MODELS;
 
+  // The review iframe has its own layout viewport. Only the host knows how
+  // much of it is visible above the phone keyboard.
+  function fitTutor() {
+    var viewport = G.visualViewport, panel = app.win && app.win.document.getElementById("osr-tutor");
+    if (!panel || !viewport) return;
+    var compact = viewport.scale === 1 && G.innerHeight - viewport.height > 90;
+    panel.style.top = compact ? viewport.offsetTop + "px" : "";
+    panel.style.height = compact ? viewport.height + "px" : "";
+    panel.classList.toggle("osr-keyboard", compact);
+  }
+  if (G.visualViewport) {
+    G.visualViewport.addEventListener("resize", fitTutor);
+    G.visualViewport.addEventListener("scroll", fitTutor);
+  }
+
   // ------------------------------------------------------------ boot
   function sampleCol() {
     var col = new K.Col();
@@ -1218,7 +1233,7 @@
       front = "A labelled diagram with part of it covered (an image occlusion card). You can't see the picture; the student can." + (io.header ? "\nDiagram: " + io.header : "") + "\nThe student must name the covered part.";
       answer = io.labels.length ? "The covered part is: " + io.labels.join(" / ") + (io.extra ? "\nMore: " + io.extra : "") : "(The covered part's name wasn't written down when the card was made.)" + (io.extra ? "\nMore: " + io.extra : "");
       ioRule = io.labels.length ? "This is a diagram card: ask the student to name the covered part, and you may ask what it does or how it connects to the parts around it. Don't give away the name.\n"
-        : "This is a diagram card and you don't know the covered part's name. Ask the student to name it and say what it does, then have them press Show answer to check against the picture; take their word for whether they were right, and grade from that.\n";
+        : "This is a diagram card and you don't know the covered part's name. Ask the student to name it and say what it does, then have them use Reveal to check against the picture; take their word for whether they were right, and grade from that.\n";
     }
     var spokenRule = (turns.some(function (t) { return t.voice; }) ? "Student turns marked (spoken) were dictated, and speech recognition can mis-hear technical words (\"sito plasm\" for cytoplasm). If a word looks like a mis-hearing of the right term, ask them to confirm it rather than marking it wrong, and never comment on spelling.\n" : "") +
       (app.settings().voiceMode ? "Your replies are read aloud: write them to be heard, with no symbols, formulas or abbreviations that don't read well aloud.\n" : "");
@@ -1257,12 +1272,12 @@
       "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the case if you used one), and finish the card.\n" +
       "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
       "Grade when you finish: 1 = couldn't recall or the answer had to be given or any hint/help was needed, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure. " + helpRule + restateRule + preCheckRule + " If the student says 'Go deeper', ask a transfer or counterexample probe.\n" + rules + "\n" +
-      ioRule + spokenRule +
+      ioRule + spokenRule + app.tutorImages.instructions(h, io, mode) +
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       session + "\n" + (app.mistakeBrief ? app.mistakeBrief(card) : "") +
       "THIS CARD\nFront: " + front + "\nBack: " + answer + "\nTags: " + note.tags.join(" ") + "\n" + (src ? "\nSTUDENT'S SOURCES\n" + src + "\n" : "") +
-      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : t.voice ? "Student (spoken): " : "Student: ") + t.text; }).join("\n") : "(none: this is your first turn on this card)") +
-      '\n\nReply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
+      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : t.voice ? "Student (spoken): " : "Student: ") + t.text + app.tutorImages.history(t.visual); }).join("\n") : "(none: this is your first turn on this card)") +
+      '\n\nReply with JSON only: {"message": "...", "visual": null or one visual object as described above, "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
   };
 
   // ------------------------------------------------------------ sync

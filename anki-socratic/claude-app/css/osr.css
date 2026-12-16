@@ -1259,3 +1259,31 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 .osr-task-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .osr-task-list li.done span { text-decoration: line-through; opacity: .6; }
 @media (max-width: 880px) { .osr-home-tasks { display: block; } }
+
+.osr-tutor-picture { margin: 12px 0 4px; white-space: normal; font-size: 13px; color: var(--rf-ink-dim); }
+.osr-tutor-picture .osr-io { vertical-align: top; overflow: hidden; border-radius: 10px; }
+.osr-tutor-picture .osr-io.drawing { cursor: crosshair; touch-action: none; user-select: none; outline: 2px solid currentColor; }
+.osr-tutor-picture .osr-io :is(img,canvas) { display: block; width: auto; height: auto; max-width: min(100%, 600px); max-height: 45vh; }
+.osr-tutor-picture figcaption { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-top: 6px; }
+.osr-tutor-picture [hidden] { display: none !important; }
+.osr-tutor-picture a { color: inherit; font-size: 12px; }
+.osr-tutor-mask { position: absolute; pointer-events: none; background: #285667; border-radius: 2px; }
+.osr-tt-hints .osr-action-short { display: none; }
+.osr-tutor.osr-keyboard { box-sizing: border-box; bottom: auto; }
+.osr-keyboard .osr-tt-in { padding-block: 0; }
+.osr-keyboard .osr-tt-field textarea { max-height: 12vh; }
+@media (pointer: coarse), (max-width: 600px) {
+  .osr-tutor .osr-tt-in { padding-inline: 10px; }
+  .osr-tt-hints { gap: 0; justify-content: space-between; padding: 0; }
+  .osr-tt-hints .osr-action-short { display: inline; }
+  .osr-tt-hints .osr-action-full, .osr-tt-hints .osr-tt-kbd { display: none; }
+  .osr-tt-hints .osr-link { flex: 1; }
+  .osr-tutor-picture .osr-link, .osr-tt-hints .osr-link { min-height: 44px; padding: 0 3px; touch-action: manipulation; }
+  .osr-tutor-picture figcaption { gap: 0 10px; margin-top: 0; }
+  .osr-tutor-picture .osr-io { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .osr-tutor .osr-tt-log { padding: 8px 12px; gap: 12px; }
+  .osr-tutor .osr-tt-top { padding-top: 6px; }
+  .osr-tutor .sr-confidence { padding-block: 2px; }
+  .osr-keyboard .osr-tt-log { scroll-behavior: auto; }
+  .osr-keyboard .osr-tt-hints { display: none; }
+}

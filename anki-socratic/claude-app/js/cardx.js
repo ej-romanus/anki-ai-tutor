@@ -215,10 +215,10 @@
 
   // ================================================================ image occlusion
   function num(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
-  function drawIO(root, side) {
-    var box = root.querySelector("#image-occlusion-container"); if (!box) return;
+  function drawIO(root, side, container, masks) {
+    var box = container || root.querySelector("#image-occlusion-container"); if (!box) return;
     var img = box.querySelector("img"); if (!img) return;
-    var shapes = Array.prototype.slice.call(root.querySelectorAll("[data-shape]"));
+    var shapes = masks || Array.prototype.slice.call(root.querySelectorAll("[data-shape]"));
     var cv = box.querySelector("canvas"); if (cv) cv.style.display = "none";
     box.classList.add("osr-io");
     var css = (root.ownerDocument.defaultView || window).getComputedStyle(cv || box);
@@ -278,7 +278,7 @@
       });
     }
     if (img.complete && img.naturalWidth) draw();
-    img.addEventListener("load", draw);
+    if (!container) img.addEventListener("load", draw);
     var tg = root.querySelector("#toggle");
     if (tg) {
       tg.type = "button"; tg.classList.add("osr-btn");
@@ -339,5 +339,5 @@
     });
   }
 
-  G.OSRCardX = { tex: texToMathml, mathify: mathify, enhance: enhance, speak: speak, ce: ce };
+  G.OSRCardX = { drawIO: drawIO, tex: texToMathml, mathify: mathify, enhance: enhance, speak: speak, ce: ce };
 })(window);

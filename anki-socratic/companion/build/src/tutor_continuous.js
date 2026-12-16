@@ -350,15 +350,15 @@
       if (!cur.guard && app.studyLab && app.studyLab.tutorGuard) cur.guard = app.studyLab.tutorGuard.create();
       return cur.guard;
     }
-    function sendStudentInput() {
+    app.tutorImages.actions(el, sendStudentInput);
+    function sendStudentInput(request) {
       var tt = ensureSession();
       if (!tt || !tt.cur || tt.cur.busy || tt.cur.rated || !app.review || !app.review.card) return;
-      var txt = ta.value.trim();
+      var txt = typeof request === "string" ? request : ta.value.trim();
       if (!txt) return;
       clearAutoTimer(tt);
-      ta.value = "";
-      resize();
-      if (app.studyLab && app.studyLab.tutorGuard) app.studyLab.tutorGuard.onStudentTurn(ensureGuard(tt.cur), txt, app.review.state === "answer");
+      if (typeof request !== "string") { ta.value = ""; resize(); }
+      if (typeof request !== "string" && app.studyLab && app.studyLab.tutorGuard) app.studyLab.tutorGuard.onStudentTurn(ensureGuard(tt.cur), txt, app.review.state === "answer");
       var spoken = !!(voiceCtl && voiceCtl.spoken());
       tt.cur.turns.push({ who: "s", text: txt, voice: spoken });
       tt.thread.push({ kind: "s", text: txt });
@@ -400,6 +400,7 @@
   }
 
   function focusInput() {
+    if (doc.defaultView.matchMedia("(pointer: coarse)").matches) return;
     var el = getOverlay();
     var tt = ensureSession();
     if (!el || !tt || !tt.open || tt.drawerOpen || tt.queueOpen) return;
@@ -433,6 +434,7 @@
         node = doc.createElement("div");
         node.className = "osr-msg t";
         node.innerHTML = '<div class="osr-who">Tutor</div><div class="osr-say">' + fmtMd(item.text) + '</div>';
+        app.tutorImages.render(node, item.visual);
       } else if (item.kind === "s") {
         node = doc.createElement("div");
         node.className = "osr-msg s";
@@ -917,8 +919,9 @@
           res = app.studyLab.tutorGuard.applyReply(cur.guard, res, cardSummaryText(card).a);
         }
         var replyText = String((res && res.message) || "").trim() || "\u2026";
-        cur.turns.push({ who: "t", text: replyText });
-        tt.thread.push({ kind: "t", text: replyText });
+        var visual = app.tutorImages.reply(card, cur.turns, res || {}, cur.guard);
+        cur.turns.push({ who: "t", text: replyText, visual: visual });
+        tt.thread.push({ kind: "t", text: replyText, visual: visual });
         if (voiceCtl) voiceCtl.reply(replyText, !!(res && res.done));
 
         var firstDone = !!(res && res.done) && !cur.done;

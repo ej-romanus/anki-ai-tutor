@@ -862,7 +862,7 @@
   };
   T.answerShown = function () { if (tutor.open) syncChat(); };
   T.tutorOpen = function () { return tutor.open; };
-  function focusTutor() { if (tutor.view !== "chat") return; var i = $("#osr-tutor textarea"); if (i && !tutor.busy) try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } }
+  function focusTutor() { if (W.matchMedia("(pointer: coarse)").matches || tutor.view !== "chat") return; var i = $("#osr-tutor textarea"); if (i && !tutor.busy) try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } }
   var SPEAKER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   var MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   var SEND_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
@@ -886,10 +886,11 @@
     ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
     form.onsubmit = function (e) { e.preventDefault(); send(); };
     function guard() { if (!tutor.guard && O.studyLab && O.studyLab.tutorGuard) tutor.guard = O.studyLab.tutorGuard.create(); return tutor.guard; }
-    function send() {
-      var v = ta.value.trim(); if (!v || tutor.busy || !rc()) return;
-      ta.value = ""; grow();
-      if (O.studyLab && O.studyLab.tutorGuard) O.studyLab.tutorGuard.onStudentTurn(guard(), v, O.review && O.review.state === "answer");
+    O.tutorImages.actions(p, send);
+    function send(request) {
+      var v = request || ta.value.trim(); if (!v || tutor.busy || !rc()) return;
+      if (!request) { ta.value = ""; grow(); }
+      if (!request && O.studyLab && O.studyLab.tutorGuard) O.studyLab.tutorGuard.onStudentTurn(guard(), v, O.review && O.review.state === "answer");
       tutor.turns.push({ who: "s", text: v, voice: !!(tutor.vc && tutor.vc.spoken()) }); tutorTurn();
     }
     $('[data-x="dunno"]', p).onclick = function () {
@@ -939,6 +940,7 @@
       var t = tutor.turns[i], n;
       if (t.who === "t") n = el('<div class="osr-msg t"><div class="osr-who">Tutor</div><div class="osr-say">' + rich(t.text) + "</div></div>");
       else { n = el('<div class="osr-msg s"></div>'); n.textContent = t.text; }
+      O.tutorImages.render(n, t.visual);
       log.appendChild(n); if (tutor.open) fx(n, RISE, 260);
     }
     tutor.shown = tutor.turns.length;
@@ -1028,7 +1030,7 @@
       if (O.studyLab && O.studyLab.tutorGuard && !r.offline) {
         r = O.studyLab.tutorGuard.applyReply(tutor.guard, r, answerParts(c).a);
       }
-      tutor.turns.push({ who: "t", text: String(r.message || "").trim() || "…" });
+      tutor.turns.push({ who: "t", visual: O.tutorImages.reply(c, tutor.turns, r, tutor.guard), text: String(r.message || "").trim() || "…" });
       var finished = r.done && !tutor.done;
       if (tutor.vc) tutor.vc.reply(tutor.turns[tutor.turns.length - 1].text, !!r.done);
       if (r.done) {
@@ -1049,7 +1051,7 @@
       syncChat();
       var p = $("#osr-tutor"); if (p) $(".osr-tt-model", p).textContent = r.offline ? "Offline hints" : modelLabel();
       // let the last words land, then move to the result
-      if (finished && tutor.open) setTimeout(function () { if (tutor.open && tutor.done && rc() && rc().id === cid && tutor.view === "chat") setView("result"); }, reduced() ? 300 : 1300);
+      if (finished && tutor.open && !tutor.turns[tutor.turns.length - 1].visual) setTimeout(function () { if (tutor.open && tutor.done && rc() && rc().id === cid && tutor.view === "chat") setView("result"); }, reduced() ? 300 : 1300);
       else focusTutor();
     }
     var lastStudent = tutor.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
@@ -2658,7 +2660,7 @@
       }).join("") + "</div>" +
       '<label class="osr-field' + (named ? "" : " off") + '" data-x="effortf"><span>Thinking effort</span><select data-x="effort">' + ["low", "medium", "high"].map(function (e) { return '<option value="' + e + '"' + (s.effort === e ? " selected" : "") + ">" + e.charAt(0).toUpperCase() + e.slice(1) + "</option>"; }).join("") + "</select></label>" +
       '<p class="dim small" data-x="applied">' + (O.lastModel ? "Last answer came from " + esc(O.lastModel) + "." : "") + "</p>" +
-      '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and the tutor’s own knowledge</option></select></label>" +
+      '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and the tutor’s own knowledge + Wikimedia Commons images</option></select></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card<span class='osr-kbd-hint'> (otherwise press T)</span></label></section>" +
       voiceSettings(s) +
 
