@@ -301,7 +301,11 @@
     // Add, options and review-linked editors read the route during draw.
     T.page = page; T.args = args;
     if (home.hidden) {
-      if (!panels[page] || Object.keys(args).length) {
+      var needBuild = !panels[page] || Object.keys(args).length;
+      if (!needBuild && page === "settings" && (W.OSRHostWin || W.parent).OSROnigiri && !panels[page].querySelector(".osw-host")) {
+        needBuild = true;
+      }
+      if (needBuild) {
         if (/^(browse|stats|settings)$/.test(page)) panels[page] = panel(page, args);
         else {
           var node = D.createElement("main");
@@ -2635,7 +2639,8 @@
     });
     search.oninput = filter; body._filterSettings = filter; filter();
   }
-  TABS.settings = function (body) {
+  TABS.settings = function (body, args) {
+    args = args || {};
     var C = col(), s = O.settings(), sy = O.sync || {};
     var named = s.model && s.model.indexOf("claude-") === 0;
     var oni = s.onigiri;
@@ -2733,7 +2738,7 @@
     var Oni = (W.OSRHostWin || W.parent).OSROnigiri;
     if (Oni && typeof Oni.openSettingsUI === "function") {
       var grpMap = { AI: "ai_tutor", Audio: "ai_tutor", Studying: "studying_fsrs", Collection: "studying_fsrs", Sync: "sync", Appearance: "appearance", Data: "data_backup", Advanced: "app_updates", General: "profile" };
-      var targetPage = T._pendingOnigiriPage || grpMap[T._pendingSettingsGroup || O.settingsGroup || ""] || (Oni.getConfig().activeTab) || "profile";
+      var targetPage = args.onigiriPage || T._pendingOnigiriPage || grpMap[args.group || T._pendingSettingsGroup || O.settingsGroup || ""] || (Oni.getConfig().activeTab) || "profile";
       T._pendingOnigiriPage = null; T._pendingSettingsGroup = null;
       function ownerSec(k) { var x = $('[data-x="' + k + '"]', body); return x ? x.closest("section") : null; }
       var bundles = {

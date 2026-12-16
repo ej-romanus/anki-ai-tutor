@@ -2291,7 +2291,7 @@
       loadModule("oni/modules/settings_schema.js"),
       loadModule("oni/modules/settings_ui.js")
     ]).then(function () {
-      if (container._oswSeq !== seq || !container.isConnected) return null;
+      if (container._oswSeq !== seq) return null;
       if (G.OSROnigiriSettings && typeof G.OSROnigiriSettings.mount === "function") {
         return G.OSROnigiriSettings.mount(container, opts || {});
       }
