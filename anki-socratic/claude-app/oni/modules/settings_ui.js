@@ -96,7 +96,9 @@
     }
     O.save();
     O.applyChrome && O.applyChrome(G);
-    if (field.path === "language") O.ensureTranslations && O.ensureTranslations();
+    if (field.path === "language" && O.ensureTranslations) {
+      O.ensureTranslations().then(function () { O.applyTranslations && O.applyTranslations(G.document); });
+    }
   }
 
   function triggerAction(act, rerenderFn) {
@@ -290,7 +292,10 @@
         var ic = el(doc, "span", "osw-nav-icon");
         ic.innerHTML = SVG_ICONS[p.icon] || SVG_ICONS.sliders;
         btn.appendChild(ic);
-        btn.appendChild(el(doc, "span", "osw-nav-label", p.title));
+        var navLbl = el(doc, "span", "osw-nav-label", O.tr ? O.tr(p.id, p.title) : p.title);
+        navLbl.setAttribute("data-oni-tr", p.id);
+        navLbl.setAttribute("data-oni-tr-fallback", p.title);
+        btn.appendChild(navLbl);
         btn.onclick = function () {
           searchQuery = "";
           searchInput.value = "";
@@ -894,7 +899,14 @@
           cb.onclick = function () {
             setFieldVal(field, l.id);
             flashSaved();
-            selectPage(pageId);
+            if (O.ensureTranslations) {
+              O.ensureTranslations().then(function () {
+                O.applyTranslations && O.applyTranslations(doc);
+                selectPage(pageId);
+              });
+            } else {
+              selectPage(pageId);
+            }
           };
           gridL.appendChild(cb);
         });

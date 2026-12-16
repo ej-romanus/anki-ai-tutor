@@ -466,17 +466,21 @@
   function tr(key, fallback) {
     var s = ensureStore();
     var code = LANG_CODES[s.language] || "en";
+    var raw = String(key || "");
+    var norm = raw.trim().toLowerCase().replace(/\s+/g, "_");
     if (translationsData && translationsData.translations) {
       var tbl = translationsData.translations[code] || {};
-      if (tbl[key]) return tbl[key];
+      if (tbl[raw]) return tbl[raw];
+      if (norm && tbl[norm]) return tbl[norm];
       var en = translationsData.translations.en || {};
-      if (en[key]) return en[key];
+      if (en[raw]) return en[raw];
+      if (norm && en[norm]) return en[norm];
     }
     if (G.__osrBaseOnigiriText) {
-      var b = G.__osrBaseOnigiriText(key);
-      if (b && b !== key) return b;
+      var b = G.__osrBaseOnigiriText(raw);
+      if (b && b !== raw) return b;
     }
-    return fallback != null ? fallback : key;
+    return fallback != null ? fallback : raw;
   }
 
   // Expose synchronous tr helper; also keep existing onigiriText working seamlessly
@@ -1850,6 +1854,7 @@
       }
       if (s.colors.light && s.colors.light["--heatmap-color"]) s.things_theme.heatmap_color = s.colors.light["--heatmap-color"];
       touchAndSave(true);
+      try { if (G.OSR && typeof G.OSR.applyLook === "function") G.OSR.applyLook(); } catch (e) {}
       try { G.dispatchEvent(new CustomEvent("osr-theme-applied", { detail: { name: s.activeThemeName } })); } catch (e) {}
       return { ok: true, name: s.activeThemeName };
     },
@@ -1867,6 +1872,8 @@
         s.things_theme.sidebar_background_dark = "";
       }
       touchAndSave(true);
+      try { if (G.OSR && typeof G.OSR.applyLook === "function") G.OSR.applyLook(); } catch (e) {}
+      try { G.dispatchEvent(new CustomEvent("osr-theme-applied", { detail: { name: "" } })); } catch (e) {}
       return { ok: true };
     },
     exportThemePayload: function (name) {
@@ -2029,9 +2036,12 @@
       } else {
         root.removeAttribute("data-oni-kome-surface");
       }
-      if (G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.socrates) {
-        try { G.webkit.messageHandlers.socrates.postMessage({ op: "seamless", enabled: !!s.hideMacTitleBar }); } catch (e) {}
+      var wk = (G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.socrates) ? G.webkit
+        : (G.parent && G.parent.webkit && G.parent.webkit.messageHandlers && G.parent.webkit.messageHandlers.socrates) ? G.parent.webkit : null;
+      if (wk) {
+        try { wk.messageHandlers.socrates.postMessage({ op: "seamless", enabled: !!s.hideMacTitleBar }); } catch (e) {}
       }
+      try { if (G.OSR && typeof G.OSR.applyLook === "function") G.OSR.applyLook(); } catch (e) {}
       if (doc.body) {
         var isRight = s.sidebarPosition === "right";
         var side = doc.querySelector(".ba-side");

@@ -124,8 +124,9 @@
       : iconSVG(iconName);
     // .ba-side-l-text wraps the label so the sync row can rewrite it in
     // place ("Sync" → "Syncing…" → "Synced") without touching siblings.
+    var trAttr = it.trKey ? (' data-oni-tr="' + it.trKey + '" data-oni-tr-fallback="' + String(it.trFallback || it.label || "").replace(/"/g, "&quot;") + '"') : "";
     var inner = iconBlock
-              + '<span class="ba-side-l"><span class="ba-side-l-text">'
+              + '<span class="ba-side-l"><span class="ba-side-l-text"' + trAttr + '>'
               + it.label + '</span></span>';
     if (it.dot) inner += '<span class="ba-side-dot"></span>';
     if (it.key) inner += '<span class="ba-side-key">' + it.key + "</span>";
@@ -685,10 +686,10 @@
     var actions = document.createElement("nav");
     actions.className = "ba-side-actions-grid";
     [
-      { cmd: "decks",  label: window.onigiriText("Decks"),  key: "D", active: true },
-      { cmd: "add",    label: window.onigiriText("Add"),    key: "A" },
-      { cmd: "browse", label: window.onigiriText("Browse"), key: "B" },
-      { cmd: "stats",  label: window.onigiriText("Stats"),  key: "T" },
+      { cmd: "decks",  label: window.onigiriText("Decks"),  trKey: "decks",  trFallback: "Decks",  key: "D", active: true },
+      { cmd: "add",    label: window.onigiriText("Add"),    trKey: "add",    trFallback: "Add",    key: "A" },
+      { cmd: "browse", label: window.onigiriText("Browse"), trKey: "browse", trFallback: "Browse", key: "B" },
+      { cmd: "stats",  label: window.onigiriText("Stats"),  trKey: "stats",  trFallback: "Stats",  key: "T" },
     ].forEach(function (it) { actions.appendChild(makeRow(it)); });
     actions.appendChild(makeNewDeckRow());
     actions.appendChild(makeRow({ cmd: "import", label: window.onigiriText("Import file"), cls: "ba-side-act" }));
@@ -708,8 +709,8 @@
     var foot = document.createElement("div");
     foot.className = "ba-side-foot";
     [
-      { cmd: "sync",     label: window.onigiriText("Sync"),     key: window.onigiriText("Y"), dot: true },
-      { cmd: "settings", label: window.onigiriText("Settings"), key: ",", cls: "ba-side-settings" },
+      { cmd: "sync",     label: window.onigiriText("Sync"),     trKey: "sync",     trFallback: "Sync",     key: window.onigiriText("Y"), dot: true },
+      { cmd: "settings", label: window.onigiriText("Settings"), trKey: "settings", trFallback: "Settings", key: ",", cls: "ba-side-settings" },
     ].forEach(function (it) { foot.appendChild(makeRow(it)); });
     aside.appendChild(foot);
 

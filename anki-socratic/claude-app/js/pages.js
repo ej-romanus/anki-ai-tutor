@@ -42,7 +42,7 @@
       for (var k in c[m]) p[k] = c[m][k];
       for (var n in MAP) if (color(L[n])) p[MAP[n]] = L[n];
       c[m] = p;
-      c.side[m] = color(L.sidebar) || "";
+      c.side[m] = color(L.sidebar) || color(c[m]["--profile-page-bg"]) || "";
       c.ease[m] = {};
       ["again", "hard", "good", "easy"].forEach(function (e) { if (color(L[e])) c.ease[m][e] = L[e]; });
     });

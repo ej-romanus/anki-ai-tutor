@@ -501,10 +501,21 @@ test("30 Official Themes, .onigiri JSON & ZIP import/export, Gallery, Profile De
   assert.equal(attrs["data-oni-seamless"], "1");
   assert.equal(attrs["data-oni-full"], "1");
 
-  const pgCfg = win.OSRPages.cfg(st, {}, "", { colors: { light: { "--bg": "#fafafa" }, dark: { "--bg": "#111111" } }, things_theme: { heatmap_color: "#22aa88" } });
+  const pgCfg = win.OSRPages.cfg(st, {}, "", {
+    colors: { light: { "--bg": "#fafafa" }, dark: { "--bg": "#111111" } },
+    things_theme: { heatmap_color: "#22aa88", sidebar_background_dark: "#123456" }
+  });
   assert.equal(pgCfg.light["--bg"], "#fafafa");
   assert.equal(pgCfg.dark["--bg"], "#111111");
   assert.equal(pgCfg.heatmapColor, "#22aa88");
+  assert.equal(pgCfg.side.dark, "#123456");
+
+  // 8-language translations live resolution including capitalized sidebar/settings strings
+  await Oni.ensureTranslations();
+  st.language = "日本語";
+  assert.equal(Oni.tr("Decks"), "デッキ");
+  assert.equal(Oni.tr("Settings"), "設定");
+  st.language = "English (Default)";
 });
 
 test("Ankimon Squirtle sprite guard, legacy repair, full battle/catch/evolve/party/shop/save & Bento packs", async () => {
