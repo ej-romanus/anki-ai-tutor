@@ -1053,3 +1053,37 @@ html:has(body.card), body.card { overscroll-behavior: none; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-rf-theme="light"]) { --rf-again: #ee8577; --rf-hard: #d4a35d; --rf-good: #79b69b; --rf-easy: #6fa9d8; }
 }
+
+/* Study tools use the existing page and button tokens across hosts. */
+.sr-study { margin-bottom:16px; display:grid; gap:12px; min-width:0; }
+.sr-row, .sr-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.sr-row { justify-content:space-between; }
+.sr-row h3 { margin:0; }
+.sr-study :is(select,input), .sr-dialog textarea {
+  box-sizing:border-box; max-width:100%; color:var(--rf-ink); background:var(--rf-panel);
+  border:1px solid var(--rf-line-2); border-radius:10px; padding:8px 12px; font:inherit;
+}
+.sr-study select { min-width:0; max-width:min(100%,26em); }
+.sr-summary b { color:var(--rf-good); }
+.sr-dialog { color:var(--rf-ink); background:var(--rf-panel); font:15px/1.5 var(--rf-sans);
+  box-sizing:border-box; width:min(540px,94vw); max-height:85vh; border:1px solid var(--rf-line);
+  padding:22px; border-radius:20px; overflow-wrap:anywhere; }
+.sr-dialog::backdrop { background:rgba(12,18,32,.42); }
+.sr-inner { margin-top:16px; }
+.sr-inner button { margin:6px 8px 6px 0; }
+.sr-inner fieldset { min-width:0; margin:12px 0; border:1px solid var(--rf-line); border-radius:12px; }
+.sr-dialog textarea { display:block; width:100%; margin:4px 0 10px; font-size:16px; }
+@media (prefers-reduced-motion:no-preference) {
+  .sr-dialog[open] { animation:sr-enter var(--osr-dur-1,120ms) var(--osr-ease-out,ease-out); }
+  @keyframes sr-enter { from { opacity:0; transform:translateY(6px); } }
+}
+.sr-confidence { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; padding:10px 0; }
+.sr-confidence .osr-btn { font:500 14px var(--rf-sans); min-height:38px; }
+.sr-confidence button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--rf-easy); }
+.sr-chart { border-top:1px solid var(--rf-line); padding-top:12px; }
+.sr-chart h3 { margin:0; }
+.sr-chart>div { display:grid; grid-template-columns:62px minmax(30px,1fr) 86px; align-items:center; gap:10px; margin-top:8px; font:13px var(--rf-sans); }
+.sr-track { height:8px; border-radius:6px; background:var(--rf-line); overflow:hidden; }
+.sr-track i { display:block; height:100%; background:var(--rf-good); border-radius:6px; }
+.sr-chart>div:nth-of-type(2) i { background:var(--rf-hard); }
+.sr-chart>div:nth-of-type(3) i { background:var(--rf-again); }
