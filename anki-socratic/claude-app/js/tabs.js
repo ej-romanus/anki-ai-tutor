@@ -724,6 +724,7 @@
   // Messages are added, not redrawn, so each one can animate in.
   function syncChat() {
     var p = $("#osr-tutor"); if (!p || !p.querySelector(".osr-tt-log")) return;
+    O.studyLab.tutorConfidence(p);
     var log = $(".osr-tt-log", p);
     $$(".osr-msg.busy, .osr-msg.err, .osr-msg.note", log).forEach(function (n) { n.remove(); });
     if (tutor.shown > tutor.turns.length) { log.innerHTML = ""; tutor.shown = 0; }

@@ -54,8 +54,8 @@
   function lsRemove(key) { try { localStorage.removeItem(LP + key); if (lsKeys && lsKeys[key]) { delete lsKeys[key]; localStorage.setItem(LIDX, JSON.stringify({ v: 1, keys: Object.keys(lsKeys), at: Date.now() })); } } catch (e) {} }
 
   function month(id) { var d = new Date(id); return d.getFullYear() * 100 + d.getMonth() + 1; }
-  function packRev(r) { return [r.id, r.cid, r.ease, r.ivl, r.lastIvl || 0, r.time || 0, r.type || 0, r.local ? 1 : 0, r.notFirst ? 1 : 0]; }
-  function unpackRev(a) { var r = { id: a[0], cid: a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] }; if (a[7]) r.local = 1; if (a[8]) r.notFirst = 1; return r; }
+  function packRev(r) { return [r.id, r.cid, r.ease, r.ivl, r.lastIvl || 0, r.time || 0, r.type || 0, r.local ? 1 : 0, r.notFirst ? 1 : 0].concat(r.confidence ? [r.confidence] : []); }
+  function unpackRev(a) { var r = { id: a[0], cid: a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] }; if (a[7]) r.local = 1; if (a[8]) r.notFirst = 1; if (a[9]) r.confidence = a[9]; return r; }
 
   // Split a collection into documents.
   function docs(col, only) {
