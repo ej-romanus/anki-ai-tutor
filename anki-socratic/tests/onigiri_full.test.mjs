@@ -510,9 +510,9 @@ test("30 Official Themes, .onigiri JSON & ZIP import/export, Gallery, Profile De
   assert.equal(pgCfg.heatmapColor, "#22aa88");
   assert.equal(pgCfg.side.dark, "#123456");
 
-  // 8-language translations live resolution including capitalized sidebar/settings strings
-  await Oni.ensureTranslations();
+  // 8-language translations live resolution (lazy per-language; English skips fetch)
   st.language = "日本語";
+  await Oni.ensureTranslations();
   assert.equal(Oni.tr("Decks"), "デッキ");
   assert.equal(Oni.tr("Settings"), "設定");
   st.language = "English (Default)";

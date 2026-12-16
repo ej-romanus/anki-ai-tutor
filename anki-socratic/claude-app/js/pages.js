@@ -93,7 +93,7 @@
         statsTitle: ext.statsTitle || "",
         studyNowText: ext.studyNowText || "",
         deckList: { startup: tt.deck_tree_startup || "remember", dragMove: tt.deck_drag_move !== false, singleHero: false },
-        sidebar: { hero: tt.sidebar_hero !== false, heroStat: /^(due|new|learn)$/.test(tt.sidebar_hero_stat) ? tt.sidebar_hero_stat : "due",
+        sidebar: { hero: tt.sidebar_hero !== false, heroStat: /^(all|due|new|learn)$/.test(tt.sidebar_hero_stat) ? tt.sidebar_hero_stat : "all",
           ready: false, donut: tt.sidebar_donut !== false, tasks: tt.sidebar_tasks !== false, progress: tt.sidebar_progress !== false,
           collapsed: !!ext.sidebarCollapsed, position: ext.sidebarPosition === "right" ? "right" : "left" },
         reviewer: { clickToReveal: tt.click_to_reveal !== false, pressFeedback: tt.press_feedback !== false, cardStyling: tt.reviewer_card_styling !== false,
@@ -220,9 +220,11 @@
     var rt = col.revToday(), total = 0;
     for (var k in byDay) total += byDay[k];
     col._standing = { tc: tc, hs: hs };
+    var readyTotal = r + n + l;
     return col._standing.data = {
-      streak: streak(byDay, t), due: r, new: n, learn: l,
-      heroValue: { due: r, new: n, learn: l }[hs], heroLabel: { due: "Due Today", new: "New Today", learn: "Learning Today" }[hs],
+      streak: streak(byDay, t), all: readyTotal, dueTotal: readyTotal, due: r, new: n, learn: l,
+      heroValue: { all: readyTotal, due: r, new: n, learn: l }[hs],
+      heroLabel: { all: "To Study Today", due: "Due Today", new: "New Today", learn: "Learning Today" }[hs],
       today: byDay[t] || 0, todayMin: Math.floor(rt.ms / 60000), total: total, singleDeck: false,
       last7: [6, 5, 4, 3, 2, 1, 0].map(function (i) { return (byDay[t - i] || 0) > 0; }),
       last14: [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(function (i) { return byDay[t - i] || 0; }),
@@ -334,13 +336,13 @@
   // each script list into one file (build.mjs); the sources load as listed.
   var ASSETS = {
     home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", O + "advanced_stats.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "particles.js", O + "eye_tracker.js", O + "magnetic_select.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", O + "advanced_stats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
+      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "advanced_stats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/exam.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
+      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/exam.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "onigimon_hud.css", O + "reviewer_extras.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "reviewer.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", O + "onigimon_hud.js", O + "reviewer_extras.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
+      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "reviewer.js", O + "onigimon_hud.js", O + "reviewer_extras.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
     congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", O + "notifications.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
+      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
   };
   Object.keys(ASSETS).forEach(function (key) { ASSETS[key].css.push("css/things.css"); });
   function home(col, c, theme) {

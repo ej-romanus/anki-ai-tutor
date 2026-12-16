@@ -85,6 +85,7 @@
   ];
   var PRESETS = [
     { id: "", name: "Onigiri", light: {}, dark: {} },
+    { id: "teal", name: "Onigiri Teal", light: { accent: "#33AEBF", bg: "#eef5f6", inset: "#ffffff", sidebar: "#e3eff1" }, dark: { accent: "#33AEBF", bg: "#10181a", inset: "#192427", sidebar: "#0c1315" } },
     { id: "ocean", name: "Ocean", light: { accent: "#1e78c8", bg: "#eaf1f7", inset: "#ffffff", sidebar: "#e0eaf3" }, dark: { accent: "#4ea5ff", bg: "#0e1620", inset: "#17222e", sidebar: "#0a1119" } },
     { id: "forest", name: "Forest", light: { accent: "#2e7d4f", bg: "#ecf2ec", inset: "#ffffff", sidebar: "#e1ebe2" }, dark: { accent: "#5fbf86", bg: "#0f1712", inset: "#17241c", sidebar: "#0b120e" } },
     { id: "sakura", name: "Sakura", light: { accent: "#c94f79", bg: "#f7eef1", inset: "#ffffff", sidebar: "#f0e2e7" }, dark: { accent: "#ee8bab", bg: "#1b1215", inset: "#281b20", sidebar: "#150e11" } },
@@ -205,12 +206,36 @@
       side.insertBefore(b, side.firstChild);
       b.onclick = function () { O.go("profile", {}); };
     }
+    var host = W.OSRHostWin || W.parent;
+    var Oni = host && host.OSROnigiri;
+    var cfg = Oni && Oni.getConfig ? Oni.getConfig() : null;
+    var dispName = p.name || (cfg && cfg.userName && cfg.userName !== "USER" ? cfg.userName : "Your profile");
     var sub = "Level " + lv.lv + (h.cur ? " · " + h.cur + "-day streak" : "");
-    var key = [p.name, p.color, O.image("avatar").length, lv.lv, Math.round(lv.pct * 50), h.cur].join("|");
+    var pct = lv.pct;
+    if (Oni && cfg && typeof Oni.hasActiveGame === "function" && Oni.hasActiveGame(cfg)) {
+      var src = cfg.profile_level_game || "nook";
+      if (src === "hexagon" && cfg.hexagon_land && cfg.hexagon_land.enabled && Oni.hexagon) {
+        var hl = Oni.hexagon.levelFromLands(Object.keys(Oni.hexagon.getState().tiles || {}).length);
+        sub = "Level " + hl + " · Hexagon";
+      } else if (src === "onigimon" && cfg.onigimon && cfg.onigimon.enabled && Oni.onigimon) {
+        var mon = Oni.onigimon.activeCompanion();
+        sub = mon ? ((mon.nickname || mon.name) + " · Lv " + (mon.level || 1)) : "Onigimon";
+      } else if (cfg.restaurant_level && cfg.restaurant_level.enabled && Oni.nook) {
+        var np = Oni.nook.getProgress();
+        sub = "Level " + np.level + " · Nook";
+        pct = Math.max(0, Math.min(1, (np.pct || 0) / 100));
+      }
+    }
+    var key = [dispName, p.color, O.image("avatar").length, sub, Math.round(pct * 50)].join("|");
     if (b.dataset.k === key) return;
     b.dataset.k = key;
-    b.innerHTML = avatar(40, lv.pct) + '<span class="osr-prof-t"><b>' + esc(p.name || "Your profile") + "</b><span>" + esc(sub) + '</span></span><svg class="osr-prof-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    b.innerHTML = avatar(40, pct) + '<span class="osr-prof-t"><b>' + esc(dispName) + "</b><span>" + esc(sub) + '</span></span><svg class="osr-prof-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
     b.classList.toggle("on", T.page === "profile");
+    if (host && !side._osrProfWired) {
+      side._osrProfWired = true;
+      host.addEventListener("osr-onigiri-save", function () { chip(); });
+      host.addEventListener("osr-onigiri-review", function () { chip(); });
+    }
   }
 
   // ------------------------------------------------------------ Profile page

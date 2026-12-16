@@ -236,6 +236,17 @@
     shell.appendChild(rail);
 
     var railTop = el(doc, "div", "osw-rail-top");
+    var backBtn = el(doc, "button", "osw-icon-btn osw-back-btn");
+    backBtn.type = "button";
+    backBtn.title = "Back to decks";
+    backBtn.setAttribute("aria-label", "Back to decks");
+    backBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+    backBtn.onclick = function () {
+      var hw = G.OSRHostWin || G.parent || G;
+      if (hw.OSR && typeof hw.OSR.go === "function") hw.OSR.go("home");
+    };
+    railTop.appendChild(backBtn);
+
     var collapseBtn = el(doc, "button", "osw-icon-btn osw-rail-toggle");
     collapseBtn.type = "button";
     collapseBtn.title = "Collapse sidebar";

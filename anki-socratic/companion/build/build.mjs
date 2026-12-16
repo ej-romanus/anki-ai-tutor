@@ -506,7 +506,7 @@ for (const [rel, u8] of Object.entries(allFiles)) {
 }
 
 for (const [rel, u8] of Object.entries(allFiles)) {
-  if (rel.endsWith(".css")) {
+  if (rel.endsWith(".css") && !rel.startsWith("oni/assets/") && !rel.startsWith("oni/modules/")) {
     let css = Buffer.from(u8).toString("utf8");
     // Rewrite ../oni/fonts/poppins/*.woff2 -> data URL
     css = css.replace(/url\(['"]?\.\.\/(oni\/fonts\/[^'")]+)['"]?\)/g, (m, target) => {
@@ -551,11 +551,25 @@ const singleAppBundle = appBundle;
 // Safe inline script escape: escape </script to <\/script
 const safeScript = (js) => js.replace(/<\/script/gi, "<\\/script");
 
-// Lazy Onigiri modules & assets (served as external files in hosted dist/web/oni/, and stored
-// in inert <script type="text/plain"> blocks in single-file HTML so boot stays zero-parse fast).
+// Lazy Onigiri modules & assets for standalone single-file HTML:
+// Keep game artwork, Pokédex JSON, Kitchen assets, icon packs, and translations out of the
+// single-file HTML (hosted dist/web, Socrates.app, and Socratic Bridge serve them on demand).
+const SINGLE_FILE_ONI_KEEP = new Set([
+  "oni/assets/themes.json",
+  "oni/modules/settings_schema.js",
+  "oni/modules/settings_ui.js",
+  "oni/modules/settings_ui.css",
+  "oni/modules/profile_drawer.js",
+  "oni/modules/hashi.js",
+  "oni/modules/prep_station.js",
+  "oni/modules/focus_dango_modal.js",
+  "oni/modules/guide.js",
+  "oni/modules/communications.js",
+  "oni/modules/birthday.js",
+]);
 const oniLazyBlocks = [];
 for (const rel of Object.keys(allFiles).sort()) {
-  if (!rel.startsWith("oni/modules/") && !rel.startsWith("oni/assets/")) continue;
+  if (!SINGLE_FILE_ONI_KEEP.has(rel)) continue;
   const u8 = allFiles[rel];
   const ext = path.extname(rel).toLowerCase();
   let val = "";
@@ -642,7 +656,17 @@ OSR.boot();
 
 const outHtmlPath = path.join(DIST_DIR, "Socratic Review.html");
 fs.writeFileSync(outHtmlPath, singleHtml);
-console.log("Wrote single self-contained HTML:", outHtmlPath, "(" + (singleHtml.length / 1024).toFixed(0) + " KB)");
+const singleHtmlBytes = Buffer.byteLength(singleHtml, "utf8");
+const appBundleBytes = Buffer.byteLength(appBundle, "utf8");
+console.log("Wrote single self-contained HTML:", outHtmlPath, "(" + (singleHtmlBytes / 1024).toFixed(0) + " KB; app.bundle.js " + (appBundleBytes / 1024).toFixed(0) + " KB)");
+const maxHtmlBytes = Number(process.env.OSR_MAX_HTML_BYTES || (4 * 1024 * 1024));
+const maxBundleBytes = Number(process.env.OSR_MAX_BUNDLE_BYTES || (400 * 1024));
+if (singleHtmlBytes > maxHtmlBytes) {
+  throw new Error(`Build size guard failed: Socratic Review.html is ${(singleHtmlBytes / (1024 * 1024)).toFixed(2)} MB (limit ${(maxHtmlBytes / (1024 * 1024)).toFixed(2)} MB)`);
+}
+if (appBundleBytes > maxBundleBytes) {
+  throw new Error(`Build size guard failed: js/app.bundle.js is ${(appBundleBytes / 1024).toFixed(0)} KB (limit ${(maxBundleBytes / 1024).toFixed(0)} KB)`);
+}
 
 // Static hosting variant. Only .colpkg import/export fetches the engines.
 const web = path.join(DIST_DIR, "web");
@@ -659,11 +683,15 @@ const worker = fs.readFileSync(path.join(BUILD_DIR, "src/sw.js"), "utf8").replac
 fs.writeFileSync(path.join(web, "index.html"), hosted);
 fs.writeFileSync(path.join(web, "js/colpkg.wasm.js"), fileEngine);
 fs.writeFileSync(path.join(web, "sw.js"), worker);
-// Copy lazy Onigiri assets & modules into dist/web/oni/{assets,modules}/ so hosted/Bridge/Socrates.app load them on demand
+// Copy lazy Onigiri assets, modules, and deferred scripts into dist/web/oni/ so hosted/Bridge/Socrates.app load them on demand
 for (const sub of ["assets", "modules"]) {
   const srcSub = path.join(APP_DIR, "oni", sub);
   const dstSub = path.join(web, "oni", sub);
   fs.rmSync(dstSub, { recursive: true, force: true });
   if (fs.existsSync(srcSub)) fs.cpSync(srcSub, dstSub, { recursive: true });
+}
+for (const lazyJs of ["addons.js", "particles.js", "eye_tracker.js", "magnetic_select.js"]) {
+  const srcJs = path.join(APP_DIR, "oni", lazyJs);
+  if (fs.existsSync(srcJs)) fs.copyFileSync(srcJs, path.join(web, "oni", lazyJs));
 }
 console.log("Static web app:", web, "(" + (hosted.length / 1024).toFixed(0) + " KB initial HTML)");

@@ -625,8 +625,13 @@
     aside.className = "ba-side";
     var sidebarOpts = (window.__baOpts && window.__baOpts.sidebar) || {};
     var heroStat = sidebarOpts.heroStat;
-    if (heroStat !== "new" && heroStat !== "learn") heroStat = "due";
-    var HERO_LABELS = { due: window.onigiriText("Due Today"), new: window.onigiriText("New Cards"), learn: window.onigiriText("In Learning") };
+    if (heroStat !== "due" && heroStat !== "new" && heroStat !== "learn") heroStat = "all";
+    var HERO_LABELS = {
+      all: window.onigiriText("To Study Today"),
+      due: window.onigiriText("Due Today"),
+      new: window.onigiriText("New Cards"),
+      learn: window.onigiriText("In Learning")
+    };
 
     aside.innerHTML = ''
       // Hero — a single configurable stat (Settings → sidebar_hero_stat).
@@ -722,7 +727,7 @@
 
   function applyStanding(d) {
     if (!d) return;
-    var keys = ["streak", "due", "new", "learn", "today", "todayMin", "total", "dueTotal"];
+    var keys = ["streak", "all", "due", "new", "learn", "today", "todayMin", "total", "dueTotal"];
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
       var els = document.querySelectorAll('[data-x="' + k + '"]');
@@ -839,7 +844,9 @@
     document.body.classList.toggle("ba-side-right", isRight);
 
     var old = aside.querySelector(".ba-side-oni-hub");
-    var showStrip = !(cfg.things_theme && cfg.things_theme.sidebar_games_strip === false);
+    var stripPref = cfg.things_theme && cfg.things_theme.sidebar_games_strip;
+    var anyActive = typeof Oni.hasActiveGame === "function" ? Oni.hasActiveGame(cfg) : false;
+    var showStrip = stripPref === false ? false : (stripPref === true || anyActive);
     if (!showStrip) { if (old) old.remove(); return; }
     var hub = old;
     if (!hub) {
@@ -850,16 +857,29 @@
       else aside.appendChild(hub);
     }
 
+    function lineIco(d) {
+      return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;vertical-align:-2px">' + d + '</svg>';
+    }
+    var ICO_NOOK = lineIco('<path d="M3 10h18l-1.5 9a2 2 0 0 1-2 1.7h-11a2 2 0 0 1-2-1.7L3 10Z"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>');
+    var ICO_HEX = lineIco('<polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/>');
+    var ICO_MON = lineIco('<circle cx="12" cy="12" r="9"/><path d="M3 12h6m6 0h6"/><circle cx="12" cy="12" r="3"/>');
+    var ICO_POMO = lineIco('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/>');
+    var ICO_KIT = lineIco('<path d="M4 11h16v2a8 8 0 0 1-16 0v-2Z"/><path d="M6 11V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3"/>');
+    var ICO_HASHI = lineIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>');
+    var ICO_PREP = lineIco('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>');
+    var ICO_ADDON = lineIco('<path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><rect x="6" y="6" width="12" height="12" rx="2"/>');
+    var ICO_MAIL = lineIco('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>');
+
     var src = cfg.profile_level_game || "nook";
-    var lvlText = "🍙 Nook Lv " + Oni.nook.getProgress().level + " · " + (cfg.restaurant_level.taiyaki_coins || 0) + "🥐";
+    var lvlText = ICO_NOOK + " <span>Nook Lv " + Oni.nook.getProgress().level + " · " + (cfg.restaurant_level.taiyaki_coins || 0) + "</span>";
     var openLvl = function () { Oni.openNook(); };
     if (src === "hexagon") {
       var hl = Oni.hexagon.levelFromLands(Object.keys(Oni.hexagon.getState().tiles || {}).length);
-      lvlText = "⬡ Hexagon Lv " + hl + " · " + (Oni.hexagon.getState().hex_coins || 0);
+      lvlText = ICO_HEX + " <span>Hexagon Lv " + hl + " · " + (Oni.hexagon.getState().hex_coins || 0) + "</span>";
       openLvl = function () { Oni.openHexagon(); };
     } else if (src === "onigimon") {
       var mon = Oni.onigimon.activeCompanion();
-      lvlText = mon ? ("🐾 " + (mon.nickname || mon.name) + " Lv " + (mon.level || 1)) : "🐾 Onigimon";
+      lvlText = ICO_MON + " <span>" + (mon ? ((mon.nickname || mon.name) + " Lv " + (mon.level || 1)) : "Onigimon") + "</span>";
       openLvl = function () { Oni.openOnigimon(); };
     }
 
@@ -869,9 +889,9 @@
     var pSec = Math.round(Math.max(0, pst.remainingSec || 0) % 60);
     var pClock = pMin + ":" + (pSec < 10 ? "0" : "") + pSec;
 
-    // Live Profile Widget matching Settings -> Profile Designer
+    // Optional secondary Onigiri Profile bar (off by default — top .osr-prof is the unified profile card)
     var profHtml = "";
-    if (cfg.g_nook_profile_page !== false) {
+    if (cfg.g_nook_profile_bar === true) {
       var nookP = Oni.nook.getProgress();
       var pStyle = cfg.profileStyle || "ring";
       var pMode = cfg.profilePictureMode || "image";
@@ -885,10 +905,8 @@
       var avInner = "";
       if (pMode === "image" && cType === "image" && picData) {
         avInner = '<img src="' + picData + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
-      } else if (cType === "letter") {
-        avInner = '<span style="font-weight:700;font-size:13px;color:#fff;">' + ((cfg.profilePictureLetter || cfg.userName || "U")[0].toUpperCase()) + '</span>';
       } else {
-        avInner = '<span style="font-size:13px;">🍙</span>';
+        avInner = '<span style="font-weight:700;font-size:13px;color:#fff;">' + ((cfg.profilePictureLetter || cfg.userName || "U")[0].toUpperCase()) + '</span>';
       }
       var showBar = pStyle === "bar" || cfg.g_nook_profile_bar === true;
       var nameFont = cfg.profileNameFont ? ("font-family:" + cfg.profileNameFont + ",sans-serif;") : "";
@@ -912,16 +930,16 @@
 
     hub.innerHTML =
       profHtml +
-      '<button type="button" class="ba-side-oni-lvl" data-oni-go="level"><span>' + lvlText + '</span><span>' + (unread ? "✉️ " + unread : "›") + '</span></button>' +
+      '<button type="button" class="ba-side-oni-lvl" data-oni-go="level"><span style="display:inline-flex;align-items:center;gap:5px;">' + lvlText + '</span><span style="display:inline-flex;align-items:center;gap:3px;">' + (unread ? (ICO_MAIL + " " + unread) : "›") + '</span></button>' +
       '<div class="ba-side-oni-pills">' +
-        '<button type="button" class="ba-side-oni-pill' + (pst.running ? " is-on" : "") + '" data-oni-go="pomo" title="Pomodoro Timer">🍅 ' + pClock + '</button>' +
-        '<button type="button" class="ba-side-oni-pill" data-oni-go="nook" title="Nook &amp; Store">🍙</button>' +
-        '<button type="button" class="ba-side-oni-pill" data-oni-go="hex" title="Hexagon Land">⬡</button>' +
-        '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("1908235722") ? " is-on" : "") + '" data-oni-go="mon" title="Onigimon">🐾</button>' +
-        '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("427107295") ? " is-on" : "") + '" data-oni-go="kit" title="Onigiri Kitchen">🍱</button>' +
-        '<button type="button" class="ba-side-oni-pill" data-oni-go="hashi" title="Hashi Notes">📝</button>' +
-        '<button type="button" class="ba-side-oni-pill" data-oni-go="prep" title="Prep Station">🎯</button>' +
-        '<button type="button" class="ba-side-oni-pill" data-oni-go="addons" title="Add-ons">🧩</button>' +
+        '<button type="button" class="ba-side-oni-pill' + (pst.running ? " is-on" : "") + '" data-oni-go="pomo" title="Pomodoro Timer">' + ICO_POMO + ' ' + pClock + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="nook" title="Nook &amp; Store">' + ICO_NOOK + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="hex" title="Hexagon Land">' + ICO_HEX + '</button>' +
+        '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("1908235722") ? " is-on" : "") + '" data-oni-go="mon" title="Onigimon">' + ICO_MON + '</button>' +
+        '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("427107295") ? " is-on" : "") + '" data-oni-go="kit" title="Onigiri Kitchen">' + ICO_KIT + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="hashi" title="Hashi Notes">' + ICO_HASHI + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="prep" title="Prep Station">' + ICO_PREP + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="addons" title="Add-ons">' + ICO_ADDON + '</button>' +
       '</div>';
 
     var profEl = hub.querySelector(".ba-side-oni-prof");

@@ -294,7 +294,7 @@
               { id: "sidebarPosition", type: "segmented", label: "Sidebar side", path: "sidebarPosition", options: [["left", "Left"], ["right", "Right"]] },
               { id: "sidebarCollapsed", type: "toggle", label: "Start sidebar collapsed", path: "sidebarCollapsed" },
               { id: "sidebar_hero", type: "toggle", label: "Show Hero Standing counter", path: "things_theme.sidebar_hero" },
-              { id: "sidebar_hero_stat", type: "segmented", label: "Hero stat focus", path: "things_theme.sidebar_hero_stat", options: [["due", "Due Today"], ["reviewed", "Reviewed"], ["streak", "Streak"]], advanced: true }
+              { id: "sidebar_hero_stat", type: "segmented", label: "Hero stat focus", path: "things_theme.sidebar_hero_stat", options: [["all", "To Study"], ["due", "Due"], ["new", "New"], ["learn", "Learning"]], advanced: true }
             ]
           },
           {
@@ -303,7 +303,7 @@
               { id: "sidebar_donut", type: "toggle", label: "Active Cards donut chart", path: "things_theme.sidebar_donut" },
               { id: "sidebar_tasks", type: "toggle", label: "Study Tasks / Ready to Go strip", path: "things_theme.sidebar_tasks" },
               { id: "sidebar_progress", type: "toggle", label: "Daily Progress & streak row", path: "things_theme.sidebar_progress" },
-              { id: "sidebar_games_strip", type: "toggle", label: "Show Pomodoro & Game quick-launchers", path: "things_theme.sidebar_games_strip", defaultVal: true }
+              { id: "sidebar_games_strip", type: "toggle", label: "Show Pomodoro & Game quick-launchers", path: "things_theme.sidebar_games_strip", defaultVal: false }
             ]
           },
           {

@@ -50,11 +50,12 @@
       root.style.removeProperty("--oni-rv-bar-fg");
     }
 
-    // Compact Pomodoro pill inside the existing top-right header when pomodoro.show_reviewer_chip is enabled
+    // Compact Pomodoro pill inside the existing top-right header only when enabled or actively running
     var headRight = doc.querySelector(".ba-rv-head-right");
     var chip = doc.getElementById("oni-rv-pomo-chip");
-    if (headRight && cfg.pomodoro && cfg.pomodoro.show_reviewer_chip) {
-      var pst = Oni.pomodoro ? Oni.pomodoro.state() : { running: false, remainingSec: 1500, phase: "idle" };
+    var pst = Oni.pomodoro ? Oni.pomodoro.state() : { running: false, remainingSec: 1500, phase: "idle" };
+    var showPomo = (cfg.pomodoro && cfg.pomodoro.show_reviewer_chip === true) || !!pst.running;
+    if (headRight && showPomo) {
       var mm = String(Math.floor((pst.remainingSec || 0) / 60)).padStart(2, "0");
       var ss = String((pst.remainingSec || 0) % 60).padStart(2, "0");
       if (!chip) {
@@ -71,7 +72,7 @@
         headRight.insertBefore(chip, headRight.firstChild);
       }
       chip.classList.toggle("is-running", !!pst.running);
-      chip.textContent = "🍅 " + mm + ":" + ss;
+      chip.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg>' + mm + ":" + ss;
     } else if (chip) {
       chip.remove();
     }

@@ -41,6 +41,11 @@
       var mime = /\.svg$/i.test(rel) ? "image/svg+xml" : /\.json$/i.test(rel) ? "application/json" : "text/plain";
       return "data:" + mime + ";charset=utf-8," + encodeURIComponent(raw);
     }
+    if (G.location && G.location.protocol === "file:") {
+      var col = G.OSR && G.OSR.col;
+      var bu = col && col.d && col.d.settings && col.d.settings.bridgeUrl;
+      if (bu && /^https?:\/\//i.test(bu)) return bu.replace(/\/+$/, "") + "/" + rel;
+    }
     try {
       return new URL(rel, G.document.baseURI).href;
     } catch (e) {
@@ -173,7 +178,7 @@
         reviewer_bg: []
       },
       profile_level_game: "nook",
-      g_nook_profile_bar: true,
+      g_nook_profile_bar: false,
       g_nook_profile_page: true,
       onigiri_reviewer_notification_mode: "classic",
       onigiri_reviewer_notification_position: "top-center",
@@ -184,7 +189,7 @@
         density: "comfortable",
         sidebar_nav: true,
         sidebar_hero: true,
-        sidebar_hero_stat: "due",
+        sidebar_hero_stat: "all",
         sidebar_donut: true,
         sidebar_tasks: true,
         sidebar_progress: true,
@@ -354,7 +359,7 @@
         start_sound: "soft_start",
         end_sound: "soft_bell",
         volume: 0.7,
-        show_reviewer_chip: true
+        show_reviewer_chip: false
       },
       hashi_notes: {
         items: [],
@@ -452,14 +457,38 @@
     "Deutsch": "de-DE"
   };
 
-  function ensureTranslations() {
-    if (translationsData) return Promise.resolve(translationsData);
-    return loadJson("oni/assets/translations.json").then(function (d) {
-      translationsData = d;
-      return d;
-    }).catch(function () {
-      translationsData = { languages: [], translations: { en: {} } };
+  var loadedLangs = Object.create(null);
+
+  function ensureTranslations(forceLang) {
+    var s = ensureStore();
+    var code = LANG_CODES[forceLang || s.language] || "en";
+    if (code === "en") {
+      return Promise.resolve(translationsData || { languages: [], translations: { en: {} } });
+    }
+    if (!translationsData) {
+      var shared = G.OSRHostWin && G.OSRHostWin.__osrTranslationsData;
+      if (shared) translationsData = shared;
+      else translationsData = { languages: Object.keys(LANG_CODES), translations: { en: {} } };
+    }
+    if (G.OSRHostWin) G.OSRHostWin.__osrTranslationsData = translationsData;
+    if (loadedLangs[code] || (translationsData.translations && translationsData.translations[code])) {
+      loadedLangs[code] = true;
+      return Promise.resolve(translationsData);
+    }
+    return loadJson("oni/assets/i18n/" + code + ".json").then(function (tbl) {
+      translationsData.translations[code] = tbl || {};
+      loadedLangs[code] = true;
       return translationsData;
+    }).catch(function () {
+      return loadJson("oni/assets/translations.json").then(function (d) {
+        translationsData = d;
+        if (G.OSRHostWin) G.OSRHostWin.__osrTranslationsData = translationsData;
+        loadedLangs[code] = true;
+        return d;
+      }).catch(function () {
+        loadedLangs[code] = true;
+        return translationsData;
+      });
     });
   }
 
@@ -2177,7 +2206,44 @@
   }
 
   // Open lazy Onigiri modal windows (Nook, Store, Hexagon, Onigimon, Hashi, Prep, Comms, Kitchen)
+  function hasActiveGame(cfg) {
+    var s = cfg || ensureStore();
+    if (!s) return false;
+    if (s.restaurant_level && s.restaurant_level.enabled) return true;
+    if (s.hexagon_land && s.hexagon_land.enabled) return true;
+    if (s.onigimon && s.onigimon.enabled) return true;
+    if (s.focus_dango && s.focus_dango.enabled) return true;
+    if (s.mochi_messages && s.mochi_messages.enabled) return true;
+    if (s.pomodoro && (s.pomodoro.show_reviewer_chip || (pomodoro && pomodoro.state().running))) return true;
+    var Addons = G.OSRAddons || (G.OSRHostWin && G.OSRHostWin.OSRAddons);
+    if (Addons && typeof Addons.isInstalled === "function") {
+      if (Addons.isInstalled("1908235722") || Addons.isInstalled("427107295")) return true;
+    }
+    return false;
+  }
+
+  function hasGameAssets() {
+    if (!G.location || G.location.protocol !== "file:") return true;
+    if (findLazyTag("oni/assets/games/nook/items.json") || findLazyTag("oni/assets/ankimon/pokedex_full.json")) return true;
+    var col = G.OSR && G.OSR.col;
+    var bridgeUrl = col && col.d && col.d.settings && col.d.settings.bridgeUrl;
+    if (bridgeUrl && /^https?:\/\//i.test(bridgeUrl)) return true;
+    return false;
+  }
+
   function openModalModule(modRel, openerName, args) {
+    var isGameMod = /^oni\/modules\/(nook_level|taiyaki_store|hexagon_land|onigimon|onigiri_kitchen|bento_mini)\.js$/.test(modRel);
+    if (isGameMod && !hasGameAssets()) {
+      showModal({
+        title: tr("Games need the app or bridge"),
+        width: "460px",
+        body: '<div style="padding:8px 4px;line-height:1.55;font-size:14px;">' +
+          '<p style="margin:0 0 10px;">Game artwork and data are kept out of the portable single-file HTML so Socrates opens quickly.</p>' +
+          '<p style="margin:0;opacity:.78;">Open <strong>Socrates.app</strong> or connect to <strong>Socratic Bridge</strong> to play games with full artwork.</p>' +
+          '</div>'
+      });
+      return Promise.resolve(null);
+    }
     return loadModule(modRel).then(function () {
       if (G.OSROnigiriUI && typeof G.OSROnigiriUI[openerName] === "function") {
         return G.OSROnigiriUI[openerName](args || {});
@@ -2186,12 +2252,42 @@
     });
   }
 
+  function ensureAddons() {
+    if (G.OSRAddons && !G.OSRAddons._stub) return Promise.resolve(G.OSRAddons);
+    return loadModule("oni/addons.js").then(function () {
+      return G.OSRAddons;
+    }).catch(function () {
+      return G.OSRAddons;
+    });
+  }
+
+  // Lightweight synchronous stub until oni/addons.js is lazy-loaded on first use
+  if (!G.OSRAddons) {
+    G.OSRAddons = {
+      _stub: true,
+      isInstalled: function (id) {
+        var s = ensureStore();
+        return !!(s && s.addons && s.addons.installed && s.addons.installed[String(id)]);
+      },
+      getInstalled: function (id) {
+        var s = ensureStore();
+        return (s && s.addons && s.addons.installed && s.addons.installed[String(id)]) || null;
+      },
+      listInstalled: function () {
+        var s = ensureStore();
+        return (s && s.addons && s.addons.installed) ? Object.values(s.addons.installed) : [];
+      },
+      ensureLoaded: ensureAddons
+    };
+  }
+
   function openSettingsUI(container, opts) {
     if (!container) return Promise.resolve(null);
     var doc = container.ownerDocument;
     var seq = (container._oswSeq = (container._oswSeq || 0) + 1);
     return Promise.all([
       ensureCss(doc, "osw-settings-css", "oni/modules/settings_ui.css"),
+      ensureAddons(),
       loadModule("oni/modules/settings_schema.js"),
       loadModule("oni/modules/settings_ui.js")
     ]).then(function () {
@@ -2223,6 +2319,8 @@
     applyTranslations: applyTranslations,
     tr: tr,
     getConfig: ensureStore,
+    hasActiveGame: hasActiveGame,
+    hasGameAssets: hasGameAssets,
     save: touchAndSave,
     notify: notify,
     applyChrome: applyChrome,
@@ -2247,12 +2345,12 @@
     openStore: function () { return openModalModule("oni/modules/taiyaki_store.js", "openStore"); },
     openCommunications: function () { return openModalModule("oni/modules/communications.js", "openCommunications"); },
     openHexagon: function () { return openModalModule("oni/modules/hexagon_land.js", "openHexagon"); },
-    openOnigimon: function () { return openModalModule("oni/modules/onigimon.js", "openOnigimon"); },
+    openOnigimon: function () { return ensureAddons().then(function () { return openModalModule("oni/modules/onigimon.js", "openOnigimon"); }); },
     openHashiNotes: function (a) { return openModalModule("oni/modules/hashi.js", "openNotes", a); },
     openHashiGallery: function () { return openModalModule("oni/modules/hashi.js", "openGallery"); },
     toggleHashiDrawer: function () { return openModalModule("oni/modules/hashi.js", "toggleDrawer"); },
     openPrepStation: function () { return openModalModule("oni/modules/prep_station.js", "openPrep"); },
-    openKitchen: function () { return openModalModule("oni/modules/onigiri_kitchen.js", "openKitchen"); },
+    openKitchen: function () { return ensureAddons().then(function () { return openModalModule("oni/modules/onigiri_kitchen.js", "openKitchen"); }); },
     openFocusDangoGuard: function (onAllowExit) {
       return loadModule("oni/modules/focus_dango_modal.js").then(function () {
         if (G.OSROnigiriUI && typeof G.OSROnigiriUI.openFocusDangoGuard === "function") {
@@ -2299,8 +2397,11 @@
     }
   };
 
-  // Preload translations silently when idle so localization strings work everywhere
+  // Only load non-English translations when a non-English language is active
   if (typeof setTimeout === "function") {
-    setTimeout(function () { ensureTranslations(); }, 150);
+    setTimeout(function () {
+      var s = ensureStore();
+      if (s && s.language && s.language !== "English (Default)") ensureTranslations(s.language);
+    }, 150);
   }
 })(typeof window !== "undefined" ? window : globalThis);

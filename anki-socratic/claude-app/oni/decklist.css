@@ -305,7 +305,7 @@
   flex: 1;
   height: 4px;
   border-radius: 2px;
-  background: var(--rf-line-2);
+  background: color-mix(in srgb, currentColor 7%, transparent);
   overflow: hidden;
 }
 .ad-list-progress-fill {

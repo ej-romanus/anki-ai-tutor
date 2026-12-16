@@ -1340,14 +1340,14 @@ body::before {
 :root[data-oni-seamless="1"] .ba-side { padding-top: 34px; }
 :root[data-oni-full="1"] .ba-rv-head { opacity: 0.08; transition: opacity 160ms; }
 :root[data-oni-full="1"] .ba-rv-head:hover { opacity: 1; }
-:root[data-oni-kome-surface="1"] .ba-side {
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-side {
   opacity: var(--oni-side-op, 1);
   backdrop-filter: blur(var(--oni-side-blur, 0px));
 }
-:root[data-oni-kome-surface="1"] .ba-home .ad-list-wrap,
-:root[data-oni-kome-surface="1"] .ba-practice .ba-heatmap-card,
-:root[data-oni-kome-surface="1"] .ba-practice .ba-review-chart,
-:root[data-oni-kome-surface="1"] .ba-as-card {
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-home .ad-list-wrap,
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-heatmap-card,
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-review-chart,
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-as-card {
   backdrop-filter: blur(var(--oni-deck-blur, 0px));
 }
 

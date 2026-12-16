@@ -164,9 +164,17 @@
     const doc = body.ownerDocument, col = O.col, panel = doc.createElement("section");
     const decks = col.decksSorted().filter(d => !d.dyn);
     if (!decks.length) return;
+    const examDates = col.d.settings.examDates || {};
+    const hasAnyExam = decks.some(d => !!examDates[d.id]);
     panel.className = "osr-card-panel sr-study";
-    panel.innerHTML = '<div class="sr-row"><h3>Exam preparation</h3><select aria-label="Deck">'+decks.map(d => '<option value="'+Number(d.id)+'">'+esc(d.name)+'</option>').join("")+'</select></div><label>Exam date <input type="date"></label><div class="sr-summary"></div><div class="sr-actions"></div>';
-    body.prepend(panel);
+    const formHtml = '<div class="sr-row"><h3>Exam preparation</h3><select aria-label="Deck">'+decks.map(d => '<option value="'+Number(d.id)+'">'+esc(d.name)+'</option>').join("")+'</select></div><label>Exam date <input type="date"></label><div class="sr-summary"></div><div class="sr-actions"></div>';
+    if (hasAnyExam) {
+      panel.innerHTML = formHtml;
+      body.prepend(panel);
+    } else {
+      panel.innerHTML = '<details class="sr-exam-collapse"><summary style="cursor:pointer;font-weight:600;color:var(--rf-ink-dim);list-style:none;display:flex;align-items:center;justify-content:space-between;"><span>Set an exam date</span><span style="font-weight:400;font-size:12px;opacity:.75;">Exam preparation ›</span></summary><div style="margin-top:12px;">' + formHtml + '</div></details>';
+      body.appendChild(panel);
+    }
     const pick = panel.querySelector("select"), input = panel.querySelector("input");
     if (col.deck[S.deck]) pick.value = String(S.deck);
     function render() {

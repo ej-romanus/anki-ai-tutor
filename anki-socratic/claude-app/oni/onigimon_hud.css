@@ -13,7 +13,8 @@
   background: var(--rf-surface, var(--rf-bg, rgba(255, 255, 255, .94)));
   color: var(--rf-ink, #1d1d1f);
   box-shadow: 0 12px 30px rgba(0, 0, 0, .16);
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--rf-widgets-filter, none);
+  -webkit-backdrop-filter: var(--rf-widgets-filter, none);
   font-family: var(--rf-font, 'Poppins', system-ui, sans-serif);
   cursor: pointer;
   user-select: none;
