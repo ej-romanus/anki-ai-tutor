@@ -69,11 +69,11 @@ for (const [name, code] of chunks) fs.writeFileSync(path.join(OUT, name), code);
 let html = read('index.html');
 // the start-up record names the build it ran (index.html)
 html = html.replace('window.OSR_BUILD = "source"', 'window.OSR_BUILD = "' + new Date().toISOString().slice(0, 16) + '"');
-const appFiles = [...html.matchAll(/<script src="([^"]+)"><\/script>\n?/g)].map((m) => m[1]);
+const appFiles = [...html.matchAll(/<script src="([^"]+)"><\/script>\r?\n?/g)].map((m) => m[1]);
 appFiles.forEach((f) => bundled.add(f));
 fs.writeFileSync(path.join(OUT, 'js', 'app.bundle.js'), 'window.OSRBundles=' + JSON.stringify(map) + ';\n' + await min(join(appFiles), 'js'));
 let first = true;
-html = html.replace(/<script src="([^"]+)"><\/script>\n?/g, () => { if (!first) return ''; first = false; return '<script src="js/app.bundle.js"></script>\n'; });
+html = html.replace(/<script src="([^"]+)"><\/script>\r?\n?/g, () => { if (!first) return ''; first = false; return '<script src="js/app.bundle.js"></script>\n'; });
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 
 // minify what stays as its own file

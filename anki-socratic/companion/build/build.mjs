@@ -460,7 +460,7 @@ indexHtml = htmlPatchOnce(
 );
 indexHtml = htmlPatchOnce(
   indexHtml,
-  /<script src="js\/app\.bundle\.js"><\/script>\r?\n<script>OSR\.boot\(\);<\/script>/,
+  /<script src="js\/app\.bundle\.js"><\/script>\s*<script>OSR\.boot\(\);<\/script>/,
   '<script src="js/app.bundle.js"></script>\n<script src="js/colpkg.bundle.js"></script>\n<script>if(window.OSRInstallSyncAdapters)OSRInstallSyncAdapters();if(window.OSRAI)OSRAI.install();OSR.boot();</script>',
   "the app.bundle.js + OSR.boot() script tags"
 );
