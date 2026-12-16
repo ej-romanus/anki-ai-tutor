@@ -189,7 +189,27 @@
     // the "Everything's clear" block already includes it; the foot strip
     // would just repeat the same call to action.
     var hasOthers = !!(d.otherDecks && d.otherDecks.length);
+    var host = window.OSRHostWin || window.parent;
+    var Oni = host && host.OSROnigiri;
+    var OSR = host && host.OSR;
+    var cfg = Oni ? Oni.getConfig() : {};
+    var profStripHtml = "";
+    if (Oni && (cfg.showCongratsProfileBar || cfg.showOverviewProfileBar)) {
+      var np = Oni.nook.getProgress();
+      profStripHtml = '<div class="ba-cg-prof-strip"><span>🍙 <b>' + escapeHTML(cfg.userName || "USER") + '</b> · Lv ' + np.level + ' ' + escapeHTML(np.name || "Nook") + '</span><span>' + np.taiyaki_coins + ' 🥐 · ' + np.pct + '% to next level</span></div>';
+    }
+    var learnNoticeHtml = "";
+    if (OSR && OSR.col && (cfg.showNextLearningCardNoticeOnCongrats || cfg.showNextLearningCardNoticeOnOverview)) {
+      var nowSec = Math.floor(Date.now() / 1000);
+      var soon = (OSR.col.d.cards || []).filter(function (c) { return (c.queue === 1 || c.queue === 3) && c.due > nowSec && c.due - nowSec < 86400; }).sort(function (a, b) { return a.due - b.due; })[0];
+      if (soon) {
+        var mins = Math.max(1, Math.round((soon.due - nowSec) / 60));
+        learnNoticeHtml = '<div class="ba-cg-learn-notice">⏱ Next learning card due in <b>' + mins + ' min</b>.</div>';
+      }
+    }
     wrap.innerHTML = ''
+      + profStripHtml
+      + learnNoticeHtml
       + headHTML(deckName, d.deckId || 0)
       + resultHTML(d)
       + accuracyHTML(d)

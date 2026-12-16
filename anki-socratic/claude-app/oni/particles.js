@@ -101,7 +101,7 @@
                 const r = cell.getBoundingClientRect();
                 const hx = r.left - rect.left + r.width / 2;
                 const hy = r.top - rect.top + r.height / 2;
-                return { hx, hy, x: hx, y: hy, vx: 0, vy: 0, lastTransform: '', symbol: cell.querySelector('.day-shape') || cell };
+                return { hx, hy, x: hx, y: hy, vx: 0, vy: 0, lastTransform: '', symbol: (cell.querySelector('.day-shape') || cell) };
             }).filter(d => d.symbol);
             this.buckets.clear();
             for (const d of this.dots) {

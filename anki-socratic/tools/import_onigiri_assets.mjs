@@ -331,5 +331,82 @@ print("Exported official themes:", len(out))
 `;
 console.log(execFileSync("python3", ["-c", themesPy], { encoding: "utf8" }).trim());
 
+// 12. Copy EyeTracker.js & MagneticSelect.js into oni/
+for (const [srcName, dstName] of [["EyeTracker.js", "eye_tracker.js"], ["MagneticSelect.js", "magnetic_select.js"]]) {
+  const srcP = path.join(ONIGIRI, "web", srcName);
+  if (fs.existsSync(srcP)) {
+    fs.writeFileSync(path.join(REPO_APP, "oni", dstName), fs.readFileSync(srcP, "utf8"));
+    console.log("Imported oni/" + dstName);
+  }
+}
+
+// 13. Export compact Gen 1–9 Ankimon Pokédex (1,025 species) & Moves from 1908235722/data_files/
+const ANKIMON = "/Users/ej/Library/Application Support/Anki2/addons21/1908235722";
+const ankiOut = path.join(ASSETS_OUT, "ankimon");
+fs.mkdirSync(ankiOut, { recursive: true });
+if (fs.existsSync(path.join(ANKIMON, "data_files", "pokedex.json"))) {
+  const rawPd = JSON.parse(fs.readFileSync(path.join(ANKIMON, "data_files", "pokedex.json"), "utf8"));
+  const byName = {};
+  const byId = new Map();
+  for (const v of Object.values(rawPd)) {
+    const pid = Number(v.actual_id || v.species_id || v.num || 0);
+    if (!pid || pid > 1025) continue;
+    byName[String(v.name || "").toLowerCase()] = pid;
+    if (!byId.has(pid) && !v.forme && !v.baseSpecies) {
+      byId.set(pid, v);
+    } else if (!byId.has(pid)) {
+      byId.set(pid, v);
+    }
+  }
+  const compactDex = [...byId.entries()].sort((a, b) => a[0] - b[0]).map(([pid, v]) => {
+    const bs = v.baseStats || {};
+    const ab = (v.abilities && (v.abilities["0"] || Object.values(v.abilities)[0])) || "Run Away";
+    let evoTo = 0, evoLv = 0, evoItem = "";
+    if (Array.isArray(v.evos) && v.evos.length) {
+      const targetName = String(v.evos[0] || "").toLowerCase();
+      evoTo = byName[targetName] || 0;
+      const tObj = Object.values(rawPd).find((x) => String(x.name || "").toLowerCase() === targetName);
+      if (tObj) {
+        evoLv = Number(tObj.evoLevel || 0);
+        evoItem = String(tObj.evoItem || "");
+      }
+    }
+    return [
+      pid,
+      String(v.name || ("#" + pid)),
+      Array.isArray(v.types) ? v.types.slice(0, 2) : ["Normal"],
+      [bs.hp || 50, bs.atk || 50, bs.def || 50, bs.spa || 50, bs.spd || 50, bs.spe || 50],
+      String(ab),
+      evoTo,
+      evoLv,
+      evoItem
+    ];
+  });
+  fs.writeFileSync(path.join(ankiOut, "pokedex_full.json"), JSON.stringify(compactDex));
+  console.log("Exported Ankimon Gen 1-9 pokedex_full.json:", compactDex.length, "species,", (fs.statSync(path.join(ankiOut, "pokedex_full.json")).size / 1024).toFixed(0), "KB");
+}
+
+if (fs.existsSync(path.join(ANKIMON, "data_files", "moves.json"))) {
+  const rawMv = JSON.parse(fs.readFileSync(path.join(ANKIMON, "data_files", "moves.json"), "utf8"));
+  const compactMoves = [];
+  for (const v of Object.values(rawMv)) {
+    if (!v || !v.name || v.isZ || v.isMax) continue;
+    const pwr = Number(v.basePower || 0);
+    const st = String(v.status || (v.secondary && v.secondary.status) || "");
+    if (pwr <= 0 && !/^(brn|par|psn|tox|slp)$/.test(st)) continue;
+    compactMoves.push([
+      String(v.name),
+      String(v.type || "Normal"),
+      v.category === "Special" ? "S" : v.category === "Status" ? "T" : "P",
+      pwr,
+      v.accuracy === true ? 100 : Number(v.accuracy || 90),
+      Number(v.pp || 15),
+      st
+    ]);
+  }
+  fs.writeFileSync(path.join(ankiOut, "moves_full.json"), JSON.stringify(compactMoves));
+  console.log("Exported Ankimon moves_full.json:", compactMoves.length, "moves,", (fs.statSync(path.join(ankiOut, "moves_full.json")).size / 1024).toFixed(0), "KB");
+}
+
 const totalSize = walkFiles(ASSETS_OUT).reduce((s, f) => s + fs.statSync(f).size, 0);
 console.log("Total oni/assets size:", (totalSize / 1024).toFixed(0), "KB");

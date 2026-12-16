@@ -149,8 +149,138 @@
     { key: "rare_candy", label: "Rare Candy", desc: "Raises Lv by +1 immediately", price: 900, kind: "candy" },
     { key: "thunder_stone", label: "Thunder Stone", desc: "Evolves Pikachu into Raichu", price: 1200, kind: "stone" },
     { key: "fire_stone", label: "Fire Stone", desc: "Evolves Vulpix or Growlithe", price: 1200, kind: "stone" },
-    { key: "water_stone", label: "Water Stone", desc: "Evolves Eevee into Vaporeon", price: 1200, kind: "stone" }
+    { key: "water_stone", label: "Water Stone", desc: "Evolves Eevee into Vaporeon", price: 1200, kind: "stone" },
+    { key: "full_heal", label: "Full Heal", desc: "Cures Burn, Paralyze, Poison or Sleep", price: 220, kind: "heal" },
+    { key: "ether", label: "Max Ether", desc: "Restores PP for all 4 moves", price: 300, kind: "heal" },
+    { key: "leftovers", label: "Leftovers", desc: "Held Item: restores 8% HP each turn", price: 950, kind: "held" },
+    { key: "choice_band", label: "Choice Band", desc: "Held Item: +30% move damage", price: 1100, kind: "held" },
+    { key: "life_orb", label: "Life Orb", desc: "Held Item: +25% damage (slight recoil)", price: 1050, kind: "held" },
+    { key: "focus_sash", label: "Focus Sash", desc: "Held Item: survive a KO blow at 1 HP", price: 900, kind: "held" },
+    { key: "exp_share", label: "Exp. Share", desc: "Held Item: +35% XP earned in battle", price: 1000, kind: "held" }
   ];
+
+  var NATURES = [
+    { name: "Hardy", up: null, down: null },
+    { name: "Adamant", up: "attack", down: "defense" },
+    { name: "Jolly", up: "speed", down: "defense" },
+    { name: "Bold", up: "defense", down: "attack" },
+    { name: "Modest", up: "attack", down: "speed" },
+    { name: "Timid", up: "speed", down: "attack" },
+    { name: "Calm", up: "defense", down: "speed" },
+    { name: "Brave", up: "attack", down: "speed" },
+    { name: "Impish", up: "defense", down: "attack" },
+    { name: "Careful", up: "defense", down: "attack" }
+  ];
+
+  var DEFAULT_MOVES_BY_TYPE = {
+    Water: [["Water Gun", "Water", "S", 40, 100, 25, ""], ["Surf", "Water", "S", 90, 100, 15, ""], ["Aqua Tail", "Water", "P", 90, 90, 10, ""]],
+    Fire: [["Ember", "Fire", "S", 40, 100, 25, "brn"], ["Flamethrower", "Fire", "S", 90, 100, 15, "brn"], ["Will-O-Wisp", "Fire", "T", 0, 85, 15, "brn"]],
+    Grass: [["Vine Whip", "Grass", "P", 45, 100, 25, ""], ["Razor Leaf", "Grass", "P", 55, 95, 25, ""], ["Sleep Powder", "Grass", "T", 0, 75, 15, "slp"]],
+    Electric: [["Thunder Shock", "Electric", "S", 40, 100, 30, "par"], ["Thunderbolt", "Electric", "S", 90, 100, 15, "par"], ["Thunder Wave", "Electric", "T", 0, 90, 20, "par"]],
+    Poison: [["Poison Sting", "Poison", "P", 30, 100, 35, "psn"], ["Sludge Bomb", "Poison", "S", 90, 100, 10, "psn"], ["Toxic", "Poison", "T", 0, 90, 10, "psn"]],
+    Psychic: [["Confusion", "Psychic", "S", 50, 100, 25, ""], ["Psychic", "Psychic", "S", 90, 100, 10, ""]],
+    Ghost: [["Shadow Ball", "Ghost", "S", 80, 100, 15, ""], ["Hypnosis", "Ghost", "T", 0, 65, 20, "slp"]],
+    Dragon: [["Dragon Claw", "Dragon", "P", 80, 100, 15, ""], ["Dragon Pulse", "Dragon", "S", 85, 100, 10, ""]],
+    Rock: [["Rock Throw", "Rock", "P", 50, 90, 15, ""], ["Rock Slide", "Rock", "P", 75, 90, 10, ""]],
+    Ground: [["Mud-Slap", "Ground", "S", 35, 100, 20, ""], ["Earthquake", "Ground", "P", 100, 100, 10, ""]],
+    Ice: [["Ice Beam", "Ice", "S", 90, 100, 10, ""], ["Aurora Beam", "Ice", "S", 65, 100, 20, ""]],
+    Fighting: [["Karate Chop", "Fighting", "P", 50, 100, 25, ""], ["Brick Break", "Fighting", "P", 75, 100, 15, ""]],
+    Flying: [["Wing Attack", "Flying", "P", 60, 100, 35, ""], ["Air Slash", "Flying", "S", 75, 95, 15, ""]],
+    Bug: [["Bug Bite", "Bug", "P", 60, 100, 20, ""], ["X-Scissor", "Bug", "P", 80, 100, 15, ""]],
+    Steel: [["Metal Claw", "Steel", "P", 50, 95, 35, ""], ["Flash Cannon", "Steel", "S", 80, 100, 10, ""]],
+    Dark: [["Bite", "Dark", "P", 60, 100, 25, ""], ["Dark Pulse", "Dark", "S", 80, 100, 15, ""]],
+    Fairy: [["Disarming Voice", "Fairy", "S", 40, 100, 15, ""], ["Moonblast", "Fairy", "S", 95, 100, 15, ""]],
+    Normal: [["Tackle", "Normal", "P", 40, 100, 35, ""], ["Quick Attack", "Normal", "P", 40, 100, 30, ""], ["Body Slam", "Normal", "P", 85, 100, 15, "par"]]
+  };
+
+  var GYM_LEADERS = [
+    { id: "brock", name: "Brock", badge: "Boulder Badge", emoji: "🪨", reward: 150, team: [[74, "Geodude", ["Rock", "Ground"], 10], [95, "Onix", ["Rock", "Ground"], 12]] },
+    { id: "misty", name: "Misty", badge: "Cascade Badge", emoji: "💧", reward: 200, team: [[120, "Staryu", ["Water"], 14], [121, "Starmie", ["Water", "Psychic"], 16]] },
+    { id: "surge", name: "Lt. Surge", badge: "Thunder Badge", emoji: "⚡", reward: 260, team: [[25, "Pikachu", ["Electric"], 18], [26, "Raichu", ["Electric"], 21]] },
+    { id: "erika", name: "Erika", badge: "Rainbow Badge", emoji: "🌿", reward: 320, team: [[44, "Gloom", ["Grass", "Poison"], 23], [45, "Vileplume", ["Grass", "Poison"], 26]] },
+    { id: "koga", name: "Koga", badge: "Soul Badge", emoji: "☠️", reward: 380, team: [[93, "Haunter", ["Ghost", "Poison"], 28], [94, "Gengar", ["Ghost", "Poison"], 31]] },
+    { id: "sabrina", name: "Sabrina", badge: "Marsh Badge", emoji: "🔮", reward: 450, team: [[64, "Kadabra", ["Psychic"], 33], [65, "Alakazam", ["Psychic"], 36]] },
+    { id: "blaine", name: "Blaine", badge: "Volcano Badge", emoji: "🔥", reward: 520, team: [[58, "Growlithe", ["Fire"], 38], [59, "Arcanine", ["Fire"], 42]] },
+    { id: "giovanni", name: "Giovanni", badge: "Earth Badge", emoji: "🏆", reward: 700, team: [[111, "Rhyhorn", ["Ground", "Rock"], 44], [149, "Dragonite", ["Dragon", "Flying"], 48]] }
+  ];
+
+  var ACHIEVEMENTS = [
+    { id: "first_partner", name: "Journey Begins", desc: "Choose your starter partner", icon: "🎒" },
+    { id: "first_catch", name: "First Catch", desc: "Catch a wild Pokémon in battle", icon: "🎾" },
+    { id: "full_party", name: "Full Squad", desc: "Assemble a 6-Pokémon active party", icon: "👥" },
+    { id: "first_evo", name: "Evolution!", desc: "Evolve a Pokémon by level or stone", icon: "✨" },
+    { id: "dex_10", name: "Field Researcher", desc: "Register 10 species in your Pokédex", icon: "📖" },
+    { id: "dex_50", name: "Regional Professor", desc: "Register 50 species in your Pokédex", icon: "🔬" },
+    { id: "shiny_hunter", name: "Shiny Hunter", desc: "Obtain a Shiny Pokémon", icon: "🌟" },
+    { id: "first_badge", name: "Gym Challenger", desc: "Win your first Gym Badge", icon: "🏅" },
+    { id: "gym_champion", name: "League Champion", desc: "Collect all 8 Gym Badges", icon: "🏆" },
+    { id: "rich_trainer", name: "Poké Mart VIP", desc: "Hold 1,000+ Pokécoins at once", icon: "🪙" }
+  ];
+
+  var fullDexCache = null;
+  var fullMovesCache = null;
+
+  function loadFullPokedex() {
+    if (fullDexCache) return Promise.resolve(fullDexCache);
+    if (!G.OSROnigiri || !G.OSROnigiri.loadJson) return Promise.resolve(POKEDEX_SPECIES);
+    return G.OSROnigiri.loadJson("oni/assets/ankimon/pokedex_full.json").then(function (arr) {
+      if (Array.isArray(arr) && arr.length) fullDexCache = arr;
+      return fullDexCache || POKEDEX_SPECIES;
+    }).catch(function () { return POKEDEX_SPECIES; });
+  }
+
+  function loadFullMoves() {
+    if (fullMovesCache) return Promise.resolve(fullMovesCache);
+    if (!G.OSROnigiri || !G.OSROnigiri.loadJson) return Promise.resolve([]);
+    return G.OSROnigiri.loadJson("oni/assets/ankimon/moves_full.json").then(function (arr) {
+      if (Array.isArray(arr) && arr.length) fullMovesCache = arr;
+      return fullMovesCache || [];
+    }).catch(function () { return []; });
+  }
+
+  function buildMovesForTypes(typesArr) {
+    var t0 = (typesArr && typesArr[0]) || "Normal";
+    var t1 = (typesArr && typesArr[1]) || "Normal";
+    var pool = [];
+    if (fullMovesCache && fullMovesCache.length) {
+      var byT0 = fullMovesCache.filter(function (m) { return m[1] === t0; });
+      var byT1 = fullMovesCache.filter(function (m) { return m[1] === t1 && t1 !== t0; });
+      if (byT0.length) pool.push(byT0[0], byT0[Math.min(1, byT0.length - 1)]);
+      if (byT1.length) pool.push(byT1[0]);
+    }
+    if (pool.length < 4) {
+      (DEFAULT_MOVES_BY_TYPE[t0] || DEFAULT_MOVES_BY_TYPE.Normal).forEach(function (m) { pool.push(m); });
+      if (t1 && t1 !== t0) (DEFAULT_MOVES_BY_TYPE[t1] || []).forEach(function (m) { pool.push(m); });
+      DEFAULT_MOVES_BY_TYPE.Normal.forEach(function (m) { pool.push(m); });
+    }
+    var seen = {}, out = [];
+    for (var i = 0; i < pool.length && out.length < 4; i++) {
+      var mv = pool[i];
+      if (!mv || seen[mv[0]]) continue;
+      seen[mv[0]] = true;
+      var maxPp = Math.max(5, Number(mv[5] || 15));
+      out.push({ name: mv[0], type: mv[1], cat: mv[2], power: Number(mv[3] || 0), acc: Number(mv[4] || 100), pp: maxPp, maxPp: maxPp, status: mv[6] || "" });
+    }
+    return out;
+  }
+
+  function evaluateAchievements(rec) {
+    if (!rec) return [];
+    rec.achievements = Array.isArray(rec.achievements) ? rec.achievements : [];
+    function unlock(id) {
+      if (rec.achievements.indexOf(id) < 0) rec.achievements.push(id);
+    }
+    if ((rec.collection || []).length >= 1) unlock("first_partner");
+    if ((rec.collection || []).length >= 2) unlock("first_catch");
+    if ((rec.teamIds || []).length >= 6) unlock("full_party");
+    if ((rec.pokedex && rec.pokedex.caught && rec.pokedex.caught.length) >= 10) unlock("dex_10");
+    if ((rec.pokedex && rec.pokedex.caught && rec.pokedex.caught.length) >= 50) unlock("dex_50");
+    if ((rec.collection || []).some(function (p) { return !!p.shiny; })) unlock("shiny_hunter");
+    if ((rec.badges || []).length >= 1) unlock("first_badge");
+    if ((rec.badges || []).length >= 8) unlock("gym_champion");
+    if ((rec.pokecoins || 0) >= 1000) unlock("rich_trainer");
+    return rec.achievements;
+  }
 
   var POKEDEX_SPECIES = [
     [1, "Bulbasaur", ["Grass", "Poison"]], [2, "Ivysaur", ["Grass", "Poison"]], [3, "Venusaur", ["Grass", "Poison"]],
@@ -274,6 +404,13 @@
     var typesArr = Array.isArray(d.type || d.types) ? (d.type || d.types) : [d.type || "Normal"];
     var rawSprite = isMismatchedSpriteUrl(d.sprite_url, pid) ? "" : d.sprite_url;
     var computedSprite = d.sprite_data_url || rawSprite || spriteForPokedexId(pid, !!d.shiny);
+    var nat = d.nature || NATURES[pid % NATURES.length].name;
+    var moves = Array.isArray(d.moves) && d.moves.length ? d.moves.map(function (mv) {
+      if (typeof mv === "string") return { name: mv, type: typesArr[0] || "Normal", cat: "P", power: 55, acc: 100, pp: 20, maxPp: 20, status: "" };
+      return Object.assign({ name: "Tackle", type: "Normal", cat: "P", power: 40, acc: 100, pp: 20, maxPp: 20, status: "" }, mv);
+    }) : buildMovesForTypes(typesArr);
+    var ivs = d.ivs || { hp: (pid * 7) % 32, atk: (pid * 11) % 32, def: (pid * 13) % 32, spa: (pid * 17) % 32, spd: (pid * 19) % 32, spe: (pid * 23) % 32 };
+    var evs = d.evs || { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
     return {
       id: id,
       ankimon_id: id,
@@ -290,6 +427,12 @@
       speed: Number(stats.spe || d.speed || 50),
       types: typesArr,
       type: typesArr[0] || "Normal",
+      nature: String(nat),
+      ability: String(d.ability || (typesArr[0] === "Water" ? "Torrent" : typesArr[0] === "Fire" ? "Blaze" : typesArr[0] === "Grass" ? "Overgrow" : typesArr[0] === "Electric" ? "Static" : "Adaptability")),
+      held_item: String(d.held_item || ""),
+      moves: moves,
+      ivs: ivs,
+      evs: evs,
       shiny: !!d.shiny,
       status: String(d.status || ""),
       is_main: !!d.is_main,
@@ -359,6 +502,9 @@
       if (rec.pokedex.caught.indexOf(pid) < 0) rec.pokedex.caught.push(pid);
     });
     rec.battleLog = Array.isArray(rec.battleLog) ? rec.battleLog.slice(0, 30) : [];
+    rec.badges = Array.isArray(rec.badges) ? rec.badges : [];
+    rec.achievements = Array.isArray(rec.achievements) ? rec.achievements : [];
+    evaluateAchievements(rec);
     return rec;
   }
 
@@ -457,7 +603,13 @@
     EVOLUTIONS: EVOLUTIONS,
     POKEDEX_SPECIES: POKEDEX_SPECIES,
     SHOP_ITEMS: ANKIMON_SHOP,
+    GYM_LEADERS: GYM_LEADERS,
+    ACHIEVEMENTS: ACHIEVEMENTS,
+    NATURES: NATURES,
     OFFLINE_POKEBALL_SVG: OFFLINE_POKEBALL_SVG,
+    loadFullPokedex: loadFullPokedex,
+    loadFullMoves: loadFullMoves,
+    getFullPokedexSync: function () { return fullDexCache || POKEDEX_SPECIES; },
     spriteForPokedexId: spriteForPokedexId,
     typeMultiplier: typeMultiplier,
     detect: function () {
@@ -487,6 +639,9 @@
         party: this.getTeam(),
         main: main,
         pokedex: rec.pokedex || { seen: [], caught: [] },
+        badges: (rec.badges || []).slice(),
+        achievements: (rec.achievements || []).slice(),
+        gymBattle: rec.gymBattle || null,
         battleLog: (rec.battleLog || []).slice(0, 12),
         encounterProgress: rec.encounterProgress || 0
       };
@@ -631,42 +786,149 @@
       saveState(true);
       return true;
     },
-    attackWild: function (grade) {
+    startGymBattle: function (gymId) {
+      var rec = this.getRecord();
+      if (!rec) return { ok: false, error: "Ankimon not installed." };
+      var gym = GYM_LEADERS.find(function (g) { return g.id === gymId; }) || GYM_LEADERS[0];
+      var first = gym.team[0];
+      rec.gymBattle = { gymId: gym.id, name: gym.name, badge: gym.badge, reward: gym.reward, index: 0, total: gym.team.length };
+      rec.wild = {
+        pokedex_id: first[0],
+        name: gym.name + "'s " + first[1],
+        types: first[2],
+        level: first[3],
+        hp: 34 + first[3] * 3,
+        max_hp: 34 + first[3] * 3,
+        attack: 44 + first[3] * 2,
+        defense: 42 + first[3] * 2,
+        catchRate: 0,
+        shiny: false,
+        status: "",
+        isTrainer: true,
+        sprite_url: spriteForPokedexId(first[0], false)
+      };
+      logBattle(rec, "Gym Leader " + gym.name + " challenges you! Sent out " + first[1] + " (Lv " + first[3] + ")!");
+      saveState(true);
+      return { ok: true, gym: rec.gymBattle, wild: rec.wild };
+    },
+    equipHeldItem: function (individualId, itemKey) {
+      var rec = this.getRecord();
+      if (!rec) return { ok: false, error: "Ankimon not installed." };
+      var mon = (rec.collection || []).find(function (p) { return String(p.ankimon_id || p.individual_id) === String(individualId); });
+      if (!mon) return { ok: false, error: "Pokémon not found." };
+      if (itemKey && (rec.bag[itemKey] || 0) <= 0) return { ok: false, error: "Buy this Held Item in the Poké Mart first." };
+      if (mon.held_item) rec.bag[mon.held_item] = (rec.bag[mon.held_item] || 0) + 1;
+      if (itemKey) rec.bag[itemKey] -= 1;
+      mon.held_item = itemKey || "";
+      logBattle(rec, itemKey ? (mon.name + " equipped " + itemKey.replace(/_/g, " ") + "!") : (mon.name + " unequipped its held item."));
+      saveState(true);
+      return { ok: true, pokemon: normalizePokemon(mon) };
+    },
+    attackWild: function (grade, moveIndex) {
       var rec = this.getRecord();
       if (!rec || !rec.wild) return { ok: false, error: "No wild Pokémon in battle." };
       var main = (rec.collection || []).find(function (p) { return p.is_main; }) || rec.collection[0];
       if (!main) return { ok: false, error: "No active Pokémon." };
+      if (!Array.isArray(main.moves) || !main.moves.length) main.moves = buildMovesForTypes(main.types || ["Normal"]);
       if ((main.hp || 0) <= 0) main.hp = Math.max(1, Math.round((main.max_hp || 40) * 0.5));
       var w = rec.wild;
       var g = Number(grade || 3);
-      var mult = typeMultiplier(main.types, w.types);
+      var mIdx = Number.isInteger(moveIndex) && main.moves[moveIndex] ? moveIndex : 0;
+      var mv = main.moves[mIdx] || main.moves[0];
+      if (mv.pp > 0) mv.pp--;
+      var moveType = mv.type || (main.types && main.types[0]) || "Normal";
+      var mult = typeMultiplier([moveType], w.types);
+      var stab = (main.types || []).indexOf(moveType) >= 0 ? 1.25 : 1.0;
+      var natObj = NATURES.find(function (n) { return n.name === main.nature; });
+      var natAtk = natObj && natObj.up === "attack" ? 1.1 : natObj && natObj.down === "attack" ? 0.9 : 1.0;
+      var itemMult = main.held_item === "choice_band" ? 1.3 : main.held_item === "life_orb" ? 1.25 : 1.0;
+      var brnPenalty = main.status === "BRN" && mv.cat === "P" ? 0.75 : 1.0;
       var powerFactor = g === 4 ? 1.35 : g === 3 ? 1.0 : g === 2 ? 0.72 : 0.25;
-      var dmg = Math.max(3, Math.round(((main.attack || 50) / Math.max(25, w.defense || 40)) * (7 + (main.level || 5) * 0.8) * mult * powerFactor));
-      w.hp = Math.max(0, (w.hp || w.max_hp || 30) - dmg);
-      var effNote = mult >= 2 ? " (Super effective!)" : mult > 0 && mult < 1 ? " (Not very effective...)" : mult === 0 ? " (No effect!)" : "";
-      logBattle(rec, main.name + " hit wild " + w.name + " for " + dmg + " DMG!" + effNote);
+      var baseMovePwr = mv.power > 0 ? (mv.power / 50) : 0.35;
+      var dmg = 0;
+      if (main.status === "PAR" && Math.random() < 0.25) {
+        logBattle(rec, main.name + " is paralyzed and couldn't move!");
+      } else if (main.status === "SLP") {
+        main.status = "";
+        logBattle(rec, main.name + " woke up!");
+      } else {
+        if (mv.power > 0) {
+          dmg = Math.max(3, Math.round((((main.attack || 50) * natAtk) / Math.max(25, w.defense || 40)) * (6 + (main.level || 5) * 0.8) * baseMovePwr * stab * mult * itemMult * brnPenalty * powerFactor));
+          w.hp = Math.max(0, (w.hp || w.max_hp || 30) - dmg);
+          var effNote = mult >= 2 ? " (Super effective!)" : mult > 0 && mult < 1 ? " (Not very effective...)" : mult === 0 ? " (No effect!)" : "";
+          logBattle(rec, main.name + " used " + mv.name + " on " + w.name + " for " + dmg + " DMG!" + effNote);
+          if (main.held_item === "life_orb") main.hp = Math.max(1, main.hp - Math.max(1, Math.round((main.max_hp || 40) * 0.08)));
+        }
+        if (mv.status && !w.status && (mv.power === 0 || Math.random() < 0.3)) {
+          w.status = mv.status.toUpperCase();
+          logBattle(rec, w.name + " was afflicted with " + w.status + "!");
+        }
+      }
+      // End-of-turn status chip & Leftovers heal
+      if (w.hp > 0 && (w.status === "BRN" || w.status === "PSN" || w.status === "TOX")) {
+        var chip = Math.max(2, Math.round((w.max_hp || 30) * 0.1));
+        w.hp = Math.max(0, w.hp - chip);
+        logBattle(rec, w.name + " took " + chip + " " + w.status + " damage!");
+      }
+      if (main.held_item === "leftovers" && main.hp > 0 && main.hp < (main.max_hp || 45)) {
+        main.hp = Math.min(main.max_hp || 45, main.hp + Math.max(2, Math.round((main.max_hp || 45) * 0.08)));
+      }
 
       var won = false;
       var coinReward = 0;
       var xpGain = 0;
+      var badgeWon = null;
       if (w.hp <= 0) {
         won = true;
         coinReward = 25 + (w.level || 5) * 6;
-        xpGain = 18 + (w.level || 5) * 5;
+        xpGain = Math.round((18 + (w.level || 5) * 5) * (main.held_item === "exp_share" ? 1.35 : 1.0));
         rec.pokecoins = (rec.pokecoins || 0) + coinReward;
         main.xp = (main.xp || 0) + xpGain;
-        logBattle(rec, "Wild " + w.name + " fainted! +" + xpGain + " XP, +" + coinReward + " Pokécoins.");
-        rec.wild = null;
+        main.evs = main.evs || { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+        main.evs.atk = Math.min(252, (main.evs.atk || 0) + 2);
+        main.evs.spe = Math.min(252, (main.evs.spe || 0) + 1);
+        logBattle(rec, w.name + " fainted! +" + xpGain + " XP, +" + coinReward + " Pokécoins.");
+        if (rec.gymBattle) {
+          var gym = GYM_LEADERS.find(function (gm) { return gm.id === rec.gymBattle.gymId; });
+          rec.gymBattle.index++;
+          if (gym && rec.gymBattle.index < gym.team.length) {
+            var nxt = gym.team[rec.gymBattle.index];
+            rec.wild = {
+              pokedex_id: nxt[0], name: gym.name + "'s " + nxt[1], types: nxt[2], level: nxt[3],
+              hp: 34 + nxt[3] * 3, max_hp: 34 + nxt[3] * 3, attack: 44 + nxt[3] * 2, defense: 42 + nxt[3] * 2,
+              catchRate: 0, shiny: false, status: "", isTrainer: true, sprite_url: spriteForPokedexId(nxt[0], false)
+            };
+            logBattle(rec, gym.name + " sent out " + nxt[1] + " (Lv " + nxt[3] + ")!");
+          } else {
+            if (gym) {
+              if (rec.badges.indexOf(gym.badge) < 0) rec.badges.push(gym.badge);
+              rec.pokecoins += gym.reward;
+              badgeWon = gym.badge;
+              logBattle(rec, "Victory over Gym Leader " + gym.name + "! Earned " + gym.badge + " & +" + gym.reward + " Pokécoins!");
+            }
+            rec.gymBattle = null;
+            rec.wild = null;
+          }
+        } else {
+          rec.wild = null;
+        }
         applyLevelUpAndAutoEvolve(rec, main);
       } else if (g === 1) {
         var rMult = typeMultiplier(w.types, main.types);
         var wDmg = Math.max(2, Math.round(((w.attack || 40) / Math.max(25, main.defense || 40)) * (4 + (w.level || 5) * 0.5) * Math.max(0.5, rMult)));
+        var wasFull = main.hp >= (main.max_hp || 45);
         main.hp = Math.max(0, (main.hp || 1) - wDmg);
-        logBattle(rec, "Wild " + w.name + " countered for " + wDmg + " DMG!" + (main.hp <= 0 ? " " + main.name + " fainted!" : ""));
-        if (main.hp <= 0) main.status = "fainted";
+        if (main.hp <= 0 && wasFull && main.held_item === "focus_sash") {
+          main.hp = 1;
+          logBattle(rec, main.name + " hung on with its Focus Sash (1 HP)!");
+        } else {
+          logBattle(rec, w.name + " countered for " + wDmg + " DMG!" + (main.hp <= 0 ? " " + main.name + " fainted!" : ""));
+          if (main.hp <= 0) main.status = "fainted";
+        }
       }
+      evaluateAchievements(rec);
       saveState(true);
-      return { ok: true, damage: dmg, won: won, coinReward: coinReward, xpGain: xpGain, wild: rec.wild, main: normalizePokemon(main) };
+      return { ok: true, damage: dmg, move: mv.name, won: won, badgeWon: badgeWon, coinReward: coinReward, xpGain: xpGain, wild: rec.wild, main: normalizePokemon(main) };
     },
     attemptCatch: function (ballKey) {
       var rec = this.getRecord();
@@ -745,6 +1007,8 @@
       mon.animated_sprite_url = mon.sprite_url;
       if (rec.pokedex.seen.indexOf(ev.toId) < 0) rec.pokedex.seen.push(ev.toId);
       if (rec.pokedex.caught.indexOf(ev.toId) < 0) rec.pokedex.caught.push(ev.toId);
+      if (rec.achievements.indexOf("first_evo") < 0) rec.achievements.push("first_evo");
+      evaluateAchievements(rec);
       logBattle(rec, "Congratulations! Evolved into " + ev.name + "!");
       saveState(true);
       return { ok: true, pokemon: normalizePokemon(mon) };
@@ -790,6 +1054,23 @@
         logBattle(rec, "Gave Rare Candy to " + mon.name + "! Reached Lv " + mon.level + (evoRes.evolvedTo ? " and evolved into " + evoRes.evolvedTo + "!" : "!"));
         saveState(true);
         return { ok: true, pokemon: normalizePokemon(mon), evolvedTo: evoRes.evolvedTo };
+      }
+      if (key === "full_heal") {
+        rec.bag[key] -= 1;
+        mon.status = "";
+        logBattle(rec, "Used Full Heal on " + mon.name + "! Status restored.");
+        saveState(true);
+        return { ok: true, pokemon: normalizePokemon(mon) };
+      }
+      if (key === "ether") {
+        rec.bag[key] -= 1;
+        (mon.moves || []).forEach(function (mv) { mv.pp = mv.maxPp || 15; });
+        logBattle(rec, "Used Max Ether on " + mon.name + "! Restored all move PP.");
+        saveState(true);
+        return { ok: true, pokemon: normalizePokemon(mon) };
+      }
+      if (key === "leftovers" || key === "choice_band" || key === "life_orb" || key === "focus_sash" || key === "exp_share") {
+        return this.equipHeldItem(mon.ankimon_id || mon.individual_id, key);
       }
       if (key === "thunder_stone" || key === "fire_stone" || key === "water_stone") {
         return this.evolvePokemon(mon.ankimon_id || mon.individual_id, key);

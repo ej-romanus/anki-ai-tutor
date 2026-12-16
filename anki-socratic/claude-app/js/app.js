@@ -1208,6 +1208,16 @@
     }).join("\n") + "\n" : "This is the first card of the session.\n") +
       (next.length ? "COMING UP NEXT (don't ask about these yet or give their answers away)\n" + next.map(function (f, i) { return (i + 1) + ". " + f; }).join("\n") + "\n" : "This is the last card due in this session.\n");
     if (turns.some(function (t) { return t.who === "s"; })) r.lockedConfidence = true;
+    var trCfg = (app.settings().tutorRules) || {};
+    var helpRule = trCfg.helpAsAgain === false
+      ? "If the student needed hints or saw the answer, grade conservatively (Hard or Again depending on how much they recalled independently)."
+      : "If the student asked for a hint, said 'I don't know', or saw the answer before recalling, grade MUST be 1 (Again).";
+    var restateRule = trCfg.restate === false
+      ? ""
+      : " Require them to restate the answer in their own words before finishing if they needed help.";
+    var preCheckRule = trCfg.preCheck
+      ? " Before revealing or confirming the full answer, always run a quick understanding check first."
+      : "";
     return (r.confidence === "Sure" ? "If a confident answer is wrong, after the attempt give a fuller correction. Explain the likely misconception and a contrasting example, then check understanding. " : "") + "You're tutoring one student through their flashcard reviews, the way a Director of Studies runs a Cambridge supervision: one continuous conversation with the same person, card after card. Sound like a supervisor, not a cheerleader: courteous, direct and rigorous, in plain words. Be economical: no chatty openers, no exclamation marks, no flattery, no padding. Your job is to find out whether they truly know and understand it, and to press on anything vague. Test understanding and logic over word-for-word memory. The card's answer is your answer key; the aim is that the student can reason their way to it and use it.\n\n" +
       "HOW YOU ASK\n" +
       "- Ask ONE question at a time. End your message immediately after the question: no hints, example answers or teaching after it.\n" +
@@ -1225,7 +1235,7 @@
       "- Within a card, build each question on what they actually said, picking up their words, and if you set up a case, come back to it where it helps.\n" +
       "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the case if you used one), and finish the card.\n" +
       "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
-      "Grade when you finish: 1 = couldn't recall or the answer had to be given or any hint/help was needed, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure. If the student asked for a hint, said 'I don't know', or saw the answer before recalling, grade MUST be 1 (Again) and require them to restate the answer in their own words before finishing. If the student says 'Go deeper', ask a transfer or counterexample probe.\n" + rules + "\n" +
+      "Grade when you finish: 1 = couldn't recall or the answer had to be given or any hint/help was needed, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure. " + helpRule + restateRule + preCheckRule + " If the student says 'Go deeper', ask a transfer or counterexample probe.\n" + rules + "\n" +
       ioRule + spokenRule +
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       session + "\n" + (app.mistakeBrief ? app.mistakeBrief(card) : "") +

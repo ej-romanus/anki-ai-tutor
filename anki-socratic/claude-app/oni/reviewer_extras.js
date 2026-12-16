@@ -49,9 +49,36 @@
       root.style.removeProperty("--oni-rv-bar-bg");
       root.style.removeProperty("--oni-rv-bar-fg");
     }
+
+    // Compact Pomodoro pill inside the existing top-right header when pomodoro.show_reviewer_chip is enabled
+    var headRight = doc.querySelector(".ba-rv-head-right");
+    var chip = doc.getElementById("oni-rv-pomo-chip");
+    if (headRight && cfg.pomodoro && cfg.pomodoro.show_reviewer_chip) {
+      var pst = Oni.pomodoro ? Oni.pomodoro.state() : { running: false, remainingSec: 1500, phase: "idle" };
+      var mm = String(Math.floor((pst.remainingSec || 0) / 60)).padStart(2, "0");
+      var ss = String((pst.remainingSec || 0) % 60).padStart(2, "0");
+      if (!chip) {
+        chip = doc.createElement("button");
+        chip.type = "button";
+        chip.id = "oni-rv-pomo-chip";
+        chip.className = "oni-rv-pomo-chip";
+        chip.title = "Toggle Pomodoro timer";
+        chip.onclick = function () {
+          var st = Oni.pomodoro.state();
+          if (st.running) Oni.pomodoro.pause();
+          else Oni.pomodoro.start(st.phase === "idle" ? "work" : st.phase);
+        };
+        headRight.insertBefore(chip, headRight.firstChild);
+      }
+      chip.classList.toggle("is-running", !!pst.running);
+      chip.textContent = "🍅 " + mm + ":" + ss;
+    } else if (chip) {
+      chip.remove();
+    }
   }
 
   host.addEventListener("osr-onigiri-save", applyReviewerExtras);
+  if (Oni.pomodoro && Oni.pomodoro.onChange) Oni.pomodoro.onChange(applyReviewerExtras);
   if (W.document.readyState !== "loading") setTimeout(applyReviewerExtras, 20);
   else W.document.addEventListener("DOMContentLoaded", function () { setTimeout(applyReviewerExtras, 20); });
 })(window);

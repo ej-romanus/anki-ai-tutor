@@ -1351,3 +1351,58 @@ body::before {
   backdrop-filter: blur(var(--oni-deck-blur, 0px));
 }
 
+/* Gallery custom backgrounds for Sidebar & Reviewer */
+.ba-side {
+  background-image: var(--rf-sidebar-bg-image, none);
+  background-size: cover;
+  background-position: center;
+}
+body.card {
+  background-image: var(--rf-reviewer-bg-image, none);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+/* Compact Pomodoro top-bar pill (when pomodoro.show_reviewer_chip is enabled) */
+.oni-rv-pomo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  background: rgba(127, 127, 127, 0.12);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-right: 4px;
+}
+.oni-rv-pomo-chip.is-running {
+  border-color: var(--rf-accent, #0077c8);
+  color: var(--rf-accent, #0077c8);
+}
+
+/* Congrats / Overview profile strip & next-learning-card notice */
+.ba-cg-prof-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.09);
+  border: 1px solid rgba(127, 127, 127, 0.18);
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.ba-cg-learn-notice {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+

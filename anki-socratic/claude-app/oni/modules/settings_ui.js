@@ -283,7 +283,10 @@
     S.GROUPS.forEach(function (grp) {
       var grpPages = pages.filter(function (p) { return p.group === grp.id; });
       if (!grpPages.length) return;
-      navEl.appendChild(el(doc, "div", "osw-nav-group-label", grp.label));
+      var grpLbl = el(doc, "div", "osw-nav-group-label", O.tr ? O.tr(grp.id, grp.label) : grp.label);
+      grpLbl.setAttribute("data-oni-tr", grp.id);
+      grpLbl.setAttribute("data-oni-tr-fallback", grp.label);
+      navEl.appendChild(grpLbl);
       grpPages.forEach(function (p) {
         var btn = el(doc, "button", "osw-nav-item");
         btn.type = "button";
@@ -852,9 +855,21 @@
             delB.style.cssText = "position:absolute;top:5px;right:5px;height:22px;padding:0 7px;font-size:12px;";
             delB.onclick = function (e) { e.stopPropagation(); O.gallery.remove(curFolder, item.id); selectPage(pageId); };
             card.onclick = function () {
-              if (curFolder === "profile") { cfg.profilePictureDataLight = item.dataUrl; cfg.profilePictureFileName = item.name; cfg.profilePictureMode = "image"; }
-              else if (curFolder === "main_bg") { cfg.things_theme.background_image = item.dataUrl; }
-              else if (curFolder === "profile_bg") { cfg.profileBgImage = item.dataUrl; }
+              if (curFolder === "profile") {
+                cfg.profilePictureDataLight = item.dataUrl;
+                cfg.profilePictureFileName = item.name;
+                cfg.profilePictureMode = "image";
+              } else if (curFolder === "main_bg") {
+                cfg.things_theme.background_image = item.dataUrl;
+                if (G.OSR && typeof G.OSR.setImage === "function") G.OSR.setImage("wallpaper", item.dataUrl);
+              } else if (curFolder === "sidebar_bg") {
+                cfg.things_theme.sidebar_background_image = item.dataUrl;
+              } else if (curFolder === "reviewer_bg") {
+                cfg.things_theme.reviewer_background_image = item.dataUrl;
+              } else if (curFolder === "profile_bg") {
+                cfg.profileBgImage = item.dataUrl;
+                cfg.profileBgMode = "image";
+              }
               O.save(); O.applyChrome && O.applyChrome(G); flashSaved();
               O.notify({ title: "Image Applied", body: item.name, emoji: "🖼️" });
             };
@@ -1365,7 +1380,9 @@
       }
 
       returnAllBundlesToStash();
-      titleEl.textContent = page.title;
+      titleEl.textContent = O.tr ? O.tr(page.id, page.title) : page.title;
+      titleEl.setAttribute("data-oni-tr", page.id);
+      titleEl.setAttribute("data-oni-tr-fallback", page.title);
       descEl.textContent = page.desc || "";
       subtabsEl.innerHTML = "";
       pageEl.innerHTML = "";
@@ -1390,7 +1407,12 @@
         var secEl = el(doc, "section", "osw-section");
         secEl.dataset.section = sec.id;
         if (sec.advanced) secEl.dataset.advancedSetting = "true";
-        if (sec.title) secEl.appendChild(el(doc, "h2", "osw-section-title", sec.title));
+        if (sec.title) {
+          var sh = el(doc, "h2", "osw-section-title", O.tr ? O.tr(sec.id, sec.title) : sec.title);
+          sh.setAttribute("data-oni-tr", sec.id);
+          sh.setAttribute("data-oni-tr-fallback", sec.title);
+          secEl.appendChild(sh);
+        }
 
         if (sec.type === "socrates_slot") {
           var slot = el(doc, "div", "osw-socrates-slot");

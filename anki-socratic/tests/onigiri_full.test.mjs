@@ -644,3 +644,70 @@ test("Onigiri Kitchen engine & 7-spot Hexagon Land + undo + Nook Daily Specials"
   assert.equal(uRes.state.tiles["0,0"].spots.middle_right, undefined);
   assert.equal(uRes.state.tiles["0,0"].spots.top_left.item, "ramen_stall");
 });
+
+test("Ankimon Gen 1-9 Pokédex (1,024), Moves/PP/Status/Held Items, Gym Badges, Achievements, Wallpapers & Sync Snapshot", async () => {
+  const win = createWindowHarness();
+  win.OSRCore = { esc: (s) => String(s || "") };
+  win.fetch = async (u) => {
+    const clean = String(u).replace(/^http:\/\/127\.0\.0\.1\//, "").replace(/^file:\/\//, "");
+    const p = path.join(CLAUDE_APP, clean);
+    const txt = fs.readFileSync(p, "utf8");
+    return { ok: true, status: 200, text: async () => txt, json: async () => JSON.parse(txt) };
+  };
+  loadScriptInto(win, "oni/onigiri_core.js");
+  loadScriptInto(win, "oni/addons.js");
+  loadScriptInto(win, "js/pages.js");
+  const Oni = win.OSROnigiri;
+  const Addons = win.OSRAddons;
+
+  const fullDex = await Addons.ankimon.loadFullPokedex();
+  assert.ok(fullDex.length >= 1000, "Expected 1,000+ Gen 1-9 species, got " + fullDex.length);
+  const fullMoves = await Addons.ankimon.loadFullMoves();
+  assert.ok(fullMoves.length >= 500, "Expected 500+ moves, got " + fullMoves.length);
+
+  await Addons.installStarterPack("1908235722", 7);
+  const main = Addons.ankimon.getMainPokemon();
+  assert.equal(main.moves.length, 4);
+  assert.ok(main.nature && main.ability && main.ivs && main.evs);
+
+  // Held items + Gym battle + Badge + Achievements
+  Addons.ankimon.getRecord().pokecoins = 5000;
+  assert.equal(Addons.ankimon.buyItem("choice_band", 1).ok, true);
+  assert.equal(Addons.ankimon.equipHeldItem(main.ankimon_id, "choice_band").ok, true);
+  assert.equal(Addons.ankimon.getMainPokemon().held_item, "choice_band");
+
+  // Boost starter level so Brock's 2-mon team can be defeated cleanly
+  Addons.ankimon.getRecord().collection[0].level = 25;
+  Addons.ankimon.getRecord().collection[0].attack = 120;
+  const gymStart = Addons.ankimon.startGymBattle("brock");
+  assert.equal(gymStart.ok, true);
+  let badge = null;
+  for (let i = 0; i < 20; i++) {
+    const r = Addons.ankimon.attackWild(4, 0);
+    if (r.badgeWon) { badge = r.badgeWon; break; }
+    if (!Addons.ankimon.getStatus().wild) break;
+  }
+  assert.equal(badge, "Boulder Badge");
+  assert.ok(Addons.ankimon.getStatus().badges.includes("Boulder Badge"));
+  assert.ok(Addons.ankimon.getStatus().achievements.includes("first_badge"));
+
+  // Gallery wallpaper CSS vars (main_bg, sidebar_bg, reviewer_bg)
+  const imgData = "data:image/png;base64,iVBORw0KGgo=";
+  const pg = win.OSRPages.cfg(Oni.getConfig(), {}, "", {
+    things_theme: { background_image: imgData, sidebar_background_image: imgData, reviewer_background_image: imgData }
+  });
+  assert.equal(pg.image, imgData);
+  assert.equal(pg.sidebarImage, imgData);
+  assert.equal(pg.reviewerImage, imgData);
+  const css = win.OSRPages.style(pg, "dark");
+  assert.ok(css.includes("--rf-sidebar-bg-image") && css.includes("--rf-reviewer-bg-image"));
+
+  // Selective Onigiri sync snapshot respects category toggles
+  Oni.getConfig().ankiweb_sync_enabled = true;
+  Oni.getConfig().ankiweb_sync_games = false;
+  const snap = Oni.exportSyncSnapshot();
+  assert.equal(snap.enabled, true);
+  assert.equal(snap.categories.games, false);
+  assert.equal(snap.data.restaurant_level, undefined);
+  assert.ok(snap.data.colors);
+});

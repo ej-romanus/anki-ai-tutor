@@ -158,6 +158,7 @@
       [
         ["care", "Care & Feed"],
         ["battle", wild ? "Battle (Wild!)" : "Battle & Wild"],
+        ["gym", "Gyms & Badges (" + ((st.badges && st.badges.length) || 0) + "/8)"],
         ["pc", "Party & PC (" + st.collectionCount + ")"],
         ["dex", "Pokédex (" + ((st.pokedex && st.pokedex.caught && st.pokedex.caught.length) || 0) + ")"],
         ["market", "Market & Mart"],
@@ -194,7 +195,7 @@
             '<div style="flex:1;min-width:220px;">' +
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">' +
                 '<b style="font-size:20px;">' + esc(mon.nickname || mon.name) + '</b>' +
-                '<span style="padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.18);font-size:12px;">Lv ' + (mon.level || 1) + ' · ' + esc((mon.types || ["Normal"]).join("/")) + ' · Bond Lv ' + (mon.bond_level || 1) + '</span>' +
+                '<span style="padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.18);font-size:12px;">Lv ' + (mon.level || 1) + ' · ' + esc((mon.types || ["Normal"]).join("/")) + ' · ' + esc(mon.nature || "Hardy") + ' · ' + esc(mon.ability || "Adaptability") + (mon.held_item ? ' · 🎒 ' + esc(mon.held_item.replace(/_/g, " ")) : '') + (mon.status ? ' · ⚠️ ' + esc(mon.status) : '') + '</span>' +
               '</div>' +
               meterHtml("Battle HP", cs.hp, cs.max_hp, "#10b981") +
               meterHtml("XP", mon.xp || 0, needXp, "#3b82f6") +
@@ -292,19 +293,28 @@
               '</div>' +
             '</div>' +
             '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px;padding-top:12px;border-top:1px solid rgba(127,127,127,.14);">' +
-              '<button type="button" class="oni-m-btn" id="oni-bt-atk">⚔️ Attack</button>' +
-              '<button type="button" class="oni-m-btn is-ghost" id="oni-bt-pb" ' + ((bag.pokeballs || 0) <= 0 ? 'disabled' : '') + '>🎾 Poké Ball (' + (bag.pokeballs || 0) + ')</button>' +
-              '<button type="button" class="oni-m-btn is-ghost" id="oni-bt-gb" ' + ((bag.greatballs || 0) <= 0 ? 'disabled' : '') + '>🔵 Great Ball (' + (bag.greatballs || 0) + ')</button>' +
-              '<button type="button" class="oni-m-btn is-ghost" id="oni-bt-ub" ' + ((bag.ultraballs || 0) <= 0 ? 'disabled' : '') + '>🟡 Ultra Ball (' + (bag.ultraballs || 0) + ')</button>' +
+              '<div id="oni-bt-moves" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:10px;">' +
+                ((mon && mon.moves) || []).map(function (mv, idx) {
+                  return '<button type="button" class="oni-m-btn is-ghost" data-move-idx="' + idx + '" style="height:auto;padding:6px 8px;text-align:left;line-height:1.25;"><b>' + esc(mv.name) + '</b><div style="font-size:10.5px;opacity:.72;">' + esc(mv.type) + (mv.power ? ' · Pwr ' + mv.power : ' · Status') + ' · PP ' + mv.pp + '/' + mv.maxPp + '</div></button>';
+                }).join("") +
+              '</div>' +
+              '<button type="button" class="oni-m-btn" id="oni-bt-atk">⚔️ Quick Attack</button>' +
+              (!wild.isTrainer ? '<button type="button" class="oni-m-btn is-ghost" id="oni-bt-pb" ' + ((bag.pokeballs || 0) <= 0 ? 'disabled' : '') + '>🎾 Poké Ball (' + (bag.pokeballs || 0) + ')</button>' : '') +
+              (!wild.isTrainer ? '<button type="button" class="oni-m-btn is-ghost" id="oni-bt-gb" ' + ((bag.greatballs || 0) <= 0 ? 'disabled' : '') + '>🔵 Great Ball (' + (bag.greatballs || 0) + ')</button>' : '') +
+              (!wild.isTrainer ? '<button type="button" class="oni-m-btn is-ghost" id="oni-bt-ub" ' + ((bag.ultraballs || 0) <= 0 ? 'disabled' : '') + '>🟡 Ultra Ball (' + (bag.ultraballs || 0) + ')</button>' : '') +
               '<button type="button" class="oni-m-btn is-ghost" id="oni-bt-heal" ' + ((bag.potion || 0) <= 0 ? 'disabled' : '') + '>🧪 Potion (' + (bag.potion || 0) + ')</button>' +
               '<button type="button" class="oni-m-btn is-ghost" id="oni-bt-flee">Run</button>' +
             '</div>';
           m.body.appendChild(bCard);
-          doc.getElementById("oni-bt-atk").onclick = function () { A.ankimon.attackWild(3); render(); };
+          doc.querySelectorAll("[data-move-idx]").forEach(function (mb) {
+            mb.onclick = function () { A.ankimon.attackWild(3, Number(mb.getAttribute("data-move-idx"))); render(); };
+          });
+          doc.getElementById("oni-bt-atk").onclick = function () { A.ankimon.attackWild(3, 0); render(); };
           doc.getElementById("oni-bt-flee").onclick = function () { A.ankimon.fleeWild(); render(); };
           doc.getElementById("oni-bt-heal").onclick = function () { A.ankimon.useBattleItem("potion", mon.ankimon_id); render(); };
           [["oni-bt-pb", "pokeballs"], ["oni-bt-gb", "greatballs"], ["oni-bt-ub", "ultraballs"]].forEach(function (pair) {
-            doc.getElementById(pair[0]).onclick = function () {
+            var bEl = doc.getElementById(pair[0]);
+            if (bEl) bEl.onclick = function () {
               var res = A.ankimon.attemptCatch(pair[1]);
               if (res.ok) O.notify({ title: "Caught " + res.pokemon.name + "!", body: "+40 Pokécoins & added to PC.", iconImage: res.pokemon.sprite_url });
               else O.notify({ title: res.escaped ? "Broke Free!" : "Oops", body: res.escaped ? ("Catch odds were " + res.odds + "%. Weaken HP first!") : res.error, emoji: "⚪" });
@@ -318,6 +328,42 @@
           ((st.battleLog && st.battleLog.length) ? st.battleLog.map(function (l) { return '<div>• ' + esc(l.msg) + '</div>'; }).join("") : '<div>No battle events yet. Answer flashcards or scout tall grass!</div>') +
           '</div>';
         m.body.appendChild(logCard);
+      } else if (tab === "gym") {
+        var badges = st.badges || [];
+        var gymCard = doc.createElement("div");
+        gymCard.className = "oni-m-card";
+        gymCard.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b>Kanto &amp; League Gyms</b><span>🏅 Badges: <b>' + badges.length + '/8</b></span></div>';
+        var gGrid = doc.createElement("div");
+        gGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;";
+        (A.ankimon.GYM_LEADERS || []).forEach(function (g) {
+          var won = badges.indexOf(g.badge) >= 0;
+          var item = doc.createElement("div");
+          item.className = "oni-m-card";
+          item.style.cssText = "margin:0;padding:10px;border-color:" + (won ? "#10b981" : "rgba(127,127,127,.2)");
+          item.innerHTML =
+            '<div style="font-weight:700;font-size:13.5px;">' + g.emoji + ' ' + esc(g.name) + (won ? ' ✓' : '') + '</div>' +
+            '<div style="font-size:11.5px;opacity:.75;margin:3px 0 8px;">' + esc(g.badge) + ' · +' + g.reward + ' 🪙</div>';
+          var ch = doc.createElement("button");
+          ch.type = "button"; ch.className = "oni-m-btn" + (won ? " is-ghost" : "");
+          ch.style.cssText = "width:100%;height:28px;font-size:12px;";
+          ch.textContent = won ? "Rematch" : "Challenge Gym";
+          ch.onclick = function () { A.ankimon.startGymBattle(g.id); tab = "battle"; render(); };
+          item.appendChild(ch);
+          gGrid.appendChild(item);
+        });
+        gymCard.appendChild(gGrid);
+        m.body.appendChild(gymCard);
+
+        var achCard = doc.createElement("div");
+        achCard.className = "oni-m-card";
+        var unlocked = st.achievements || [];
+        achCard.innerHTML = '<div style="display:flex;justify-content:space-between;margin-bottom:8px;"><b>Trainer Achievements</b><span>' + unlocked.length + ' / ' + (A.ankimon.ACHIEVEMENTS || []).length + ' unlocked</span></div>' +
+          '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;">' +
+          (A.ankimon.ACHIEVEMENTS || []).map(function (ac) {
+            var ok = unlocked.indexOf(ac.id) >= 0;
+            return '<div style="padding:8px;border-radius:10px;border:1px solid rgba(127,127,127,.2);opacity:' + (ok ? "1" : ".48") + ';"><div style="font-weight:600;font-size:12.5px;">' + ac.icon + ' ' + esc(ac.name) + (ok ? " ✓" : "") + '</div><div style="font-size:11px;opacity:.75;">' + esc(ac.desc) + '</div></div>';
+          }).join("") + '</div>';
+        m.body.appendChild(achCard);
       } else if (tab === "pc") {
         // 6-slot active party + full PC
         var partyCard = doc.createElement("div");
@@ -407,27 +453,46 @@
       } else if (tab === "dex") {
         var seenSet = {}; (st.pokedex.seen || []).forEach(function (id) { seenSet[id] = true; });
         var caughtSet = {}; (st.pokedex.caught || []).forEach(function (id) { caughtSet[id] = true; });
-        var list = A.ankimon.POKEDEX_SPECIES || [];
+        var list = (A.ankimon.getFullPokedexSync && A.ankimon.getFullPokedexSync()) || A.ankimon.POKEDEX_SPECIES || [];
         var dexCard = doc.createElement("div");
         dexCard.className = "oni-m-card";
-        dexCard.innerHTML = '<div style="display:flex;justify-content:space-between;margin-bottom:10px;"><b>Socrates Pokédex</b><span>Seen: ' + (st.pokedex.seen || []).length + ' · Caught: ' + (st.pokedex.caught || []).length + ' / ' + list.length + '</span></div>';
+        dexCard.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;"><b>National Pokédex (Gen 1–9)</b><span>Seen: ' + (st.pokedex.seen || []).length + ' · Caught: ' + (st.pokedex.caught || []).length + ' / <b id="oni-dex-total">' + list.length + '</b></span></div>' +
+          '<input type="search" id="oni-dex-search" placeholder="Search 1,024 species by name, type or #…" style="width:100%;padding:7px 10px;border-radius:9px;border:1px solid rgba(127,127,127,.26);background:transparent;color:inherit;margin-bottom:10px;">';
         var grid = doc.createElement("div");
-        grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px;";
-        list.forEach(function (sp) {
-          var pid = sp[0], name = sp[1], types = sp[2];
-          var isCaught = !!caughtSet[pid], isSeen = isCaught || !!seenSet[pid];
-          var cell = doc.createElement("div");
-          cell.className = "oni-m-card";
-          cell.style.cssText = "margin:0;padding:8px;text-align:center;opacity:" + (isCaught ? "1" : isSeen ? ".78" : ".42");
-          cell.innerHTML =
-            '<div style="font-size:10px;opacity:.6;">#' + String(pid).padStart(3, "0") + (isCaught ? " ★" : "") + '</div>' +
-            '<img data-mon-img="1" src="' + esc(spriteUrl(pid, false)) + '" style="width:52px;height:52px;object-fit:contain;' + (!isSeen ? 'filter:brightness(0) opacity(.4);' : '') + '">' +
-            '<div style="font-size:12px;font-weight:600;">' + (isSeen ? esc(name) : "???") + '</div>' +
-            '<div style="font-size:10px;opacity:.65;">' + (isSeen ? esc(types.join("/")) : "Unseen") + '</div>';
-          grid.appendChild(cell);
-        });
+        grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;max-height:420px;overflow:auto;";
+        function drawDex(arr, q) {
+          grid.innerHTML = "";
+          var ql = String(q || "").trim().toLowerCase();
+          var filtered = ql ? arr.filter(function (sp) {
+            return String(sp[0]) === ql || String(sp[1]).toLowerCase().indexOf(ql) >= 0 || (sp[2] || []).join(" ").toLowerCase().indexOf(ql) >= 0;
+          }) : arr;
+          filtered.slice(0, 120).forEach(function (sp) {
+            var pid = sp[0], name = sp[1], types = sp[2];
+            var isCaught = !!caughtSet[pid], isSeen = isCaught || !!seenSet[pid];
+            var cell = doc.createElement("div");
+            cell.className = "oni-m-card";
+            cell.style.cssText = "margin:0;padding:8px;text-align:center;opacity:" + (isCaught ? "1" : isSeen ? ".82" : ".52");
+            cell.innerHTML =
+              '<div style="font-size:10px;opacity:.6;">#' + String(pid).padStart(4, "0") + (isCaught ? " ★" : "") + '</div>' +
+              '<img data-mon-img="1" src="' + esc(spriteUrl(pid, false)) + '" loading="lazy" style="width:48px;height:48px;object-fit:contain;' + (!isSeen ? 'filter:brightness(0) opacity(.4);' : '') + '">' +
+              '<div style="font-size:11.5px;font-weight:600;">' + (isSeen || ql ? esc(name) : "???") + '</div>' +
+              '<div style="font-size:10px;opacity:.65;">' + (isSeen || ql ? esc((types || []).join("/")) : "Unseen") + '</div>';
+            grid.appendChild(cell);
+          });
+        }
+        drawDex(list, "");
         dexCard.appendChild(grid);
         m.body.appendChild(dexCard);
+        var sInp = dexCard.querySelector("#oni-dex-search");
+        if (sInp) sInp.oninput = function () { drawDex((A.ankimon.getFullPokedexSync && A.ankimon.getFullPokedexSync()) || list, sInp.value); };
+        if (list.length < 200 && A.ankimon.loadFullPokedex) {
+          A.ankimon.loadFullPokedex().then(function (full) {
+            if (!grid.isConnected) return;
+            var totEl = dexCard.querySelector("#oni-dex-total");
+            if (totEl) totEl.textContent = String(full.length);
+            drawDex(full, sInp ? sInp.value : "");
+          });
+        }
       } else if (tab === "market") {
         // Ankimon Poké Mart (Pokécoins) + Onigimon Daily Market (Taiyaki/Star Pieces)
         var mart = doc.createElement("div");

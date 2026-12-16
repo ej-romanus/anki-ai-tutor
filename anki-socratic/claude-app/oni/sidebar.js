@@ -890,14 +890,22 @@
       } else {
         avInner = '<span style="font-size:13px;">🍙</span>';
       }
-      var showBar = pStyle === "bar";
+      var showBar = pStyle === "bar" || cfg.g_nook_profile_bar === true;
+      var nameFont = cfg.profileNameFont ? ("font-family:" + cfg.profileNameFont + ",sans-serif;") : "";
+      var nameSize = cfg.profileNameSize ? ("font-size:" + Math.max(11, Math.min(20, Number(cfg.profileNameSize))) + "px;") : "font-size:12px;";
+      var lvlSize = cfg.profileLevelSize ? ("font-size:" + Math.max(9.5, Math.min(15, Number(cfg.profileLevelSize))) + "px;") : "font-size:10.5px;";
+      var barFill = cfg.profileLevelBarMode === "custom" && cfg.profileLevelBarCustomColor
+        ? cfg.profileLevelBarCustomColor
+        : cfg.profileLevelBarMode === "gradient"
+          ? ("linear-gradient(90deg," + ringCol + ",#a855f7)")
+          : ringCol;
       profHtml =
-        '<div class="ba-side-oni-prof is-' + pStyle + '" style="display:flex;align-items:center;gap:9px;margin-bottom:8px;cursor:pointer;" title="Customize Profile">' +
+        '<div class="ba-side-oni-prof is-' + pStyle + '" style="display:flex;align-items:center;gap:9px;margin-bottom:8px;cursor:pointer;" title="Open Profile Card">' +
           '<div style="width:30px;height:30px;border-radius:50%;flex:0 0 30px;display:grid;place-items:center;overflow:hidden;background:' + avBg + ';' + ringCss + '">' + avInner + '</div>' +
           '<div style="min-width:0;flex:1;">' +
-            '<div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (cfg.userName || "USER") + '</div>' +
-            '<div style="font-size:10.5px;opacity:.68;">Level ' + nookP.level + ' · Nook</div>' +
-            (showBar ? '<div style="height:4px;border-radius:999px;background:rgba(127,127,127,.2);margin-top:3px;overflow:hidden;"><i style="display:block;height:100%;width:' + nookP.pct + '%;background:' + ringCol + ';"></i></div>' : '') +
+            '<div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + nameFont + nameSize + '">' + (cfg.userName || "USER") + '</div>' +
+            '<div style="opacity:.68;' + lvlSize + '">Level ' + nookP.level + ' · Nook</div>' +
+            (showBar ? '<div style="height:4px;border-radius:999px;background:rgba(127,127,127,.2);margin-top:3px;overflow:hidden;"><i style="display:block;height:100%;width:' + nookP.pct + '%;background:' + barFill + ';"></i></div>' : '') +
           '</div>' +
         '</div>';
     }
@@ -917,7 +925,7 @@
       '</div>';
 
     var profEl = hub.querySelector(".ba-side-oni-prof");
-    if (profEl) profEl.onclick = function () { Oni.openSettingsPage("profile"); };
+    if (profEl) profEl.onclick = function () { if (Oni.openProfileDrawer) Oni.openProfileDrawer(); else Oni.openSettingsPage("profile"); };
 
     hub.querySelector('[data-oni-go="level"]').onclick = openLvl;
     hub.querySelector('[data-oni-go="pomo"]').onclick = function () {

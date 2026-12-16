@@ -57,7 +57,12 @@
     c.glass = look.glass != null ? Math.max(0, Math.min(100, +look.glass)) : null;
     c.surfaces = look.surfaces || {};
     c.density = look.density;
-    c.image = typeof image === "string" && /^data:image\//.test(image) ? image : "";
+    var extTt = (ext && ext.things_theme) || {};
+    var img = (typeof image === "string" && /^data:image\//.test(image)) ? image
+      : (typeof extTt.background_image === "string" && /^data:image\//.test(extTt.background_image) ? extTt.background_image : "");
+    c.image = img;
+    c.sidebarImage = typeof extTt.sidebar_background_image === "string" && /^data:image\//.test(extTt.sidebar_background_image) ? extTt.sidebar_background_image : "";
+    c.reviewerImage = typeof extTt.reviewer_background_image === "string" && /^data:image\//.test(extTt.reviewer_background_image) ? extTt.reviewer_background_image : "";
     return c;
   }
   function baseCfg(oni, ext) {
@@ -147,6 +152,8 @@
       decl.push("--rf-" + s + "-opacity:" + op + "%;--rf-" + s + "-blur:" + bl + "px;");
     });
     decl.push("--rf-background-image:" + (c.image ? 'url("' + c.image + '")' : "none") + ";");
+    if (c.sidebarImage) decl.push("--rf-sidebar-bg-image:url(\"" + c.sidebarImage + "\");");
+    if (c.reviewerImage) decl.push("--rf-reviewer-bg-image:url(\"" + c.reviewerImage + "\");");
     ["light", "dark"].forEach(function (m) { if (c.side && c.side[m]) decl.push("--rf-sidebar-" + m + "-bg:" + c.side[m] + ";"); });
     var dark = accentMode === "dark";
     var accent = color((dark ? c.dark : c.light)["--accent-color"], "#0077c8");
@@ -327,7 +334,7 @@
   // each script list into one file (build.mjs); the sources load as listed.
   var ASSETS = {
     home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", O + "advanced_stats.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "particles.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", O + "advanced_stats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
+      js: [O + "cmdk.js", O + "particles.js", O + "eye_tracker.js", O + "magnetic_select.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", O + "advanced_stats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
       js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", O + "notifications.js", O + "onigiri_core.js", O + "addons.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/progress.js", "js/exam.js", "js/features.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "onigimon_hud.css", O + "reviewer_extras.css", OSR_CSS]),
