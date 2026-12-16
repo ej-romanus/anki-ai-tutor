@@ -489,6 +489,7 @@ final class CompanionServer:@unchecked Sendable {
             case ("/api/ai/logout","POST"): return await authAction(req.body,signIn:false)
             case ("/api/ocr","POST"): return await ocr(req.body)
             case ("/api/ankiconnect","POST"): return await ankiConnect(req.body)
+            case ("/api/media","GET"): return localAnkiMedia(req.query["name"] ?? "")
             case ("/api/addons/local","GET"): return .json(200,["ok":true,"addons":localAddonsList()])
             case ("/api/addons/import","POST"): return importLocalAddon(req.body)
             case ("/api/app/update","GET"): return .json(200,AppUpdater.shared.statusDictionary())
@@ -1061,6 +1062,42 @@ final class CompanionServer:@unchecked Sendable {
             }
         }
         return nil
+    }
+    private func localAnkiMedia(_ rawName: String) -> HTTPResponse {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains("/"), !name.contains("\\"), !name.contains("..") else {
+            return .json(400, ["ok": false, "error": "Invalid media filename."])
+        }
+        let fm = FileManager.default
+        let ankiBase = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/Anki2")
+        var candidates: [URL] = [ankiBase.appendingPathComponent("User 1/collection.media")]
+        if let subs = try? fm.contentsOfDirectory(at: ankiBase, includingPropertiesForKeys: nil) {
+            for sub in subs {
+                let cm = sub.appendingPathComponent("collection.media")
+                if !candidates.contains(cm) { candidates.append(cm) }
+            }
+        }
+        for dir in candidates {
+            let fileURL = dir.appendingPathComponent(name)
+            if fm.fileExists(atPath: fileURL.path), let data = try? Data(contentsOf: fileURL), !data.isEmpty {
+                let ext = fileURL.pathExtension.lowercased()
+                let mime: String
+                switch ext {
+                case "png": mime = "image/png"
+                case "jpg", "jpeg": mime = "image/jpeg"
+                case "gif": mime = "image/gif"
+                case "webp": mime = "image/webp"
+                case "svg": mime = "image/svg+xml"
+                case "mp3": mime = "audio/mpeg"
+                case "ogg": mime = "audio/ogg"
+                case "wav": mime = "audio/wav"
+                case "m4a": mime = "audio/mp4"
+                default: mime = "application/octet-stream"
+                }
+                return .json(200, ["ok": true, "name": name, "type": mime, "data": data.base64EncodedString()])
+            }
+        }
+        return .json(404, ["ok": false, "error": "Media file not found in local Anki collection.media."])
     }
     private func localAddonsList() -> [[String:Any]] {
         ["1908235722","427107295"].compactMap(findLocalAddonDir).map {

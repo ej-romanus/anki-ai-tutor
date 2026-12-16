@@ -949,17 +949,36 @@
     if (!loading.has(name)) loading.set(name, fetchMedia(name).finally(function () { loading.delete(name); }));
     return loading.get(name);
   }
+  function bridgeMediaFetch(name) {
+    if (typeof fetch !== "function") return Promise.resolve(null);
+    var origin = (G.location && /^https?:$/i.test(G.location.protocol)) ? G.location.origin : "";
+    var st = app.col && app.col.d && app.col.d.settings;
+    var base = (st && st.bridgeUrl && /^https?:\/\//i.test(st.bridgeUrl)) ? st.bridgeUrl.replace(/\/+$/, "") : origin;
+    if (!base) return Promise.resolve(null);
+    var tok = "";
+    try { tok = localStorage.getItem("osr.bridgeToken:" + base) || (origin ? localStorage.getItem("osr.bridgeToken:" + origin) : "") || ""; } catch (e) {}
+    if (!tok) return Promise.resolve(null);
+    return fetch(base + "/api/media?name=" + encodeURIComponent(name), {
+      headers: { "Authorization": "Bearer " + tok }
+    }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
   function fetchMedia(name) {
     return idb().then(function (db) {
       if (!db) return null;
       return new Promise(function (res) { var t = db.transaction("m").objectStore("m").get(name); t.onsuccess = function () { res(t.result || null); }; t.onerror = function () { res(null); }; });
     }).then(function (v) {
-      if (v) return remember(name, v);
-      if (!app.sync || app.sync.state !== "on") return null;
-      return app.sync.media(name).then(function (r) {
+      // Self-heal if an empty or corrupted cache entry was stored previously
+      if (typeof v === "string" && /^(data:(?:image|audio)\/|blob:)/i.test(v) && v.length > 32) return remember(name, v);
+      var fromSync = (app.sync && app.sync.state === "on" && app.sync.media)
+        ? app.sync.media(name).catch(function () { return null; })
+        : Promise.resolve(null);
+      return fromSync.then(function (r) {
+        if (r && r.data) return r;
+        return bridgeMediaFetch(name);
+      }).then(function (r) {
         if (!r || !r.data) return null;
         var ext = (name.split(".").pop() || "").toLowerCase();
-        var type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4" }[ext] || "application/octet-stream";
+        var type = r.type || { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4" }[ext] || "application/octet-stream";
         var url = "data:" + type + ";base64," + r.data;
         remember(name, url);
         idb().then(function (db) { if (db) try { db.transaction("m", "readwrite").objectStore("m").put(url, name); } catch (e) {} });

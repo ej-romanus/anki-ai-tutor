@@ -335,6 +335,14 @@ public sealed class BridgeServer : IDisposable
             return;
         }
 
+        if (path == "/api/media" && req.HttpMethod == "GET")
+        {
+            var rawName = req.QueryString["name"] ?? "";
+            var mediaRes = ReadLocalAnkiMedia(rawName);
+            await WriteJsonAsync(res, mediaRes != null ? 200 : 404, mediaRes ?? (object)new { ok = false, error = "Media file not found in local Anki collection.media." });
+            return;
+        }
+
         if (path == "/api/addons/local" && req.HttpMethod == "GET")
         {
             await WriteJsonAsync(res, 200, new { ok = true, addons = ScanLocalAnkiAddons() });
@@ -562,6 +570,31 @@ public sealed class BridgeServer : IDisposable
             if (char.IsLetterOrDigit(ch) || ch is '-' or '.' or '_' or ':') sb.Append(ch);
         }
         return sb.ToString();
+    }
+
+    private static object? ReadLocalAnkiMedia(string rawName)
+    {
+        var name = (rawName ?? "").Trim();
+        if (string.IsNullOrEmpty(name) || name.Contains('/') || name.Contains('\\') || name.Contains("..")) return null;
+        var ankiBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Anki2");
+        if (!Directory.Exists(ankiBase)) return null;
+        var dirs = new List<string> { Path.Combine(ankiBase, "User 1", "collection.media") };
+        foreach (var sub in Directory.GetDirectories(ankiBase))
+        {
+            var cm = Path.Combine(sub, "collection.media");
+            if (!dirs.Contains(cm)) dirs.Add(cm);
+        }
+        foreach (var dir in dirs)
+        {
+            var full = Path.Combine(dir, name);
+            if (!File.Exists(full)) continue;
+            var bytes = File.ReadAllBytes(full);
+            if (bytes.Length == 0) continue;
+            var ext = Path.GetExtension(full);
+            var mime = MimeTypes.TryGetValue(ext, out var m) ? m.Split(';')[0] : "application/octet-stream";
+            return new { ok = true, name, type = mime, data = Convert.ToBase64String(bytes) };
+        }
+        return null;
     }
 
     private static List<object> ScanLocalAnkiAddons()

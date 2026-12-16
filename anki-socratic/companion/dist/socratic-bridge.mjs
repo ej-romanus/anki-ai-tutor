@@ -1202,6 +1202,46 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url === "/api/media" && req.method === "GET") {
+    const rawName = (parsedUrl.searchParams.get("name") || "").trim();
+    if (!rawName || rawName.includes("/") || rawName.includes("\\") || rawName.includes("..")) {
+      sendJson(res, 400, { ok: false, error: "Invalid media filename." });
+      return;
+    }
+    const home = os.homedir();
+    const bases = process.platform === "darwin"
+      ? [path.join(home, "Library/Application Support/Anki2")]
+      : process.platform === "win32"
+        ? [path.join(process.env.APPDATA || path.join(home, "AppData/Roaming"), "Anki2")]
+        : [path.join(home, ".local/share/Anki2")];
+    const mimeMap = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".m4a": "audio/mp4" };
+    for (const base of bases) {
+      if (!fs.existsSync(base)) continue;
+      const dirs = [path.join(base, "User 1", "collection.media")];
+      try {
+        for (const e of fs.readdirSync(base, { withFileTypes: true })) {
+          if (e.isDirectory()) {
+            const cm = path.join(base, e.name, "collection.media");
+            if (!dirs.includes(cm)) dirs.push(cm);
+          }
+        }
+      } catch {}
+      for (const dir of dirs) {
+        const full = path.join(dir, rawName);
+        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+          const buf = fs.readFileSync(full);
+          if (buf.length > 0) {
+            const ext = path.extname(full).toLowerCase();
+            sendJson(res, 200, { ok: true, name: rawName, type: mimeMap[ext] || "application/octet-stream", data: buf.toString("base64") });
+            return;
+          }
+        }
+      }
+    }
+    sendJson(res, 404, { ok: false, error: "Media file not found in local Anki collection.media." });
+    return;
+  }
+
   if (url === "/api/addons/local" && req.method === "GET") {
     const addons = Object.keys(SUPPORTED_LOCAL_ADDONS)
       .map((id) => findLocalAddon(id))
