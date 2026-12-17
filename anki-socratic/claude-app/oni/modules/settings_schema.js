@@ -620,8 +620,9 @@
             id: "tutor_rules_sec", title: "Tutor Rules & Offline Hints",
             fields: [
               { id: "tutor_check", type: "toggle", label: "Check understanding before revealing answer", path: "tutorRules.preCheck", defaultVal: false, storeIn: "osr" },
-              { id: "tutor_restate", type: "toggle", label: "Prompt restatement after reveal", path: "tutorRules.restate", defaultVal: false, storeIn: "osr" },
-              { id: "tutor_help_again", type: "toggle", label: "Count tutor-assisted cards as Again", path: "tutorRules.helpAsAgain", defaultVal: false, storeIn: "osr" }
+              { id: "tutor_restate", type: "toggle", label: "Prompt restatement after reveal", path: "tutorRules.restate", defaultVal: true, storeIn: "osr" },
+              { id: "tutor_help_again", type: "toggle", label: "Count tutor-assisted cards as Again", path: "tutorRules.helpAsAgain", defaultVal: true, storeIn: "osr" },
+              { id: "tutor_depth", type: "toggle", label: "Bring cards back sooner when the tutor finds recall without understanding", path: "tutorRules.depthSchedule", defaultVal: true, storeIn: "osr" }
             ]
           }
         ]
