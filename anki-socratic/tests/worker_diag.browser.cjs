@@ -3,32 +3,32 @@ const { chromium, webkit } = require("playwright"); const fs = require("fs"), ht
 const file = path.resolve(process.argv[2]);
 const server = http.createServer((q, r) => { r.setHeader("Content-Type", "text/html"); fs.createReadStream(file).pipe(r); });
 server.listen(0, "127.0.0.1", async () => {
-  const b = await (process.env.WEBKIT ? webkit : chromium).launch(); const p = await b.newPage();
-  p.on("console", m => console.log("console:", m.type(), m.text().slice(0, 300)));
-  await p.goto("http://127.0.0.1:" + server.address().port + "/"); await p.waitForFunction(() => window.OSR && OSR.mounts);
-  const out = await p.evaluate(async () => {
-    const K = OSRCore, res = {};
-    const tryWorker = (code) => new Promise(resolve => {
-      const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-      const w = new Worker(url);
-      const t = setTimeout(() => resolve("timeout"), 4000);
-      w.onerror = e => { clearTimeout(t); resolve("error: " + [e.message, e.filename, e.lineno, e.colno].join(" | ")); };
-      w.onmessage = e => { clearTimeout(t); resolve("ok " + e.data); };
+  const b = await (process.env.WEBKIT ? webkit : chromium).launch();
+  const origin = "http://127.0.0.1:" + server.address().port + "/";
+  async function fresh() {
+    const p = await b.newPage();
+    await p.route("**/*", r => r.request().url().startsWith(origin) ? r.continue() : r.abort());
+    await p.addInitScript(() => { window.OSR_NO_AUTOSYNC = true; });
+    await p.goto(origin); await p.waitForFunction(() => window.OSR && OSR.mounts); return p;
+  }
+  const trace = p => p.evaluate(() => (window.OSRTrace || []).filter(t => /worker/.test(t[1])));
+  let p = await fresh();
+  console.log("A json:", await p.evaluate(() => OSR.jobs.task("json", { a: 1 }, e => "fallback " + e).then(String)), JSON.stringify(await trace(p)));
+  console.log("A summary small:", await p.evaluate(() => OSR.jobs.task("summary", OSR.col.summaryInput(), e => "fallback " + e).then(r => typeof r)), JSON.stringify(await trace(p)));
+  await p.close();
+  for (const n of [2000, 20000]) {
+    p = await fresh();
+    await p.evaluate(n => { const C = new OSR.K.Col(); const ids = Array.from({ length: 50 }, (_, i) => C.deckId("D::" + i, true)); for (let i = 0; i < n; ++i) C.addNote("basic", ["Q" + i, "A" + i], ids[i % 50]); C.d.settings = { autoSync: false }; OSR.restore(C.d); }, n);
+    await p.waitForTimeout(1500);
+    const info = await p.evaluate(async () => {
+      const inp = OSR.col.summaryInput(), size = JSON.stringify(inp).length;
+      const echo = await new Promise(res => { const u = URL.createObjectURL(new Blob(["onmessage=e=>postMessage(typeof e.data)"])); const w = new Worker(u); w.onerror = e => res("echo error " + e.message); w.onmessage = e => res("echo ok " + e.data); w.postMessage(inp); setTimeout(() => res("echo timeout"), 5000); });
+      const sum = await OSR.jobs.task("summary", inp, e => "fallback " + e).then(r => typeof r === "string" ? r : "ok");
+      let local; try { OSRCore.summary(inp); local = "ok"; } catch (e) { local = String(e); }
+      return { size, echo, sum, local, keys: Object.keys(inp) };
     });
-    res.trivial = await tryWorker("postMessage('hi')");
-    const parts = { install: K.install, installTools: K.installTools, installSync: K.installSync };
-    for (const [n, fn] of Object.entries(parts)) {
-      if (!fn) { res[n] = "missing"; continue; }
-      const code = "try{(" + fn.toString() + ")(self);postMessage('ran')}catch(e){postMessage('threw '+e+' '+(e.stack||'').slice(0,300))}";
-      try { new Function(code); res[n + "_parse"] = "ok"; } catch (e) { res[n + "_parse"] = String(e); }
-      res[n] = await tryWorker(code);
-    }
-    const all = [K.install, K.installTools, K.installSync].filter(Boolean).map(fn => "(" + fn.toString() + ")(self);").join("\n");
-    try { new Function(all); res.all_parse = "ok"; } catch (e) { res.all_parse = String(e); }
-    res.all = await tryWorker("try{" + all + "\npostMessage('ran')}catch(e){postMessage('threw '+e+' '+(e.stack||'').slice(0,400))}");
-    res.all_plain = await tryWorker(all + "\npostMessage('ran')");
-    res.trace = (window.OSRTrace || []).filter(t => /worker/.test(t[1]));
-    return res;
-  });
-  console.log(JSON.stringify(out, null, 1)); await b.close(); server.close();
+    console.log("B" + n, JSON.stringify(info), JSON.stringify(await trace(p)));
+    await p.close();
+  }
+  await b.close(); server.close();
 });
