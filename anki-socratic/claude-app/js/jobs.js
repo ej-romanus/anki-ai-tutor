@@ -21,38 +21,26 @@
       } catch (e) { self.postMessage({ id: x.id, error: String(e.message || e) }); }
     };
   }
-  // Safari loads a worker's script after new Worker() returns, so the blob
-  // URL must live until the worker has answered (revoking it at once killed
-  // the worker there, and every job ran on the page instead).
-  var blobUrl;
-  function release() { if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; } }
-  function stop(e) {
-    if (e && G.osrTrace) G.osrTrace("job worker stopped: " + (e.message || e.type || e) + (e.filename ? " (" + e.filename.slice(-40) + ":" + e.lineno + ")" : "") + " after " + seq + " jobs" + (blobUrl ? "" : ", script URL already released"));
-    release();
+  function stop() {
     disabled = true; owner = null;
     if (thread) thread.terminate();
     thread = null; pending.forEach(function (p) { p.reject(Error("Worker unavailable")); }); pending.clear();
   }
   function start() {
     if (!thread && !disabled && G.Worker) {
+      var url;
       try {
         var code = [K.install, K.installTools, K.installSync, runner].filter(Boolean)
           .map(function (fn) { return "(" + fn.toString() + ")(self);"; }).join("\n");
-        // Report a failure inside the worker in words, not as a bare error event.
-        code = "self.addEventListener('error',function(e){self.postMessage({fatal:'error: '+e.message+' line '+e.lineno})});\n" +
-          "try{" + code + "}catch(e){self.postMessage({fatal:'start: '+e+' '+String(e.stack||'').slice(0,300)})}";
-        blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-        thread = new Worker(blobUrl); thread.onerror = stop;
-        if (G.osrTrace) G.osrTrace("job worker started");
+        url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+        thread = new Worker(url); thread.onerror = stop;
         thread.onmessage = function (ev) {
-          release();
-          var x = ev.data;
-          if (x && x.fatal) { stop({ message: x.fatal }); return; }
-          var p = pending.get(x.id); if (!p) return;
+          var x = ev.data, p = pending.get(x.id); if (!p) return;
           pending.delete(x.id);
           if (x.error) p.reject(Error(x.error)); else p.resolve(x.out);
         };
-      } catch (err) { stop(err); }
+      } catch (_) { stop(); }
+      finally { if (url) URL.revokeObjectURL(url); }
     }
     return thread;
   }
@@ -60,7 +48,6 @@
     return new Promise(function (resolve, reject) {
       if (!start()) return reject(Error("Local"));
       var id = ++seq;
-      if (G.osrTrace && seq < 5) G.osrTrace("job worker task " + kind);
       thread.postMessage({ id: id, kind: kind, value: value });
       pending.set(id, { resolve: resolve, reject: reject });
     }).catch(fallback);

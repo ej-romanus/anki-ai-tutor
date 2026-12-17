@@ -33,7 +33,8 @@ async function measure(browser) {
   const errors = [];
   const hosted = !single && fs.existsSync(path.join(target, "sw.js"));
   page.on("pageerror", e => { errors.push(e.message); console.error(e.stack); });
-  await page.route("**/*", r => r.request().url().startsWith(origin + "/") ? r.continue() : r.abort());
+  // Block the network, but not blob: URLs (WebKit routes the job worker's script through here).
+  await page.route("**/*", r => /^(blob|data):/.test(r.request().url()) || r.request().url().startsWith(origin + "/") ? r.continue() : r.abort());
   await page.addInitScript(() => { window.OSR_NO_AUTOSYNC = true; });
   await page.goto(origin);
   await page.waitForFunction(() => window.OSR && OSR.mounts);
@@ -146,7 +147,7 @@ async function measure(browser) {
         await done();
         root.querySelector("th[data-k=question] button").click();
         await done();
-        if (!OSR.jobs.active()) throw Error("Worker unavailable: " + JSON.stringify((window.OSRTrace || []).filter(t => /worker/.test(t[1]))));
+        if (!OSR.jobs.active()) throw Error("Worker unavailable");
         const rows = root.querySelectorAll("tr[data-id]");
         if (rows.length >= 90 || rows.length < 3) throw Error("Incorrect viewport size");
         if (rows[2].dataset.id != C.d.cards[10].id) throw Error("Question sort failed");

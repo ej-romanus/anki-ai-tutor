@@ -23,7 +23,7 @@ server.listen(0, "127.0.0.1", async () => {
     page.on("pageerror", e => errors.push(e.message));
     page.setDefaultTimeout(6000);
     const origin = "http://127.0.0.1:" + server.address().port + "/";
-    await page.route("**/*", r => r.request().url().startsWith(origin) ? r.continue() : r.abort());
+    await page.route("**/*", r => /^(blob|data):/.test(r.request().url()) || r.request().url().startsWith(origin) ? r.continue() : r.abort());
     await page.addInitScript(() => { window.OSR_NO_AUTOSYNC = true; });
     await page.goto(origin);
     await page.waitForFunction(() => window.OSR && OSR.mounts);
