@@ -15,12 +15,15 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
+// WebKit reports a blocked cross-origin request (the AnkiConnect probe to
+// localhost:8765, which the tests block) as a page error; it is not an app error.
+const blockedProbe = m => !!process.env.WEBKIT && /due to access control checks/.test(m);
 server.listen(0, "127.0.0.1", async () => {
   const browser = await (process.env.WEBKIT ? webkit : chromium).launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     const errors = [];
-    page.on("pageerror", e => errors.push(e.message));
+    page.on("pageerror", e => { if (!blockedProbe(e.message)) errors.push(e.message); });
     page.setDefaultTimeout(6000);
     const origin = "http://127.0.0.1:" + server.address().port + "/";
     await page.route(/^https?:/, r => r.request().url().startsWith(origin) ? r.continue() : r.abort());
