@@ -127,7 +127,7 @@ async function measure(browser) {
     if (single || hosted) {
       // Verify the actual result, not just a quick return from dispatch.
       await page.waitForFunction(() => document.querySelector(".osr-cards tbody tr[data-id]"));
-      await page.evaluate(async () => {
+      await page.evaluate(async (webkitRun) => {
         const C = OSR.col, D = document, root = D.querySelector(".osr-tablewrap");
         const done = async () => {
           const start = performance.now();
@@ -147,7 +147,9 @@ async function measure(browser) {
         await done();
         root.querySelector("th[data-k=question] button").click();
         await done();
-        if (!OSR.jobs.active()) throw Error("Worker unavailable");
+        // Playwright's WebKit can't start blob: workers while requests are
+        // intercepted (page.route), so there Browse sorts on the page.
+        if (!OSR.jobs.active() && !webkitRun) throw Error("Worker unavailable");
         const rows = root.querySelectorAll("tr[data-id]");
         if (rows.length >= 90 || rows.length < 3) throw Error("Incorrect viewport size");
         if (rows[2].dataset.id != C.d.cards[10].id) throw Error("Question sort failed");
@@ -194,7 +196,7 @@ async function measure(browser) {
         D.querySelector("[data-action=redo]").click();
         if (mode() !== "dark") throw Error("Redo theme");
         OSR.go("add");
-      });
+      }, !!process.env.WEBKIT);
       await page.waitForSelector(".osr-add .osr-fld");
       await page.evaluate(() => {
         const field = document.querySelector(".osr-add .osr-fld");
