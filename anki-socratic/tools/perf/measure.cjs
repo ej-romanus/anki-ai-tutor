@@ -19,6 +19,9 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
+// WebKit reports a blocked cross-origin request (the AnkiConnect probe to
+// localhost:8765, which the tests block) as a page error; it is not an app error.
+const blockedProbe = m => !!process.env.WEBKIT && /due to access control checks/.test(m);
 async function throttle(page) {
   if (process.env.WEBKIT) return;
   const client = await page.context().newCDPSession(page);
@@ -32,7 +35,7 @@ async function measure(browser) {
   const origin = "http://127.0.0.1:" + server.address().port;
   const errors = [];
   const hosted = !single && fs.existsSync(path.join(target, "sw.js"));
-  page.on("pageerror", e => { errors.push(e.message); console.error(e.stack); });
+  page.on("pageerror", e => { if (blockedProbe(e.message)) return; errors.push(e.message); console.error(e.stack); });
   // Block the network. Match only http(s): WebKit also routes the job worker's blob: script.
   await page.route(/^https?:/, r => r.request().url().startsWith(origin + "/") ? r.continue() : r.abort());
   await page.addInitScript(() => { window.OSR_NO_AUTOSYNC = true; });
