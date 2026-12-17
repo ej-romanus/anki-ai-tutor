@@ -439,9 +439,10 @@ final class AppUpdater: @unchecked Sendable {
         DEST="$3"
         BACKUP="$4"
         STAGE_DIR="$5"
-        for i in $(seq 1 80); do
-          kill -0 "$PID" 2>/dev/null || break
-          sleep 0.1
+        # Never replace the bundle while the previous process still owns
+        # the local bridge. A slow quit must not start a second copy.
+        while kill -0 "$PID" 2>/dev/null; do
+          sleep 0.5
         done
         rm -rf "$BACKUP"
         if [ -e "$DEST" ]; then
@@ -449,7 +450,7 @@ final class AppUpdater: @unchecked Sendable {
         fi
         if mv "$STAGED" "$DEST"; then
           rm -rf "$BACKUP" "$STAGE_DIR"
-          /usr/bin/open -n "$DEST"
+          /usr/bin/open "$DEST"
         else
           if [ -e "$BACKUP" ]; then mv "$BACKUP" "$DEST"; fi
           exit 1

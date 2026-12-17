@@ -116,16 +116,22 @@
   }
 
   function hero(d, hb) {
-    var acc = pct(d.all.cur[1], d.all.cur[0]), accPrev = pct(d.all.prev[1], d.all.prev[0]);
+    var retTotal = d.all.cur[0] || 0;
+    var acc = pct(d.all.cur[1], retTotal), accPrev = pct(d.all.prev[1], d.all.prev[0]);
     var goalPct = hb.today / hb.goal, done = hb.today >= hb.goal;
+    var accNote = acc == null
+      ? (d.week.n || d.C.d.revlog.length ? "Needs review-stage cards (learning attempts excluded)" : "No retention reviews in " + WINDOW + " days")
+      : retTotal < 5
+        ? "Low data (" + plural(retTotal, "retention review") + ")"
+        : "Retention · last " + WINDOW + " days " + trend(acc, accPrev);
     return '<section class="osr-card-panel osr-pg-hero" aria-label="Summary">' +
       '<div class="osr-pg-stat osr-pg-streak"><span class="osr-pg-k">Streak</span><b>' + hb.cur.toLocaleString() + '<small> day' + (hb.cur === 1 ? "" : "s") + "</small></b>" +
         '<span class="osr-pg-s">' + (hb.atRisk ? "Study today to keep it" : hb.cur && hb.cur >= hb.best ? "Your best yet" : "Best " + hb.best.toLocaleString()) + "</span></div>" +
       '<div class="osr-pg-stat osr-pg-goal"><div class="osr-pg-ring">' + CH.ring(goalPct, 52) + "<i>" + (done ? "✓" : Math.round(Math.min(1, goalPct) * 100) + "%") + '</i></div><div><span class="osr-pg-k">Today</span><b>' + hb.today.toLocaleString() + "<small> / " + hb.goal + "</small></b>" +
-        '<span class="osr-pg-s">' + (done ? "Daily goal reached" : (hb.goal - hb.today) + " to your goal") + "</span></div></div>" +
-      '<div class="osr-pg-stat"><span class="osr-pg-k">Accuracy</span><b>' + (acc == null ? "—" : acc + "<small>%</small>") + "</b>" +
-        '<span class="osr-pg-s">' + (acc == null ? "No reviews in " + WINDOW + " days" : "Last " + WINDOW + " days " + trend(acc, accPrev)) + "</span></div>" +
-      '<div class="osr-pg-stat"><span class="osr-pg-k">This week</span><b>' + d.week.n.toLocaleString() + "<small> reviews</small></b>" +
+        '<span class="osr-pg-s">' + (done ? "Daily goal reached" : (hb.goal - hb.today) + " attempts to goal") + "</span></div></div>" +
+      '<div class="osr-pg-stat"><span class="osr-pg-k">Retention accuracy</span><b>' + (acc == null ? "—" : acc + "<small>%</small>") + "</b>" +
+        '<span class="osr-pg-s">' + accNote + "</span></div>" +
+      '<div class="osr-pg-stat"><span class="osr-pg-k">This week</span><b>' + d.week.n.toLocaleString() + "<small> study attempts</small></b>" +
         '<span class="osr-pg-s">' + fmtMin(d.week.ms) + " studying</span></div>" +
       "</section>";
   }
@@ -163,12 +169,14 @@
 
   function mistakesPanel(d) {
     var C = d.C, list = d.mistakes, ready = list.filter(function (m) { return !m.passedToday; });
+    if (!list.length) {
+      return '<section class="osr-card-panel osr-pg-fix osr-pg-fix-empty"><div class="osr-pg-head" style="margin:0;"><h3>Mistakes to fix</h3><span class="dim small">None in the last ' + WINDOW + ' days</span></div></section>';
+    }
     var gaps = [], seen = {};
     list.slice().sort(function (a, b) { return b.last - a.last; }).forEach(function (m) { m.gaps.forEach(function (g) { if (!seen[g] && gaps.length < 4) { seen[g] = 1; gaps.push({ g: g, cid: m.cid }); } }); });
     var top = list.slice(0, 5);
     var html = '<section class="osr-card-panel osr-pg-fix"><div class="osr-pg-head"><h3>Mistakes to fix</h3>' +
       (ready.length ? '<button type="button" class="osr-btn primary" data-fix="">Review ' + plural(ready.length > 60 ? 60 : ready.length, "mistake") + "</button>" : "") + "</div>";
-    if (!list.length) return html + '<p class="dim">Nothing to fix: no card has slipped in the last ' + WINDOW + " days.</p></section>";
     html += '<p class="dim small">' + plural(list.length, "card") + " you got wrong in the last " + WINDOW + " days and haven’t passed on two separate days since." +
       (list.length > ready.length ? " " + (list.length - ready.length) + " passed today wait until tomorrow." : "") + " The tutor starts each one at what went wrong before.</p>";
     html += '<ol class="osr-pg-cards">' + top.map(function (m) {

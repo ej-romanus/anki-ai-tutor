@@ -555,7 +555,7 @@
   padding: 0 14px;
   border-radius: var(--osw-radius-control);
   background: var(--osw-accent);
-  color: #ffffff;
+  color: var(--rf-on-accent, #ffffff);
   font-size: 12.5px;
   font-weight: 500;
   transition: opacity 120ms ease, transform 120ms ease, background-color 120ms ease;
@@ -1052,7 +1052,7 @@
 .osw-host .osw-tcard-wave svg { width: 100%; height: 100%; display: block; }
 .osw-host .osw-tcard:hover .osw-tcard-wave { transform: translateY(-2px); }
 .osw-host .osw-tcard.is-active .osw-tcard-wave { border-color: var(--osw-accent); }
-.osw-host .osw-tcard-name { font-weight: 600; font-size: 12.5px; margin-top: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osw-host .osw-tcard-name { font-weight: 600; font-size: 12.5px; line-height: 1.3; margin-top: 7px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .osw-host .osw-tcard-dots { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--osw-fg-faint); margin-top: 2px; }
 .osw-host .osw-tcard-dots i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .osw-host .osw-tabs-row { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -1070,5 +1070,8 @@
  .osw-host .osw-nav,.osw-host .osw-rail-toggle {display:none}
  .osw-host .osw-rail-bottom {padding:0 12px 4px}
  .osw-host .osw-page-head-row {flex-wrap:wrap}
+ .osw-host .osw-row.osw-row-seg { flex-direction: column; align-items: stretch; gap: 10px; }
+ .osw-host .osw-row.osw-row-seg .osw-seg { width: 100%; box-sizing: border-box; display: flex; }
+ .osw-host .osw-row.osw-row-seg .osw-seg button { flex: 1 1 0; min-width: 0; padding: 0 8px; height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
  .osw-host {--osw-gutter:14px}
 }

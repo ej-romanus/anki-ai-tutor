@@ -448,11 +448,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             CompanionServer.shared.stop()
             return .terminateNow
         }
+        // AppKit waits for terminateLater in a modal run loop. A main-queue
+        // callback can stall there, leaving the old bridge listening forever.
+        let finish = Timer(timeInterval: 5, repeats: false) { _ in
+            CompanionServer.shared.stop()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        RunLoop.main.add(finish, forMode: .modalPanel)
+        RunLoop.main.add(finish, forMode: .default)
         webView.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                CompanionServer.shared.stop()
-                sender.reply(toApplicationShouldTerminate: true)
-            }
+            // Allow the study recorder's posted messages to drain before exit.
+            finish.fireDate = Date().addingTimeInterval(0.6)
         }
         return .terminateLater
     }

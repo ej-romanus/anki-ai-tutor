@@ -71,18 +71,35 @@
   // ------------------------------------------------------------ Concept review modal
   function showConceptPicker(initialDid) {
     var C = col();
-    var decks = C.decksSorted().filter(function (d) { return !d.dyn; });
-    var did = initialDid || (decks[0] && decks[0].id) || 0;
-    var d = modal('<h2>Concept review</h2><p class="dim small">Study every active card for one topic, spec point or tag together, then return to your normal mixed queue.</p>' +
-      '<label class="osr-field"><span>Deck</span><select data-x="did"><option value="0">All visible decks</option>' + deckOptionsHtml(did) + '</select></label>' +
-      '<div class="osr-concept-list" data-x="list"></div><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Close</button></div>');
+    var selDids = initialDid ? [+initialDid] : [];
+    var d = modal('<h2>Concept review</h2><p class="dim small">Tick one or more decks (or leave unticked for all visible decks) to study every active card for a topic, spec point or tag together, then return to your normal mixed queue.</p>' +
+      '<div data-x="dtick" style="margin:10px 0;"></div>' +
+      '<div class="osr-concept-list" data-x="list"></div><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Close</button></div>', { wide: true });
     $('[data-x="no"]', d).onclick = closeModal;
-    var sel = $('[data-x="did"]', d), listBox = $('[data-x="list"]', d);
+    var tickBox = $('[data-x="dtick"]', d), listBox = $('[data-x="list"]', d);
     function draw() {
-      var pickDid = +sel.value || 0;
-      var items = S.concepts(C, pickDid);
+      var items = [];
+      if (!selDids.length) {
+        items = S.concepts(C, 0);
+      } else if (selDids.length === 1) {
+        items = S.concepts(C, selDids[0]);
+      } else {
+        var merged = {};
+        selDids.forEach(function (did) {
+          S.concepts(C, did).forEach(function (g) {
+            var key = g.kind + ":" + g.key;
+            if (!merged[key]) merged[key] = { kind: g.kind, key: g.key, label: g.label, cids: [] };
+            g.cids.forEach(function (cid) { if (merged[key].cids.indexOf(cid) < 0) merged[key].cids.push(cid); });
+          });
+        });
+        items = Object.keys(merged).map(function (k) {
+          var g = merged[k];
+          g.count = g.cids.length;
+          return g;
+        }).sort(function (a, b) { return b.count - a.count; });
+      }
       if (!items.length) {
-        listBox.innerHTML = '<p class="dim small">No spec points, subdecks or tags found in this deck yet. Add Spec points in Stats or tag your cards.</p>';
+        listBox.innerHTML = '<p class="dim small">No spec points, subdecks or tags found in the selected decks yet. Add Spec points in Stats or tag your cards.</p>';
         return;
       }
       listBox.innerHTML = items.slice(0, 40).map(function (g, i) {
@@ -93,12 +110,17 @@
         b.onclick = function () {
           var g = items[+b.dataset.ci];
           closeModal();
-          var targetDid = pickDid || (C.card[g.cids[0]] ? (C.card[g.cids[0]].odid || C.card[g.cids[0]].did) : 1);
+          var targetDid = selDids[0] || (C.card[g.cids[0]] ? (C.card[g.cids[0]].odid || C.card[g.cids[0]].did) : 1);
           O.customSession(targetDid, g.cids, { concept: g.label });
         };
       });
     }
-    sel.onchange = draw;
+    if (S.deckTicklist) {
+      S.deckTicklist(tickBox, {
+        col: C, selected: selDids, includeSubdecks: true, showSubToggle: false, maxHeight: "170px", emptyLabel: "All visible decks",
+        onChange: function (st) { selDids = st.dids; draw(); }
+      });
+    }
     draw();
   }
   T.showConceptPicker = showConceptPicker;
@@ -134,33 +156,34 @@
       home.prepend(banner);
     }
 
-    // Daily plan + Backlog rescue + Quick tools
-    // counts only: the cards are ordered when a plan starts
+    // Put the full available pool, time picker, backlog rescue and quick tools
+    // behind one clean disclosure inside the unified Today panel.
     var plan = S.planSummary(C, st.dailyPlanMinutes || 20);
     var overdueN = S.overdueCount(C);
     var reading = S.readings(C).filter(function (r) { return S.currentPassage(r); }).length;
-    var panel = el('<section class="osr-card-panel osr-home-extra osr-plan-card">' +
+    var slot = $(".osr-todaycard .osr-today-slot", home);
+    var panel = el('<div class="osr-home-extra osr-plan-card' + (slot ? ' osr-plan-inline' : ' osr-card-panel') + '">' +
       '<details class="osr-plan-details"' + (wasOpen ? " open" : "") + '>' +
-        '<summary><span><b>Daily plan</b> · ' + plural(plan.totalAvailable, "card") + " · ~" + plan.totalMinutes + ' min</span>' +
+        '<summary><span>Plan options &amp; full pool (' + plural(plan.totalAvailable, "card") + " · ~" + plan.totalMinutes + ' min)</span>' +
         (overdueN > 1 ? '<span class="osr-pill warn">' + overdueN + ' overdue</span>' : '') + '</summary>' +
         '<div class="osr-plan-body">' +
           '<div class="osr-row"><label class="osr-field narrow"><span>I have (minutes)</span><input type="number" min="5" max="180" step="5" value="' + plan.minutes + '" data-x="mins"></label>' +
-          '<button type="button" class="osr-btn primary" data-x="startPlan"' + (plan.count ? "" : " disabled") + '>Start · ' + plural(plan.count, "card") + '</button></div>' +
-          '<p class="dim small" data-x="planNote">About ' + plan.secondsPerCard + 's per answer. Learning cards come first, then priorities.</p>' +
+          '<button type="button" class="osr-btn primary" data-x="startPlan"' + (plan.count ? "" : " disabled") + '>Start ' + plan.minutes + ' min</button></div>' +
+          '<p class="dim small" data-x="planNote">' + plural(plan.count, "card") + ' fit · about ' + plan.secondsPerCard + 's per answer. Learning cards come first, then priorities.</p>' +
           (overdueN > 1
             ? '<hr class="osr-sep"><div class="osr-row"><label class="osr-field narrow"><span>Spread overdue</span><input type="number" min="1" max="' + overdueN + '" value="' + Math.min(50, overdueN) + '" data-x="spCount"></label>' +
               '<label class="osr-field narrow"><span>Over days</span><input type="number" min="2" max="30" value="7" data-x="spDays"></label>' +
               '<button type="button" class="osr-btn" data-x="spPreview">Preview backlog rescue</button></div>'
             : '') +
+          '<div class="osr-actions left osr-home-quick" style="margin-top:8px;">' +
+            '<button type="button" class="osr-btn small" data-x="goRead">Reading' + (reading ? " (" + reading + ")" : "") + '</button>' +
+            '<button type="button" class="osr-btn small" data-x="goConcept">Concept review</button>' +
+          '</div>' +
         '</div>' +
       '</details>' +
-      '<div class="osr-actions left osr-home-quick">' +
-        '<button type="button" class="osr-btn small" data-x="goRead">Reading' + (reading ? " (" + reading + ")" : "") + '</button>' +
-        '<button type="button" class="osr-btn small" data-x="goConcept">Concept review</button>' +
-      '</div>' +
-    '</section>');
-    var charts = $(".ba-practice, .ba-analytics",home);
-    if(charts) charts.before(panel); else home.appendChild(panel);
+    '</div>');
+    if (slot) { slot.innerHTML = ""; slot.appendChild(panel); }
+    else { var charts = $(".ba-practice, .ba-analytics", home); if (charts) charts.before(panel); else home.appendChild(panel); }
 
     var minsIn = $('[data-x="mins"]', panel), startBtn = $('[data-x="startPlan"]', panel), planNote = $('[data-x="planNote"]', panel);
     function updatePlanUI() {
@@ -168,9 +191,13 @@
       st.dailyPlanMinutes = m;
       home.__osrExtras = [C.gen, K.today(), st.optSuggestion ? 1 : 0, m].join(":");
       var p = S.planSummary(C, m);
-      startBtn.textContent = "Start · " + plural(p.count, "card");
+      startBtn.textContent = "Start " + m + " min";
       startBtn.disabled = !p.count;
-      planNote.textContent = "About " + p.secondsPerCard + "s per answer. Learning cards come first, then priorities.";
+      planNote.textContent = plural(p.count, "card") + " fit · about " + p.secondsPerCard + "s per answer. Learning cards come first, then priorities.";
+      var topBtn = $(".osr-todaycard [data-start-plan]", home);
+      var topH = $(".osr-todaycard .osr-today-h", home);
+      if (topBtn) { topBtn.dataset.startPlan = String(m); topBtn.textContent = "Start " + m + " min"; }
+      if (topH && p.count) topH.textContent = plural(p.count, "card") + " fit in " + m + " min";
       return p;
     }
     minsIn.oninput = updatePlanUI;

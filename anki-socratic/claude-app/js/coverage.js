@@ -2,7 +2,124 @@
   "use strict";
   const O = G.OSR, K = G.OSRCore, S = O.studyLab, esc = K.esc;
   const clean = text => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
-  S.points = text => Array.from(new Set(text.split(/\r?\n/).map(line => line.replace(/^\s*[-*•]\s+/,"").trim()).filter(Boolean)));
+
+  S.SPEC_RUBRIC = {
+    1: "Unfamiliar",
+    2: "Surface recall",
+    3: "Core grasp",
+    4: "Strong",
+    5: "Mastery"
+  };
+
+  S.points = text => Array.from(new Set(String(text || "").split(/\r?\n/).map(line => line.replace(/^\s*[-*•]\s+/,"").trim()).filter(Boolean)));
+  S.specKey = point => clean(point).slice(0, 140);
+
+  S.getSpecRating = function (col, did, point) {
+    const ratings = (col.d.settings || {}).specRatings || {};
+    const key = S.specKey(point);
+    if (!key) return null;
+    return (ratings[did] && ratings[did][key]) || (ratings[0] && ratings[0][key]) || null;
+  };
+
+  S.setSpecRating = function (col, did, point, rating, note) {
+    const r = Math.max(1, Math.min(5, Math.round(Number(rating) || 0)));
+    const key = S.specKey(point);
+    if (!key || !r) return null;
+    const settings = col.d.settings || (col.d.settings = {});
+    const map = settings.specRatings || (settings.specRatings = {});
+    const bucket = map[did || 0] || (map[did || 0] = {});
+    const prev = bucket[key];
+    const entry = {
+      rating: r,
+      note: String(note || "").trim().slice(0, 260),
+      at: Date.now(),
+      attempts: (prev && prev.attempts ? prev.attempts : 0) + 1
+    };
+    bucket[key] = entry;
+    col.touch();
+    if (O && typeof O.save === "function") O.save();
+    return entry;
+  };
+
+  S.getStructuredSpec = function (col, did) {
+    const settings = col.d.settings || {};
+    const structured = (settings.specStructured || {})[did];
+    if (structured && Array.isArray(structured.topics) && structured.topics.length) {
+      return structured;
+    }
+    const flat = (settings.specPoints || {})[did] || [];
+    if (!flat.length) return { title: "", topics: [] };
+    return {
+      title: (col.deck[did] && col.deck[did].name.split("::").pop()) || "Specification",
+      topics: [{
+        topic: "Specification points",
+        points: flat.map(p => ({ code: "", text: p, full: p }))
+      }]
+    };
+  };
+
+  S.saveStructuredSpec = function (col, did, spec) {
+    const settings = col.d.settings || (col.d.settings = {});
+    const topics = (Array.isArray(spec.topics) ? spec.topics : []).map(t => {
+      const topicName = String(t.topic || t.name || "General").trim().slice(0, 120);
+      const pts = (Array.isArray(t.points) ? t.points : []).map(p => {
+        if (typeof p === "string") {
+          const text = p.trim();
+          return text ? { code: "", text, full: text } : null;
+        }
+        const code = String(p.code || "").trim().slice(0, 32);
+        const text = String(p.text || p.point || "").trim().slice(0, 420);
+        if (!text) return null;
+        const full = code ? (text.indexOf(code) === 0 ? text : code + " " + text) : text;
+        return { code, text, full };
+      }).filter(Boolean);
+      return pts.length ? { topic: topicName, points: pts } : null;
+    }).filter(Boolean);
+    const title = String(spec.title || "Exam specification").trim().slice(0, 120);
+    const flat = [];
+    const seen = new Set();
+    topics.forEach(t => t.points.forEach(p => {
+      if (!seen.has(p.full)) { seen.add(p.full); flat.push(p.full); }
+    }));
+    (settings.specStructured || (settings.specStructured = {}))[did] = { title, topics };
+    (settings.specPoints || (settings.specPoints = {}))[did] = flat.slice(0, 500);
+    col.touch();
+    if (O && typeof O.save === "function") O.save();
+    return { title, topics, flat };
+  };
+
+  S.discoverSpec = async function (col, opts) {
+    opts = opts || {};
+    const query = String(opts.query || "").trim();
+    const dids = Array.isArray(opts.dids) && opts.dids.length ? opts.dids : (opts.did ? [opts.did] : []);
+    const deckNames = dids.map(id => col.deck[id] && col.deck[id].name).filter(Boolean).slice(0, 20);
+    const sampleCards = S.selectCardsMulti
+      ? S.selectCardsMulti(col, { dids, includeSubdecks: true, onePerNote: true }).cards.slice(0, 18)
+      : [];
+    const samples = sampleCards.map(c => {
+      const ev = S.cardEvidence ? S.cardEvidence(col, c) : null;
+      return ev ? (ev.spec ? "[" + ev.spec + "] " : "") + ev.extract.q : "";
+    }).filter(Boolean);
+
+    const prompt = [
+      "You are an expert curriculum and exam-specification specialist with internet access.",
+      query
+        ? "Find the exact official exam specification for: " + JSON.stringify(query) + "."
+        : "Determine the exact official exam specification from the student's deck names and sample flashcards below.",
+      "Separate the entire specification cleanly into Topics / Modules and individual testable Spec points.",
+      "Keep each spec point concise, specific, and faithful to the official syllabus (include the official spec code like 2.1.1(a) when the specification uses codes).",
+      deckNames.length ? "Deck names: " + JSON.stringify(deckNames) : "",
+      samples.length ? "Sample flashcards: " + JSON.stringify(samples) : "",
+      'Reply with JSON only: {"title": "Official exam board, qualification & code", "topics": [{"topic": "Module / Topic name", "points": [{"code": "2.1.1(a)", "text": "concise testable spec point"}]}]}'
+    ].filter(Boolean).join("\n");
+
+    const res = await O.ask(prompt, "complex");
+    if (!res || !Array.isArray(res.topics) || !res.topics.length) {
+      throw Error("Could not determine a structured specification. Try naming the exam board and subject.");
+    }
+    return { title: String(res.title || query || "Exam specification"), topics: res.topics };
+  };
+
   S.coverage = function (col,cards,points) {
     const matches = new Map(), byWord = new Map();
     cards.forEach(c => {
@@ -31,51 +148,139 @@
       return {point,count:found.size,recall:found.size ? Math.round(sum*100/found.size) : null};
     });
   };
-  S.spec = function (panel,row,cards,did,render) {
+
+  function ratingBadgeHtml(entry) {
+    if (!entry || !entry.rating) return '<span class="osr-rating-pill r0">Unrated</span>';
+    const r = entry.rating;
+    const label = S.SPEC_RUBRIC[r] || "";
+    const title = entry.note ? r + "/5 " + label + " — " + entry.note : r + "/5 " + label;
+    return '<span class="osr-rating-pill r' + r + '" title="' + esc(title) + '">' + r + '/5 · ' + esc(label) + '</span>';
+  }
+
+  S.spec = function (panel,row,cards,did,render,selDids) {
     const doc = panel.ownerDocument, col = O.col, settings = col.d.settings;
     const previous = panel.querySelector(".sr-spec");
     if (previous) previous.remove();
-    const points = (settings.specPoints || {})[did] || [];
+    const spec = S.getStructuredSpec(col, did);
+    const flatPoints = [];
+    spec.topics.forEach(t => t.points.forEach(p => flatPoints.push(p.full)));
     const area = doc.createElement("section"); area.className = "sr-spec";
     panel.appendChild(area);
-    const data = S.coverage(col,cards,points), gaps = data.filter(x => !x.count).length;
-    area.innerHTML = '<div class="sr-row"><h3>Spec coverage'+(points.length ? ' · '+(points.length-gaps)+' / '+points.length : '')+'</h3></div>';
-    S.button(area.firstChild,points.length ? "Edit spec" : "Import spec",() => {
+    const covList = S.coverage(col, cards, flatPoints);
+    const covByPoint = new Map(covList.map(x => [x.point, x]));
+    const gaps = covList.filter(x => !x.count).length;
+    const rated = flatPoints.map(p => S.getSpecRating(col, did, p)).filter(Boolean);
+    const avgRating = rated.length ? (rated.reduce((a, x) => a + x.rating, 0) / rated.length).toFixed(1) : null;
+
+    const head = doc.createElement("div");
+    head.className = "sr-row";
+    head.innerHTML = '<div><h3>Spec coverage' + (spec.title ? ' · ' + esc(spec.title) : '') + '</h3>' +
+      (flatPoints.length
+        ? '<small class="dim">' + (flatPoints.length - gaps) + '/' + flatPoints.length + ' covered by cards' +
+          (avgRating ? ' · Mastery ' + avgRating + '/5 (' + rated.length + ' rated)' : ' · Not yet rated in Socratic tutor') + '</small>'
+        : '<small class="dim">Let AI find and structure your exact exam specification, or paste your own points.</small>') +
+      '</div>';
+    const headBtns = doc.createElement("div");
+    headBtns.className = "sr-actions";
+    head.appendChild(headBtns);
+    area.appendChild(head);
+
+    S.button(headBtns, "Find spec with AI", () => {
+      const el = S.modal(doc, "Find exam specification with AI");
+      el.innerHTML = '<p class="dim small">Enter your exam board &amp; subject (or leave blank to detect from your selected decks). AI will separate the specification into topics and individual spec points.</p>' +
+        '<label class="osr-field"><span>Specification <i class="dim">(optional)</i></span><input type="text" data-sq placeholder="e.g. OCR A-Level Biology A (H420), AQA GCSE Chemistry"></label>' +
+        '<p class="dim small" data-sm role="status"></p>';
+      const inp = el.querySelector("[data-sq]"), msg = el.querySelector("[data-sm]");
+      const goBtn = S.button(el, "Find & structure spec", async () => {
+        goBtn.disabled = true;
+        msg.textContent = "Finding official specification and separating topics…";
+        try {
+          const found = await S.discoverSpec(col, { query: inp.value, did, dids: selDids || (did ? [did] : []) });
+          S.saveStructuredSpec(col, did, found);
+          el.parentNode.close();
+          render();
+        } catch (e) {
+          msg.textContent = O.askError ? O.askError(e) : (e.message || "Could not fetch specification.");
+          goBtn.disabled = false;
+        }
+      }, true);
+    }, !flatPoints.length);
+
+    if (flatPoints.length) {
+      S.button(headBtns, "Socratic quiz (1–5)", () => {
+        O.go("exam", { sandboxSpec: { did, dids: selDids && selDids.length ? selDids : [did], specTitle: spec.title } });
+      }, true);
+    }
+
+    S.button(headBtns, flatPoints.length ? "Edit spec" : "Import spec", () => {
       const el = S.modal(doc,"Exam specification");
-      el.innerHTML = '<label>One point per line<textarea rows="8"></textarea></label><input type="file" accept=".txt,.md,text/plain"><p role="status"></p>';
+      el.innerHTML = '<label>One point per line (prefix # Topic name to group)<textarea rows="10"></textarea></label><input type="file" accept=".txt,.md,text/plain"><p role="status"></p>';
       const field = el.querySelector("textarea"), msg = el.querySelector("p");
-      field.value = points.join("\n");
+      field.value = spec.topics.map(t => (spec.topics.length > 1 || t.topic !== "Specification points" ? "# " + t.topic + "\n" : "") + t.points.map(p => p.full).join("\n")).join("\n\n");
       el.querySelector("input").onchange = async e => {
         const file = e.target.files[0]; if (!file) return;
         if (file.size > 100000) { msg.textContent = "Choose a smaller text file."; return; }
         try { field.value = await file.text(); } catch (_) { msg.textContent = "Could not read file."; }
       };
       S.button(el,"Save spec",() => {
-        const list = S.points(field.value);
-        if (list.length > 500 || field.value.length > 30000 || list.some(p => p.length > 500)) {
-          msg.textContent = "Use up to 500 short points and 30,000 characters per deck."; return;
+        const lines = field.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (lines.length > 600 || field.value.length > 40000) {
+          msg.textContent = "Use up to 500 short points and 40,000 characters per deck."; return;
         }
-        (settings.specPoints || (settings.specPoints = {}))[did] = list;
-        col.touch(); O.save(); el.parentNode.close(); render();
+        const topics = [];
+        let cur = { topic: "Specification points", points: [] };
+        lines.forEach(line => {
+          if (/^#+\s+/.test(line)) {
+            if (cur.points.length) topics.push(cur);
+            cur = { topic: line.replace(/^#+\s+/, "").trim(), points: [] };
+          } else {
+            const p = line.replace(/^\s*[-*•]\s+/, "").trim();
+            if (p) cur.points.push({ code: "", text: p, full: p });
+          }
+        });
+        if (cur.points.length) topics.push(cur);
+        S.saveStructuredSpec(col, did, { title: spec.title || (col.deck[did] && col.deck[did].name.split("::").pop()) || "Specification", topics });
+        el.parentNode.close(); render();
       },true);
     });
-    if (data.length) {
-      const caption = doc.createElement("small");
-      caption.textContent = "Matched by Spec field or phrase in the question. Mean FSRS recall "+(cards.length && S.plan(col,cards[0]) ? "on exam day." : "today.");
-      area.appendChild(caption);
-    }
-    data.forEach(item => {
-      const line = doc.createElement("div");
-      line.className = "sr-row sr-point"+(item.count ? "" : " gap");
-      line.innerHTML = '<div>'+esc(item.point)+'<br><b>'+(item.count ? item.count+' card'+(item.count === 1 ? "" : "s")+' · '+item.recall+'% recall' : 'Gap · No cards')+'</b></div>';
-      if (item.count && S.conceptCards) {
-        S.button(line,"Concept review",() => {
-          const ids = S.conceptCards(col,did,"spec-point",item.point);
-          if (ids.length) O.customSession(did,ids,{concept:item.point});
+
+    spec.topics.forEach((t, ti) => {
+      const tPts = t.points;
+      const tCov = tPts.filter(p => (covByPoint.get(p.full) || {}).count > 0).length;
+      const tRated = tPts.map(p => S.getSpecRating(col, did, p.full)).filter(Boolean);
+      const tAvg = tRated.length ? (tRated.reduce((a, x) => a + x.rating, 0) / tRated.length).toFixed(1) : null;
+      const det = doc.createElement("details");
+      det.className = "sr-spec-topic";
+      if (ti === 0 || spec.topics.length <= 2) det.open = true;
+      det.innerHTML = '<summary><span><b>' + esc(t.topic) + '</b></span><span class="dim small">' +
+        tCov + '/' + tPts.length + ' cards' + (tAvg ? ' · ' + tAvg + '/5' : '') + '</span></summary><div class="sr-spec-list"></div>';
+      const listEl = det.querySelector(".sr-spec-list");
+      tPts.forEach(p => {
+        const item = covByPoint.get(p.full) || { point: p.full, count: 0, recall: null };
+        const rating = S.getSpecRating(col, did, p.full);
+        const line = doc.createElement("div");
+        line.className = "sr-row sr-point" + (item.count ? "" : " gap");
+        line.innerHTML = '<div style="flex:1;min-width:0;">' + esc(p.full) +
+          '<div class="dim small" style="margin-top:3px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
+            ratingBadgeHtml(rating) +
+            '<span>' + (item.count ? item.count + ' card' + (item.count === 1 ? "" : "s") + ' · ' + item.recall + '% recall' : 'Gap · No cards') + '</span>' +
+          '</div></div>';
+        const acts = doc.createElement("div");
+        acts.className = "sr-actions";
+        S.button(acts, "Quiz (1–5)", () => {
+          O.go("exam", { sandboxSpec: { did, dids: selDids && selDids.length ? selDids : [did], topic: t.topic, point: p.full, specTitle: spec.title } });
         });
-      }
-      S.button(line,"Make cards for this point",() => O.go("add",{did,mode:"claude",point:item.point}));
-      area.appendChild(line);
+        if (item.count && S.conceptCards) {
+          S.button(acts, "Cards", () => {
+            const ids = S.conceptCards(col, did, "spec-point", p.full);
+            if (ids.length) O.customSession(did, ids, { concept: p.full });
+          });
+        }
+        S.button(acts, "Make cards", () => O.go("add", { did, mode: "claude", point: p.full }));
+        line.appendChild(acts);
+        listEl.appendChild(line);
+      });
+      area.appendChild(det);
     });
   };
   S.verified = (material,quote) => typeof quote === "string" && quote.trim().length > 0 && quote.length <= 900 && material.includes(quote.trim());

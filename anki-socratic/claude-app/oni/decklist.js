@@ -334,13 +334,18 @@
       ? chevronHTML(did, collapsed)
       : spacerHTML();
     var attrs = ' data-did="' + did + '" data-depth="' + depth + '"'
-      + ' style="--ad-indent:' + (depth * 24) + 'px"';
+      + ' style="--ad-indent:' + (depth * 24) + 'px;--ad-depth:' + depth + '"';
     if (node.parentDid != null) attrs += ' data-parent-did="' + node.parentDid + '"';
     if (node.isParent) attrs += ' data-has-children="true" data-collapsed="'
       + (collapsed ? 'true' : 'false') + '"';
     if (node.current)  attrs += ' data-current="true"';
     if (node.filtered) attrs += ' data-filtered="true"';
     if (node.hidden) attrs += ' data-deck-hidden="true"';
+    var crumb = '';
+    if (depth >= 2 && node.path) {
+      var parts = String(node.path).split('::');
+      if (parts.length > 1) crumb = '<span class="ad-list-crumb">' + escapeHTML(parts.slice(0, -1).join(' › ')) + '</span>';
+    }
     return ''
       + '<div class="ad-list-row"' + attrs + '>'
       +   '<div class="ad-list-tree">'
@@ -348,6 +353,7 @@
       +     '<span class="ad-list-title">'
       +       deckIconHTML(node)
       +       '<button class="ad-list-name" type="button" data-did="' + did + '">'
+      +         crumb
       +         '<span class="ad-list-name-text">' + escapeHTML(name) + '</span>'
       +         (node.hidden ? '<span class="ad-list-hidden-tag">' + escapeHTML(window.onigiriText ? window.onigiriText('hidden') : 'hidden') + '</span>' : '')
       +       '</button>'

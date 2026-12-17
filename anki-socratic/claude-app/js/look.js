@@ -43,7 +43,16 @@
   // colours from Anki, or the Things defaults.
   function base() {
     var s = settings();
-    return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "");
+    return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "", s.onigiriExt);
+  }
+  function activeThemeLabel(s, L) {
+    var extName = s.onigiriExt && s.onigiriExt.activeThemeName;
+    if (extName) return extName;
+    if (L && L.preset) {
+      var found = PRESETS.filter(function (x) { return x.id === L.preset; })[0];
+      if (found) return found.name + " (custom)";
+    }
+    return "Onigiri (Default)";
   }
   function defaultOf(key, mode, b) {
     var L = look(), m = mode;
@@ -324,7 +333,8 @@
     var undo = $('[data-action="undo"]', preview), again = $('[data-action="redo"]', preview);
     function move(from, to) {
       if (!from.length) return;
-      to.push(snapshot()); last = from.pop(); s.look = JSON.parse(last.look); s.theme = last.theme;
+      to.push(snapshot()); last = from.pop(); s.look = JSON.parse(last.look);
+      if (O.setThemeMode) O.setThemeMode(last.theme); else s.theme = last.theme;
       if (O.image("wallpaper") !== last.image) O.setImage("wallpaper", last.image || "");
       changed(); remount();
     }
@@ -351,54 +361,6 @@
     select.onchange = function () { previewPage = select.value; refreshPreview(); };
     toggle.onclick = function () { previewMode = (previewMode || mode()) === "dark" ? "light" : "dark"; refreshPreview(); };
     refreshPreview();
-    var presets = $(".osr-presets", body);
-    var controls = el('<div class="osr-actions left osr-theme-search"><input type="search" aria-label="Search themes" class="osr-search" placeholder="Find a theme">' +
-      '<button class="osr-link" data-fav>Favourites</button><button class="osr-link" data-save>Save theme…</button></div>');
-    presets.before(controls);
-    var search = $("input", controls), fav = $("[data-fav]", controls), only = false;
-    function filter() {
-      fav.setAttribute("aria-pressed", String(only));
-      $$(".osr-theme-item", presets).forEach(function (node) {
-        node.hidden = (only && !node.querySelector('[aria-pressed="true"]')) || !node.textContent.toLowerCase().includes(search.value.toLowerCase().trim());
-      });
-    }
-    search.oninput = filter;
-    fav.onclick = function () { only = !only; filter(); };
-    $("[data-save]", controls).onclick = function () {
-      ask("Save theme", "Name for this colour and layout preset", "", "Save", function (name) {
-        name = name.trim().slice(0, 60); if (!name) return;
-        library.push({ name: name, id: "local-" + Date.now(), look: JSON.stringify(L) });
-        s.themeLibrary = library; save(); remount();
-      });
-    };
-    library.forEach(function (item) {
-      var bt = el('<button class="osr-preset">' + esc(item.name) + '</button>');
-      bt.onclick = function () { s.look = JSON.parse(item.look); changed(); remount(); };
-      presets.appendChild(bt);
-    });
-    $$(".osr-preset", presets).forEach(function (bt, i) {
-      var item = library[i - PRESETS.length], id = item ? item.id : bt.dataset.p;
-      var group = el('<div class="osr-theme-item"></div>'), star = el('<button class="osr-link">☆</button>');
-      bt.before(group); group.append(bt, star);
-      star.setAttribute("aria-label", "Favourite " + bt.textContent);
-      function marked() {
-        var on = favorites.includes(id); star.setAttribute("aria-pressed", String(on)); star.textContent = on ? "★" : "☆";
-      }
-      marked();
-      star.onclick = function () {
-        favorites = favorites.includes(id) ? favorites.filter(function (v) { return v !== id; }) : favorites.concat(id);
-        s.favoriteThemes = favorites; marked(); filter(); save();
-      };
-      if (item) {
-        var del = el('<button class="osr-link" aria-label="Remove saved theme">×</button>');
-        group.appendChild(del);
-        del.onclick = function () {
-          T.confirm("Remove this theme?", item.name, "Remove", function () {
-            s.themeLibrary = library.filter(function (x) { return x !== item; }); save(); remount();
-          });
-        };
-      }
-    });
     $$(".osr-look-colors, .osr-wall, [data-o=font], [data-lk=radius]", body).forEach(function (box) {
       var section = box.closest("section"), reset = el('<button class="osr-link">Reset section</button>');
       section.appendChild(reset);
@@ -413,21 +375,36 @@
     body.onchange = function () { checkpoint(); refreshPreview(); };
   }
   TABS.appearance = function (body) {
-    var s = settings(), L = look(), b = base(), cur = mode();
+    var s = settings(), L = look(), b = base(), curMode = O.themeMode ? O.themeMode() : (s.theme || "system");
     var swatch = function (key, m) {
       var v = getVal(key, m), d = defaultOf(key, m, b);
       return '<label class="osr-csw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
     };
     var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">↺</button>'; };
+    var bgL = hex(getVal("bg", "light") || defaultOf("bg", "light", b));
+    var accL = hex(getVal("accent", "light") || defaultOf("accent", "light", b));
+    var bgD = hex(getVal("bg", "dark") || defaultOf("bg", "dark", b));
+    var hasCustomColors = !!(Object.keys(L.light || {}).length || Object.keys(L.dark || {}).length || Object.keys(L.active || {}).length || L.heatmap || L.weekly || L.progress);
+    var activeName = activeThemeLabel(s, L);
     var html =
-      '<section class="osr-card-panel"><h3>Theme</h3><div class="osr-seg osr-look-mode">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<button type="button" data-theme="' + o[0] + '"' + ((s.theme || "system") === o[0] ? ' class="on"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div>" +
-      '<div class="osr-presets">' + PRESETS.map(function (pr) {
-        var m = cur, P = pr[m] || {}, bg = P.bg || defaultOf("bg", m, b), ins = P.inset || defaultOf("inset", m, b), acc = P.accent || defaultOf("accent", m, b), sb = P.sidebar || bg;
-        var on = (L.preset || "") === pr.id;
-        return '<button type="button" class="osr-preset' + (on ? " on" : "") + '" data-p="' + pr.id + '"><span class="osr-preset-v" style="background:' + bg + '"><i style="background:' + sb + '"></i><em style="background:' + ins + '"><u style="background:' + acc + '"></u></em></span><span>' + pr.name + "</span></button>";
-      }).join("") + "</div>" +
-      '<p class="dim small">A starting point: it sets the accent and backgrounds below, which you can then change one by one.' + (s.onigiri && s.useOnigiri !== false ? " Onigiri uses the colours from your Anki." : "") + "</p></section>";
-    html += '<section class="osr-card-panel osr-look-colors"><h3>Colours</h3><div class="osr-look-head"><span></span><span>Light</span><span>Dark</span><span></span></div>' +
+      '<section class="osr-card-panel"><h3>Active theme &amp; display mode</h3>' +
+      '<div class="osr-row" style="align-items:center;gap:14px;margin-bottom:12px;">' +
+        '<div style="width:92px;aspect-ratio:1.4/1;border-radius:12px;overflow:hidden;border:2px solid var(--rf-accent);flex:none;">' +
+          '<svg viewBox="0 0 160 112" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:100%;display:block;">' +
+            '<rect width="160" height="112" fill="' + bgL + '"/>' +
+            '<path d="M0 44 Q80 24 160 44 L160 112 L0 112 Z" fill="' + accL + '"/>' +
+            '<path d="M0 78 Q80 58 160 78 L160 112 L0 112 Z" fill="' + bgD + '"/>' +
+          '</svg>' +
+        '</div>' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div style="font-weight:600;font-size:15px;overflow-wrap:anywhere;">' + esc(activeName) + '</div>' +
+          '<p class="dim small" style="margin:3px 0 8px;">' + (hasCustomColors ? "With custom colour overrides below. " : "") + 'Palette selection, import and export live in Themes.</p>' +
+          '<button type="button" class="osr-btn" data-x="openThemes">Browse palettes in Themes…</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="osr-field"><span>Display mode</span><div class="osr-seg osr-look-mode">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<button type="button" data-theme="' + o[0] + '"' + (curMode === o[0] ? ' class="on"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div></div>" +
+      "</section>";
+    html += '<section class="osr-card-panel osr-look-colors"><h3>Custom colour overrides</h3><div class="osr-look-head"><span></span><span>Light</span><span>Dark</span><span></span></div>' +
       PAIRS.map(function (g) {
         return '<h4 class="osr-sub">' + g[0] + (g[1] ? ' <span class="dim small">' + g[1] + "</span>" : "") + "</h4>" + g[2].map(function (r) {
           var any = getVal(r[0], "light") || getVal(r[0], "dark");
@@ -457,7 +434,7 @@
         slider("widgets", "opacity", "Widgets opacity", 20, 100, 100, "%") + slider("widgets", "blur", "Widgets blur", 0, 30, 0, "px") +
       "</div></section>";
     var opt = function (k, list, curV) { return '<select data-o="' + k + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (String(curV || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
-    var bc = Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "");
+    var bc = Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "", s.onigiriExt);
     var radVal = L.radius != null ? L.radius : 12, glassVal = L.glass != null ? L.glass : 0;
     html += '<section class="osr-card-panel"><h3>Shape &amp; glass</h3><div class="osr-ranges">' +
       '<label class="osr-range"><span>Corner radius</span><input type="range" min="0" max="24" value="' + radVal + '" data-lk="radius"><output>' + radVal + 'px</output></label>' +
@@ -493,20 +470,14 @@
         changed(); remount();
       };
     });
+    var openThemesBtn = $('[data-x="openThemes"]', body);
+    if (openThemesBtn) openThemesBtn.onclick = function () { O.go("settings", { onigiriPage: "themes" }); };
     $$("[data-theme]", body).forEach(function (bt) {
-      bt.onclick = function () { previewMode = null; s.theme = bt.dataset.theme; col().touchView(); save(); O.applyLook(); remount(); };
-    });
-    $$("[data-p]", body).forEach(function (bt) {
       bt.onclick = function () {
-        var pr = PRESETS.filter(function (x) { return x.id === bt.dataset.p; })[0]; if (!pr) return;
-        ["light", "dark"].forEach(function (m) {
-          var cur2 = L[m] || {};
-          ["accent", "bg", "inset", "sidebar", "border"].forEach(function (k) { delete cur2[k]; });
-          for (var k in pr[m]) cur2[k] = pr[m][k];
-          L[m] = cur2;
-        });
-        if (pr.id) L.preset = pr.id; else delete L.preset;
-        changed(); remount();
+        previewMode = null;
+        if (O.setThemeMode) O.setThemeMode(bt.dataset.theme);
+        else { s.theme = bt.dataset.theme; col().touchView(); save(); O.applyLook(); }
+        remount();
       };
     });
     $$(".osr-range input[data-s]", body).forEach(function (r) {

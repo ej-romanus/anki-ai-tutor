@@ -242,22 +242,62 @@
   };
 
   // ------------------------------------------------------------ views
+  function normalizeThemeMode(v) {
+    return v === "light" || v === "dark" ? v : "system";
+  }
+  function themeMode() {
+    var s = app.settings();
+    var extMode = s.onigiriExt && s.onigiriExt.onigiriThemeMode;
+    var oniMode = s.onigiri && s.onigiri.onigiriThemeMode;
+    var pref = s.theme;
+    // Migration: if s.theme is unset or default "system" while onigiriExt holds an explicit mode, honour it.
+    if ((pref !== "light" && pref !== "dark") && (extMode === "light" || extMode === "dark")) {
+      pref = extMode;
+      s.theme = pref;
+    } else if (!pref && (oniMode === "light" || oniMode === "dark")) {
+      pref = oniMode;
+      s.theme = pref;
+    }
+    pref = normalizeThemeMode(pref);
+    if (s.onigiriExt && s.onigiriExt.onigiriThemeMode !== pref) s.onigiriExt.onigiriThemeMode = pref;
+    return pref;
+  }
   function theme() {
-    var t = document.documentElement.getAttribute("data-theme");
-    var pref = (app.settings().theme || (app.settings().onigiri || {}).onigiriThemeMode || "system");
+    var pref = themeMode();
     if (pref === "light" || pref === "dark") return pref;
+    var t = document.documentElement.getAttribute("data-theme");
     return t === "light" || t === "dark" ? t : null;
   }
+  app.themeMode = themeMode;
+  app.setThemeMode = function (mode) {
+    var s = app.settings();
+    var m = normalizeThemeMode(mode);
+    s.theme = m;
+    s.onigiriExt = s.onigiriExt || {};
+    s.onigiriExt.onigiriThemeMode = m;
+    if (app.col) app.col.touchView();
+    app.save();
+    app.applyLook();
+    try { G.dispatchEvent(new CustomEvent("osr-theme-mode-changed", { detail: { mode: m } })); } catch (e) {}
+    return m;
+  };
   app.cfg = function () { var s = app.settings(); return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, s.look, Store.image("wallpaper"), s.onigiriExt); };
   app.theme = theme;
   app.image = function (n) { return Store.image(n); };
   app.setImage = function (n, data) { Store.setImage(n, data); };
   // Put a changed look on the screen now, without reloading it.
   app.applyLook = function () {
+    var c = app.cfg(), th = theme();
+    if (th) document.documentElement.dataset.rfTheme = th; else delete document.documentElement.dataset.rfTheme;
     var w = app.win; if (!w || !w.document) return;
-    var c = app.cfg(), th = theme(), d = w.document.documentElement, st = w.document.getElementById("osr-look");
+    var d = w.document.documentElement, st = w.document.getElementById("osr-look");
     if (st) st.textContent = Pg.style(c, th);
     if (th) d.dataset.rfTheme = th; else delete d.dataset.rfTheme;
+    if (w.document.body && w.document.body.classList.contains("card")) {
+      var dark = nightMode(w);
+      w.document.body.classList.toggle("nightMode", dark);
+      w.document.body.classList.toggle("night_mode", dark);
+    }
     if (c.image && (app.page === "home" || app.page === "congrats")) d.dataset.rfBackground = "image"; else delete d.dataset.rfBackground;
   };
   function idle(fn) {
@@ -797,6 +837,10 @@
       if (!auto.on || app.review !== r || r.card !== card || r.state !== want) return;
       auto.timer = setTimeout(function () {
         if (!auto.on || app.review !== r || r.card !== card || r.state !== want) return;
+        if (app.win.document.querySelector(".osr-selection:not([hidden]), .osr-modal .osr-passage, .osr-modal .osr-fieldrow")) {
+          armAuto(side, Promise.resolve());
+          return;
+        }
         if (side === "q") { if (cf.questionAction === "reminder") app.toast("Time to show the answer."); else app.showAnswer(); return; }
         var a = cf.answerAction;
         if (a === "reminder") app.toast("Time to answer.");

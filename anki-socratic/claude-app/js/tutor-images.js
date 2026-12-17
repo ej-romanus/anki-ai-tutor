@@ -93,18 +93,29 @@
     return " [Visual: " + info + (v.failed ? ", unavailable" : v.peeked ? ", student revealed masks" : "") + "]";
   }
 
+  function themeColor(el, prop, fallback) {
+    try {
+      var v = el.ownerDocument.defaultView.getComputedStyle(el.ownerDocument.documentElement).getPropertyValue(prop).trim();
+      return v || fallback;
+    } catch (_) { return fallback; }
+  }
   function diagram(canvas, v) {
     canvas.width = 1200; canvas.height = 640;
     var c = canvas.getContext("2d"), number = 0;
+    var bg = themeColor(canvas, "--rf-panel", "#f7fafc");
+    var stroke = themeColor(canvas, "--rf-accent", "#285667");
+    var ink = themeColor(canvas, "--rf-ink-strong", themeColor(canvas, "--rf-ink", "#152e40"));
+    var onAccent = themeColor(canvas, "--rf-on-accent", "#ffffff");
+    var fill = themeColor(canvas, "--rf-row-hover", "#e8eff3");
     c.scale(2, 2);
-    c.fillStyle = "#f7fafc"; c.fillRect(0, 0, 600, 320);
-    c.lineWidth = 2.5; c.strokeStyle = "#285667"; c.lineJoin = "round";
+    c.fillStyle = bg; c.fillRect(0, 0, 600, 320);
+    c.lineWidth = 2.5; c.strokeStyle = stroke; c.lineJoin = "round";
     c.textAlign = "center"; c.textBaseline = "middle"; c.font = "600 19px system-ui";
     v.draw.forEach(function (p) {
       var type = p[0], x = p[1], y = p[2], a = p[3], b = p[4];
       c.beginPath();
       if (type === "box" || type === "oval") {
-        c.fillStyle = "#d9f1eb";
+        c.fillStyle = fill;
         if (type === "box") c.rect(x, y, a, b);
         else c.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, 2 * Math.PI);
         c.fill();
@@ -118,8 +129,8 @@
         }
       } else {
         var hidden = type === "hide" && !v.revealed;
-        if (hidden) { c.fillStyle = "#285667"; c.fillRect(x - 24, y - 16, 48, 32); }
-        c.fillStyle = hidden ? "#fff" : "#152e40";
+        if (hidden) { c.fillStyle = stroke; c.fillRect(x - 24, y - 16, 48, 32); }
+        c.fillStyle = hidden ? onAccent : ink;
         c.fillText(hidden ? String(++number) : a, x, y, 210);
         return;
       }
@@ -196,6 +207,22 @@
     });
     edit.title = "Drag over the image to cover a label";
     var undo = button("Undo mask", function () { v.boxes.pop(); paint(); });
+    var zoom = button("Zoom", function () {
+      var src = v.draw ? media.toDataURL("image/png") : media.currentSrc || media.src;
+      if (!src) return;
+      var dlg = doc.createElement("dialog");
+      dlg.className = "sr-dialog";
+      dlg.style.width = "min(960px, 96vw)";
+      dlg.innerHTML = '<div class="sr-row"><h3>Image detail</h3><button type="button" class="osr-btn">Close</button></div><div class="osr-zoom"><img alt="Zoomed visual"></div>';
+      var zImg = dlg.querySelector("img");
+      zImg.src = src;
+      zImg.onclick = function () { zImg.classList.toggle("full"); };
+      dlg.querySelector("button").onclick = function () { dlg.close(); };
+      dlg.onclose = function () { dlg.remove(); };
+      doc.body.appendChild(dlg);
+      dlg.showModal();
+    });
+    zoom.title = "Inspect labels at full size";
     function box(rect) {
       var el = add(frame, "span");
       el.className = "osr-tutor-mask";

@@ -68,6 +68,9 @@
 
   function getFieldVal(field) {
     var O = G.OSROnigiri;
+    if (field.path === "onigiriThemeMode" && G.OSR && typeof G.OSR.themeMode === "function") {
+      return G.OSR.themeMode();
+    }
     if (field.storeIn === "osr") {
       var osr = (G.OSR && G.OSR.settings && G.OSR.settings()) || {};
       return getByPath(osr, field.path, field.defaultVal);
@@ -78,6 +81,12 @@
 
   function setFieldVal(field, val) {
     var O = G.OSROnigiri;
+    if (field.path === "onigiriThemeMode" && G.OSR && typeof G.OSR.setThemeMode === "function") {
+      if (O) { var cfgM = O.getConfig(); cfgM.onigiriThemeMode = val; }
+      G.OSR.setThemeMode(val);
+      if (O && O.applyChrome) O.applyChrome(G);
+      return;
+    }
     if (field.storeIn === "osr") {
       var osr = (G.OSR && G.OSR.settings && G.OSR.settings()) || {};
       setByPath(osr, field.path, val);
@@ -462,7 +471,7 @@
         return rowS;
       }
       if (field.type === "segmented") {
-        var rowSg = el(doc, "div", "osw-row");
+        var rowSg = el(doc, "div", "osw-row osw-row-seg");
         if (field.advanced) rowSg.dataset.advancedSetting = "true";
         var txtSg = el(doc, "div", "osw-row-text");
         txtSg.appendChild(el(doc, "div", "osw-row-label", field.label));

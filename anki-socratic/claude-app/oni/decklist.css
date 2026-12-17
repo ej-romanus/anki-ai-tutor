@@ -150,6 +150,29 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ad-list-crumb {
+  display: none;
+  font: 400 11px/1.25 var(--rf-sans);
+  color: var(--rf-ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .ad-list-tree { padding-left: min(calc(var(--ad-depth, 0) * 12px), 24px); }
+  .ad-list-row { height: auto !important; min-height: 46px; }
+  .ad-list-name { white-space: normal; }
+  .ad-list-name-text {
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.28;
+  }
+  .ad-list-crumb { display: block; }
+}
 /* Deck-name hover — a quiet underline tracking the text width. Reads as
    "this is a link" without painting any boxy background behind the row. */
 @media (hover: hover) and (pointer: fine) {

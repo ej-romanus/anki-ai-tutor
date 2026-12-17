@@ -103,6 +103,28 @@
     return c;
   }
 
+  function parseHex(h) {
+    var m = /^#([0-9a-f]{6}|[0-9a-f]{3})(?:[0-9a-f]{2})?$/i.exec(String(h || "").trim());
+    if (!m) return null;
+    var s = m[1];
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
+  }
+  function relLum(rgb) {
+    var c = rgb.map(function (v) { var x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contrastRatio(a, b) {
+    var ra = parseHex(a), rb = parseHex(b);
+    if (!ra || !rb) return 1;
+    var la = relLum(ra), lb = relLum(rb);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+  function pickOnColor(bg, darkInk, lightInk) {
+    var dk = parseHex(darkInk) ? darkInk : "#1c1c1e";
+    var lt = parseHex(lightInk) ? lightInk : "#ffffff";
+    return contrastRatio(bg, dk) > contrastRatio(bg, lt) ? dk : lt;
+  }
   function shades(accent, bg) {
     var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(accent || "") || [0, "6c", "8c", "ff"];
     var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
@@ -157,6 +179,12 @@
     ["light", "dark"].forEach(function (m) { if (c.side && c.side[m]) decl.push("--rf-sidebar-" + m + "-bg:" + c.side[m] + ";"); });
     var dark = accentMode === "dark";
     var accent = color((dark ? c.dark : c.light)["--accent-color"], "#0077c8");
+    var lightInk = color(c.light["--fg"], DEF.light.fg);
+    var darkInk = color(c.dark["--fg"], DEF.dark.fg);
+    var onAccentLight = pickOnColor(color(c.light["--accent-color"], DEF.light.accent), lightInk, "#ffffff");
+    var onAccentDark = pickOnColor(color(c.dark["--accent-color"], DEF.dark.accent), lightInk, "#ffffff");
+    var onAccent = dark ? onAccentDark : onAccentLight;
+    decl.push("--rf-light-on-accent:" + onAccentLight + ";--rf-dark-on-accent:" + onAccentDark + ";--rf-on-accent:" + onAccent + ";");
     var widths = { narrow: "640px", medium: "780px", wide: "920px", full: "100%" };
     var sizes = { small: "22px", medium: "28px", large: "34px", "x-large": "40px" };
     var scale = { small: "0.85", medium: "1", large: "1.25", "x-large": "1.5" };
@@ -182,10 +210,10 @@
       extra += ".osr-card-panel{backdrop-filter:blur(" + gb + "px);-webkit-backdrop-filter:blur(" + gb + "px);background-color:color-mix(in srgb,var(--canvas-inset,var(--rf-inset,#fff)) " + go + "%,transparent)!important}";
     }
     return "html:not(.osr-ready) body{opacity:0}" + extra +
-      ":root,.night-mode,body{--rf-accent:" + accent + ";" + decl.join("") + "}" +
-      ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
-      ':root[data-rf-theme="light"]{' + lv(l) + "}" +
-      '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + lv(l) + "}}";
+      ":root,.night-mode,body{--rf-accent:" + accent + ";--rf-on-accent:" + onAccent + ";" + decl.join("") + "}" +
+      ':root,:root[data-rf-theme="dark"]{' + lv(d) + "--rf-on-accent:" + onAccentDark + ";}" +
+      ':root[data-rf-theme="light"]{' + lv(l) + "--rf-on-accent:" + onAccentLight + ";}" +
+      '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + lv(l) + "--rf-on-accent:" + onAccentLight + ";}}";
   }
 
   // ------------------------------------------------------------ payloads

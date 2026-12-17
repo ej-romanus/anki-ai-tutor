@@ -1883,6 +1883,19 @@
         });
       }
       if (s.colors.light && s.colors.light["--heatmap-color"]) s.things_theme.heatmap_color = s.colors.light["--heatmap-color"];
+      // Clear stale palette-level overrides in s.look so the chosen official/imported palette takes effect
+      // while preserving typography, density, wallpaper, radius and glass customisations.
+      try {
+        var osrS = G.OSR && G.OSR.settings && G.OSR.settings();
+        if (osrS && osrS.look) {
+          delete osrS.look.preset;
+          ["light", "dark"].forEach(function (m) {
+            if (osrS.look[m]) {
+              ["accent", "bg", "inset", "sidebar", "border", "fg", "subtle"].forEach(function (k) { delete osrS.look[m][k]; });
+            }
+          });
+        }
+      } catch (e) {}
       touchAndSave(true);
       try { if (G.OSR && typeof G.OSR.applyLook === "function") G.OSR.applyLook(); } catch (e) {}
       try { G.dispatchEvent(new CustomEvent("osr-theme-applied", { detail: { name: s.activeThemeName } })); } catch (e) {}
@@ -1901,6 +1914,17 @@
         s.things_theme.sidebar_background_light = "";
         s.things_theme.sidebar_background_dark = "";
       }
+      try {
+        var osrS = G.OSR && G.OSR.settings && G.OSR.settings();
+        if (osrS && osrS.look) {
+          delete osrS.look.preset;
+          ["light", "dark"].forEach(function (m) {
+            if (osrS.look[m]) {
+              ["accent", "bg", "inset", "sidebar", "border", "fg", "subtle"].forEach(function (k) { delete osrS.look[m][k]; });
+            }
+          });
+        }
+      } catch (e) {}
       touchAndSave(true);
       try { if (G.OSR && typeof G.OSR.applyLook === "function") G.OSR.applyLook(); } catch (e) {}
       try { G.dispatchEvent(new CustomEvent("osr-theme-applied", { detail: { name: "" } })); } catch (e) {}

@@ -12,19 +12,324 @@
     if (/^(what|why|how) (is|does) (this|it)\b/i.test(q) || others.some(x => key(x) === key(q))) issues.push("Add a distinguishing cue");
     return issues;
   };
+  S.examDateFor = function (col, did) {
+    const dates = (col.d.settings || {}).examDates || {};
+    const byName = {};
+    (col.d.decks || []).forEach(d => { byName[d.name] = d.id; });
+    let cur = did;
+    while (cur && col.deck[cur]) {
+      if (dates[cur]) return { date: dates[cur], sourceDid: cur, inherited: cur !== did };
+      const name = col.deck[cur].name || "";
+      const idx = name.lastIndexOf("::");
+      if (idx < 0) break;
+      cur = byName[name.slice(0, idx)] || 0;
+    }
+    return null;
+  };
   S.plan = function (col, c) {
-    const date = ((col.d.settings || {}).examDates || {})[c.odid || c.did];
-    if (!date) return null;
-    const days = Date.parse(date + "T00:00:00Z") / 86400000 - K.today();
+    const found = S.examDateFor(col, c.odid || c.did);
+    if (!found) return null;
+    const days = Date.parse(found.date + "T00:00:00Z") / 86400000 - K.today();
     if (!(days >= 0)) return null;
     const base = col.cconf(c).retention;
-    return { days, target:Math.max(base, Math.min(.97, base + .07 * Math.max(0, 1 - days/30))) };
+    return { days, target:Math.max(base, Math.min(.97, base + .07 * Math.max(0, 1 - days/30))), date: found.date, sourceDid: found.sourceDid, inherited: found.inherited };
   };
   S.prediction = function (col,c,days) {
     if (!c.s || !c.lastReview || !c.type) return 0;
     return K.fsrs(col.cconf(c).w).R(K.elapsedDays(c) + days,c.s);
   };
   S.active = c => c.queue >= 0 && !K.isBuried(c,K.today()) && !c.odid;
+  S.selectCards = function (col, opts) {
+    opts = opts || {};
+    const did = Number(opts.did || 0);
+    const includeSubdecks = opts.includeSubdecks !== false;
+    const onePerNote = !!opts.onePerNote;
+    const includeFiltered = !!opts.includeFiltered;
+    const sub = did && col.deck[did] ? (includeSubdecks ? col.subtreeIds(did) : { [did]: 1 }) : null;
+    const hid = col.hiddenDeckIds();
+    const today = K.today();
+    const seen = {};
+    const excluded = { hidden: 0, hiddenDeck: 0, filtered: 0, siblingCards: 0 };
+    const cards = [];
+    let totalInScope = 0;
+    for (let i = 0; i < col.d.cards.length; i++) {
+      const c = col.d.cards[i];
+      const homeDid = c.odid || c.did;
+      if (sub && !sub[homeDid]) continue;
+      totalInScope++;
+      if (hid[homeDid]) { excluded.hiddenDeck++; continue; }
+      if (c.queue < 0 || K.isBuried(c, today)) { excluded.hidden++; continue; }
+      if (!includeFiltered && c.odid) { excluded.filtered++; continue; }
+      if (onePerNote) {
+        if (seen[c.nid]) { excluded.siblingCards++; continue; }
+        seen[c.nid] = 1;
+      }
+      cards.push(c);
+    }
+    return { cards, excluded, totalInScope };
+  };
+  S.selectCardsMulti = function (col, opts) {
+    opts = opts || {};
+    const dids = Array.isArray(opts.dids) ? opts.dids.map(Number).filter(Boolean) : [];
+    const includeSubdecks = opts.includeSubdecks !== false;
+    const onePerNote = !!opts.onePerNote;
+    const includeFiltered = !!opts.includeFiltered;
+    if (!dids.length) return S.selectCards(col, { did: 0, includeSubdecks: true, onePerNote, includeFiltered });
+    if (dids.length === 1) return S.selectCards(col, { did: dids[0], includeSubdecks, onePerNote, includeFiltered });
+    const sub = {};
+    dids.forEach(did => {
+      if (!col.deck[did]) return;
+      if (includeSubdecks) Object.assign(sub, col.subtreeIds(did));
+      else sub[did] = 1;
+    });
+    const hid = col.hiddenDeckIds();
+    const today = K.today();
+    const seen = {};
+    const excluded = { hidden: 0, hiddenDeck: 0, filtered: 0, siblingCards: 0 };
+    const cards = [];
+    let totalInScope = 0;
+    for (let i = 0; i < col.d.cards.length; i++) {
+      const c = col.d.cards[i];
+      const homeDid = c.odid || c.did;
+      if (!sub[homeDid]) continue;
+      totalInScope++;
+      if (hid[homeDid]) { excluded.hiddenDeck++; continue; }
+      if (c.queue < 0 || K.isBuried(c, today)) { excluded.hidden++; continue; }
+      if (!includeFiltered && c.odid) { excluded.filtered++; continue; }
+      if (onePerNote) {
+        if (seen[c.nid]) { excluded.siblingCards++; continue; }
+        seen[c.nid] = 1;
+      }
+      cards.push(c);
+    }
+    return { cards, excluded, totalInScope };
+  };
+  S.deckTicklist = function (container, opts) {
+    opts = opts || {};
+    const doc = container.ownerDocument;
+    const col = opts.col || O.col;
+    const hid = col.hiddenDeckIds();
+    const allDecks = col.decksSorted().filter(d => !hid[d.id] && !d.dyn);
+    const selected = new Set((opts.selected || []).map(Number).filter(id => col.deck[id] && !hid[id] && !col.deck[id].dyn));
+    let includeSubdecks = opts.includeSubdecks !== false;
+    let query = "";
+    const showSubToggle = opts.showSubToggle !== false;
+    const onePerNote = !!opts.onePerNote;
+
+    function countFor(did) {
+      return S.selectCards(col, { did, includeSubdecks, onePerNote, includeFiltered: false }).cards.length;
+    }
+    function notify() {
+      if (opts.onChange) opts.onChange({ dids: Array.from(selected), includeSubdecks });
+    }
+    function render() {
+      const q = query.trim().toLowerCase();
+      const visible = q ? allDecks.filter(d => d.name.toLowerCase().includes(q)) : allDecks;
+      const selCount = selected.size;
+      const summary = selCount
+        ? selCount + " deck" + (selCount === 1 ? "" : "s") + " selected"
+        : (opts.emptyLabel || "All visible decks");
+      container.innerHTML =
+        '<div class="osr-dtick">' +
+          '<div class="osr-sb-toolbar">' +
+            '<input type="search" class="osr-search" data-dt-q placeholder="Filter decks…" aria-label="Filter decks" value="' + esc(query) + '">' +
+            (showSubToggle ? '<label class="osr-check"><input type="checkbox" data-dt-sub' + (includeSubdecks ? " checked" : "") + '> Include subdecks</label>' : "") +
+            '<button type="button" class="osr-link small" data-dt-all>All</button>' +
+            '<button type="button" class="osr-link small" data-dt-clear>Clear</button>' +
+            '<span class="dim small" style="margin-left:auto;">' + esc(summary) + '</span>' +
+          '</div>' +
+          '<div class="osr-sb-ticklist" style="max-height:' + (opts.maxHeight || "200px") + '">' +
+            (visible.map(d => {
+              const parts = d.name.split("::");
+              const depth = Math.min(4, parts.length - 1);
+              const checked = selected.has(d.id);
+              return '<label class="osr-sb-tick" style="padding-left:' + (10 + depth * 14) + 'px">' +
+                '<input type="checkbox" data-dt-id="' + d.id + '"' + (checked ? " checked" : "") + '>' +
+                '<span>' + esc(parts[parts.length - 1]) + (depth > 0 ? ' <small class="dim">· ' + esc(parts.slice(0, -1).join(" › ")) + '</small>' : "") + '</span>' +
+                '<small class="dim">' + countFor(d.id) + '</small>' +
+              '</label>';
+            }).join("") || '<p class="dim small" style="padding:8px;">No matching decks.</p>') +
+          '</div>' +
+        '</div>';
+      const qIn = container.querySelector("[data-dt-q]");
+      qIn.oninput = () => {
+        query = qIn.value;
+        const pos = qIn.selectionStart;
+        render();
+        const next = container.querySelector("[data-dt-q]");
+        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (e) {} }
+      };
+      const subEl = container.querySelector("[data-dt-sub]");
+      if (subEl) subEl.onchange = () => { includeSubdecks = subEl.checked; render(); notify(); };
+      container.querySelector("[data-dt-all]").onclick = () => { visible.forEach(d => selected.add(d.id)); render(); notify(); };
+      container.querySelector("[data-dt-clear]").onclick = () => { selected.clear(); render(); notify(); };
+      container.querySelectorAll("[data-dt-id]").forEach(cb => {
+        cb.onchange = () => {
+          const id = +cb.dataset.dtId;
+          if (cb.checked) selected.add(id); else selected.delete(id);
+          render(); notify();
+        };
+      });
+    }
+    render();
+    return {
+      getDids: () => Array.from(selected),
+      getIncludeSubdecks: () => includeSubdecks,
+      setSelection: (dids, sub) => {
+        selected.clear();
+        (dids || []).forEach(id => { if (col.deck[+id] && !hid[+id] && !col.deck[+id].dyn) selected.add(+id); });
+        if (sub != null) includeSubdecks = !!sub;
+        render(); notify();
+      }
+    };
+  };
+  S.formatExclusions = function (ex) {
+    if (!ex) return "";
+    const parts = [];
+    if (ex.hidden) parts.push(ex.hidden + " hidden");
+    if (ex.hiddenDeck) parts.push(ex.hiddenDeck + " in hidden decks");
+    if (ex.filtered) parts.push(ex.filtered + " in filtered decks");
+    if (ex.siblingCards) parts.push(ex.siblingCards + " extra card" + (ex.siblingCards === 1 ? "" : "s") + " from the same note" + (ex.siblingCards === 1 ? "" : "s"));
+    return parts.join(", ");
+  };
+  S.nearestSuitableParent = function (col, did, minCount, opts) {
+    minCount = minCount || 3;
+    if (!did || !col.deck[did]) return null;
+    const byName = {};
+    (col.d.decks || []).forEach(d => { if (!d.dyn) byName[d.name] = d; });
+    const parts = (col.deck[did].name || "").split("::");
+    for (let len = parts.length - 1; len >= 1; len--) {
+      const parent = byName[parts.slice(0, len).join("::")];
+      if (!parent) continue;
+      const res = S.selectCards(col, Object.assign({}, opts, { did: parent.id, includeSubdecks: true }));
+      if (res.cards.length >= minCount) return { did: parent.id, name: parent.name, count: res.cards.length };
+    }
+    const all = S.selectCards(col, Object.assign({}, opts, { did: 0, includeSubdecks: true }));
+    if (all.cards.length >= minCount) return { did: 0, name: "All decks", count: all.cards.length };
+    return null;
+  };
+  function cleanBlock(html) {
+    const s = String(html || "")
+      .replace(/<style\b[\s\S]*?<\/style>/gi, "")
+      .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|li|tr|h[1-6]|blockquote|pre)>/gi, "\n")
+      .replace(/<\/td>\s*<td[^>]*>/gi, " | ")
+      .replace(/\[sound:[^\]]*\]/g, "");
+    return s
+      .split("\n")
+      .map(line => K.stripHtml(line).replace(/[ \t\f\v]+/g, " ").trim())
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+  function oneLine(text) { return String(text || "").replace(/\s+/g, " ").trim(); }
+  function clip(text, n) { return text.length > n ? text.slice(0, n - 1) + "…" : text; }
+  S.splitEvidence = function (text, maxChars) {
+    const s = String(text || "").trim();
+    if (!maxChars || s.length <= maxChars) return { text: s, truncated: false, omittedChars: 0 };
+    const slice = s.slice(0, maxChars);
+    let cutAt = slice.lastIndexOf("\n\n");
+    if (cutAt < maxChars * 0.5) cutAt = slice.lastIndexOf("\n");
+    if (cutAt < maxChars * 0.5) {
+      const sent = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
+      if (sent >= maxChars * 0.5) cutAt = sent + 1;
+    }
+    if (cutAt < maxChars * 0.5) cutAt = slice.lastIndexOf(" ");
+    if (cutAt < maxChars * 0.3) cutAt = maxChars;
+    const head = s.slice(0, cutAt).trim();
+    return { text: head, truncated: true, omittedChars: Math.max(0, s.length - head.length) };
+  };
+  S.cardEvidence = function (col, c) {
+    try {
+      const note = col.note[c.nid], m = (note && col.d.models[note.mid]) || {}, F = m.fields || [];
+      const rawFields = note && Array.isArray(note.f) ? note.f : [];
+      const rawAll = rawFields.join("\n");
+      const imgMatches = rawAll.match(/<img\b[^>]*>|<svg\b[\s\S]*?<\/svg>/gi) || [];
+      const audioMatches = rawAll.match(/\[sound:[^\]]*\]|<audio\b[^>]*>/gi) || [];
+      const imgAlts = [];
+      imgMatches.forEach(tag => {
+        const am = /\b(?:alt|title)\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+        const val = am && (am[1] || am[2] || "").trim();
+        if (val && imgAlts.indexOf(val) < 0) imgAlts.push(val);
+      });
+      const uninspected = [];
+      if (imgMatches.length) {
+        uninspected.push(imgMatches.length + " image" + (imgMatches.length === 1 ? "" : "s") + " on this card could not be inspected as text" + (imgAlts.length ? " (alt: " + imgAlts.join("; ") + ")" : ""));
+      }
+      if (audioMatches.length) {
+        uninspected.push(audioMatches.length + " audio clip" + (audioMatches.length === 1 ? "" : "s") + " on this card could not be inspected");
+      }
+      const fi = name => { const idx = F.indexOf(name); return idx < 0 ? "" : cleanBlock(rawFields[idx]); };
+      let q = "", a = "", spec = "";
+      const extraFields = [];
+      if (fi("Front") && (F.indexOf("Answer") >= 0 || F.indexOf("Back") >= 0) && !m.cloze && !c.ord) {
+        q = fi("Front");
+        a = [fi("Answer") || fi("Back"), fi("Elaboration")].filter(Boolean).join("\n\n");
+        spec = fi("Spec");
+        F.forEach((name, idx) => {
+          if (name === "Front" || name === "Answer" || name === "Back" || name === "Elaboration" || name === "Spec") return;
+          const val = cleanBlock(rawFields[idx]);
+          if (val) extraFields.push({ name: name || ("Field " + (idx + 1)), text: val });
+        });
+      } else {
+        const h = col.renderCard(c);
+        q = cleanBlock(h.q || h.qText);
+        a = cleanBlock(h.a || h.aText);
+        if (q && a.indexOf(q) === 0) a = a.slice(q.length).trim();
+        const combinedNorm = oneLine(q + " " + a).toLowerCase();
+        rawFields.forEach((raw, idx) => {
+          const val = cleanBlock(raw);
+          if (!val) return;
+          const norm = oneLine(val).toLowerCase();
+          if (norm && combinedNorm.indexOf(norm) < 0) {
+            extraFields.push({ name: F[idx] || ("Field " + (idx + 1)), text: val });
+          }
+        });
+      }
+      const passage = note && note.evidence && note.evidence.passage ? cleanBlock(note.evidence.passage) : "";
+      const hasMediaOnly = !q && !a && !extraFields.length && uninspected.length > 0;
+      return {
+        cid: c.id, nid: c.nid, q, a, spec, extraFields, passage, uninspected,
+        imageCount: imgMatches.length, audioCount: audioMatches.length, hasMediaOnly,
+        extract: { q: clip(oneLine(q), 160), a: clip(oneLine(a), 180) }
+      };
+    } catch (e) { return null; }
+  };
+  S.formatCardEvidence = function (ev, opts) {
+    if (!ev) return "";
+    opts = opts || {};
+    const maxCardChars = opts.maxCardChars || 8000;
+    const notes = ev.uninspected ? ev.uninspected.slice() : [];
+    const header = (opts.label ? opts.label + ". " : "") + "[card:" + ev.cid + "] " + (ev.spec ? "[spec " + ev.spec + "] " : "");
+    let body = "Q: " + (ev.q || "(no text question)") + "\nA: " + (ev.a || "(no text answer)");
+    if (ev.extraFields && ev.extraFields.length) {
+      body += "\n" + ev.extraFields.map(f => f.name + ": " + f.text).join("\n");
+    }
+    if (ev.passage) body += "\nSource passage: " + ev.passage;
+    const split = S.splitEvidence(body, maxCardChars);
+    if (split.truncated) notes.push("Text exceeded per-card limit (" + split.omittedChars + " characters omitted at a boundary)");
+    return header + split.text + (notes.length ? "\n[Uninspected evidence: " + notes.join("; ") + "]" : "");
+  };
+  S.batchEvidence = function (items, opts) {
+    opts = opts || {};
+    const maxBatchChars = opts.maxBatchChars || 16000;
+    const maxCards = opts.maxCards || 18;
+    const maxCardChars = opts.maxCardChars || 8000;
+    const batches = [];
+    let cur = [], curChars = 0;
+    items.forEach(item => {
+      const len = S.formatCardEvidence(item.t || item, { maxCardChars }).length + 12;
+      if (cur.length && (cur.length >= maxCards || curChars + len > maxBatchChars)) {
+        batches.push(cur);
+        cur = []; curChars = 0;
+      }
+      cur.push(item);
+      curChars += len;
+    });
+    if (cur.length) batches.push(cur);
+    return batches;
+  };
   S.trouble = c => c.lapses >= 4 || c.d > 8;
   S.drill = (col,ids) => Array.from(new Set(ids)).map(id => col.card[id]).filter(c => c && S.active(c));
   S.promote = function (col,c,sure,right,elapsed) {
@@ -167,7 +472,10 @@
     const examDates = col.d.settings.examDates || {};
     const hasAnyExam = decks.some(d => !!examDates[d.id]);
     panel.className = "osr-card-panel sr-study";
-    const formHtml = '<div class="sr-row"><h3>Exam preparation</h3><select aria-label="Deck">'+decks.map(d => '<option value="'+Number(d.id)+'">'+esc(d.name)+'</option>').join("")+'</select></div><label>Exam date <input type="date"></label><div class="sr-summary"></div><div class="sr-actions"></div>';
+    const includeSubDefault = col.d.settings.examIncludeSubdecks !== false;
+    const initialDid = col.deck[S.deck] ? S.deck : (decks[0] && decks[0].id) || 0;
+    const initialDids = Array.isArray(S.dids) && S.dids.length ? S.dids.filter(id => col.deck[id]) : (initialDid ? [initialDid] : []);
+    const formHtml = '<div class="sr-row"><h3>Exam preparation</h3></div><div data-x="dtick"></div><div class="sr-row"><label>Exam date <input type="date"></label></div><div class="sr-summary"></div><div class="sr-actions"></div>';
     if (hasAnyExam) {
       panel.innerHTML = formHtml;
       body.prepend(panel);
@@ -175,31 +483,55 @@
       panel.innerHTML = '<details class="sr-exam-collapse"><summary style="cursor:pointer;font-weight:600;color:var(--rf-ink-dim);list-style:none;display:flex;align-items:center;justify-content:space-between;"><span>Set an exam date</span><span style="font-weight:400;font-size:12px;opacity:.75;">Exam preparation ›</span></summary><div style="margin-top:12px;">' + formHtml + '</div></details>';
       body.appendChild(panel);
     }
-    const pick = panel.querySelector("select"), input = panel.querySelector("input");
-    if (col.deck[S.deck]) pick.value = String(S.deck);
+    const tickBox = panel.querySelector('[data-x="dtick"]'), input = panel.querySelector('input[type="date"]');
+    let selDids = initialDids.slice(), includeSubdecks = includeSubDefault;
     function render() {
-      const did = S.deck = +pick.value;
-      input.value = (col.d.settings.examDates || {})[did] || "";
-      const cards = col.d.cards.filter(c => c.did === did && S.active(c));
+      S.dids = selDids.slice();
+      const did = S.deck = selDids[0] || initialDid || 0;
+      const dates = (col.d.settings || {}).examDates || {};
+      const ownDate = did ? (dates[did] || "") : "";
+      const effectiveDate = did ? S.examDateFor(col, did) : null;
+      input.value = ownDate;
+      const sel = S.selectCardsMulti(col, { dids: selDids, includeSubdecks, onePerNote: false, includeFiltered: false });
+      const cards = sel.cards;
       const hard = cards.filter(S.trouble), fresh = cards.filter(c => !c.type && !c.queue);
-      const weak = cards.filter(c => {
-        const p = S.plan(col,c);
-        return p && S.prediction(col,c,p.days) < p.target;
-      });
-      const active = cards.length && S.plan(col,cards[0]);
+      const planned = cards.map(c => ({ c, p: S.plan(col, c) })).filter(x => x.p);
+      const weak = planned.filter(x => S.prediction(col, x.c, x.p.days) < x.p.target).map(x => x.c);
+      const active = planned.length ? planned[0].p : null;
+      const childOverrides = (did && includeSubdecks) ? Object.keys(col.subtreeIds(did)).filter(id => +id !== did && dates[id]).length : 0;
+      const exclText = S.formatExclusions(sel.excluded);
+      const metaParts = [cards.length + " eligible card" + (cards.length === 1 ? "" : "s")];
+      if (exclText) metaParts.push("excluding " + exclText);
+      if (childOverrides) metaParts.push(childOverrides + " subdeck" + (childOverrides === 1 ? " uses" : "s use") + " its own exam date");
+      if (!ownDate && effectiveDate && effectiveDate.inherited) metaParts.push("inheriting exam date " + effectiveDate.date);
       const row = panel.querySelector(".sr-actions"), summary = panel.querySelector(".sr-summary");
       row.innerHTML = "";
-      summary.innerHTML = active ? '<b style="color:var(--rf-'+(weak.length ? 'hard' : 'good')+')">'+Math.round(100*(1-weak.length/cards.length))+'% ready for exam day</b> · '+weak.length+' below target of '+Math.round(active.target*100)+'% recall' :
-        !cards.length ? "No active cards directly in this deck." : input.value ? "Exam complete. Standard scheduling resumed." : "Choose a date to forecast recall for this deck.";
+      const headline = active ? '<b style="color:var(--rf-'+(weak.length ? 'hard' : 'good')+')">'+Math.round(100*(1-weak.length/planned.length))+'% ready for exam day</b> · '+weak.length+' below target of '+Math.round(active.target*100)+'% recall' :
+        !cards.length ? (includeSubdecks ? "No eligible cards in the selected decks or subdecks." : "No eligible cards directly in the selected decks.") : ownDate ? "Exam complete. Standard scheduling resumed." : "Choose a date to forecast recall for the selected deck" + (selDids.length > 1 ? "s." : ".");
+      summary.innerHTML = headline + '<div class="dim small" style="margin-top:4px;">' + esc(metaParts.join(" · ")) + '</div>';
       button(row,"Card doctor · "+hard.length,() => doctor(doc,hard,render)).disabled = !hard.length;
       button(row,"Test out · "+fresh.length,() => quiz(doc,fresh,true)).disabled = !fresh.length;
       if (active) button(row,"Final pass · "+weak.length,() => O.customSession(did,weak.map(c => c.id)),true).disabled = !weak.length;
-      if (S.extra) S.extra(panel,row,cards,did,render);
+      if (S.extra) S.extra(panel,row,cards,did,render,selDids);
     }
-    pick.onchange = render;
+    S.deckTicklist(tickBox, {
+      col,
+      selected: selDids,
+      includeSubdecks,
+      maxHeight: "170px",
+      emptyLabel: "All visible decks",
+      onChange: function (st) {
+        selDids = st.dids;
+        includeSubdecks = st.includeSubdecks;
+        col.d.settings.examIncludeSubdecks = includeSubdecks;
+        col.touch(); O.save(); render();
+      }
+    });
     input.onchange = () => {
       const settings = col.d.settings;
-      (settings.examDates || (settings.examDates = {}))[pick.value] = input.value;
+      const targets = selDids.length ? selDids : (S.deck ? [S.deck] : []);
+      const map = settings.examDates || (settings.examDates = {});
+      targets.forEach(id => { map[id] = input.value; });
       col.touch(); O.save(); render();
     };
     render();
