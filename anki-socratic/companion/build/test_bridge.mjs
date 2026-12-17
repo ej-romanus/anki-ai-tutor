@@ -201,6 +201,26 @@ test("model names that could inject into a shell are refused", async () => {
   assert.equal(r.status, 400);
 });
 
+test("a code typed into the app pairs even when the prompt came from an endpoint URL", async () => {
+  // bridgeFetch's 401 prompt hands pairBridge the URL that failed (e.g. .../api/ai/health);
+  // pairing must still go to the bridge's own /api/pair.
+  const minted = await req("POST", "/api/pair/new", { body: {}, headers: { "X-OSR-Token": token } });
+  assert.equal(minted.status, 200);
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    const { pairBridge, getBridgeToken } = await import("./src/bridge_auth.js");
+    const endpoint = `http://127.0.0.1:${port}/api/ai/health`;
+    assert.equal(await pairBridge(endpoint, minted.json.code), true);
+    const typed = getBridgeToken(endpoint);
+    assert.ok(typed && typed !== token);
+    const health = await req("GET", "/api/ai/health", { headers: { "X-OSR-Token": typed } });
+    assert.equal(health.status, 200);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 test("a paired device can mint a code for a phone; 5 wrong guesses kill it", async () => {
   const r = await req("POST", "/api/pair/new", { body: {}, headers: { "X-OSR-Token": token } });
   assert.equal(r.status, 200);

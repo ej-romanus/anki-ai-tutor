@@ -42,7 +42,9 @@ export function forgetBridge(baseUrl) {
 }
 
 export async function pairBridge(baseUrl, code) {
-  const base = String(baseUrl || "").replace(/\/+$/, "");
+  // Callers may pass an endpoint URL (bridgeFetch's 401 prompt passes e.g. .../api/ai/health);
+  // pairing always lives at the bridge's origin.
+  const base = originOf(baseUrl) || String(baseUrl || "").replace(/\/+$/, "");
   const label = ((typeof navigator !== "undefined" && navigator.platform) || "device") + " browser";
   const resp = await fetch(base + "/api/pair", {
     method: "POST",
