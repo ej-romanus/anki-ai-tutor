@@ -248,6 +248,11 @@
   }
 
   // ------------------------------------------------------------ Profile page
+  // Other Onigiri settings pages need Settings' own controls: open them there.
+  function openSettingsPage(page, subtab) {
+    if (page === "profile" || page === "appearance") O.go(page, {});
+    else O.go("settings", { onigiriPage: page, onigiriSubtab: subtab });
+  }
   TABS.profile = function (body) {
     var C = col(), p = profile(), L = life(C), lv = levelOf(L.reviews);
     function fmtHrs(ms) { var m = Math.round(ms / 60000); return m < 60 ? m + " min" : (m / 60).toFixed(m < 600 ? 1 : 0) + " h"; }
@@ -302,7 +307,7 @@
       var profSecs = $$("section.osr-card-panel", body);
       var PP = (W.OSRHostWin || W.parent).Promise || Promise;
       PP.resolve().then(function () {
-        return OniP.openSettingsUI(body, { initialPage: "profile", legacyBundles: { profile: profSecs } });
+        return OniP.openSettingsUI(body, { initialPage: "profile", legacyBundles: { profile: profSecs }, openPage: openSettingsPage });
       });
     }
   };
@@ -574,7 +579,7 @@
       });
       var PA = (W.OSRHostWin || W.parent).Promise || Promise;
       PA.resolve().then(function () {
-        return OniA.openSettingsUI(body, { initialPage: "appearance", legacyBundles: { appearance: lookSecs } });
+        return OniA.openSettingsUI(body, { initialPage: "appearance", legacyBundles: { appearance: lookSecs }, openPage: openSettingsPage });
       });
     }
   };

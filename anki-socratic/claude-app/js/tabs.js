@@ -2957,7 +2957,10 @@
     var Oni = (W.OSRHostWin || W.parent).OSROnigiri;
     if (Oni && typeof Oni.openSettingsUI === "function") {
       var grpMap = { AI: "ai_tutor", Audio: "ai_tutor", Studying: "studying_fsrs", Collection: "studying_fsrs", Sync: "sync", Appearance: "appearance", Data: "data_backup", Advanced: "app_updates", General: "profile" };
-      var targetPage = args.onigiriPage || T._pendingOnigiriPage || grpMap[args.group || T._pendingSettingsGroup || O.settingsGroup || ""] || (Oni.getConfig().activeTab) || "profile";
+      var lastPage = Oni.getConfig().activeTab;
+      // Settings itself opens on one of its own pages, not on Profile or Appearance.
+      if (lastPage === "profile" || lastPage === "appearance") lastPage = null;
+      var targetPage = args.onigiriPage || T._pendingOnigiriPage || grpMap[args.group || T._pendingSettingsGroup || O.settingsGroup || ""] || lastPage || "studying_fsrs";
       T._pendingOnigiriPage = null; T._pendingSettingsGroup = null;
       function ownerSec(k) { var x = $('[data-x="' + k + '"]', body); return x ? x.closest("section") : null; }
       ownerSec("dailyGoal").dataset.settingsPanel = "Studying";
@@ -2973,7 +2976,9 @@
       if (credits && build) credits.appendChild(el('<p class="dim small">Build ' + esc(build) + '</p>'));
       var P = (W.OSRHostWin || W.parent).Promise || Promise;
       P.resolve().then(function () {
-        return Oni.openSettingsUI(body, { initialPage: targetPage, subtab: args.onigiriSubtab, legacyBundles: bundles });
+        // Profile and Appearance carry their own controls in their own tabs.
+        return Oni.openSettingsUI(body, { initialPage: targetPage, subtab: args.onigiriSubtab, legacyBundles: bundles,
+          openPage: function (page) { if (page !== "profile" && page !== "appearance") return false; O.go(page, {}); } });
       });
     } else {
       groupSettings(body);
