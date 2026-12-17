@@ -319,10 +319,45 @@ class HeadlessAnkiEngine:
             "lastSyncAt": now_ms,
         }
 
+    def login(self, user: str, password: str) -> dict[str, Any]:
+        """Sign in from the app (Settings > Sync). The password goes to AnkiWeb and is
+        dropped; only AnkiWeb's sync key is saved, as with `anki-headless.py login`."""
+        user = (user or "").strip()
+        if not user or not password:
+            return {"ok": False, "error": "Type your AnkiWeb email and password."}
+        # a self-hosted sync server set up before (env or the last sign-in) keeps being used
+        endpoint = os.environ.get("ANKIWEB_ENDPOINT") or _load_auth_record().get("endpoint") or None
+        col = self.ensure_open()
+        try:
+            auth = col.sync_login(user, password, endpoint)
+        except Exception as e:  # Anki's message never holds the password
+            return {"ok": False, "error": f"AnkiWeb didn't accept that sign-in: {e}"}
+        finally:
+            password = ""
+        old_user = (_load_auth_record().get("user") or "").strip().lower()
+        if old_user and old_user != user.lower():
+            # another account: the copy here belongs to the old one, start again from AnkiWeb
+            self.close()
+            shutil.rmtree(COL_DIR, ignore_errors=True)
+            _update_meta(notes=0, cards=0, lastSyncAt=0)
+        _save_auth_record(user, auth.hkey, auth.endpoint or endpoint or "")
+        _update_meta(lastError="")
+        return {"ok": True, "loggedIn": True, "user": user}
+
+    def logout(self) -> dict[str, Any]:
+        if os.path.exists(AUTH_PATH):
+            os.unlink(AUTH_PATH)
+        _update_meta(lastError="")
+        return {"ok": True, "loggedIn": False}
+
     def handle_call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         args = args if isinstance(args, dict) else {}
         if tool == "status":
             return self.status()
+        if tool == "login":
+            return self.login(str(args.get("user") or ""), str(args.get("pass") or ""))
+        if tool == "logout":
+            return self.logout()
         if tool == "sync_down":
             return self._run_ankiweb_sync(
                 "down",

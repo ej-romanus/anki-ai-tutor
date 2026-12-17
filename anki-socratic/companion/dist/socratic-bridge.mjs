@@ -950,8 +950,11 @@ function ensureAnkiWorker() {
   return ankiWorkerReady;
 }
 
+// Sign-in and sign-out have their own routes (/api/anki/login, /api/anki/logout), never /api/anki/call.
+const HEADLESS_ANKI_ACCOUNT = new Set(["login", "logout"]);
+
 function callHeadlessAnki(tool, input = {}) {
-  if (!HEADLESS_ANKI_TOOLS.has(tool)) {
+  if (!HEADLESS_ANKI_TOOLS.has(tool) && !HEADLESS_ANKI_ACCOUNT.has(tool)) {
     const err = new Error(`Headless Anki tool "${tool}" is not allowed through the bridge.`);
     err.statusCode = 403;
     return Promise.reject(err);
@@ -960,7 +963,7 @@ function callHeadlessAnki(tool, input = {}) {
     const child = await ensureAnkiWorker();
     bumpAnkiWorkerIdle();
     const id = ++ankiWorkerSeq;
-    const timeoutMs = /^(sync|sync_down|sync_media)$/.test(tool) ? 180000 : 45000;
+    const timeoutMs = /^(sync|sync_down|sync_media)$/.test(tool) ? 900000 : 45000; // a first full download of a big collection takes minutes
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         ankiWorkerPending.delete(id);
@@ -1172,6 +1175,27 @@ const server = http.createServer(async (req, res) => {
       } catch {}
     }
     sendJson(res, 200, fast);
+    return;
+  }
+
+  if ((url === "/api/anki/login" || url === "/api/anki/logout") && req.method === "POST") {
+    // The AnkiWeb password passes through to Anki's sync code once and is never logged or kept.
+    let body;
+    try {
+      body = JSON.parse((await readBody(req)) || "{}");
+    } catch {
+      sendJson(res, 400, { error: "Invalid JSON request body." });
+      return;
+    }
+    const login = url === "/api/anki/login";
+    const input = login ? { user: String((body && body.user) || "").slice(0, 320), pass: String((body && body.pass) || "").slice(0, 1024) } : {};
+    try {
+      const out = await callHeadlessAnki(login ? "login" : "logout", input);
+      getFastHeadlessAnkiStatus(true);
+      sendJson(res, out && out.ok === false ? 400 : 200, out);
+    } catch (err) {
+      sendJson(res, (err && err.statusCode) || 500, { error: (err && err.message) || String(err) });
+    }
     return;
   }
 
