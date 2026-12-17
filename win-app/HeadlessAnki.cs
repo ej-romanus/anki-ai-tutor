@@ -36,7 +36,7 @@ public sealed class HeadlessAnki : IDisposable
     private Process? _worker;
     private Task? _ready;
     private int _seq;
-    private Timer? _idle;
+    private System.Threading.Timer? _idle;
     private string _stderrTail = "";
     private (string Bin, bool Ok)? _python;
     private DateTime _pythonCheckedAt;
@@ -196,7 +196,7 @@ public sealed class HeadlessAnki : IDisposable
     private void BumpIdle()
     {
         _idle?.Dispose();
-        _idle = new Timer(_ => { if (_pending.IsEmpty) { Process? w; lock (_lock) w = _worker; Stop(w); } },
+        _idle = new System.Threading.Timer(_ => { if (_pending.IsEmpty) { Process? w; lock (_lock) w = _worker; Stop(w); } },
             null, TimeSpan.FromMinutes(5), Timeout.InfiniteTimeSpan);
     }
 
