@@ -429,7 +429,7 @@
         return row;
       }
       if (field.type === "text" || field.type === "number") {
-        var rowT = el(doc, "div", "osw-row");
+        var rowT = el(doc, "div", "osw-row" + (field.type === "text" ? " osw-row-field" : ""));
         if (field.advanced) rowT.dataset.advancedSetting = "true";
         var txtT = el(doc, "div", "osw-row-text");
         txtT.appendChild(el(doc, "div", "osw-row-label", field.label));
@@ -542,7 +542,9 @@
         var mark = el(doc, "div", "osw-game-hero-mark");
         var im = el(doc, "img");
         im.src = assetUrl(field.thumb);
-        im.alt = field.title;
+        im.alt = "";
+        // The single-file build leaves game art out; show the empty tile, not the alt text.
+        im.onerror = function () { im.remove(); };
         mark.appendChild(im);
         hero.appendChild(mark);
         var ht = el(doc, "div", "osw-row-text");
@@ -985,7 +987,7 @@
           var b = el(doc, "button", "osw-gamecard" + (c.wide ? " is-wide" : "") + (c.on ? " is-on" : ""));
           b.type = "button";
           var th = el(doc, "div", "osw-gamecard-thumb");
-          var im = el(doc, "img"); im.src = assetUrl(c.thumb); im.alt = c.title;
+          var im = el(doc, "img"); im.src = assetUrl(c.thumb); im.alt = ""; im.onerror = function () { this.remove(); };
           th.appendChild(im);
           b.appendChild(th);
           var bd = el(doc, "div", "osw-gamecard-body");
@@ -1138,7 +1140,7 @@
         (field.scenarios || []).forEach(function (sc) {
           var sb = el(doc, "button", "osw-scenario-item" + (val === sc.path ? " is-selected" : ""));
           sb.type = "button";
-          var im = el(doc, "img"); im.src = assetUrl(sc.path); im.alt = sc.label;
+          var im = el(doc, "img"); im.src = assetUrl(sc.path); im.alt = ""; im.onerror = function () { this.remove(); };
           sb.appendChild(im);
           sb.appendChild(el(doc, "span", "", sc.label));
           sb.onclick = function () {
@@ -1163,7 +1165,7 @@
           var card = el(doc, "div", "osw-bento-card" + (inst ? " is-detected" : ""));
           var colT = el(doc, "div", "osw-bento-thumb-col");
           var th = el(doc, "div", "osw-bento-thumb");
-          var im = el(doc, "img"); im.src = assetUrl(item.thumb); im.alt = item.title;
+          var im = el(doc, "img"); im.src = assetUrl(item.thumb); im.alt = ""; im.onerror = function () { this.remove(); };
           th.appendChild(im);
           colT.appendChild(th);
           colT.appendChild(el(doc, "div", "osw-bento-pill", inst ? "Installed" : "Locked"));

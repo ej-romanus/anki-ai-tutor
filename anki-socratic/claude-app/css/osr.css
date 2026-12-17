@@ -84,6 +84,9 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
   font: 14px/1.4 var(--rf-sans); color: var(--rf-ink); background: var(--rf-paper); border: 1px solid var(--rf-line-2); border-radius: 9px; padding: 8px 10px; box-sizing: border-box; width: 100%; }
 .osr-card-panel > textarea { margin-bottom: 10px; }
 .osr-field input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--rf-accent); }
+/* Tick boxes inside a field (deck pickers) keep their own size: "width: 100%"
+   above is for text inputs, and squeezed deck names to one letter per line. */
+.osr-field input:is([type=checkbox], [type=radio]) { width: auto !important; flex: none; padding: 0; margin: 0; border: 0; background: none; accent-color: var(--rf-accent); }
 .osr-field textarea, .osr-card-panel > textarea { resize: vertical; }
 .osr-field input:focus, .osr-field select:focus, .osr-field textarea:focus, .osr-search:focus, .osr-fld:focus, .osr-card-panel > textarea:focus { outline: 2px solid color-mix(in srgb, var(--rf-accent) 55%, transparent); outline-offset: 0; border-color: var(--rf-accent); }
 .osr-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; cursor: pointer; }
@@ -527,6 +530,15 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .osr-cards.osr-cards-mobile tr.marked .osr-q-text::after { content: " ★"; color: #d9a52e; }
   .osr-actions { flex-wrap: wrap; }
   .osr-actions .osr-btn { flex: 1 1 auto; }
+  /* Appearance preview bar: the screen picker gets its own line, so the
+     preview, undo and redo buttons stay together underneath. */
+  .osr-live .osr-actions { gap: 8px 14px; }
+  .osr-live .osr-actions > select { flex: 1 1 100%; }
+  .osr-live .osr-actions [role=status] { margin-left: auto; }
+  /* Exam pace and length choices share the width instead of wrapping one
+     choice onto a second line. */
+  .osr-exam .osr-field > .osr-exam-seg { display: flex; flex-wrap: nowrap; align-self: stretch; }
+  .osr-exam .osr-field > .osr-exam-seg button { flex: 1 1 0; min-width: 0; padding: 8px 6px; line-height: 1.2; }
   /* dialogs become sheets */
   .osr-modal { align-items: flex-end !important; }
   /* a sheet sits flush on the bottom edge, full width */

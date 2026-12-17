@@ -1075,3 +1075,43 @@
  .osw-host .osw-row.osw-row-seg .osw-seg button { flex: 1 1 0; min-width: 0; padding: 0 8px; height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
  .osw-host {--osw-gutter:14px}
 }
+
+/* ── Phones: nothing squeezes a label into one word per line ──
+   Text fields stack their label above a full-width input; every other row
+   wraps its control below the text when both can't fit side by side. Inputs
+   use 16px text so iOS Safari doesn't zoom in when one is tapped. */
+@media (max-width: 700px) {
+  .osw-host .osw-row { flex-wrap: wrap; row-gap: 10px; }
+  .osw-host .osw-row > .osw-row-text { flex: 1 1 130px; }
+  .osw-host .osw-row > .osw-row-control { max-width: 100%; flex-wrap: wrap; }
+  .osw-host .osw-row.osw-row-field { flex-direction: column; align-items: stretch; gap: 8px; }
+  .osw-host :is(.osw-row.osw-row-field, .osw-row.osw-row-seg) { flex-wrap: nowrap; }
+  .osw-host :is(.osw-row.osw-row-field, .osw-row.osw-row-seg) > .osw-row-text { flex: none; }
+  .osw-host .osw-row.osw-row-field > .osw-row-control { width: 100%; }
+  .osw-host .osw-input.is-wide { flex: 1 1 auto; width: 100%; min-width: 0; }
+  .osw-host .osw-input, .osw-host .osw-select, .osw-host .osw-textarea { font-size: 16px; }
+  .osw-host .osw-input, .osw-host .osw-select { height: 40px; }
+  .osw-host .osw-input.is-num { width: 96px; }
+  .osw-host .osw-select { max-width: 100%; min-width: 0; }
+
+  /* Game switches: picture and text on one line, actions on the next. */
+  .osw-host .osw-game-hero { padding: 16px; gap: 12px 14px; }
+  .osw-host .osw-game-hero > .osw-row-text { flex: 1 1 0; min-width: 0; }
+  .osw-host .osw-game-hero > .osw-row-control { flex: 1 1 100%; justify-content: flex-end; }
+  .osw-host .osw-game-hero-mark { flex-basis: 48px; width: 48px; height: 48px; border-radius: 14px; }
+  .osw-host .osw-game-hero-mark img { width: 36px; height: 36px; }
+
+  /* "No images yet" spans the whole picture grid, not one narrow cell. */
+  .osw-host .osw-scenario-grid > .osw-row-desc { grid-column: 1 / -1; }
+
+  .osw-host .osw-msglist-row input, .osw-host .osw-msglist-add input { min-width: 0; }
+
+  /* Sub-page tabs sit on their own line under the title, left-aligned and
+     scrolling sideways instead of stacking against the right edge. */
+  .osw-host .osw-subtabs {
+    order: 3; flex: 1 1 100%; justify-content: flex-start; flex-wrap: nowrap;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .osw-host .osw-subtabs::-webkit-scrollbar { display: none; }
+  .osw-host .osw-subtab { flex: none; height: 34px; }
+}
