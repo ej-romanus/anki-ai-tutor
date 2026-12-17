@@ -1,5 +1,7 @@
 // node tools/perf/measure.cjs [claude-app directory or standalone HTML] [CPU slowdown]
-const { chromium } = require("playwright");
+// WEBKIT=1 runs in WebKit (Safari's engine). WebKit can't slow the CPU, so
+// the rate only applies in Chromium.
+const { chromium, webkit } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -16,6 +18,12 @@ const server = http.createServer((req, res) => {
   res.setHeader("Content-Type", { ".css": "text/css", ".html": "text/html", ".js": "text/javascript" }[path.extname(file)] || "application/octet-stream");
   fs.createReadStream(file).pipe(res);
 });
+
+async function throttle(page) {
+  if (process.env.WEBKIT) return;
+  const client = await page.context().newCDPSession(page);
+  await client.send("Emulation.setCPUThrottlingRate", { rate });
+}
 
 async function measure(browser) {
   const page = await browser.newPage(process.env.TOUCH
@@ -39,8 +47,7 @@ async function measure(browser) {
   });
   await page.waitForFunction(() => OSR.mounts >= 2);
   if (process.env.STARTUP) return startup(page, errors);
-  const client = await page.context().newCDPSession(page);
-  await client.send("Emulation.setCPUThrottlingRate", { rate });
+  await throttle(page);
   await page.waitForTimeout(1800);
   const results = await page.evaluate(async () => {
     const O = window.OSR, side = O.win.document.querySelector(".ba-side"), rows = () => O.win.document.querySelectorAll(".ad-list-row").length;
@@ -231,8 +238,7 @@ async function measure(browser) {
 // from the first byte, and time until Home shows its deck rows (median of 5).
 async function startup(page, errors) {
   await page.waitForTimeout(1500);
-  const client = await page.context().newCDPSession(page);
-  await client.send("Emulation.setCPUThrottlingRate", { rate });
+  await throttle(page);
   const runs = [];
   for (let i = 0; i < 5; ++i) {
     await page.reload({ waitUntil: "commit" });
@@ -244,12 +250,12 @@ async function startup(page, errors) {
   }
   const bytes = single ? fs.statSync(target).size : null;
   runs.sort((a, b) => a - b);
-  console.log(JSON.stringify({ startupHomeMs: runs[2], runs, rate, singleFileKB: bytes && Math.round(bytes / 1024) }));
+  console.log(JSON.stringify({ startupHomeMs: runs[2], runs, rate: process.env.WEBKIT ? "webkit" : rate, singleFileKB: bytes && Math.round(bytes / 1024) }));
   assert.deepEqual(errors, []);
 }
 server.listen(0, "127.0.0.1", async () => {
   let browser;
-  try { browser = await chromium.launch(); await measure(browser); }
+  try { browser = await (process.env.WEBKIT ? webkit : chromium).launch(); await measure(browser); }
   catch (e) { console.error(e); process.exitCode = 1; }
   finally { if (browser) await browser.close(); server.close(); }
 });
