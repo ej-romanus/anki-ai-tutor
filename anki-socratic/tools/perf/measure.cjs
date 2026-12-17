@@ -33,8 +33,8 @@ async function measure(browser) {
   const errors = [];
   const hosted = !single && fs.existsSync(path.join(target, "sw.js"));
   page.on("pageerror", e => { errors.push(e.message); console.error(e.stack); });
-  // Block the network, but not blob: URLs (WebKit routes the job worker's script through here).
-  await page.route("**/*", r => /^(blob|data):/.test(r.request().url()) || r.request().url().startsWith(origin + "/") ? r.continue() : r.abort());
+  // Block the network. Match only http(s): WebKit also routes the job worker's blob: script.
+  await page.route(/^https?:/, r => r.request().url().startsWith(origin + "/") ? r.continue() : r.abort());
   await page.addInitScript(() => { window.OSR_NO_AUTOSYNC = true; });
   await page.goto(origin);
   await page.waitForFunction(() => window.OSR && OSR.mounts);
