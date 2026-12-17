@@ -691,6 +691,12 @@ body.ba-with-side.ba-side-right {
   color: var(--rf-ink-faint);
 }
 .ba-side-actions-grid .ba-side-key { display: none; }
+/* On a narrower sidebar (iPad, small windows) "New deck" wraps to two lines
+   like "Import file" does; its slot used to be one line tall, which cut the
+   second line off. While idle the label sizes the slot; the input still
+   overlays it when you start typing a name. */
+.ba-side-actions-grid .ba-side-newdeck-swap { height: auto; min-height: 14px; }
+.ba-side-actions-grid .ba-side-newdeck[data-state="idle"] .ba-side-newdeck-label { position: relative; }
 .ba-side-icon--fa {
   display: block;
   flex: 0 0 16px;

@@ -1,5 +1,5 @@
 // node tests/phone_layout.browser.cjs "companion/dist/Socratic Review.html"   (or companion/dist/web)
-// At iPhone widths (390 and 360 px) no screen squeezes a label into one word
+// At iPhone widths (390 and 360 px) and on desktop (1280 px) no screen squeezes a label into one word
 // per line, lets a field run past the edge of its card, or puts a label
 // behind its input. Checks every Settings page and the exam setup.
 // Set WEBKIT=1 to run in WebKit.
@@ -61,8 +61,8 @@ server.listen(0, "127.0.0.1", async () => {
   const browser = await (process.env.WEBKIT ? webkit : chromium).launch();
   const found = [], errors = [];
   try {
-    for (const width of [390, 360]) {
-      const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: !process.env.WEBKIT, colorScheme: "dark" });
+    for (const width of [390, 360, 1280]) {
+      const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: width < 700, isMobile: width < 700 && !process.env.WEBKIT, colorScheme: "dark" });
       const page = await context.newPage();
       page.setDefaultTimeout(8000);
       page.on("pageerror", e => { if (!blockedProbe(e.message)) errors.push(e.message); if (process.env.DEBUG) console.log(e.stack); });
@@ -97,7 +97,7 @@ server.listen(0, "127.0.0.1", async () => {
     }
     assert.deepEqual(found, []);
     assert.deepEqual(errors, []);
-    console.log("Passed phone layout at 390 and 360 px");
+    console.log("Passed layout at 390, 360 and 1280 px");
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { await browser.close(); server.close(); }
 });
