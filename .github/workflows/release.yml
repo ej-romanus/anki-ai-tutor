@@ -187,6 +187,37 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # AnkiWeb sync with no setup: an embeddable Python with Anki's own `anki` package, used by
+      # win-app/HeadlessAnki.cs through anki\anki-headless.py (the same worker the VM bridge runs).
+      - name: Bundle Anki's sync engine
+        shell: pwsh
+        run: |
+          $v = (python -c "import platform; print(platform.python_version())").Trim()
+          $py = (Join-Path $env:RUNNER_TEMP "win-stage/anki-python")
+          New-Item -ItemType Directory -Force -Path $py | Out-Null
+          Invoke-WebRequest "https://www.python.org/ftp/python/$v/python-$v-embed-amd64.zip" -OutFile "$env:RUNNER_TEMP/py-embed.zip"
+          Expand-Archive "$env:RUNNER_TEMP/py-embed.zip" -DestinationPath $py -Force
+          # Let the embedded Python see site-packages (its ._pth file switches that off by default).
+          $pth = Get-ChildItem $py -Filter "python3*._pth" | Select-Object -First 1
+          $lines = (Get-Content $pth.FullName) -replace '^#\s*import site', 'import site'
+          if (-not ($lines -contains 'Lib\site-packages')) { $lines = @('Lib\site-packages') + $lines }
+          Set-Content -Encoding ASCII $pth.FullName $lines
+          python -m pip install --disable-pip-version-check --only-binary=:all: --target "$py/Lib/site-packages" anki
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $anki = (Join-Path $env:RUNNER_TEMP "win-stage/anki")
+          New-Item -ItemType Directory -Force -Path $anki | Out-Null
+          Copy-Item -Force (Join-Path $env:RUNNER_TEMP "release/bridge/anki-headless.py") $anki
+          Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "release/bridge/anki_addon") (Join-Path $anki "anki_addon")
+          # Smoke test: the engine imports and the worker answers status with an empty state folder.
+          & "$py/python.exe" -c "import anki.collection; from anki.buildinfo import version; print('anki', version)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:OSR_STATE_DIR = Join-Path $env:RUNNER_TEMP "anki-state"
+          & "$py/python.exe" "$anki/anki-headless.py" status
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "{0:N1} MB" -f ((Get-ChildItem -Recurse $py | Measure-Object Length -Sum).Sum / 1MB)
       - name: Publish Socrates.exe (win-x64 self-contained)
         run: dotnet publish win-app/Socrates.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ needs.web.outputs.version }} -o win-app/publish
       - name: Package Socrates-Windows.zip
@@ -201,6 +232,8 @@ jobs:
           Copy-Item -Force "win-app/Socrates.ico" $pkg
           Copy-Item -Force "win-app/README.md" (Join-Path $pkg "README.txt")
           Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "release/web") (Join-Path $pkg "web")
+          Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "win-stage/anki-python") (Join-Path $pkg "anki-python")
+          Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "win-stage/anki") (Join-Path $pkg "anki")
           $builtAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           @{ version = $env:VERSION; commit = "${{ github.sha }}".Substring(0, 7); builtAt = $builtAt } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $pkg "build-meta.json")
           $outZip = Join-Path $PWD "Socrates-Windows.zip"
