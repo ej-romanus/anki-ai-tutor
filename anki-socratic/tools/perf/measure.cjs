@@ -1,5 +1,7 @@
 // node tools/perf/measure.cjs [claude-app directory or standalone HTML] [CPU slowdown]
-const { chromium } = require("playwright");
+// WEBKIT=1 runs in WebKit (Safari's engine). WebKit can't slow the CPU, so
+// the rate only applies in Chromium.
+const { chromium, webkit } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -17,6 +19,12 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
+async function throttle(page) {
+  if (process.env.WEBKIT) return;
+  const client = await page.context().newCDPSession(page);
+  await client.send("Emulation.setCPUThrottlingRate", { rate });
+}
+
 async function measure(browser) {
   const page = await browser.newPage(process.env.TOUCH
     ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
@@ -25,7 +33,8 @@ async function measure(browser) {
   const errors = [];
   const hosted = !single && fs.existsSync(path.join(target, "sw.js"));
   page.on("pageerror", e => { errors.push(e.message); console.error(e.stack); });
-  await page.route("**/*", r => r.request().url().startsWith(origin + "/") ? r.continue() : r.abort());
+  // Block the network. Match only http(s): WebKit also routes the job worker's blob: script.
+  await page.route(/^https?:/, r => r.request().url().startsWith(origin + "/") ? r.continue() : r.abort());
   await page.addInitScript(() => { window.OSR_NO_AUTOSYNC = true; });
   await page.goto(origin);
   await page.waitForFunction(() => window.OSR && OSR.mounts);
@@ -38,8 +47,8 @@ async function measure(browser) {
     OSR.restore(C.d);
   });
   await page.waitForFunction(() => OSR.mounts >= 2);
-  const client = await page.context().newCDPSession(page);
-  await client.send("Emulation.setCPUThrottlingRate", { rate });
+  if (process.env.STARTUP) return startup(page, errors);
+  await throttle(page);
   await page.waitForTimeout(1800);
   const results = await page.evaluate(async () => {
     const O = window.OSR, side = O.win.document.querySelector(".ba-side"), rows = () => O.win.document.querySelectorAll(".ad-list-row").length;
@@ -118,7 +127,7 @@ async function measure(browser) {
     if (single || hosted) {
       // Verify the actual result, not just a quick return from dispatch.
       await page.waitForFunction(() => document.querySelector(".osr-cards tbody tr[data-id]"));
-      await page.evaluate(async () => {
+      await page.evaluate(async (webkitRun) => {
         const C = OSR.col, D = document, root = D.querySelector(".osr-tablewrap");
         const done = async () => {
           const start = performance.now();
@@ -138,7 +147,9 @@ async function measure(browser) {
         await done();
         root.querySelector("th[data-k=question] button").click();
         await done();
-        if (!OSR.jobs.active()) throw Error("Worker unavailable");
+        // Playwright's WebKit can't start blob: workers while requests are
+        // intercepted (page.route), so there Browse sorts on the page.
+        if (!OSR.jobs.active() && !webkitRun) throw Error("Worker unavailable");
         const rows = root.querySelectorAll("tr[data-id]");
         if (rows.length >= 90 || rows.length < 3) throw Error("Incorrect viewport size");
         if (rows[2].dataset.id != C.d.cards[10].id) throw Error("Question sort failed");
@@ -176,15 +187,16 @@ async function measure(browser) {
         await openPanel("settings", "[data-group=Data]");
         D.querySelector("[data-group=Data]").click();
         if (!D.querySelector("[data-x=backup]").getClientRects().length) throw Error("Missing backup");
-        await openPanel("appearance", "[data-p=ocean]");
-        D.querySelector("[data-p=ocean]").click();
-        if (OSR.settings().look.preset !== "ocean") throw Error("Preset missing");
+        await openPanel("appearance", "[data-theme=dark]");
+        const mode = () => OSR.themeMode ? OSR.themeMode() : OSR.settings().theme;
+        D.querySelector("[data-theme=dark]").click();
+        if (mode() !== "dark") throw Error("Display mode missing");
         D.querySelector("[data-action=undo]").click();
-        if (OSR.settings().look.preset === "ocean") throw Error("Undo theme");
+        if (mode() === "dark") throw Error("Undo theme");
         D.querySelector("[data-action=redo]").click();
-        if (OSR.settings().look.preset !== "ocean") throw Error("Redo theme");
+        if (mode() !== "dark") throw Error("Redo theme");
         OSR.go("add");
-      });
+      }, !!process.env.WEBKIT);
       await page.waitForSelector(".osr-add .osr-fld");
       await page.evaluate(() => {
         const field = document.querySelector(".osr-add .osr-fld");
@@ -197,10 +209,10 @@ async function measure(browser) {
       assert.equal(await page.evaluate(() => OSR.col.search("tag:blue").length), 1);
       console.log("Passed worker sort, editor isolation, filtering, scroll, settings, theme history and draft reload");
     }
-    if (hosted) {
-      await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    if (process.env.FIXTURE && (hosted || single)) {
+      // The SQLite client is deferred in both HTML builds: check it loads.
       assert.equal(await page.evaluate(() => !!window.__OSR_WASM__), false);
-      if (process.env.FIXTURE) {
+      {
         const fixture = fs.readFileSync(process.env.FIXTURE).toString("base64");
         await page.evaluate(async bytes => {
           const handle = await OSRColpkg.open(Uint8Array.from(atob(bytes), x => x.charCodeAt(0)));
@@ -209,7 +221,14 @@ async function measure(browser) {
           const copy = await OSRColpkg.open(exported);
           copy.db.close();
         }, fixture);
+        console.log("Passed .colpkg open and save with the deferred engine");
       }
+    }
+    // Playwright's WebKit fails reloading an offline context through a
+    // service worker ("internal error"), so offline startup is checked in Chromium.
+    const offlineStart = hosted && !process.env.WEBKIT;
+    if (offlineStart) {
+      await page.evaluate(async () => { await navigator.serviceWorker.ready; });
       assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)));
       await page.context().setOffline(true);
       const response = await page.reload();
@@ -217,13 +236,32 @@ async function measure(browser) {
       await page.waitForFunction(() => OSR.mounts);
       assert.equal(await page.evaluate(() => OSR.col.d.revlog.length), 1);
     }
-    console.log("Passed navigation, collapse, grade, reload and undo" + (hosted ? ", including offline startup" : ""));
+    console.log("Passed navigation, collapse, grade, reload and undo" + (offlineStart ? ", including offline startup" : ""));
   }
+  assert.deepEqual(errors, []);
+}
+// STARTUP=1: open the page with the 530-deck collection saved, CPU slowed
+// from the first byte, and time until Home shows its deck rows (median of 5).
+async function startup(page, errors) {
+  await page.waitForTimeout(1500);
+  await throttle(page);
+  const runs = [];
+  for (let i = 0; i < 5; ++i) {
+    await page.reload({ waitUntil: "commit" });
+    const ms = await page.waitForFunction(() => {
+      const d = window.OSR && OSR.win && OSR.win.document;
+      return d && d.querySelector(".ad-list-row") && performance.now();
+    }, null, { polling: "raf", timeout: 30000 });
+    runs.push(Math.round(await ms.jsonValue()));
+  }
+  const bytes = single ? fs.statSync(target).size : null;
+  runs.sort((a, b) => a - b);
+  console.log(JSON.stringify({ startupHomeMs: runs[2], runs, rate: process.env.WEBKIT ? "webkit" : rate, singleFileKB: bytes && Math.round(bytes / 1024) }));
   assert.deepEqual(errors, []);
 }
 server.listen(0, "127.0.0.1", async () => {
   let browser;
-  try { browser = await chromium.launch(); await measure(browser); }
+  try { browser = await (process.env.WEBKIT ? webkit : chromium).launch(); await measure(browser); }
   catch (e) { console.error(e); process.exitCode = 1; }
   finally { if (browser) await browser.close(); server.close(); }
 });

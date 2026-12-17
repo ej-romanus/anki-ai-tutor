@@ -1423,9 +1423,19 @@
       pageEl.appendChild(list);
     }
 
+    // A page built around Socrates controls this host didn't bring (the
+    // Profile and Appearance tabs bring only their own) opens where they live.
+    var ownBundles = Object.keys(legacyBundles);
+    function missingBundle(page) {
+      return (page.sections || []).some(function (sec) { return sec.type === "socrates_slot" && ownBundles.indexOf(sec.bundle) < 0; });
+    }
     function selectPage(pageId, forcedSubtab) {
       var page = pageMap[pageId] || pages[0];
       if (!page) return;
+      if (opts.openPage && missingBundle(page) && opts.openPage(page.id, forcedSubtab) !== false) {
+        cfg.activeTab = page.id;
+        return;
+      }
       currentPage = picker.value = page.id;
       cfg.activeTab = currentPage;
 

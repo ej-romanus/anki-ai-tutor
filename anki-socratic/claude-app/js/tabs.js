@@ -363,7 +363,7 @@
     if (n) n.textContent = O.storageNote();
     var tag = $(".osr-sidebar-note");
     if (tag) {
-      var s = O.sync, txt = !s ? "" : s.state === "on" ? (s.busy ? "Syncing with Anki…" : s.pendingCount() ? plural(s.pendingCount(), "change") + " to send to Anki" : "Linked to Anki") : col().d.sync.lastAt ? "Last synced " + fmtDate(col().d.sync.lastAt) : "Working offline";
+      var s = O.sync, txt = !s ? "" : s.state === "on" ? (O.offline && O.offline() ? "Offline" + (s.pendingCount() ? " · " + plural(s.pendingCount(), "change") + " to send later" : "") : s.busy ? "Syncing with Anki…" : s.pendingCount() ? plural(s.pendingCount(), "change") + " to send to Anki" : "Linked to Anki") : col().d.sync.lastAt ? "Last synced " + fmtDate(col().d.sync.lastAt) : "Working offline";
       if (O.accountUnread && O.accountUnread()) {
         tag.innerHTML = 'Couldn’t load your account. Changes stay on this device until it loads. <button type="button" class="osr-link">Retry</button>';
         tag.querySelector("button").onclick = function () { O.retryAccount(); };
@@ -528,7 +528,7 @@
   function syncLine() {
     var s = O.sync;
     if (!s) return "";
-    if (s.state === "on") return s.busy ? "Syncing…" : s.pendingCount() ? plural(s.pendingCount(), "change") + " to send" : "Linked to Anki";
+    if (s.state === "on") return O.offline && O.offline() ? "Offline" : s.busy ? "Syncing…" : s.pendingCount() ? plural(s.pendingCount(), "change") + " to send" : "Linked to Anki";
     return col().d.sync.lastAt ? "Last synced " + fmtDate(col().d.sync.lastAt) : "Working offline";
   }
   function moreSheet() {
@@ -1246,7 +1246,7 @@
     var lastStudent = tutor.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
     O.ask(O.tutorPrompt(c, tutor.turns), tutor.turns.length < 2 ? "quick" : "default").then(finishReply, function (e) {
       if (!rc() || rc().id !== cid) return;
-      if (O.studyLab && O.studyLab.offlineTutor && (!e || e.code === "unavailable" || e.code === "not_setup" || /Set up AI|works when this page is open on claude\.ai/i.test(String(e.message || "")))) {
+      if (O.studyLab && O.studyLab.offlineTutor && (!e || e.code === "unavailable" || e.code === "not_setup" || (O.isNetError && O.isNetError(e)) || /Set up AI|works when this page is open on claude\.ai/i.test(String(e.message || "")))) {
         finishReply(O.studyLab.offlineTutor(col(), c, lastStudent ? lastStudent.text : "Hint"));
         return;
       }
@@ -2966,7 +2966,10 @@
     var Oni = (W.OSRHostWin || W.parent).OSROnigiri;
     if (Oni && typeof Oni.openSettingsUI === "function") {
       var grpMap = { AI: "ai_tutor", Audio: "ai_tutor", Studying: "studying_fsrs", Collection: "studying_fsrs", Sync: "sync", Appearance: "appearance", Data: "data_backup", Advanced: "app_updates", General: "profile" };
-      var targetPage = args.onigiriPage || T._pendingOnigiriPage || grpMap[args.group || T._pendingSettingsGroup || O.settingsGroup || ""] || (Oni.getConfig().activeTab) || "profile";
+      var lastPage = Oni.getConfig().activeTab;
+      // Settings itself opens on one of its own pages, not on Profile or Appearance.
+      if (lastPage === "profile" || lastPage === "appearance") lastPage = null;
+      var targetPage = args.onigiriPage || T._pendingOnigiriPage || grpMap[args.group || T._pendingSettingsGroup || O.settingsGroup || ""] || lastPage || "studying_fsrs";
       T._pendingOnigiriPage = null; T._pendingSettingsGroup = null;
       function ownerSec(k) { var x = $('[data-x="' + k + '"]', body); return x ? x.closest("section") : null; }
       ownerSec("dailyGoal").dataset.settingsPanel = "Studying";
@@ -2982,7 +2985,9 @@
       if (credits && build) credits.appendChild(el('<p class="dim small">Build ' + esc(build) + '</p>'));
       var P = (W.OSRHostWin || W.parent).Promise || Promise;
       P.resolve().then(function () {
-        return Oni.openSettingsUI(body, { initialPage: targetPage, subtab: args.onigiriSubtab, legacyBundles: bundles });
+        // Profile and Appearance carry their own controls in their own tabs.
+        return Oni.openSettingsUI(body, { initialPage: targetPage, subtab: args.onigiriSubtab, legacyBundles: bundles,
+          openPage: function (page) { if (page !== "profile" && page !== "appearance") return false; O.go(page, {}); } });
       });
     } else {
       groupSettings(body);

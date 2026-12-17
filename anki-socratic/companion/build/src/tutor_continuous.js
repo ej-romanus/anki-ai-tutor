@@ -1052,7 +1052,7 @@
         // any other failure must clear the spinner and show the error
         if (err && err.name === "AbortError" && ac && ac.signal.aborted) return;
         if (tt.reqSeq !== reqId || tt.cur !== cur || !app.review || !app.review.card || app.review.card.id !== cid) return;
-        if (app.studyLab && app.studyLab.offlineTutor && (!err || err.code === "unavailable" || err.code === "not_setup" || /Set up AI|works when this page is open on claude\.ai/i.test(String(err.message || "")))) {
+        if (app.studyLab && app.studyLab.offlineTutor && (!err || err.code === "unavailable" || err.code === "not_setup" || (app.isNetError && app.isNetError(err)) || /Set up AI|works when this page is open on claude\.ai/i.test(String(err.message || "")))) {
           handleSuccess(app.studyLab.offlineTutor(app.col, card, lastS ? lastS.text : "Hint"));
           return;
         }

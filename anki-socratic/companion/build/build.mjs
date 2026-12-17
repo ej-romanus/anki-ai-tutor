@@ -134,7 +134,9 @@ const wasmJs = `window.__OSR_WASM__={sqlite:${JSON.stringify(sqliteWasmB64)},zst
 const colpkgCoreJs = colpkgBuild.outputFiles[0].text;
 const colpkgBundleJs = bridgeHeader + colpkgCoreJs;
 // For single-file HTML, keep 1.5 MB base64 WASM in inert <script type="text/plain"> tags so JS startup doesn't parse them!
-const colpkgInlineJs = bridgeHeader + colpkgCoreJs;
+// The single file starts with the deferring stub and unpacks the SQLite
+// client from an inert block (osr-colpkg-engine) the first time it is used.
+const colpkgInlineJs = bridgeHeader + webBuild.outputFiles[0].text;
 fs.writeFileSync(path.join(APP_DIR, "js/colpkg.bundle.js"), colpkgBundleJs);
 fs.writeFileSync(path.join(APP_DIR, "js/colpkg.wasm.js"), wasmJs);
 console.log("Built js/colpkg.bundle.js (" + (colpkgBundleJs.length / 1024).toFixed(0) + " KB) and js/colpkg.wasm.js, loaded on first use (" + (wasmJs.length / 1024).toFixed(0) + " KB)");
@@ -588,6 +590,11 @@ for (const rel of Object.keys(allFiles).sort()) {
     const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".woff2": "font/woff2", ".wav": "audio/wav" }[ext];
     val = `data:${mime};base64,` + Buffer.from(u8).toString("base64");
     enc = "dataurl";
+  } else if (ext === ".json" || (ext === ".js" && rel.startsWith("oni/modules/"))) {
+    // Read only through loadText (translations, themes, settings code): keep
+    // them gzip-packed so opening the file decodes ~300 KB less text.
+    val = Buffer.from(fflate.gzipSync(u8, { level: 9 })).toString("base64");
+    enc = "gz";
   } else {
     val = Buffer.from(u8).toString("utf8");
   }
@@ -604,7 +611,8 @@ const pdfParts = '<script type="text/plain" id="pdfjs-license">PDF.js 5.4.624 ·
   const bytes = fs.readFileSync(path.join(BUILD_DIR, "node_modules/pdfjs-dist/build", name + ".min.mjs"));
   return '<script type="text/plain" id="osr-' + name + '">' + packEngine(bytes) + '</script>';
 }).join("\n");
-const engines = `<script type="text/plain" data-packed="gzip" id="osr-wasm-sqlite">${packEngine(Buffer.from(sqliteWasmB64,"base64"))}</script>
+const engines = `<script type="text/plain" id="osr-colpkg-engine">${packEngine(Buffer.from(fileBuild.outputFiles[0].text))}</script>
+<script type="text/plain" data-packed="gzip" id="osr-wasm-sqlite">${packEngine(Buffer.from(sqliteWasmB64,"base64"))}</script>
 <script type="text/plain" data-packed="gzip" id="osr-wasm-zstd">${packEngine(Buffer.from(zstdWasmB64,"base64"))}</script>
 ${oniLazyBlocks.join("\n")}
 `;
@@ -690,7 +698,7 @@ if (appBundleBytes > maxBundleBytes) {
 const web = path.join(DIST_DIR, "web");
 fs.mkdirSync(path.join(web, "js"), { recursive: true });
 const fileEngine = wasmJs + fileBuild.outputFiles[0].text;
-const hosted = singleHtml.replace(safeScript(colpkgInlineJs), () => safeScript(bridgeHeader + webBuild.outputFiles[0].text)).replace(engines, `<script>
+const hosted = singleHtml.replace(engines, `<script>
 if (window.isSecureContext && "serviceWorker" in navigator && !window.webkit?.messageHandlers?.socrates) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js")
     .catch(e => console.warn("Offline cache unavailable", e)));

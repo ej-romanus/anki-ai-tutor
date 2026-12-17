@@ -109,7 +109,11 @@
     Store.S.onStatus = function () { app.changed(); };
     var shown = false, late = false, loaded = null;
     Store.load(function (local) {
-      if (local && local.d) { T("browser copy found"); setCol(new K.Col(local.d)); shown = true; app.go("home"); }
+      if (local && local.d) {
+        T("browser copy found"); setCol(new K.Col(local.d)); shown = true; app.go("home");
+        // Rewrite an older browser copy in the faster format once, when idle.
+        Store.upgrade(app.col);
+      }
     }, function () {
       // The account is slow to answer: open with the example decks meanwhile.
       T("account slow (step: " + Store.S.step + ")" + (shown ? "" : "; opening with the example decks"));
@@ -530,7 +534,22 @@
     }
     if (w.OSRTabs && mounted !== true) w.OSRTabs.refresh();
   };
+  // ------------------------------------------------------------ offline
+  // Browsers word a failed request differently ("Failed to fetch" in Chrome,
+  // "Load failed" in Safari, "NetworkError…" in Firefox). Say it once, plainly.
+  var NET = /failed to fetch|load failed|networkerror|network connection was lost|internet connection appears to be offline|err_internet_disconnected|err_network_changed|err_name_not_resolved|could not connect to the server/i;
+  app.offline = function () { return !!(G.navigator && G.navigator.onLine === false); };
+  app.isNetError = function (e) {
+    var m = typeof e === "string" ? e : e && (e.message || e.code) || "";
+    return NET.test(String(m)) || (app.offline() && !!e && (e.name === "TypeError" || e.name === "AbortError"));
+  };
+  app.netText = function (what) {
+    return app.offline()
+      ? "You're offline, so " + (what || "this") + " has to wait. Studying keeps working and everything is saved here."
+      : "Couldn't reach " + (what || "the server") + ". Check your connection and try again.";
+  };
   app.toast = function (msg, kind) {
+    if (typeof msg === "string" && NET.test(msg)) msg = app.netText();
     var w = app.win;
     if (w && w.OSRTabs) return w.OSRTabs.toast(msg, kind);
     var b = document.getElementById("bootmsg"); if (b) b.textContent = msg;
@@ -1229,6 +1248,9 @@
   app.askError = function (e) {
     if (e && e.code === "not_granted") return "The tutor wasn't allowed to answer. You can still show the answer and grade it yourself.";
     if (e && e.code === "rate_limited") return "The tutor is busy for a moment. Wait a little, then try again.";
+    if (app.isNetError(e)) return app.offline()
+      ? "You're offline, so the tutor can't answer right now. Show the answer and grade it yourself; the tutor is back when you're online."
+      : "Couldn't reach the tutor. Check your connection, then try again.";
     return (e && e.message) || "The tutor couldn’t answer. Try again.";
   };
   app.sourcesFor = function (did) {
@@ -1341,6 +1363,11 @@
     opts = opts || {};
     var w = app.win;
     if (!app.sync) return;
+    if (app.offline()) {
+      // Nothing to reach: keep the changes and sync when the connection returns.
+      if (!opts.quiet) app.toast("You're offline. Your reviews are saved here and sync when you're back online.");
+      return;
+    }
     if (app.sync.state === "off" && !opts.quiet) { app.toast(app.sync.note || "Set up your Anki connection in Settings."); if (w && w.__baSetSyncResult) w.__baSetSyncResult("error"); return; }
     if (w && w.__baSetSync) w.__baSetSync("active");
     app.sync.run({ ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!app.settings().ankiweb, quiet: !!opts.quiet, progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
@@ -1355,11 +1382,19 @@
       if (app.win && app.win.__baSetSyncResult) app.win.__baSetSyncResult(parts.length ? "ok" : "noop");
       if (app.page === "home" || app.page === "settings" || app.page === "browse") app.go(app.page, app.args);
     }, function (e) {
-      if (!opts.quiet) app.toast((e && e.message) || "Sync didn't finish.");
+      if (!opts.quiet) app.toast(app.isNetError(e) ? app.netText("Anki") : (e && e.message) || "Sync didn't finish.");
       if (app.win && app.win.__baSetSyncResult) app.win.__baSetSyncResult("error");
     });
   };
 
+  G.addEventListener("offline", function () {
+    if (app.col) { app.toast("You're offline. Studying keeps working; sync and the tutor wait until you're back."); app.changed(); }
+  });
+  G.addEventListener("online", function () {
+    if (!app.col) return;
+    app.changed();
+    if (app.sync && app.sync.state === "on" && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) setTimeout(function () { app.runSync({ quiet: true }); }, 1500);
+  });
   G.addEventListener("hashchange", function () {
     if (app.col && route() !== app.page && !/^#pair/.test(location.hash)) app.go(route(), {});
   });

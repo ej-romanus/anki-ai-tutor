@@ -81,10 +81,18 @@
           try {
             var map = {}, overlay = [];
             keys.result.forEach(function (key, i) {
-              if (/^(grade-|delta-)/.test(key)) overlay.push(values.result[i]);
-              else map[key] = values.result[i];
+              // Documents are stored as JSON text: reading text and parsing it
+              // is several times faster than structured-clone reads, above
+              // all in Safari. Older copies hold objects; rewrite them once.
+              var v = values.result[i];
+              if (typeof v === "string") v = JSON.parse(v); else if (v && !/^(grade-|delta-)/.test(key)) S.oldMirror = true;
+              if (/^(grade-|delta-)/.test(key)) overlay.push(v);
+              else map[key] = v;
             });
             if (!map.meta) return resolve(lsGet());
+            var chunks = 0, bytes = 0;
+            keys.result.forEach(function (key, i) { if (key.indexOf("n-") === 0) { chunks++; bytes += typeof values.result[i] === "string" ? values.result[i].length : 0; } });
+            if (chunks > 2 * Math.ceil(bytes / CHUNK_BYTES) + 2) S.oldMirror = true;
             var data = assemble(map);
             if (overlay.length) {
               var notes = {}, cards = {};
@@ -128,7 +136,7 @@
       Object.keys(out).forEach(function (key) {
         var val = out[key];
         if (val === null || (key.indexOf("n-") === 0 && !val.notes.length)) st.delete(key);
-        else st.put(val, key);
+        else st.put(JSON.stringify(val), key);
       });
       tx.oncomplete = function () { status(true); };
       tx.onabort = function () { status(false); };
@@ -194,22 +202,43 @@
     return d;
   }
 
-  // Keep chunks under the document cap: move notes on from a full chunk.
+  // Keep chunks under the document cap. A full save packs every note in
+  // order; otherwise notes from an over-full chunk move to the newest chunk
+  // with room (earlier versions opened a new chunk for every moved note,
+  // which left thousands of one-note chunks).
   function rechunk(col) {
-    var size = {}, max = col.d.conf.fillChunk || 0;
+    var all = col.dirty.full || col.d.conf.fillChunk == null, max = 0;
+    function cost(n) { return JSON.stringify(n).length + JSON.stringify(col.cardsOf[n.id] || []).length; }
+    function move(n, k) { col.dirty.notes[n.k || 0] = 1; n.k = k; col.dirty.notes[k] = 1; }
+    if (all) {
+      var k = 0, used = 0;
+      col.d.notes.forEach(function (n) {
+        var b = cost(n);
+        if (used && used + b > CHUNK_BYTES) { k++; used = 0; }
+        used += b;
+        if ((n.k || 0) !== k) move(n, k);
+      });
+      col.d.conf.fillChunk = k;
+      return;
+    }
     col.d.notes.forEach(function (n) { if (n.k > max) max = n.k; });
-    var all = col.dirty.full || col.d.conf.fillChunk == null;
+    max = Math.max(max, col.d.conf.fillChunk || 0);
+    var look = {}, size = {}, todo = [];
+    for (var d in col.dirty.notes) look[d] = 1;
+    look[max] = 1;
     col.d.notes.forEach(function (n) {
-      if (!all && !col.dirty.notes[n.k || 0]) return;
-      var k = n.k || 0, cs = col.cardsOf[n.id] || [];
-      var b = JSON.stringify(n).length + JSON.stringify(cs).length;
-      if (size[k] && size[k] + b > CHUNK_BYTES) {
-        var fresh = Math.max(max, k) + 1; while (size[fresh] && size[fresh] + b > CHUNK_BYTES) fresh++;
-        col.dirty.notes[k] = 1; n.k = fresh; k = fresh; col.dirty.notes[k] = 1;
-      }
-      size[k] = (size[k] || 0) + b; if (k > max) max = k;
+      var k = n.k || 0; if (!look[k]) return;
+      var b = cost(n); todo.push([n, b]); size[k] = (size[k] || 0) + b;
     });
-    col.d.conf.fillChunk = max;
+    var used = {}, fill = max;
+    todo.forEach(function (x) {
+      var n = x[0], b = x[1], k = n.k || 0;
+      if (!used[k] || used[k] + b <= CHUNK_BYTES) { used[k] = (used[k] || 0) + b; return; }
+      var t = fill; while (t === k || (size[t] || 0) + b > CHUNK_BYTES) t++;
+      size[k] -= b; size[t] = (size[t] || 0) + b; fill = t;
+      move(n, t);
+    });
+    col.d.conf.fillChunk = fill;
   }
 
   // Pictures for the look (wallpaper, profile photo): kept out of the
@@ -329,7 +358,7 @@
   // A field-only edit cannot change chunk membership. Fall back to the
   // document path for added clozes, sync, other dirty work or compaction.
   function saveNote(col, note) {
-    if (!mirror || baseline !== col.d || S.mode !== "local" || S.timer || S.idle != null ||
+    if (!mirror || S.oldMirror || baseline !== col.d || S.mode !== "local" || S.timer || S.idle != null ||
         deltaCount >= 128 || col.dirty.full || col.dirty.sources || col.dirty.revlog) return false;
     var out = {};
     out["delta-note-" + note.id] = { change: "note", note: note };
@@ -342,7 +371,7 @@
   function save(col, now, grade) {
     // General edits, undo and account writes use the normal document path.
     // Never discard a queued edit merely because a grade arrived after it.
-    if (grade && deltaCount < 128 && mirror && baseline === col.d && S.mode === "local" && !S.timer && S.idle == null) {
+    if (grade && !S.oldMirror && deltaCount < 128 && mirror && baseline === col.d && S.mode === "local" && !S.timer && S.idle == null) {
       var card = col.card[grade.cid], note = col.note[card.nid], out = {};
       out["delta-review-" + grade.id] = { change: "review", rev: grade };
       out["delta-note-" + note.id] = { change: "note", note: note };
@@ -379,10 +408,13 @@
       if (!dirty.allMonths) only.months = Object.assign({}, only.months, months);
     }
     var full = !!dirty.full, out = docs(col, full ? null : only);
+    // chunks a full repack emptied must go from the account copy too
+    if (full) Object.keys(dirty.notes).forEach(function (k) { if (!out["n-" + k]) out["n-" + k] = null; });
     col.dirty = { notes: {}, meta: false, revlog: false };
     // the first time, the browser copy needs every document
     if (mirror) {
-      var replace = full || baseline !== col.d;
+      var replace = full || baseline !== col.d || S.oldMirror;
+      S.oldMirror = false;
       if (replace || compact) { deltaCount = 0; patches = {}; months = {}; }
       baseline = col.d;
       persist(replace && !full ? docs(col) : out, replace, compact);
@@ -403,9 +435,16 @@
     col.d.notes.forEach(function (n) { col.dirty.notes[n.k || 0] = 1; });
     flush(col);
   }
+  // Rewrite the whole browser copy (new format, packed chunks) when idle.
+  function upgrade(col) {
+    if (!S.oldMirror) return;
+    col.dirty = { notes: {}, meta: true, revlog: true, allMonths: true, sources: null, full: true };
+    col.d.notes.forEach(function (n) { col.dirty.notes[n.k || 0] = 1; });
+    save(col);
+  }
   function remove(key) { if (mirror) persist({ [key]: null }, false, false); else lsRemove(key); if (S.mode === "db" && S.db) write(key, null); }
   function pending() { return writes > 0 || !!S.timer || S.idle != null || Object.keys(S.writing).some(function (k) { return S.writing[k]; }); }
 
   G.OSRStore = { S: S, load: load, retry: retry, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
-    saveNote: saveNote, remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
+    saveNote: saveNote, upgrade: upgrade, remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
 })(window);
