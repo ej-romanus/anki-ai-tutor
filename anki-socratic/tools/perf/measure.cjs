@@ -224,7 +224,10 @@ async function measure(browser) {
         console.log("Passed .colpkg open and save with the deferred engine");
       }
     }
-    if (hosted) {
+    // Playwright's WebKit fails reloading an offline context through a
+    // service worker ("internal error"), so offline startup is checked in Chromium.
+    const offlineStart = hosted && !process.env.WEBKIT;
+    if (offlineStart) {
       await page.evaluate(async () => { await navigator.serviceWorker.ready; });
       assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)));
       await page.context().setOffline(true);
@@ -233,7 +236,7 @@ async function measure(browser) {
       await page.waitForFunction(() => OSR.mounts);
       assert.equal(await page.evaluate(() => OSR.col.d.revlog.length), 1);
     }
-    console.log("Passed navigation, collapse, grade, reload and undo" + (hosted ? ", including offline startup" : ""));
+    console.log("Passed navigation, collapse, grade, reload and undo" + (offlineStart ? ", including offline startup" : ""));
   }
   assert.deepEqual(errors, []);
 }
