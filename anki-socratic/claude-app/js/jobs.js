@@ -27,7 +27,7 @@
   var blobUrl;
   function release() { if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; } }
   function stop(e) {
-    if (e && G.osrTrace) G.osrTrace("job worker stopped: " + (e.message || e.type || e) + (e.filename ? " (" + e.filename.slice(-40) + ":" + e.lineno + ")" : ""));
+    if (e && G.osrTrace) G.osrTrace("job worker stopped: " + (e.message || e.type || e) + (e.filename ? " (" + e.filename.slice(-40) + ":" + e.lineno + ")" : "") + " after " + seq + " jobs" + (blobUrl ? "" : ", script URL already released"));
     release();
     disabled = true; owner = null;
     if (thread) thread.terminate();
@@ -40,6 +40,7 @@
           .map(function (fn) { return "(" + fn.toString() + ")(self);"; }).join("\n");
         blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
         thread = new Worker(blobUrl); thread.onerror = stop;
+        if (G.osrTrace) G.osrTrace("job worker started");
         thread.onmessage = function (ev) {
           release();
           var x = ev.data, p = pending.get(x.id); if (!p) return;
@@ -54,6 +55,7 @@
     return new Promise(function (resolve, reject) {
       if (!start()) return reject(Error("Local"));
       var id = ++seq;
+      if (G.osrTrace && seq < 5) G.osrTrace("job worker task " + kind);
       thread.postMessage({ id: id, kind: kind, value: value });
       pending.set(id, { resolve: resolve, reject: reject });
     }).catch(fallback);
