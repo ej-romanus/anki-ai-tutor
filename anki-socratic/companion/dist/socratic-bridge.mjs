@@ -27,6 +27,15 @@ import { spawn, execFileSync, execFile } from "child_process";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Optional AnkiMCP proxy (cloud VM): lets a browser page sync through the AnkiMCP tunnel.
+let ankiMcp = null;
+try {
+  ankiMcp = await import("./ankimcp-proxy.mjs");
+  ankiMcp.initAnkiMcp(__dirname);
+} catch (err) {
+  if (err && err.code !== "ERR_MODULE_NOT_FOUND") console.warn("AnkiMCP proxy unavailable:", err.message || err);
+  ankiMcp = null;
+}
 const IS_WIN = process.platform === "win32";
 const ARGV = new Set(process.argv.slice(2));
 const PORT = Number(process.env.OSR_PORT || 18765);
@@ -1107,6 +1116,9 @@ const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url || "/", "http://127.0.0.1");
   const url = parsedUrl.pathname;
 
+  // The AnkiMCP sign-in page sends the browser back here; the one-time state it carries guards it.
+  if (ankiMcp && url === "/api/mcp/oauth/callback" && await ankiMcp.handleAnkiMcp(req, res, url, parsedUrl)) return;
+
   if (url.startsWith("/api/")) {
     if (req.method === "POST" && !/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) {
       sendJson(res, 415, { error: "Send JSON (Content-Type: application/json)." });
@@ -1136,6 +1148,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
   }
+
+  if (ankiMcp && url.startsWith("/api/mcp/") && await ankiMcp.handleAnkiMcp(req, res, url, parsedUrl)) return;
 
   if (url === "/api/ai/health") {
     const refresh = parsedUrl.searchParams.get("refresh") === "1";

@@ -20,5 +20,5 @@ cd anki-socratic/companion/build
 npm ci
 cd ../..
 node tools/build_app.mjs claude-app ../win-app/stage
-# ...or trigger the GitHub Actions "Windows app" workflow!
+# ...or run the GitHub Actions "Release" workflow (see RELEASING.md)
 ```

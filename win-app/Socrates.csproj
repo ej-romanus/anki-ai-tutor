@@ -10,7 +10,7 @@
     <ApplicationIcon>Socrates.ico</ApplicationIcon>
     <Product>Socrates</Product>
     <Description>Socrates — Offline FSRS Flashcards, Socratic Tutor, Onigiri UI &amp; Built-in Socratic Bridge</Description>
-    <Version>2.6.0</Version>
+    <Version>2.7.0</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

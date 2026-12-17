@@ -66,6 +66,7 @@ public sealed class BridgeServer : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly string _buildCommit;
     private readonly string _buildTime;
+    private readonly string _buildVersion;
     private bool _autoCheckUpdate = true;
     private long? _lastUpdateCheckMs;
     private bool _updateAvailable;
@@ -85,6 +86,7 @@ public sealed class BridgeServer : IDisposable
         var metaPath = Path.Combine(AppContext.BaseDirectory, "build-meta.json");
         _buildCommit = "windows";
         _buildTime = DateTime.UtcNow.ToString("O");
+        _buildVersion = typeof(BridgeServer).Assembly.GetName().Version?.ToString(3) ?? "dev";
         if (File.Exists(metaPath))
         {
             try
@@ -92,6 +94,7 @@ public sealed class BridgeServer : IDisposable
                 using var doc = JsonDocument.Parse(File.ReadAllText(metaPath));
                 if (doc.RootElement.TryGetProperty("commit", out var c)) _buildCommit = c.GetString() ?? _buildCommit;
                 if (doc.RootElement.TryGetProperty("builtAt", out var t)) _buildTime = t.GetString() ?? _buildTime;
+                if (doc.RootElement.TryGetProperty("version", out var v)) _buildVersion = v.GetString() ?? _buildVersion;
             }
             catch { }
         }
@@ -397,7 +400,7 @@ public sealed class BridgeServer : IDisposable
         ok = true,
         repo = UpdateRepo,
         platform = "win32",
-        currentVersion = "2.6.0",
+        currentVersion = _buildVersion,
         currentCommit = _buildCommit,
         currentBuildTime = _buildTime,
         autoCheck = _autoCheckUpdate,
@@ -440,6 +443,8 @@ public sealed class BridgeServer : IDisposable
                     }
                 }
             }
+            // Releases are tagged v<version> (see .github/workflows/release.yml); the same tag is this build.
+            if (string.Equals(_latestTag, "v" + _buildVersion, StringComparison.OrdinalIgnoreCase)) _updateAvailable = false;
             _lastUpdateCheckMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
         catch (Exception ex)

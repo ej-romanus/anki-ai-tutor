@@ -302,7 +302,8 @@ final class AppUpdater: @unchecked Sendable {
             let assetSize = (macAsset["size"] as? Int) ?? 0
             let updatedAt = (macAsset["updated_at"] as? String) ?? (obj["published_at"] as? String) ?? ""
             let digest = (macAsset["digest"] as? String) ?? ""
-            let avail = isNewer(assetUpdatedAt: updatedAt, assetDigest: digest, releaseNotes: notes)
+            // Releases are tagged v<version> (see .github/workflows/release.yml); the same tag is this build.
+            let avail = tag != "v\(currentVersion)" && isNewer(assetUpdatedAt: updatedAt, assetDigest: digest, releaseNotes: notes)
 
             let info = UpdateInfo(
                 tag: tag, title: title, notes: notes, htmlURL: htmlURL,
