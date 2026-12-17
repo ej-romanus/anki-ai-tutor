@@ -23,6 +23,8 @@ server.listen(0, "127.0.0.1", async () => {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     const origin = "http://127.0.0.1:" + server.address().port + "/";
+    // Nothing outside the test server (WebKit reports blocked AnkiConnect probes as page errors).
+    await page.route("**/*", r => r.request().url().startsWith(origin) ? r.continue() : r.abort());
     await page.addInitScript(() => { window.OSR_NO_AUTOSYNC = true; });
     await page.goto(origin);
     await page.waitForFunction(() => window.OSR && OSR.mounts);
