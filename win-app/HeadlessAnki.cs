@@ -213,7 +213,7 @@ public sealed class HeadlessAnki : IDisposable
             var tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending[id] = tcs;
             // A first full download from AnkiWeb can take minutes.
-            var timeout = tool is "sync" or "sync_down" or "sync_media" or "login" ? TimeSpan.FromSeconds(900) : TimeSpan.FromSeconds(45);
+            var timeout = tool is "sync" or "sync_down" or "sync_media" ? TimeSpan.FromSeconds(900) : TimeSpan.FromSeconds(45);
             var line = new JsonObject { ["id"] = id, ["tool"] = tool, ["input"] = input.DeepClone() }.ToJsonString();
             try
             {

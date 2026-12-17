@@ -456,7 +456,16 @@ public sealed class BridgeServer : IDisposable
             }
 
             // login {user, pass} / logout {}: worker tools kept out of /api/anki/call on purpose.
-            var result = await _anki.CallAsync(path == "/api/anki/login" ? "login" : "logout", body);
+            var login = path == "/api/anki/login";
+            var account = new System.Text.Json.Nodes.JsonObject();
+            if (login)
+            {
+                static string Field(System.Text.Json.Nodes.JsonObject o, string k, int max) =>
+                    o[k] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var x) ? (x.Length > max ? x[..max] : x) : "";
+                account["user"] = Field(body, "user", 320);
+                account["pass"] = Field(body, "pass", 1024);
+            }
+            var result = await _anki.CallAsync(login ? "login" : "logout", account);
             var failed = result is System.Text.Json.Nodes.JsonObject ro && ro["ok"] is System.Text.Json.Nodes.JsonValue ok && ok.TryGetValue<bool>(out var okv) && !okv;
             await WriteJsonAsync(res, failed ? 400 : 200, result);
         }
