@@ -109,7 +109,11 @@
     Store.S.onStatus = function () { app.changed(); };
     var shown = false, late = false, loaded = null;
     Store.load(function (local) {
-      if (local && local.d) { T("browser copy found"); setCol(new K.Col(local.d)); shown = true; app.go("home"); }
+      if (local && local.d) {
+        T("browser copy found"); setCol(new K.Col(local.d)); shown = true; app.go("home");
+        // Rewrite an older browser copy in the faster format once, when idle.
+        Store.upgrade(app.col);
+      }
     }, function () {
       // The account is slow to answer: open with the example decks meanwhile.
       T("account slow (step: " + Store.S.step + ")" + (shown ? "" : "; opening with the example decks"));

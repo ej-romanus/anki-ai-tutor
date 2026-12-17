@@ -38,6 +38,7 @@ async function measure(browser) {
     OSR.restore(C.d);
   });
   await page.waitForFunction(() => OSR.mounts >= 2);
+  if (process.env.STARTUP) return startup(page, errors);
   const client = await page.context().newCDPSession(page);
   await client.send("Emulation.setCPUThrottlingRate", { rate });
   await page.waitForTimeout(1800);
@@ -176,13 +177,14 @@ async function measure(browser) {
         await openPanel("settings", "[data-group=Data]");
         D.querySelector("[data-group=Data]").click();
         if (!D.querySelector("[data-x=backup]").getClientRects().length) throw Error("Missing backup");
-        await openPanel("appearance", "[data-p=ocean]");
-        D.querySelector("[data-p=ocean]").click();
-        if (OSR.settings().look.preset !== "ocean") throw Error("Preset missing");
+        await openPanel("appearance", "[data-theme=dark]");
+        const mode = () => OSR.themeMode ? OSR.themeMode() : OSR.settings().theme;
+        D.querySelector("[data-theme=dark]").click();
+        if (mode() !== "dark") throw Error("Display mode missing");
         D.querySelector("[data-action=undo]").click();
-        if (OSR.settings().look.preset === "ocean") throw Error("Undo theme");
+        if (mode() === "dark") throw Error("Undo theme");
         D.querySelector("[data-action=redo]").click();
-        if (OSR.settings().look.preset !== "ocean") throw Error("Redo theme");
+        if (mode() !== "dark") throw Error("Redo theme");
         OSR.go("add");
       });
       await page.waitForSelector(".osr-add .osr-fld");
@@ -197,10 +199,10 @@ async function measure(browser) {
       assert.equal(await page.evaluate(() => OSR.col.search("tag:blue").length), 1);
       console.log("Passed worker sort, editor isolation, filtering, scroll, settings, theme history and draft reload");
     }
-    if (hosted) {
-      await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    if (process.env.FIXTURE && (hosted || single)) {
+      // The SQLite client is deferred in both HTML builds: check it loads.
       assert.equal(await page.evaluate(() => !!window.__OSR_WASM__), false);
-      if (process.env.FIXTURE) {
+      {
         const fixture = fs.readFileSync(process.env.FIXTURE).toString("base64");
         await page.evaluate(async bytes => {
           const handle = await OSRColpkg.open(Uint8Array.from(atob(bytes), x => x.charCodeAt(0)));
@@ -209,7 +211,11 @@ async function measure(browser) {
           const copy = await OSRColpkg.open(exported);
           copy.db.close();
         }, fixture);
+        console.log("Passed .colpkg open and save with the deferred engine");
       }
+    }
+    if (hosted) {
+      await page.evaluate(async () => { await navigator.serviceWorker.ready; });
       assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)));
       await page.context().setOffline(true);
       const response = await page.reload();
@@ -219,6 +225,26 @@ async function measure(browser) {
     }
     console.log("Passed navigation, collapse, grade, reload and undo" + (hosted ? ", including offline startup" : ""));
   }
+  assert.deepEqual(errors, []);
+}
+// STARTUP=1: open the page with the 530-deck collection saved, CPU slowed
+// from the first byte, and time until Home shows its deck rows (median of 5).
+async function startup(page, errors) {
+  await page.waitForTimeout(1500);
+  const client = await page.context().newCDPSession(page);
+  await client.send("Emulation.setCPUThrottlingRate", { rate });
+  const runs = [];
+  for (let i = 0; i < 5; ++i) {
+    await page.reload({ waitUntil: "commit" });
+    const ms = await page.waitForFunction(() => {
+      const d = window.OSR && OSR.win && OSR.win.document;
+      return d && d.querySelector(".ad-list-row") && performance.now();
+    }, null, { polling: "raf", timeout: 30000 });
+    runs.push(Math.round(await ms.jsonValue()));
+  }
+  const bytes = single ? fs.statSync(target).size : null;
+  runs.sort((a, b) => a - b);
+  console.log(JSON.stringify({ startupHomeMs: runs[2], runs, rate, singleFileKB: bytes && Math.round(bytes / 1024) }));
   assert.deepEqual(errors, []);
 }
 server.listen(0, "127.0.0.1", async () => {
