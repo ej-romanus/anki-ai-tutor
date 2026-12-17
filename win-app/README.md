@@ -8,10 +8,11 @@ Native Windows 10/11 desktop app (`Socrates.exe`) powered by Microsoft Edge WebV
 - Zero-API tutor using signed-in Windows CLIs (`claude`, `gemini`, `codex`, or `agy`), plus API-key fallback in Settings.
 - Local AnkiConnect proxy (`127.0.0.1:8765`) and local Anki add-on scanning (`%APPDATA%\Anki2\addons21\`) for Ankimon (`1908235722`) and Onigiri Kitchen (`427107295`).
 - Built-in GitHub Releases update check against `Socrates-Windows.zip`.
+- AnkiWeb sync with no setup: Anki's own sync engine (an embedded Python with the `anki` package, in `anki-python\`) runs headless behind `/api/anki/*`, the same routes as the cloud VM bridge (`HeadlessAnki.cs`, `anki\anki-headless.py`). Your AnkiWeb sync key and local copy of the collection live in `%LOCALAPPDATA%` under the app's data folder, `ankiweb\`; your password is never stored.
 
 ## Running
 1. Download `Socrates-Windows.zip` from GitHub Releases.
-2. Extract the entire folder (keep `Socrates.exe` and `web/` together).
+2. Extract the entire folder (keep `Socrates.exe`, `web/`, `anki/` and `anki-python/` together).
 3. Double-click `Socrates.exe`.
 
 ## Building on Windows
