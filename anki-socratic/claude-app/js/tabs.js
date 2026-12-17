@@ -1008,6 +1008,7 @@
   // The tutor may stress a word with *italics* or **bold**; nothing else is markup.
   function rich(t) { return esc(t).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1<em>$2</em>"); }
   var GRADE_WHY = ["", "Not recalled this time; it comes back soon.", "Recalled with a lot of help.", "Recalled with a little prompting.", "Fast, complete and accurate."];
+  var DEPTH = ["", ["Recall only", "You knew the fact but not yet why it holds."], ["Explained why", "You gave the reason in your own words."], ["Applied it", "You used it on a new case or defended it."]];
   T.toggleTutor = function (on) {
     var p = $("#osr-tutor"); if (!p) return;
     var want = on == null ? !tutor.open : !!on;
@@ -1031,7 +1032,7 @@
   T.newCard = function (c) {
     var was = tutor.open, keep = tutor.keep || O.settings().tutorAuto;
     if (tutor.vc) tutor.vc.next();
-    tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false; tutor.grade = 0; tutor.missed = ""; tutor.summary = ""; tutor.shown = 0;
+    tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false; tutor.grade = 0; tutor.depth = 0; tutor.missed = ""; tutor.summary = ""; tutor.shown = 0;
     var p = $("#osr-tutor");
     if (keep && was && p) {
       // the next question, without leaving the tutor
@@ -1065,7 +1066,7 @@
     ta.addEventListener("input", grow);
     ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
     form.onsubmit = function (e) { e.preventDefault(); send(); };
-    function guard() { if (!tutor.guard && O.studyLab && O.studyLab.tutorGuard) tutor.guard = O.studyLab.tutorGuard.create(); return tutor.guard; }
+    function guard() { if (!tutor.guard && O.studyLab && O.studyLab.tutorGuard) tutor.guard = O.studyLab.tutorGuard.create(O.settings().tutorRules); return tutor.guard; }
     O.tutorImages.actions(p, send);
     function send(request) {
       var v = request || ta.value.trim(); if (!v || tutor.busy || !rc()) return;
@@ -1161,6 +1162,7 @@
     }).join("");
     box.innerHTML = '<div class="osr-tt-grade g' + g + '"><span class="osr-tt-grade-k">You got</span><span class="osr-tt-grade-w">' + GRADES[g] + '</span><span class="osr-tt-grade-y">' + GRADE_WHY[g] + "</span></div>" +
       (tutor.summary ? '<p class="osr-tt-sum"></p>' : "") +
+      (tutor.depth ? '<p class="osr-tt-depth d' + tutor.depth + '"><b>' + DEPTH[tutor.depth][0] + "</b> · " + DEPTH[tutor.depth][1] + (tutor.depth === 1 && O.depthOpts && O.depthOpts(O.review) ? " Good and Easy come back sooner." : "") + "</p>" : "") +
       (last ? '<div class="osr-tt-final"><div class="osr-who">Tutor</div><p>' + rich(last.text) + "</p></div>" : "") +
       (tutor.missed ? '<section class="osr-tt-sec miss"><h4>To work on</h4><p class="osr-tt-missed"></p></section>' : "") +
       '<section class="osr-tt-sec ans g' + g + '"><h4>Front</h4><p class="osr-tt-q"></p><h4>Back</h4><p class="osr-tt-a"></p>' +
@@ -1202,7 +1204,7 @@
   function tutorTurn() {
     var c = rc(); if (!c) return;
     var cid = c.id; tutor.busy = true; tutor.err = null; syncChat();
-    if (!tutor.guard && O.studyLab && O.studyLab.tutorGuard) tutor.guard = O.studyLab.tutorGuard.create();
+    if (!tutor.guard && O.studyLab && O.studyLab.tutorGuard) tutor.guard = O.studyLab.tutorGuard.create(O.settings().tutorRules);
     if (O.review && O.review.state === "answer" && O.studyLab && O.studyLab.tutorGuard) O.studyLab.tutorGuard.onReveal(tutor.guard);
     function finishReply(r) {
       if (!rc() || rc().id !== cid) return;
@@ -1218,11 +1220,18 @@
         O.review.suggest = tutor.grade;
         if (r.missed && r.missed !== "null") { O.review.missed = tutor.missed = String(r.missed); }
         if (r.summary && r.summary !== "null") tutor.summary = String(r.summary);
+        if ([1, 2, 3].indexOf(+r.depth) >= 0) tutor.depth = +r.depth;
         var wasAssisted = !!(tutor.guard && tutor.guard.assisted);
-        O.review.tutorNote = { grade: tutor.grade, summary: tutor.summary || "", missed: tutor.missed || "", assisted: wasAssisted };
+        O.review.tutorNote = { grade: tutor.grade, depth: tutor.depth || 0, summary: tutor.summary || "", missed: tutor.missed || "", assisted: wasAssisted };
+        // Intervals shown on the grade buttons follow the depth the tutor found.
+        if (O.review.state === "answer" && O.depthOpts) {
+          var ns = col().nextStates(c, O.depthOpts(O.review)), lb = {};
+          [1, 2, 3, 4].forEach(function (g) { lb[g] = ns[g].label; });
+          O.review.labels = lb;
+        }
         if (finished) {
           var lg = col().d.tutorLog || (col().d.tutorLog = []);
-          lg.push({ t: Date.now(), cid: c.id, g: tutor.grade, assisted: wasAssisted, m: tutor.missed ? tutor.missed.slice(0, 240) : "" });
+          lg.push({ t: Date.now(), cid: c.id, g: tutor.grade, dp: tutor.depth || 0, assisted: wasAssisted, m: tutor.missed ? tutor.missed.slice(0, 240) : "" });
           if (lg.length > 600) lg.splice(0, lg.length - 600);
           col().touch(); save();
         }

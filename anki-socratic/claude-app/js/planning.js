@@ -509,9 +509,14 @@
   // Strict Socratic guardrails matching native Teaching.swift:
   // - Marks assisted if student asks for Hint / I don't know, reveals answer before answering, or tutor gives answer.
   // - After 3 failed scaffolds, asserts the answer and requires restatement in student's own words.
-  // - Any assisted card caps the suggested grade at 1 (Again).
+  //   Only wrong answers (1) and partly right ones (0.5) count as failed: a supervisor pressing a correct
+  //   answer further ("why?", "what if...?") is not a failure. Replies without a verdict count 0.5.
+  // - Any assisted card caps the suggested grade at 1 (Again), unless "Count tutor-assisted cards as Again" is off.
   S.tutorGuard = {
-    create: function () { return { assisted: false, steps: 0, revealed: false, closure: false, firstAttemptDone: false }; },
+    create: function (rules) {
+      rules = rules || {};
+      return { assisted: false, steps: 0, revealed: false, closure: false, firstAttemptDone: false, capAssisted: rules.helpAsAgain !== false };
+    },
     onStudentTurn: function (state, text, cardRevealed) {
       if (!state) return;
       var q = cleanText(text);
@@ -532,7 +537,8 @@
       if (!state || !reply) return reply;
       var out = Object.assign({}, reply);
       if (!out.done) {
-        if (state.firstAttemptDone) state.steps++;
+        var v = String(out.verdict || "").toLowerCase();
+        if (state.firstAttemptDone) state.steps += v === "right" ? 0 : v === "wrong" ? 1 : 0.5;
         if (state.steps >= 3 && !state.closure) {
           state.assisted = true;
           state.revealed = true;
@@ -550,7 +556,7 @@
           out.message = (out.message ? out.message + " " : "") + "Before we finish, restate the core idea in your own words?";
           return out;
         }
-        if (state.assisted && out.grade && +out.grade > 1) {
+        if (state.assisted && state.capAssisted && out.grade && +out.grade > 1) {
           out.grade = 1;
           out.summary = (out.summary ? out.summary + " " : "") + "(Assisted — capped at Again.)";
         }
@@ -566,8 +572,10 @@
     var sub = opts.did && col.deck[opts.did] ? col.subtreeIds(opts.did) : null;
     if (sub) log = log.filter(function (e) { var c = col.card[e.cid]; return c && sub[c.odid || c.did]; });
     var total = log.length, assisted = 0, compared = 0, higher = 0, same = 0, lower = 0, sumT = 0, sumS = 0;
+    var depth = [0, 0, 0, 0], kindRote = 0;
     log.forEach(function (e) {
       if (e.assisted || e.g === 1) assisted++;
+      if (e.dp >= 1 && e.dp <= 3) { depth[e.dp]++; if (e.dp === 1 && e.self >= 3) kindRote++; }
       if (e.g >= 1 && e.g <= 4 && e.self >= 1 && e.self <= 4) {
         compared++;
         sumT += e.g;
@@ -586,7 +594,13 @@
       same: same,
       lower: lower,
       avgTutor: compared ? Math.round((sumT / compared) * 100) / 100 : null,
-      avgSelf: compared ? Math.round((sumS / compared) * 100) / 100 : null
+      avgSelf: compared ? Math.round((sumS / compared) * 100) / 100 : null,
+      // Tutored reviews by depth: 1 recall only, 2 explained why, 3 applied or defended.
+      depth: { recall: depth[1], explained: depth[2], applied: depth[3], judged: depth[1] + depth[2] + depth[3] },
+      // Self-rated Good or Easy although the tutor found recall without understanding.
+      roteKind: kindRote,
+      // More than a quarter of compared reviews rated above the tutor's grade.
+      lenient: compared >= 8 && higher / compared > 0.25
     };
   };
 

@@ -320,6 +320,9 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-grade-y { font-size: 14px; color: var(--rf-ink-dim); }
 .osr-tt-final p { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
 .osr-tt-sum { margin: 0; font-style: italic; font-size: 15.5px; line-height: 1.5; color: var(--rf-ink); text-align: center; }
+.osr-tt-depth { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--rf-ink-dim); text-align: center; }
+.osr-tt-depth b { color: var(--rf-ink); font-weight: 600; }
+.osr-tt-depth.d1 b { color: var(--rf-hard); }
 .osr-tt-sec { background: var(--rf-panel); border: 1px solid var(--rf-line); border-radius: 16px; padding: 14px 16px; }
 .osr-tt-sec h4 { margin: 0 0 6px; font: 600 12px var(--rf-sans); text-transform: uppercase; letter-spacing: .07em; color: var(--rf-ink-dim); }
 .osr-tt-sec h5 { margin: 12px 0 4px; font: 600 13px var(--rf-sans); color: var(--rf-ink-dim); }

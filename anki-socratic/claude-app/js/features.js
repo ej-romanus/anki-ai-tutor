@@ -515,7 +515,12 @@
               ? '<div><b>' + audit.avgTutor + ' / ' + audit.avgSelf + '</b><span>Avg tutor / self grade</span></div>' +
                 '<div><b>' + audit.higher + ' · ' + audit.same + ' · ' + audit.lower + '</b><span>Higher · Matched · Lower</span></div>'
               : '<div class="dim small">Rate cards after finishing a tutor turn to compare self-ratings against tutor grades.</div>') +
-          '</div>'
+            (audit.depth.judged
+              ? '<div><b>' + audit.depth.recall + ' · ' + audit.depth.explained + ' · ' + audit.depth.applied + '</b><span>Recall only · Explained · Applied</span></div>'
+              : '') +
+          '</div>' +
+          (audit.lenient ? '<p class="small"><b>You rate yourself above the tutor on ' + Math.round(audit.higher * 100 / audit.compared) + '% of cards.</b> Those cards come back later than your recall warrants; take the tutor\'s grade when you disagree.</p>' : '') +
+          (audit.roteKind ? '<p class="small dim">' + plural(audit.roteKind, "card") + ' rated Good or Easy where you recalled the fact but couldn\'t explain why.</p>' : '')
         : '<p class="dim small">No tutored reviews recorded yet. Use the Tutor (T) during review to track help rates and self-rating accuracy.</p>') +
       '</section>');
     body.appendChild(auditCard);

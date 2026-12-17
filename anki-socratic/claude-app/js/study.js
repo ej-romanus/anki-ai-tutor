@@ -333,7 +333,8 @@
   S.trouble = c => c.lapses >= 4 || c.d > 8;
   S.drill = (col,ids) => Array.from(new Set(ids)).map(id => col.card[id]).filter(c => c && S.active(c));
   S.promote = function (col,c,sure,right,elapsed) {
-    if (!sure || !right || col.card[c.id] !== c || c.type || c.queue || !S.active(c)) return false;
+    // A sibling promoted earlier in the same quiz may have buried this card (queue -3): still a new card.
+    if (!sure || !right || col.card[c.id] !== c || c.type || c.odid || (c.queue !== 0 && c.queue !== -3)) return false;
     col.answer(c,4,elapsed);
     return true;
   };
@@ -496,7 +497,10 @@
       const cards = sel.cards;
       const hard = cards.filter(S.trouble), fresh = cards.filter(c => !c.type && !c.queue);
       const planned = cards.map(c => ({ c, p: S.plan(col, c) })).filter(x => x.p);
-      const weak = planned.filter(x => S.prediction(col, x.c, x.p.days) < x.p.target).map(x => x.c);
+      // Studied cards forecast below target. Unseen cards can't be forecast, so they're counted apart
+      // and left out of Final pass (Test out is the tool for them).
+      const weak = planned.filter(x => x.c.type && S.prediction(col, x.c, x.p.days) < x.p.target).map(x => x.c);
+      const unseen = planned.filter(x => !x.c.type).length;
       const active = planned.length ? planned[0].p : null;
       const childOverrides = (did && includeSubdecks) ? Object.keys(col.subtreeIds(did)).filter(id => +id !== did && dates[id]).length : 0;
       const exclText = S.formatExclusions(sel.excluded);
@@ -506,7 +510,7 @@
       if (!ownDate && effectiveDate && effectiveDate.inherited) metaParts.push("inheriting exam date " + effectiveDate.date);
       const row = panel.querySelector(".sr-actions"), summary = panel.querySelector(".sr-summary");
       row.innerHTML = "";
-      const headline = active ? '<b style="color:var(--rf-'+(weak.length ? 'hard' : 'good')+')">'+Math.round(100*(1-weak.length/planned.length))+'% ready for exam day</b> · '+weak.length+' below target of '+Math.round(active.target*100)+'% recall' :
+      const headline = active ? '<b style="color:var(--rf-'+(weak.length+unseen ? 'hard' : 'good')+')">'+Math.round(100*(1-(weak.length+unseen)/planned.length))+'% ready for exam day</b> · '+weak.length+' below target of '+Math.round(active.target*100)+'% recall'+(unseen ? ' · '+unseen+' not started' : '') :
         !cards.length ? (includeSubdecks ? "No eligible cards in the selected decks or subdecks." : "No eligible cards directly in the selected decks.") : ownDate ? "Exam complete. Standard scheduling resumed." : "Choose a date to forecast recall for the selected deck" + (selDids.length > 1 ? "s." : ".");
       summary.innerHTML = headline + '<div class="dim small" style="margin-top:4px;">' + esc(metaParts.join(" · ")) + '</div>';
       button(row,"Card doctor · "+hard.length,() => doctor(doc,hard,render)).disabled = !hard.length;
