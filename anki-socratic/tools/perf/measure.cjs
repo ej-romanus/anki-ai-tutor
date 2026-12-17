@@ -146,7 +146,7 @@ async function measure(browser) {
         await done();
         root.querySelector("th[data-k=question] button").click();
         await done();
-        if (!OSR.jobs.active()) throw Error("Worker unavailable");
+        if (!OSR.jobs.active()) throw Error("Worker unavailable: " + JSON.stringify((window.OSRTrace || []).filter(t => /worker/.test(t[1]))));
         const rows = root.querySelectorAll("tr[data-id]");
         if (rows.length >= 90 || rows.length < 3) throw Error("Incorrect viewport size");
         if (rows[2].dataset.id != C.d.cards[10].id) throw Error("Question sort failed");

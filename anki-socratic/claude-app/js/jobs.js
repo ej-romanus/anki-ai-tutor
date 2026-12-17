@@ -26,7 +26,8 @@
   // the worker there, and every job ran on the page instead).
   var blobUrl;
   function release() { if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; } }
-  function stop() {
+  function stop(e) {
+    if (e && G.osrTrace) G.osrTrace("job worker stopped: " + (e.message || e.type || e) + (e.filename ? " (" + e.filename.slice(-40) + ":" + e.lineno + ")" : ""));
     release();
     disabled = true; owner = null;
     if (thread) thread.terminate();
@@ -45,7 +46,7 @@
           pending.delete(x.id);
           if (x.error) p.reject(Error(x.error)); else p.resolve(x.out);
         };
-      } catch (_) { stop(); }
+      } catch (err) { stop(err); }
     }
     return thread;
   }
