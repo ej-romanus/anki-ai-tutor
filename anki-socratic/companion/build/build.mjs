@@ -585,6 +585,11 @@ for (const rel of Object.keys(allFiles).sort()) {
     const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".woff2": "font/woff2", ".wav": "audio/wav" }[ext];
     val = `data:${mime};base64,` + Buffer.from(u8).toString("base64");
     enc = "dataurl";
+  } else if (ext === ".json" || (ext === ".js" && rel.startsWith("oni/modules/"))) {
+    // Read only through loadText (translations, themes, settings code): keep
+    // them gzip-packed so opening the file decodes ~300 KB less text.
+    val = Buffer.from(fflate.gzipSync(u8, { level: 9 })).toString("base64");
+    enc = "gz";
   } else {
     val = Buffer.from(u8).toString("utf8");
   }

@@ -51,6 +51,12 @@ server.listen(0, "127.0.0.1", async () => {
         assert.ok(s.slots > 0, `from ${start}, ${id} shows its Socrates controls`);
       }
     }
+    // Translations and themes are gzip-packed in the single file: they still load.
+    const packed = await page.evaluate(async () => {
+      const O = window.OSROnigiri, fr = await O.loadJson("oni/assets/i18n/fr-FR.json"), th = await O.loadJson("oni/assets/themes.json");
+      return { fr: Object.keys(fr).length, themes: Object.keys(th).length };
+    });
+    assert.ok(packed.fr > 100 && packed.themes > 5, JSON.stringify(packed));
     // Settings itself opens on one of its own pages.
     await open("profile");
     await open("settings");

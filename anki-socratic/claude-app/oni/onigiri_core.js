@@ -34,7 +34,7 @@
     if (/^(data:|blob:|https?:)/i.test(rel)) return rel;
     if (G.__OSR_SVGS__ && G.__OSR_SVGS__[rel]) return G.__OSR_SVGS__[rel];
     var tag = findLazyTag(rel);
-    if (tag) {
+    if (tag && tag.getAttribute("data-oni-enc") !== "gz") {
       var enc = tag.getAttribute("data-oni-enc");
       var raw = tag.textContent || "";
       if (enc === "dataurl") return raw;
@@ -57,6 +57,15 @@
     rel = String(rel || "").replace(/^\/+/, "");
     if (textCache[rel] != null) return Promise.resolve(textCache[rel]);
     var tag = findLazyTag(rel);
+    if (tag && tag.getAttribute("data-oni-enc") === "gz") {
+      // gzip-packed in the single file: unpack once, off the parser's path.
+      var bin = G.atob((tag.textContent || "").trim()), bytes = new Uint8Array(bin.length);
+      for (var bi = 0; bi < bin.length; bi++) bytes[bi] = bin.charCodeAt(bi);
+      return new G.Response(new G.Blob([bytes]).stream().pipeThrough(new G.DecompressionStream("gzip"))).text().then(function (txt) {
+        textCache[rel] = txt;
+        return txt;
+      });
+    }
     if (tag) {
       var val = tag.textContent || "";
       textCache[rel] = val;
