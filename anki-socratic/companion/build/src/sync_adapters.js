@@ -1514,9 +1514,35 @@ export const OSRBridgeAnki = {
     }
   },
 
+  // Sign in to AnkiWeb on the bridge from the app. The password goes to AnkiWeb once;
+  // the bridge keeps only AnkiWeb's sync key.
+  async login(bridgeUrl, user, pass) {
+    const base = String(bridgeUrl || this.defaultUrl()).replace(/\/+$/, "");
+    const resp = await bridgeFetch(base + "/api/anki/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user: String(user || ""), pass: String(pass || "") }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data || data.ok === false) throw new Error((data && data.error) || "AnkiWeb sign-in failed (HTTP " + resp.status + ").");
+    return data;
+  },
+
+  async logout(bridgeUrl) {
+    const base = String(bridgeUrl || this.defaultUrl()).replace(/\/+$/, "");
+    const resp = await bridgeFetch(base + "/api/anki/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) throw new Error((data && data.error) || "Sign-out failed (HTTP " + resp.status + ").");
+    return data;
+  },
+
   async call(bridgeUrl, tool, input = {}) {
     const base = String(bridgeUrl || this.defaultUrl()).replace(/\/+$/, "");
-    const timeoutMs = /^(sync|sync_down|sync_media)$/.test(tool) ? 185000 : 50000;
+    const timeoutMs = /^(sync|sync_down|sync_media)$/.test(tool) ? 905000 : 50000;
     const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
     let resp;
@@ -1611,7 +1637,7 @@ export function installSyncAdapters() {
           }
           self.state = "unreachable";
           self.note = st.available
-            ? "Headless Anki is installed on the bridge, but AnkiWeb isn't signed in yet. Run anki-headless.py login on your VM."
+            ? "AnkiWeb isn't signed in on your server yet. Sign in under Settings \u203a Sync \u203a AnkiWeb."
             : "Headless Anki isn't installed on this bridge yet (run setup-cloud-vm.sh or pip install anki).";
           self.app.changed();
           return false;
@@ -1693,8 +1719,23 @@ export function installSyncAdapters() {
       return Promise.resolve(true);
     }
 
-    // Mode: auto — try host:anki, then AnkiMCP (if in Claude), then AnkiConnect (if local browser)
-    return origConnect.call(self).then((ok) => {
+    // Mode: auto. Outside Claude, a bridge signed in to AnkiWeb comes first: it has Anki's real
+    // schedule and no call quota, so AnkiMCP (via the VM's shim) is only the fallback.
+    const bridgeFirst = typeof window !== "undefined" && !window.claude &&
+      /^https?:$/i.test((window.location && window.location.protocol) || "")
+      ? OSRBridgeAnki.status(OSRBridgeAnki.defaultUrl(self.app)).then((st) => {
+          if (!(st && st.loggedIn)) return false;
+          self.backend = "bridge-anki";
+          self.bridgeAnkiStatus = st;
+          self.state = "on";
+          self.note = "Connected to Bridge AnkiWeb" + (st.user ? " (" + st.user + ")" : "") +
+            (st.cards ? " \u00b7 " + Number(st.cards).toLocaleString() + " cards." : ".");
+          self.app.changed();
+          return true;
+        }, () => false)
+      : Promise.resolve(false);
+    // then host:anki, then AnkiMCP (if in Claude), then AnkiConnect (if local browser)
+    return bridgeFirst.then((viaBridge) => viaBridge || origConnect.call(self).then((ok) => {
       if (ok) {
         self.backend = "host:anki";
         return true;
@@ -1752,7 +1793,7 @@ export function installSyncAdapters() {
           });
       }
       return false;
-    });
+    }));
   };
 
   proto.run = function (opts) {

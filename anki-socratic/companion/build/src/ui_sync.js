@@ -381,7 +381,7 @@
       '<div class="osr-row" style="margin-bottom:10px;">' +
         '<label class="osr-field"><span>Sync method</span>' +
           '<select data-x="syncMethod">' +
-            '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (Bridge AnkiWeb / AnkiMCP / AnkiConnect)</option>' +
+            '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (AnkiWeb via your server, then AnkiMCP / AnkiConnect)</option>' +
             '<option value="bridge-anki"' + (method === "bridge-anki" ? " selected" : "") + '>Cloud VM / Bridge AnkiWeb (headless Anki \u2014 no quota, Mac off)</option>' +
             '<option value="colpkg"' + (method === "colpkg" ? " selected" : "") + '>Anki collection file (.colpkg) \u2014 no server</option>' +
             '<option value="ankimcp"' + (method === "ankimcp" ? " selected" : "") + '>Method 1: AnkiMCP connector (Claude)</option>' +
@@ -404,7 +404,7 @@
           '<button type="button" class="osr-btn primary" data-x="baSync">Sync with AnkiWeb now</button>' +
           '<button type="button" class="osr-btn" data-x="baMedia">Sync media</button>' +
         '</div>' +
-        '<p class="dim small" style="margin:8px 0 0;">Runs Anki\u2019s official headless Python sync engine on your Cloud VM (zero quotas, Mac can be off, lossless FSRS schedules &amp; history). Sign in once on the VM with <code>~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py login</code>.</p>' +
+        '<p class="dim small" style="margin:8px 0 0;">Runs Anki\u2019s official headless Python sync engine on your Cloud VM (zero quotas, Mac can be off, lossless FSRS schedules &amp; history). Sign in above, or on the VM with <code>~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py login</code>.</p>' +
       '</div>' +
 
       '<div data-x="mcpPanel" ' + (method === "ankimcp" ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
@@ -455,8 +455,50 @@
               '<span style="color:var(--osr-g3,#237a4b);font-weight:600;">\u25CF Signed in as ' + esc(d.user || "AnkiWeb") + "</span>" +
               (d.cards ? ' <span class="dim">(' + Number(d.notes || 0).toLocaleString() + " notes, " + Number(d.cards || 0).toLocaleString() + " cards" + esc(lastTxt) + ")</span>" : "");
             if (sel.value === "auto" && baPanel) baPanel.hidden = false;
+            baStatus.insertAdjacentHTML("beforeend", ' <button type="button" class="osr-btn" data-x="baOut" style="margin-left:6px;padding:2px 10px;font-size:12px;">Sign out</button>');
+            $('[data-x="baOut"]', baStatus).onclick = function () {
+              tabs.confirm("Sign out of AnkiWeb?", "Your server stops syncing with AnkiWeb until you sign in again. Sync then falls back to AnkiMCP or AnkiConnect.", "Sign out", function () {
+                host.OSRBridgeAnki.logout(target).then(function () {
+                  refreshBridgeAnkiStatus();
+                  if (app.sync) { app.sync.state = "off"; app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); }); }
+                }, function (e) { tabs.toast((e && e.message) || "Sign-out failed.", "error"); });
+              });
+            };
           } else if (d && d.available) {
-            baStatus.innerHTML = '<span style="opacity:.85;">Headless Anki is installed on the bridge, not signed in yet.</span> Run <code>anki-headless.py login</code> on the VM once.';
+            // Sign in here: the password goes to AnkiWeb once, the server keeps only AnkiWeb's sync key.
+            if (baPanel && (sel.value === "auto" || sel.value === "bridge-anki")) baPanel.hidden = false;
+            baStatus.innerHTML =
+              '<form data-x="baForm" autocomplete="on" style="display:flex;flex-direction:column;gap:6px;">' +
+                '<span style="font-weight:600;">Sign in to AnkiWeb on your server</span>' +
+                '<label class="osr-field" style="margin:0;"><span>AnkiWeb email</span><input type="email" name="username" data-x="baUser" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>' +
+                '<label class="osr-field" style="margin:0;"><span>AnkiWeb password</span><input type="password" name="password" data-x="baPass" autocomplete="current-password" required></label>' +
+                '<div class="osr-actions left"><button type="submit" class="osr-btn primary" data-x="baIn">Sign in</button></div>' +
+                '<span class="dim">Your server keeps its own copy of your collection and syncs it with AnkiWeb, so syncing here uses Anki\u2019s real due dates with no AnkiMCP limit. Your password goes to AnkiWeb once; your server keeps only the sync key AnkiWeb sends back, as Anki does.</span>' +
+              '</form>';
+            var form = $('[data-x="baForm"]', baStatus);
+            form.onsubmit = function (ev) {
+              ev.preventDefault();
+              var u = $('[data-x="baUser"]', form), pw = $('[data-x="baPass"]', form), b = $('[data-x="baIn"]', form);
+              b.disabled = true;
+              tabs.toast("Signing in to AnkiWeb\u2026", "progress");
+              host.OSRBridgeAnki.login(target, u.value.trim(), pw.value).then(function () {
+                pw.value = "";
+                // AnkiWeb first: Automatic tries it before AnkiMCP and AnkiConnect
+                if (sel.value !== "bridge-anki" && sel.value !== "auto") { sel.value = "auto"; }
+                st.syncMethod = sel.value;
+                col.touch();
+                save();
+                refreshBridgeAnkiStatus();
+                tabs.toast("Signed in. Fetching your collection from AnkiWeb\u2026", "progress");
+                // connect first (it picks the server now), then the first sync downloads from AnkiWeb
+                if (app.sync) app.sync.connect().then(function () { app.runSync({ ankiweb: true }); });
+                else app.runSync({ ankiweb: true });
+              }, function (e) {
+                pw.value = "";
+                b.disabled = false;
+                tabs.toast((e && e.message) || "AnkiWeb sign-in didn\u2019t work.", "error");
+              });
+            };
           } else {
             baStatus.innerHTML = '<span class="dim">Headless Anki isn\u2019t set up on this bridge yet (run <code>setup-cloud-vm.sh</code> on your Cloud VM).</span>';
           }

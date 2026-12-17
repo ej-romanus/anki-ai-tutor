@@ -238,6 +238,9 @@ final class CompanionServer:@unchecked Sendable {
     private var loginPath:String?
     private var tailscaleDNS:String?
     private var tailscaleCheckedAt = Date.distantPast
+    /// AnkiWeb sync through Anki.app's own Python (scripts in Resources/anki).
+    private lazy var anki = HeadlessAnki(stateDir:config.stateDirectory,
+                                         scriptDir:Bundle.main.resourceURL?.appendingPathComponent("anki"))
 
     init(_ config:Config = Config()) { self.config = config; devices = loadDevices() }
 
@@ -489,6 +492,11 @@ final class CompanionServer:@unchecked Sendable {
             case ("/api/ai/logout","POST"): return await authAction(req.body,signIn:false)
             case ("/api/ocr","POST"): return await ocr(req.body)
             case ("/api/ankiconnect","POST"): return await ankiConnect(req.body)
+            case ("/api/anki/status","GET"):
+                if anki.running,let live = try? await anki.call("status",[:]) { return .json(200,live) }
+                return .json(200,anki.fastStatus(refresh:req.query["refresh"] == "1"))
+            case ("/api/anki/call","POST"),("/api/anki/login","POST"),("/api/anki/logout","POST"):
+                return await ankiWeb(path,req.body)
             case ("/api/media","GET"): return localAnkiMedia(req.query["name"] ?? "")
             case ("/api/addons/local","GET"): return .json(200,["ok":true,"addons":localAddonsList()])
             case ("/api/addons/import","POST"): return importLocalAddon(req.body)
@@ -535,6 +543,39 @@ final class CompanionServer:@unchecked Sendable {
             }
         }
         return .text(404,"Not found")
+    }
+
+    /// AnkiWeb sync through Anki's own engine (HeadlessAnki.swift). The AnkiWeb password passes
+    /// through to Anki's sync code once and is never logged or kept.
+    private func ankiWeb(_ path:String,_ body:Data) async -> HTTPResponse {
+        guard let o = try? JSONSerialization.jsonObject(with:body.isEmpty ? Data("{}".utf8) : body) as? [String:Any] else {
+            return .json(400,["error":"Invalid JSON request body."])
+        }
+        let tool:String, input:[String:Any]
+        switch path {
+        case "/api/anki/login":
+            tool = "login"
+            input = ["user":String((o["user"] as? String ?? "").prefix(320)),"pass":String((o["pass"] as? String ?? "").prefix(1024))]
+        case "/api/anki/logout":
+            tool = "logout"; input = [:]
+        default:
+            tool = o["tool"] as? String ?? ""
+            guard HeadlessAnki.tools.contains(tool) else { return .json(403,["error":"Headless Anki tool \"\(tool)\" is not allowed through the bridge."]) }
+            if let i = o["input"],!(i is NSNull) {
+                guard let d = i as? [String:Any] else { return .json(400,["error":"input must be a JSON object."]) }
+                input = d
+            } else { input = [:] }
+        }
+        do {
+            let out = try await anki.call(tool,input)
+            if tool == "login" || tool == "logout" { _ = anki.fastStatus(refresh:true) }
+            let failed = (out as? [String:Any])?["ok"] as? Bool == false
+            return .json(failed && (tool == "login" || tool == "logout") ? 400 : 200,out)
+        } catch let e as BridgeError {
+            return .json(e.status,["error":e.message])
+        } catch {
+            return .json(500,["error":error.localizedDescription])
+        }
     }
 
     private func authAction(_ body:Data,signIn:Bool) async -> HTTPResponse {
@@ -624,7 +665,7 @@ final class CompanionServer:@unchecked Sendable {
                 "tailscaleUrl":(dns ?? a.tailscale.map { "http://\($0):\(port)" }).map { $0 as Any } ?? NSNull(),
                 "tailscaleIpUrl":a.tailscale.map { "http://\($0):\(port)" as Any } ?? NSNull(),
                 "providers":["antigravity":tools["agy"] != nil,"claude":tools["claude"] != nil || tools["agy"] != nil,"gemini":tools["gemini"] != nil || tools["agy"] != nil,"chatgpt":tools["codex"] != nil],
-                "accounts":encodedAccounts]
+                "accounts":encodedAccounts,"ankiHeadless":anki.fastStatus(refresh:refresh)]
     }
     /// The models each provider takes through its CLI, for pickers on other devices.
     func models() -> [String:Any] {

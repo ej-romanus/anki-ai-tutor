@@ -1,0 +1,293 @@
+# One app, one build, every device.
+#
+# Builds the Socrates page ONCE (anki-socratic/tools/build_release.sh), then puts those exact
+# bytes into every app: Mac (Socrates-Mac.zip), iPad/iPhone (Socrates.ipa), Windows
+# (Socrates-Windows.zip) and the Tailscale cloud VM (Socratic-Bridge.zip / Socratic-Review.html).
+# The version is VERSION + this workflow's run number (e.g. 2.7.41); Settings shows it as "Build …",
+# and each app carries it as its own version number.
+#
+# Every push builds and checks all targets (artifacts on the run page). Pushes to main, or a manual
+# run with "publish" ticked, publish GitHub release v<version>, marked latest: the Mac and Windows
+# apps' built-in updaters pick it up from there. ios-latest is refreshed too, for the old link.
+name: Release
+
+on:
+  push:
+    paths:
+      - "VERSION"
+      - ".github/workflows/release.yml"
+      - "anki-socratic/claude-app/**"
+      - "anki-socratic/companion/**"
+      - "anki-socratic/tools/**"
+      - "anki-socratic/addon/sync.py"
+      - "anki-socratic/addon/cards.py"
+      - "ios-app/**"
+      - "mac-app/**"
+      - "win-app/**"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish this build as the latest release (main publishes on every push)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  web:
+    name: Page (one build for all)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: v
+        name: Version
+        run: echo "version=$(tr -d '[:space:]' < VERSION).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - name: Build the page
+        env:
+          OSR_VERSION: ${{ steps.v.outputs.version }}
+        run: anki-socratic/tools/build_release.sh "$RUNNER_TEMP/release"
+      - name: Check the build
+        run: |
+          r="$RUNNER_TEMP/release"
+          test -s "$r/Socratic Review.html"
+          test -s "$r/web/index.html"
+          test -s "$r/web/js/colpkg.wasm.js"
+          test -s "$r/bridge/socratic-bridge.mjs"
+          test -s "$r/bridge/ankimcp-proxy.mjs"
+          grep -q 'window.OSR_VERSION = "${{ steps.v.outputs.version }}"' "$r/web/index.html"
+          grep -q 'id="osr-ankimcp-bridge"' "$r/web/index.html"
+          node --check "$r/bridge/socratic-bridge.mjs"
+          node --check "$r/bridge/ankimcp-proxy.mjs"
+      - name: Bridge tests
+        working-directory: anki-socratic/companion/build
+        run: node test_bridge.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page
+          path: ${{ runner.temp }}/release
+          retention-days: 30
+
+  mac:
+    name: Mac app
+    needs: web
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: page
+          path: ${{ runner.temp }}/release
+      - name: Build Socrates.app
+        env:
+          OSR_VERSION: ${{ needs.web.outputs.version }}
+          OSR_PREBUILT_WEB: ${{ runner.temp }}/release/web
+        run: mac-app/build.sh
+      - name: Package Socrates-Mac.zip
+        run: |
+          APP=mac-app/build/Socrates.app
+          cmp "$APP/Contents/Resources/web/index.html" "$RUNNER_TEMP/release/web/index.html"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Socrates-Mac.zip
+          ls -la Socrates-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Socrates-Mac
+          path: Socrates-Mac.zip
+          retention-days: 30
+
+  ios:
+    name: iPad / iPhone app
+    needs: web
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: page
+          path: ${{ runner.temp }}/release
+      - name: Put the page in the app
+        env:
+          OSR_PREBUILT_WEB: ${{ runner.temp }}/release/web
+        run: ios-app/build-page.sh
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: ios-app
+        run: xcodegen
+      - name: Build (unsigned)
+        working-directory: ios-app
+        env:
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          xcodebuild -project Socrates.xcodeproj -scheme Socrates -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          test -d build/Build/Products/Release-iphoneos/Socrates.app
+      - name: Ad-hoc sign and package .ipa
+        working-directory: ios-app
+        run: |
+          rm -rf stage unsigned && mkdir -p stage/Payload unsigned/Payload
+          cp -R build/Build/Products/Release-iphoneos/Socrates.app stage/Payload/
+          # A second copy with no signature at all: signers differ in which they accept.
+          cp -R build/Build/Products/Release-iphoneos/Socrates.app unsigned/Payload/
+          rm -rf unsigned/Payload/Socrates.app/_CodeSignature
+          (cd unsigned && zip -qr -X ../Socrates-unsigned.ipa Payload)
+          APP=stage/Payload/Socrates.app
+          # Signing services replace this signature; some refuse an app that has none.
+          cat > stage/ent.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>application-identifier</key><string>com.socraticreview.ios</string>
+            <key>get-task-allow</key><true/>
+          </dict></plist>
+          PLIST
+          codesign --force --sign - --entitlements stage/ent.plist --timestamp=none "$APP"
+          codesign --verify --verbose=2 "$APP"
+          echo "--- checks"
+          lipo -info "$APP/Socrates"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :MinimumOSVersion" -c "Print :CFBundleShortVersionString" -c "Print :CFBundleExecutable" "$APP/Info.plist"
+          cmp "$APP/web/index.html" "$RUNNER_TEMP/release/web/index.html"
+          test -s "$APP/web/js/colpkg.wasm.js"
+          (cd stage && zip -qr -X ../Socrates.ipa Payload)
+          ls -la Socrates.ipa Socrates-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Socrates-ipa
+          path: |
+            ios-app/Socrates.ipa
+            ios-app/Socrates-unsigned.ipa
+          retention-days: 30
+
+  windows:
+    name: Windows app
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: page
+          path: ${{ runner.temp }}/release
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # AnkiWeb sync with no setup: an embeddable Python with Anki's own `anki` package, used by
+      # win-app/HeadlessAnki.cs through anki\anki-headless.py (the same worker the VM bridge runs).
+      - name: Bundle Anki's sync engine
+        shell: pwsh
+        run: |
+          $v = (python -c "import platform; print(platform.python_version())").Trim()
+          $py = (Join-Path $env:RUNNER_TEMP "win-stage/anki-python")
+          New-Item -ItemType Directory -Force -Path $py | Out-Null
+          Invoke-WebRequest "https://www.python.org/ftp/python/$v/python-$v-embed-amd64.zip" -OutFile "$env:RUNNER_TEMP/py-embed.zip"
+          Expand-Archive "$env:RUNNER_TEMP/py-embed.zip" -DestinationPath $py -Force
+          # Let the embedded Python see site-packages (its ._pth file switches that off by default).
+          $pth = Get-ChildItem $py -Filter "python3*._pth" | Select-Object -First 1
+          $lines = (Get-Content $pth.FullName) -replace '^#\s*import site', 'import site'
+          if (-not ($lines -contains 'Lib\site-packages')) { $lines = @('Lib\site-packages') + $lines }
+          Set-Content -Encoding ASCII $pth.FullName $lines
+          python -m pip install --disable-pip-version-check --only-binary=:all: --target "$py/Lib/site-packages" anki
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $anki = (Join-Path $env:RUNNER_TEMP "win-stage/anki")
+          New-Item -ItemType Directory -Force -Path $anki | Out-Null
+          Copy-Item -Force (Join-Path $env:RUNNER_TEMP "release/bridge/anki-headless.py") $anki
+          Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "release/bridge/anki_addon") (Join-Path $anki "anki_addon")
+          # Smoke test: the engine imports and the worker answers status with an empty state folder.
+          & "$py/python.exe" -c "import anki.collection; from anki.buildinfo import version; print('anki', version)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:OSR_STATE_DIR = Join-Path $env:RUNNER_TEMP "anki-state"
+          & "$py/python.exe" "$anki/anki-headless.py" status
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "{0:N1} MB" -f ((Get-ChildItem -Recurse $py | Measure-Object Length -Sum).Sum / 1MB)
+      - name: Publish Socrates.exe (win-x64 self-contained)
+        run: dotnet publish win-app/Socrates.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ needs.web.outputs.version }} -o win-app/publish
+      - name: Package Socrates-Windows.zip
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          $pkg = Join-Path $env:RUNNER_TEMP "Socrates-Windows"
+          if (Test-Path $pkg) { Remove-Item -Recurse -Force $pkg }
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item -Recurse -Force "win-app/publish/*" $pkg
+          Copy-Item -Force "win-app/Socrates.ico" $pkg
+          Copy-Item -Force "win-app/README.md" (Join-Path $pkg "README.txt")
+          Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "release/web") (Join-Path $pkg "web")
+          Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "win-stage/anki-python") (Join-Path $pkg "anki-python")
+          Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "win-stage/anki") (Join-Path $pkg "anki")
+          $builtAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+          @{ version = $env:VERSION; commit = "${{ github.sha }}".Substring(0, 7); builtAt = $builtAt } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $pkg "build-meta.json")
+          $outZip = Join-Path $PWD "Socrates-Windows.zip"
+          if (Test-Path $outZip) { Remove-Item -Force $outZip }
+          Compress-Archive -Path "$pkg\*" -DestinationPath $outZip -CompressionLevel Optimal
+          Get-Item $outZip | Format-List Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Socrates-Windows
+          path: Socrates-Windows.zip
+          retention-days: 30
+
+  publish:
+    name: Publish release
+    needs: [web, mac, ios, windows]
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Gather assets
+        run: |
+          mkdir out
+          cp "art/page/Socratic Review.html" out/Socratic-Review.html
+          (cd art/page/web && zip -qr -X ../../../out/Socratic-Review-Web.zip .)
+          (cd art/page && mv bridge Socratic-Bridge && zip -qr -X ../../out/Socratic-Bridge.zip Socratic-Bridge)
+          cp art/Socrates-Mac/Socrates-Mac.zip art/Socrates-Windows/Socrates-Windows.zip \
+             art/Socrates-ipa/Socrates.ipa art/Socrates-ipa/Socrates-unsigned.ipa out/
+          ls -la out
+      - name: Publish v${{ needs.web.outputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          cat > notes.md <<EOF
+          One build of Socrates $VERSION for every device, from commit $short ($GITHUB_REF_NAME).
+
+          - **Mac**: Socrates-Mac.zip. The Mac app updates itself from here.
+          - **iPad / iPhone**: Socrates.ipa (placeholder signature) or Socrates-unsigned.ipa; re-sign before installing (ios-app/README.md).
+          - **Windows**: Socrates-Windows.zip. Extract and run Socrates.exe; it tells you when a newer one is here.
+          - **Cloud VM (Tailscale)**: Socratic-Bridge.zip, then \`./deploy-to-cloud-vm.sh --update user@host\` from inside it. Socratic-Review.html alone is the same page.
+          - **Web folder**: Socratic-Review-Web.zip.
+
+          Settings shows "Build $VERSION" on every device running this release.
+          EOF
+          sed -i 's/^          //' notes.md
+          gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --latest \
+            --title "Socrates $VERSION" --notes-file notes.md
+          # Keep the older iPad link working.
+          gh release delete ios-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create ios-latest out/Socrates.ipa out/Socrates-unsigned.ipa --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Socrates for iPad (latest build)" \
+            --notes "Socrates $VERSION, built from $GITHUB_SHA. The same build is in release v$VERSION with the Mac, Windows and VM files. Re-sign with Signulous, Sideloadly, AltStore or Xcode before installing."

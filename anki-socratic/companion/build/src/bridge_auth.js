@@ -97,10 +97,15 @@ function withToken(baseUrl, init) {
 // interactive: false skips the prompt once the user has cancelled one in this page.
 export async function bridgeFetch(url, init, opts) {
   const interactive = !(opts && opts.interactive === false && declined);
+  const sent = getBridgeToken(url);
   const resp = await fetch(url, withToken(url, init));
   if (resp.status !== 401) return resp;
   const body = await resp.clone().json().catch(() => ({}));
   if (!body || body.pairing !== "required") return resp;
+  // Paired while this request was on its way (start-up checks race #osr-pair=): keep the new
+  // token and retry with it, rather than deleting it.
+  const now = getBridgeToken(url);
+  if (now && now !== sent) return fetch(url, withToken(url, init));
   forgetBridge(url);
   if (!interactive || !(await promptForCode(url))) {
     const err = new Error("This device isn't paired with the Socratic Bridge yet. Enter the pairing code shown in the bridge's window.");

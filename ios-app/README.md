@@ -39,12 +39,12 @@ data instead, make a backup in the Safari version (Settings > Backup) and restor
 
 ## Getting the .ipa
 
-The **iOS app** GitHub Actions workflow (`.github/workflows/ios-app.yml`) builds
-`Socrates.ipa` on every change to `ios-app/` or the page's source in `anki-socratic/`
-(or run it by hand from the Actions tab). It builds the page first with `build-page.sh`.
+The **Release** GitHub Actions workflow (`.github/workflows/release.yml`, see
+`RELEASING.md`) builds `Socrates.ipa` with the same page as the Mac, Windows and VM builds,
+on every change to the apps or the page's source (or run it by hand from the Actions tab).
 
-- **Easiest download:** the repo's **ios-latest** release (Releases > "Socrates for iPad
-  (latest build)" > `Socrates.ipa`), refreshed on every change merged to main.
+- **Easiest download:** the latest **Socrates 2.x.y** release (Releases > latest), or the
+  **ios-latest** release, both refreshed on every change merged to main.
 - Each run also attaches it as the `Socrates-ipa` artifact. GitHub wraps artifacts in a
   .zip: unzip it and use the `.ipa` inside, never the .zip.
 

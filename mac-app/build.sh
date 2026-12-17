@@ -14,7 +14,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
 cp SocraticReviewApp.swift build/main.swift
 swiftc -O -target "$(uname -m)-apple-macos13.0" \
   -o "$APP/Contents/MacOS/Socrates" \
-  build/main.swift Bridge.swift Updater.swift \
+  build/main.swift Bridge.swift HeadlessAnki.swift Updater.swift \
   -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications -lsqlite3
 [ -x "$APP/Contents/MacOS/Socrates" ] || { echo "Build failed"; exit 1; }
 
@@ -33,10 +33,20 @@ BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 /usr/libexec/PlistBuddy -c "Add :SocratesBuildCommit string $BUILD_COMMIT" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :SocratesBuildTime string $BUILD_TIME" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :SocratesUpdateRepo string ej-romanus/anki-ai-tutor" "$APP/Contents/Info.plist"
+# One version for every device: OSR_VERSION from CI (VERSION file + run number), else VERSION-dev.
+APP_VERSION="${OSR_VERSION:-$(tr -d '[:space:]' < ../VERSION)-dev}"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$APP/Contents/Info.plist"
+if [[ "$APP_VERSION" =~ \.([0-9]+)$ ]]; then BUNDLE_BUILD="${BASH_REMATCH[1]}"; else BUNDLE_BUILD=0; fi
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUNDLE_BUILD" "$APP/Contents/Info.plist"
 cp StudyRecorder.js "$APP/Contents/Resources/"
+# AnkiWeb sync (HeadlessAnki.swift): Anki's own engine, run with the Python inside Anki.app.
+mkdir -p "$APP/Contents/Resources/anki/anki_addon"
+cp ../anki-socratic/companion/dist/anki-headless.py anki-launch.py "$APP/Contents/Resources/anki/"
+printf '# Headless Anki sync helpers for Socratic Bridge\n' > "$APP/Contents/Resources/anki/anki_addon/__init__.py"
+cp ../anki-socratic/addon/sync.py ../anki-socratic/addon/cards.py "$APP/Contents/Resources/anki/anki_addon/"
 ../ios-app/build-page.sh "$PWD/$APP/Contents/Resources/web"
 codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
-echo "Built $APP (commit $BUILD_COMMIT · $BUILD_TIME · built-in Socratic Bridge + auto-updater)"
+echo "Built $APP ($APP_VERSION, commit $BUILD_COMMIT · $BUILD_TIME · built-in Socratic Bridge + auto-updater)"
 
 if [ "${1:-}" = "--install" ]; then
   DEST=/Applications

@@ -20,7 +20,10 @@ try {
   revision = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { cwd: BUILD_DIR, encoding: "utf8" }).trim();
   if (execFileSync("git", ["status", "--porcelain", "--", "../../claude-app", "../../tools/build_app.mjs", "src", "build.mjs"], { cwd: BUILD_DIR }).length) revision += "-dirty";
 } catch {}
-const stamp = new Date().toISOString().slice(0, 16) + "Z " + revision;
+// OSR_VERSION comes from tools/build_release.sh (CI: VERSION file + run number). Settings shows it as "Build …".
+const appVersion = (process.env.OSR_VERSION || "").trim() ||
+  (fs.existsSync(path.join(BUILD_DIR, "../../../VERSION")) ? fs.readFileSync(path.join(BUILD_DIR, "../../../VERSION"), "utf8").trim() + "-dev" : "dev");
+const stamp = appVersion + " · " + new Date().toISOString().slice(0, 16) + "Z " + revision;
 
 // 1. Re-extract pristine Socratic Review.zip into APP_DIR so build is 100% idempotent
 fs.rmSync(APP_DIR, { recursive: true, force: true });
@@ -88,6 +91,8 @@ const addonDir = path.resolve(BUILD_DIR, "..", "..", "addon");
 const bridgeFiles = {
   "socratic-bridge.mjs": fs.readFileSync(path.join(DIST_DIR, "socratic-bridge.mjs"), "utf8"),
   "anki-headless.py": fs.readFileSync(path.join(DIST_DIR, "anki-headless.py"), "utf8"),
+  ...(fs.existsSync(path.join(DIST_DIR, "ankimcp-proxy.mjs"))
+    ? { "ankimcp-proxy.mjs": fs.readFileSync(path.join(DIST_DIR, "ankimcp-proxy.mjs"), "utf8") } : {}),
   "anki_addon/__init__.py": "# Headless Anki sync helpers for Socratic Bridge\n",
   "anki_addon/sync.py": fs.readFileSync(path.join(addonDir, "sync.py"), "utf8"),
   "anki_addon/cards.py": fs.readFileSync(path.join(addonDir, "cards.py"), "utf8"),
@@ -645,8 +650,12 @@ ${pdfParts}\n${engines}</head>
 <body>
 <div id="views"></div>
 <div id="boot" role="status"><div><div class="ring"></div><div id="bootmsg">Opening your decks\u2026</div><pre id="bootdiag" hidden></pre></div></div>
+<script id="osr-ankimcp-bridge">
+${safeScript(fs.readFileSync(path.join(BUILD_DIR, "src/ankimcp_bridge_shim.js"), "utf8"))}
+</script>
 <script>
 window.OSR_INLINE = true;
+window.OSR_VERSION = "${appVersion}";
 window.OSR_BUILD = "${stamp}";
 window.OSRTrace = [];
 window.osrTrace = function (m) { if (OSRTrace.length < 300) OSRTrace.push([Math.round(performance.now()), String(m).slice(0, 400)]); };

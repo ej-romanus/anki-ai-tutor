@@ -27,6 +27,15 @@ import { spawn, execFileSync, execFile } from "child_process";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Optional AnkiMCP proxy (cloud VM): lets a browser page sync through the AnkiMCP tunnel.
+let ankiMcp = null;
+try {
+  ankiMcp = await import("./ankimcp-proxy.mjs");
+  ankiMcp.initAnkiMcp(__dirname);
+} catch (err) {
+  if (err && err.code !== "ERR_MODULE_NOT_FOUND") console.warn("AnkiMCP proxy unavailable:", err.message || err);
+  ankiMcp = null;
+}
 const IS_WIN = process.platform === "win32";
 const ARGV = new Set(process.argv.slice(2));
 const PORT = Number(process.env.OSR_PORT || 18765);
@@ -950,8 +959,11 @@ function ensureAnkiWorker() {
   return ankiWorkerReady;
 }
 
+// Sign-in and sign-out have their own routes (/api/anki/login, /api/anki/logout), never /api/anki/call.
+const HEADLESS_ANKI_ACCOUNT = new Set(["login", "logout"]);
+
 function callHeadlessAnki(tool, input = {}) {
-  if (!HEADLESS_ANKI_TOOLS.has(tool)) {
+  if (!HEADLESS_ANKI_TOOLS.has(tool) && !HEADLESS_ANKI_ACCOUNT.has(tool)) {
     const err = new Error(`Headless Anki tool "${tool}" is not allowed through the bridge.`);
     err.statusCode = 403;
     return Promise.reject(err);
@@ -960,7 +972,7 @@ function callHeadlessAnki(tool, input = {}) {
     const child = await ensureAnkiWorker();
     bumpAnkiWorkerIdle();
     const id = ++ankiWorkerSeq;
-    const timeoutMs = /^(sync|sync_down|sync_media)$/.test(tool) ? 180000 : 45000;
+    const timeoutMs = /^(sync|sync_down|sync_media)$/.test(tool) ? 900000 : 45000; // a first full download of a big collection takes minutes
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         ankiWorkerPending.delete(id);
@@ -1107,6 +1119,9 @@ const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url || "/", "http://127.0.0.1");
   const url = parsedUrl.pathname;
 
+  // The AnkiMCP sign-in page sends the browser back here; the one-time state it carries guards it.
+  if (ankiMcp && url === "/api/mcp/oauth/callback" && await ankiMcp.handleAnkiMcp(req, res, url, parsedUrl)) return;
+
   if (url.startsWith("/api/")) {
     if (req.method === "POST" && !/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) {
       sendJson(res, 415, { error: "Send JSON (Content-Type: application/json)." });
@@ -1136,6 +1151,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
   }
+
+  if (ankiMcp && url.startsWith("/api/mcp/") && await ankiMcp.handleAnkiMcp(req, res, url, parsedUrl)) return;
 
   if (url === "/api/ai/health") {
     const refresh = parsedUrl.searchParams.get("refresh") === "1";
@@ -1172,6 +1189,27 @@ const server = http.createServer(async (req, res) => {
       } catch {}
     }
     sendJson(res, 200, fast);
+    return;
+  }
+
+  if ((url === "/api/anki/login" || url === "/api/anki/logout") && req.method === "POST") {
+    // The AnkiWeb password passes through to Anki's sync code once and is never logged or kept.
+    let body;
+    try {
+      body = JSON.parse((await readBody(req)) || "{}");
+    } catch {
+      sendJson(res, 400, { error: "Invalid JSON request body." });
+      return;
+    }
+    const login = url === "/api/anki/login";
+    const input = login ? { user: String((body && body.user) || "").slice(0, 320), pass: String((body && body.pass) || "").slice(0, 1024) } : {};
+    try {
+      const out = await callHeadlessAnki(login ? "login" : "logout", input);
+      getFastHeadlessAnkiStatus(true);
+      sendJson(res, out && out.ok === false ? 400 : 200, out);
+    } catch (err) {
+      sendJson(res, (err && err.statusCode) || 500, { error: (err && err.message) || String(err) });
+    }
     return;
   }
 

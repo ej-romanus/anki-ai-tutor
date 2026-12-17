@@ -21,6 +21,7 @@ namespace SocratesWin;
 /// - Runs signed-in CLIs (claude, gemini, codex, agy) without API keys or Node.js
 /// - Proxies allowlisted AnkiConnect actions to 127.0.0.1:8765
 /// - Scans %APPDATA%\Anki2\addons21\ for Ankimon (1908235722) & Onigiri Kitchen (427107295)
+/// - Syncs with AnkiWeb through the bundled Anki engine (HeadlessAnki.cs)
 /// - Checks GitHub Releases (ej-romanus/anki-ai-tutor) for Socrates-Windows.zip updates
 /// </summary>
 public sealed class BridgeServer : IDisposable
@@ -66,12 +67,14 @@ public sealed class BridgeServer : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly string _buildCommit;
     private readonly string _buildTime;
+    private readonly string _buildVersion;
     private bool _autoCheckUpdate = true;
     private long? _lastUpdateCheckMs;
     private bool _updateAvailable;
     private string? _latestTag;
     private string? _latestDownloadUrl;
     private string? _updateError;
+    private readonly HeadlessAnki _anki;
 
     public string LocalAppToken { get; }
 
@@ -81,10 +84,12 @@ public sealed class BridgeServer : IDisposable
         _webDir = Path.GetFullPath(webDir);
         _dataDir = dataDir;
         LocalAppToken = LoadOrCreateToken(Path.Combine(dataDir, "bridge-token.txt"));
+        _anki = new HeadlessAnki(Path.Combine(dataDir, "ankiweb"));
 
         var metaPath = Path.Combine(AppContext.BaseDirectory, "build-meta.json");
         _buildCommit = "windows";
         _buildTime = DateTime.UtcNow.ToString("O");
+        _buildVersion = typeof(BridgeServer).Assembly.GetName().Version?.ToString(3) ?? "dev";
         if (File.Exists(metaPath))
         {
             try
@@ -92,6 +97,7 @@ public sealed class BridgeServer : IDisposable
                 using var doc = JsonDocument.Parse(File.ReadAllText(metaPath));
                 if (doc.RootElement.TryGetProperty("commit", out var c)) _buildCommit = c.GetString() ?? _buildCommit;
                 if (doc.RootElement.TryGetProperty("builtAt", out var t)) _buildTime = t.GetString() ?? _buildTime;
+                if (doc.RootElement.TryGetProperty("version", out var v)) _buildVersion = v.GetString() ?? _buildVersion;
             }
             catch { }
         }
@@ -314,6 +320,12 @@ public sealed class BridgeServer : IDisposable
             return;
         }
 
+        if (path.StartsWith("/api/anki/", StringComparison.Ordinal))
+        {
+            await HandleHeadlessAnkiAsync(req, res, path);
+            return;
+        }
+
         if (path == "/api/ankiconnect" && req.HttpMethod == "POST")
         {
             var body = await ReadBodyAsync(req);
@@ -392,12 +404,87 @@ public sealed class BridgeServer : IDisposable
         await WriteJsonAsync(res, 404, new { ok = false, error = "Unknown API endpoint." });
     }
 
+    // AnkiWeb sync through the bundled Anki engine; same routes and answers as socratic-bridge.mjs.
+    // Request bodies (which carry the AnkiWeb password on login) are never logged.
+    private async Task HandleHeadlessAnkiAsync(HttpListenerRequest req, HttpListenerResponse res, string path)
+    {
+        try
+        {
+            if (path == "/api/anki/status" && req.HttpMethod == "GET")
+            {
+                var refresh = req.QueryString["refresh"] == "1";
+                if (_anki.Running)
+                {
+                    try { await WriteJsonAsync(res, 200, await _anki.CallAsync("status", new System.Text.Json.Nodes.JsonObject())); return; }
+                    catch { }
+                }
+                await WriteJsonAsync(res, 200, _anki.FastStatus(refresh));
+                return;
+            }
+
+            if (req.HttpMethod != "POST" || !(path is "/api/anki/call" or "/api/anki/login" or "/api/anki/logout"))
+            {
+                await WriteJsonAsync(res, 404, new { error = "Not found." });
+                return;
+            }
+
+            System.Text.Json.Nodes.JsonObject? body;
+            try { body = System.Text.Json.Nodes.JsonNode.Parse(await ReadBodyAsync(req) is { Length: > 0 } b ? b : "{}") as System.Text.Json.Nodes.JsonObject; }
+            catch { body = null; }
+            if (body == null)
+            {
+                await WriteJsonAsync(res, 400, new { error = "Invalid JSON request body." });
+                return;
+            }
+
+            if (path == "/api/anki/call")
+            {
+                var tool = body["tool"] is System.Text.Json.Nodes.JsonValue tv && tv.TryGetValue<string>(out var t) ? t : "";
+                if (!HeadlessAnki.Tools.Contains(tool))
+                {
+                    await WriteJsonAsync(res, 403, new { error = $"Headless Anki tool \"{tool}\" is not allowed through the bridge." });
+                    return;
+                }
+                var input = body["input"] ?? new System.Text.Json.Nodes.JsonObject();
+                if (input is not System.Text.Json.Nodes.JsonObject)
+                {
+                    await WriteJsonAsync(res, 400, new { error = "input must be a JSON object." });
+                    return;
+                }
+                await WriteJsonAsync(res, 200, await _anki.CallAsync(tool, input));
+                return;
+            }
+
+            // login {user, pass} / logout {}: worker tools kept out of /api/anki/call on purpose.
+            var login = path == "/api/anki/login";
+            var account = new System.Text.Json.Nodes.JsonObject();
+            if (login)
+            {
+                static string Field(System.Text.Json.Nodes.JsonObject o, string k, int max) =>
+                    o[k] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var x) ? (x.Length > max ? x[..max] : x) : "";
+                account["user"] = Field(body, "user", 320);
+                account["pass"] = Field(body, "pass", 1024);
+            }
+            var result = await _anki.CallAsync(login ? "login" : "logout", account);
+            var failed = result is System.Text.Json.Nodes.JsonObject ro && ro["ok"] is System.Text.Json.Nodes.JsonValue ok && ok.TryGetValue<bool>(out var okv) && !okv;
+            await WriteJsonAsync(res, failed ? 400 : 200, result);
+        }
+        catch (HttpError ex)
+        {
+            await WriteJsonAsync(res, ex.Status, new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            await WriteJsonAsync(res, 500, new { error = ex.Message });
+        }
+    }
+
     private object UpdateStatusPayload() => new
     {
         ok = true,
         repo = UpdateRepo,
         platform = "win32",
-        currentVersion = "2.6.0",
+        currentVersion = _buildVersion,
         currentCommit = _buildCommit,
         currentBuildTime = _buildTime,
         autoCheck = _autoCheckUpdate,
@@ -440,6 +527,8 @@ public sealed class BridgeServer : IDisposable
                     }
                 }
             }
+            // Releases are tagged v<version> (see .github/workflows/release.yml); the same tag is this build.
+            if (string.Equals(_latestTag, "v" + _buildVersion, StringComparison.OrdinalIgnoreCase)) _updateAvailable = false;
             _lastUpdateCheckMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
         catch (Exception ex)
@@ -679,6 +768,7 @@ public sealed class BridgeServer : IDisposable
     public void Dispose()
     {
         try { _cts.Cancel(); } catch { }
+        try { _anki.Dispose(); } catch { }
         try { _listener.Stop(); _listener.Close(); } catch { }
         _cts.Dispose();
     }

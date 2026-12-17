@@ -81,8 +81,10 @@ Whenever `Socratic Review.html` gets updated on your Mac, push the new file to y
   - Gemini: `gemini` (choose Login with Google)
   - ChatGPT: `codex login --device-auth`
   Then restart the bridge: `sudo systemctl restart socratic-bridge`.
+- **Sign in to AnkiWeb from the app:** Settings › Sync shows an AnkiWeb sign-in on your server's panel. The password goes to AnkiWeb once; the VM keeps only AnkiWeb's sync key. The first sync then downloads your collection. With the sync method on Automatic, AnkiWeb via the VM is tried before AnkiMCP and AnkiConnect, so AnkiMCP calls are spent only when the VM can't sync.
+- **The Socrates iPad app with no server:** with "Use a server" on, it syncs through the VM like Safari. With it off there is nothing to run Anki's sync code, so it stays on AnkiMCP. AnkiWeb sync on the iPad alone would mean building Anki's Rust sync engine (rslib, AGPL-3) into the app and porting `addon/sync.py` (about 600 lines) to it: a few weeks of work, so the VM is the recommended route.
 - **Headless AnkiWeb sync commands on the VM:**
-  - Sign in once (or re-authenticate): `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py login`
+  - Sign in once (or re-authenticate), if you'd rather use the terminal: `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py login`
   - Check status: `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py status`
   - Manual AnkiWeb sync (including media): `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py sync --media`
   - Sign out: `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py logout`

@@ -160,6 +160,7 @@ finally:
       OSR_STATE_DIR: vmStateDir,
       OSR_ANKI_PYTHON: ANKI_PY,
       OSR_HOST: "",
+      ANKIWEB_ENDPOINT: endpoint, // the stand-in AnkiWeb, also for signing in from the app
     }),
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -330,4 +331,36 @@ finally:
   assert.match(r3.ankiweb, /Synced with AnkiWeb/);
   assert.equal(col.d.notes.filter((n) => !n.example).length, 4);
   assert.ok(col.d.notes.some((n) => n.f[0] === "From Mac Anki" && n.f[1] === "Synced via AnkiWeb"));
+});
+
+test("signing in to AnkiWeb from the app: own routes, never through /api/anki/call, password never echoed or kept", async () => {
+  const auth = { "X-OSR-Token": token };
+  const viaCall = await req(bridgePort, "POST", "/api/anki/call", { body: { tool: "login", input: { user: "tester", pass: "secret123" } }, headers: auth });
+  assert.equal(viaCall.status, 403);
+  const unpaired = await req(bridgePort, "POST", "/api/anki/login", { body: { user: "tester", pass: "secret123" } });
+  assert.equal(unpaired.status, 401);
+
+  const out = await req(bridgePort, "POST", "/api/anki/logout", { body: {}, headers: auth });
+  assert.equal(out.status, 200);
+  let st = await req(bridgePort, "GET", "/api/anki/status", { headers: auth });
+  assert.equal(st.json.loggedIn, false);
+
+  const bad = await req(bridgePort, "POST", "/api/anki/login", { body: { user: "tester", pass: "wrong-pass-xyz" }, headers: auth });
+  assert.equal(bad.status, 400);
+  assert.ok(!bad.text.includes("wrong-pass-xyz"), "the password must not come back");
+  st = await req(bridgePort, "GET", "/api/anki/status", { headers: auth });
+  assert.equal(st.json.loggedIn, false);
+
+  const good = await req(bridgePort, "POST", "/api/anki/login", { body: { user: "tester", pass: "secret123" }, headers: auth });
+  assert.equal(good.status, 200, good.text);
+  assert.equal(good.json.loggedIn, true);
+  st = await req(bridgePort, "GET", "/api/anki/status", { headers: auth });
+  assert.equal(st.json.loggedIn, true);
+  assert.equal(st.json.user, "tester");
+  const authText = fs.readFileSync(path.join(tmpDir, fs.readdirSync(tmpDir).find((d) => fs.existsSync(path.join(tmpDir, d, "ankiweb-auth.json"))), "ankiweb-auth.json"), "utf8");
+  assert.ok(!authText.includes("secret123"));
+  const down = await req(bridgePort, "POST", "/api/anki/call", { body: { tool: "sync_down", input: {} }, headers: auth });
+  assert.equal(down.status, 200, down.text);
+  assert.equal(down.json.ok, true);
+  assert.ok(!bridgeOut.includes("secret123") && !bridgeOut.includes("wrong-pass-xyz"), "the bridge must not log passwords");
 });
