@@ -1,0 +1,165 @@
+/* Onigimon Draggable Reviewer Battle & Care HUD (1:1 Onigiri + Ankimon port) */
+.onigimon-hud-host {
+  position: fixed;
+  right: 18px;
+  bottom: 84px;
+  z-index: 420;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 16px;
+  border: 1px solid var(--rf-line, rgba(0, 0, 0, .12));
+  background: var(--rf-surface, var(--rf-bg, rgba(255, 255, 255, .94)));
+  color: var(--rf-ink, #1d1d1f);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .16);
+  backdrop-filter: var(--rf-widgets-filter, none);
+  -webkit-backdrop-filter: var(--rf-widgets-filter, none);
+  font-family: var(--rf-font, 'Poppins', system-ui, sans-serif);
+  cursor: pointer;
+  user-select: none;
+}
+:root[data-rf-theme="light"] .onigimon-hud-host {
+  background: rgba(255, 255, 255, .95);
+  color: #18181b;
+  border-color: rgba(15, 23, 42, .14);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, .12);
+}
+:root[data-rf-theme="light"] .onigimon-hud-host .oh-act {
+  background: rgba(15, 23, 42, .06);
+  color: #18181b;
+  border-color: rgba(15, 23, 42, .14);
+}
+:root[data-rf-theme="light"] .onigimon-hud-host .oh-act.is-primary {
+  background: var(--rf-accent, #0077c8);
+  color: #fff;
+  border-color: transparent;
+}
+:root[data-rf-theme="dark"] .onigimon-hud-host {
+  background: rgba(30, 30, 36, .94);
+  border-color: rgba(255, 255, 255, .12);
+}
+.onigimon-hud-host.is-min { padding: 6px 8px; border-radius: 999px; }
+.onigimon-hud-host.is-min .onigimon-hud-info,
+.onigimon-hud-host.is-min .oh-actions,
+.onigimon-hud-host.is-min .oh-vs,
+.onigimon-hud-host.is-min .oh-wild { display: none; }
+.oh-row { display: flex; align-items: center; gap: 8px; }
+.oh-side { display: flex; align-items: center; gap: 8px; }
+.oh-grip {
+  cursor: grab;
+  font-size: 13px;
+  line-height: 1;
+  opacity: .42;
+  padding: 4px 2px;
+  touch-action: none;
+}
+.oh-grip:hover { opacity: .85; }
+.oh-vs {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: #ef4444;
+  padding: 0 2px;
+}
+.onigimon-hud-sprite {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex: 0 0 44px;
+}
+.onigimon-hud-sprite.is-wild { transform: scaleX(-1); }
+.onigimon-hud-info { min-width: 112px; }
+.onigimon-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.onigimon-hud-lv {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--rf-accent, #2386d8);
+  color: #fff;
+}
+.onigimon-hud-lv.is-wild { background: #dc2626; }
+.oh-meta { display: flex; align-items: center; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
+.oh-type {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: #fff;
+  letter-spacing: .03em;
+}
+.oh-status {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(239, 68, 68, .18);
+  color: #ef4444;
+}
+.oh-sub { font-size: 10px; opacity: .7; margin-top: 3px; }
+.onigimon-hud-bars { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.onigimon-hud-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, .18);
+  overflow: hidden;
+}
+.onigimon-hud-bar i { display: block; height: 100%; transition: width .25s ease; }
+.onigimon-hud-min {
+  border: 0;
+  background: rgba(127, 127, 127, .14);
+  color: inherit;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 13px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.oh-actions {
+  display: flex;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(127, 127, 127, .12);
+}
+.oh-act {
+  flex: 1;
+  border: 1px solid rgba(127, 127, 127, .18);
+  background: rgba(127, 127, 127, .08);
+  color: inherit;
+  border-radius: 8px;
+  padding: 4px 7px;
+  font: 600 10.5px/1.2 inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.oh-act:hover { background: rgba(127, 127, 127, .16); }
+.oh-act.is-primary { background: #ef4444; border-color: #ef4444; color: #fff; }
+.oh-bag-pop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(127, 127, 127, .12);
+}
+.oh-qbtn {
+  border: 1px solid rgba(127, 127, 127, .2);
+  background: rgba(127, 127, 127, .1);
+  color: inherit;
+  border-radius: 7px;
+  padding: 4px 8px;
+  font: 500 10.5px/1 inherit;
+  cursor: pointer;
+}
+.oh-qbtn:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .onigimon-hud-host { right: 10px; bottom: 72px; max-width: calc(100vw - 20px); }
+}

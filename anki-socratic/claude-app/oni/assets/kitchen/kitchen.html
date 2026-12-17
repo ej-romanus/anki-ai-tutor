@@ -1,0 +1,214 @@
+<div id="ok-root">
+  <header id="ok-head">
+    <div class="ok-sign" title="Your Onigiri restaurant">
+      <div class="ok-sign-top"><div class="ok-sign-name" id="ok-name">Onigiri Kitchen</div><span class="ok-sign-anki" title="暗記 (anki): memorisation. Anki is named after it">暗記</span></div>
+      <div class="ok-sign-sub">
+        <span class="ok-lv">Lv <b id="ok-level">0</b></span>
+        <span class="ok-xp"><i id="ok-xpfill"></i></span>
+      </div>
+    </div>
+
+    <div class="ok-motto" title="Keizoku wa chikara nari: keep at it, and it becomes your strength"><span class="jp">継続は力なり</span><span class="ok-motto-en">Consistency is power</span></div>
+
+    <div class="ok-timer" id="ok-timer">
+      <div class="ok-skewer" id="ok-skewer" title="Focus sessions this cycle"></div>
+      <div class="ok-timer-text">
+        <span class="ok-phase" id="ok-phase">待機</span>
+        <b class="ok-clock" id="ok-clock">25:00</b>
+      </div>
+      <div class="ok-timer-btns">
+        <button class="ok-hanko" id="ok-t-main">開始<small>Start</small></button>
+        <button class="ok-icon-btn" id="ok-t-skip" title="Skip to the next step" aria-label="Skip to the next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5v11l6.5-5.5zM12 6.5v11l6.5-5.5z" fill="currentColor"/><rect x="18.5" y="6.5" width="2" height="11" rx="1" fill="currentColor"/></svg></button>
+        <button class="ok-icon-btn" id="ok-t-reset" title="Reset: stop the timer and clear this cycle's dango" aria-label="Reset the cycle"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(1.5 0.5)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15a8.6 8.6 0 1 0 2.1-8.9L1.5 10"/><path d="M1.5 4.5v5.5H7"/></g></svg></button>
+        <button class="ok-icon-btn ok-t-endless" id="ok-t-endless" title="Endless focus: study without breaks" aria-label="Endless focus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c-2.2-2.9-3.8-4.4-6-4.4a4.4 4.4 0 0 0 0 8.8c2.2 0 3.8-1.5 6-4.4zm0 0c2.2 2.9 3.8 4.4 6 4.4a4.4 4.4 0 0 0 0-8.8c-2.2 0-3.8 1.5-6 4.4z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="ok-icon-btn" id="ok-t-set" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.10 5.06 L10.10 1.60 L13.90 1.60 L13.90 5.06 A7.2 7.2 0 0 1 15.57 5.75 L15.57 5.75 L18.01 3.30 L20.70 5.99 L18.25 8.43 A7.2 7.2 0 0 1 18.94 10.10 L18.94 10.10 L22.40 10.10 L22.40 13.90 L18.94 13.90 A7.2 7.2 0 0 1 18.25 15.57 L18.25 15.57 L20.70 18.01 L18.01 20.70 L15.57 18.25 A7.2 7.2 0 0 1 13.90 18.94 L13.90 18.94 L13.90 22.40 L10.10 22.40 L10.10 18.94 A7.2 7.2 0 0 1 8.43 18.25 L8.43 18.25 L5.99 20.70 L3.30 18.01 L5.75 15.57 A7.2 7.2 0 0 1 5.06 13.90 L5.06 13.90 L1.60 13.90 L1.60 10.10 L5.06 10.10 A7.2 7.2 0 0 1 5.75 8.43 L5.75 8.43 L3.30 5.99 L5.99 3.30 L8.43 5.75 A7.2 7.2 0 0 1 10.10 5.06 Z M12 8.7a3.3 3.3 0 1 0 0.001 0Z" fill="currentColor" fill-rule="evenodd"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="ok-stage">
+    <canvas id="ok-canvas" aria-label="Your pixel restaurant"></canvas>
+    <div id="ok-bubble" class="ok-bubble" hidden></div>
+    <div id="ok-tip" class="ok-tip" hidden></div>
+    <div id="ok-toast" class="ok-toast" hidden></div>
+  </main>
+
+  <footer id="ok-foot">
+    <div class="ok-purse" title="Mon (文): tips from your guests">
+      <svg class="ok-mon-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="7" fill="#e8c25a" stroke="#9c7424" stroke-width="1.2"/>
+        <circle cx="8" cy="8" r="5.1" fill="none" stroke="#c99a3a" stroke-width="0.8"/>
+        <rect x="6" y="6" width="4" height="4" fill="#7a5a1c"/>
+      </svg>
+      <b id="ok-mon">0</b><span class="ok-unit">文</span>
+    </div>
+    <div class="ok-status" id="ok-status" role="status" aria-live="polite"></div>
+    <div class="ok-foot-btns">
+      <button class="ok-foot-btn ok-rush" id="ok-b-rush" hidden><span class="jp">急</span> Serve faster</button>
+      <button class="ok-foot-btn" id="ok-b-pet"><span class="jp" id="ok-pet-jp">猫</span> <span id="ok-pet-label">Pet</span></button>
+      <button class="ok-foot-btn" id="ok-b-decor"><span class="jp">店</span> Shop</button>
+      <button class="ok-foot-btn" id="ok-b-stats"><span class="jp">統計</span> Stats</button>
+      <button class="ok-foot-btn ok-icon-only" id="ok-b-sound" title="Mute" aria-label="Mute">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="ok-snd-on"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="ok-snd-off"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button class="ok-foot-btn ok-icon-only" id="ok-b-card" title="Send a postcard" aria-label="Make a postcard of your restaurant">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.8 7.2 12 13l8.2-5.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </footer>
+
+  <section class="ok-panel" id="ok-decor" hidden>
+    <div class="ok-panel-head">
+      <h2><span class="jp">店</span> Shop</h2>
+      <p>Spend the mon your guests leave on pets and decor. Some unlock as your restaurant levels up (the Lv on the sign).</p>
+      <button class="ok-close" data-close="ok-decor" title="Close">&times;</button>
+    </div>
+    <div class="ok-decor-grid" id="ok-decor-grid"></div>
+  </section>
+
+  <section class="ok-panel ok-panel-narrow" id="ok-pet" hidden>
+    <div class="ok-panel-head ok-pet-head">
+      <canvas id="ok-pet-portrait" class="ok-pet-portrait" width="44" height="36"></canvas>
+      <div class="ok-pet-id">
+        <div class="ok-pet-namewrap" id="ok-pet-namewrap">
+          <h2 id="ok-pet-name" title="Double-click to rename">Tama</h2>
+          <form id="ok-pet-nameform"><input id="ok-pet-nameinput" maxlength="16" autocomplete="off" aria-label="Pet name"></form>
+        </div>
+        <div class="ok-pet-stage" id="ok-pet-stage">子猫 Kitten</div>
+        <div class="ok-pet-grow"><i id="ok-pet-grow"></i></div>
+        <div class="ok-pet-growtext" id="ok-pet-growtext"></div>
+      </div>
+      <button class="ok-close" data-close="ok-pet" title="Close">&times;</button>
+    </div>
+    <nav class="ok-tabs" id="ok-pet-tabs" role="tablist">
+      <button data-tab="care" class="on" role="tab"><b class="jp">世話</b>Care</button>
+      <button data-tab="style" role="tab"><b class="jp">装い</b>Style</button>
+      <button data-tab="gifts" role="tab"><b class="jp">宝箱</b>Keepsakes <span id="ok-pet-giftcount"></span></button>
+    </nav>
+    <div class="ok-pet-body">
+      <div class="ok-tab" data-tab="care">
+        <div class="ok-meters" id="ok-pet-meters"></div>
+        <div class="ok-pet-happy" id="ok-pet-happy"></div>
+        <div class="ok-pet-actions">
+          <button data-pet="pet"><b class="jp">なでる</b><small>Pet</small></button>
+          <button data-pet="brush"><b class="jp">ブラシ</b><small>Brush</small></button>
+          <button data-pet="feed"><b class="jp" id="ok-pet-foodjp">魚</b><small>Feed · <span id="ok-pet-fish">0</span></small></button>
+          <button data-pet="play"><b class="jp">遊ぶ</b><small>Play</small></button>
+          <button data-pet="trick"><b class="jp">芸</b><small>Trick</small></button>
+        </div>
+      </div>
+      <div class="ok-tab" data-tab="style" hidden>
+        <div class="ok-pet-acc" id="ok-pet-acc"></div>
+      </div>
+      <div class="ok-tab" data-tab="gifts" hidden>
+        <div class="ok-pet-gifts" id="ok-pet-gifts"></div>
+        <div class="ok-pet-setnote" id="ok-pet-setnote"></div>
+        <div class="ok-pet-box-head ok-rare-head"><b class="jp">稀</b> Rare <span>only when love is 90+</span></div>
+        <div class="ok-pet-gifts ok-pet-rare" id="ok-pet-rare"></div>
+      </div>
+    </div>
+    <nav class="ok-pet-switch" id="ok-pet-switch" role="tablist" hidden></nav>
+  </section>
+
+  <section class="ok-panel ok-panel-narrow" id="ok-settings" hidden>
+    <div class="ok-panel-head">
+      <h2><span class="jp">タイマー</span> Timer</h2>
+      <p>Guests keep coming while you study. Breaks are when you get to enjoy them.</p>
+      <button class="ok-close" data-close="ok-settings" title="Close">&times;</button>
+    </div>
+    <form class="ok-form" id="ok-form">
+      <label>Focus <span><input type="number" name="focus_minutes" min="1" max="180" step="1"> min</span></label>
+      <label>Short break <span><input type="number" name="short_break_minutes" min="1" max="60" step="1"> min</span></label>
+      <label>Long break <span><input type="number" name="long_break_minutes" min="1" max="90" step="1"> min</span></label>
+      <label>Sessions per cycle <span><input type="number" name="rounds_before_long_break" min="1" max="12" step="1"></span></label>
+      <label>End focus after <span><input type="number" name="focus_card_goal" min="0" max="2000" step="5"> cards <em>(0 = off)</em></span></label>
+      <label>Daily goal (party!) <span><input type="number" name="daily_card_goal" min="0" max="5000" step="10"> cards <em>(0 = off)</em></span></label>
+      <label>Reviews per guest <span><input type="number" name="reviews_per_guest" min="1" max="100" step="1"></span></label>
+      <label class="ok-check"><input type="checkbox" name="pause_focus_when_idle"> Pause focus when I stop reviewing for <input type="number" name="idle_pause_minutes" min="1" max="30" step="1" class="ok-inline-num"> min</label>
+      <label class="ok-check"><input type="checkbox" name="auto_open_kitchen_on_break"> Open the restaurant when a break starts</label>
+      <label class="ok-check"><input type="checkbox" name="auto_start_next_focus"> Start the next focus session when a break ends</label>
+      <label class="ok-check"><input type="checkbox" name="show_timer_chip_in_reviewer"> Show the dango timer while reviewing</label>
+      <label class="ok-check"><input type="checkbox" name="widget_click_opens_kitchen"> Clicking Onigiri's restaurant picture opens the kitchen</label>
+      <label class="ok-check"><input type="checkbox" name="onigiri_progress_popups"> Show Onigiri's 25% / 50% / 75% daily-special pop-ups</label>
+      <label>Light / dark <span><select name="theme_mode">
+        <option value="anki">Match Anki</option>
+        <option value="auto">Day &amp; night (your clock)</option>
+        <option value="light">Always light</option>
+        <option value="dark">Always dark</option>
+      </select></span></label>
+      <label>Volume <span><input type="range" name="volume" min="0" max="1" step="0.05"></span></label>
+      <div class="ok-report">
+        <div class="ok-report-head"><b class="jp">目安箱</b> Ideas or problems? <em id="ok-version"></em></div>
+        <div class="ok-report-btns">
+          <button type="button" class="ok-foot-btn" id="ok-idea" title="Suggest a feature">💡 Suggest</button>
+          <button type="button" class="ok-foot-btn" id="ok-report" title="Report a bug">🐞 Report a bug</button>
+          <button type="button" class="ok-foot-btn" id="ok-tour-replay" title="Replay the tutorial">▶ Tutorial</button>
+        </div>
+      </div>
+      <div class="ok-report">
+        <div class="ok-report-head"><b class="jp">保存</b> Your kitchen <em>stays on this computer</em></div>
+        <div class="ok-report-btns">
+          <button type="button" class="ok-foot-btn" id="ok-backup" title="Save a copy of your kitchen (mon, decor, pets) to a file">💾 Back up</button>
+          <button type="button" class="ok-foot-btn" id="ok-restore" title="Replace your kitchen with a backup file, for example on another computer">♻ Restore</button>
+        </div>
+      </div>
+      <div class="ok-credit">Made by <a href="#" id="ok-author" title="github.com/thussenthan">Thussenthan Walter-Angelo</a></div>
+      <div class="ok-form-btns">
+        <button type="submit" class="ok-hanko ok-hanko-wide">保存<small>Save</small></button>
+      </div>
+    </form>
+  </section>
+
+  <div class="ok-tour" id="ok-tour" hidden>
+    <div class="ok-tour-spot" id="ok-tour-spot"></div>
+    <div class="ok-tour-card" id="ok-tour-card">
+      <div class="ok-seigaiha-band"></div>
+      <div class="ok-tour-step" id="ok-tour-step">1 / 6</div>
+      <h3><span class="jp" id="ok-tour-jp"></span> <span id="ok-tour-title"></span></h3>
+      <p id="ok-tour-text"></p>
+      <div class="ok-tour-btns">
+        <button class="ok-ghost" id="ok-tour-skip">Skip tour</button>
+        <span class="ok-spacer"></span>
+        <button class="ok-foot-btn" id="ok-tour-back">Back</button>
+        <button class="ok-hanko" id="ok-tour-next">次へ<small>Next</small></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ok-modal ok-starter" id="ok-starter" hidden>
+    <div class="ok-card ok-starter-card">
+      <div class="ok-card-seigaiha ok-seigaiha-band"></div>
+      <div class="ok-card-kanji" id="ok-starter-kanji">相棒</div>
+      <h3 id="ok-starter-title">Choose your partner</h3>
+      <p id="ok-starter-text">Your pet lives in the restaurant and grows as you study. You can adopt the other two from the shop later.</p>
+      <div class="ok-starter-opts" id="ok-starter-opts"></div>
+      <div class="ok-starter-colors" id="ok-starter-colors" hidden></div>
+      <div class="ok-starter-hint" id="ok-starter-hint" hidden></div>
+      <div class="ok-card-btns"><button class="ok-hanko ok-hanko-wide" id="ok-starter-go">この子にする<small>Choose</small></button></div>
+    </div>
+  </div>
+
+  <div class="ok-modal ok-menu" id="ok-menu" hidden>
+    <div class="ok-menu-card" role="dialog" aria-label="Menu">
+      <div class="ok-menu-side">
+        <b class="ok-menu-title" title="O-shinagaki · the menu">御品書</b>
+        <i class="ok-menu-hanko" title="Shokudō · restaurant">食堂</i>
+        <span class="ok-menu-count" id="ok-menu-count"></span>
+      </div>
+      <div class="ok-menu-list" id="ok-menu-list"></div>
+    </div>
+  </div>
+
+  <div class="ok-btn-tip" id="ok-btn-tip" hidden></div>
+
+  <div class="ok-modal" id="ok-modal" hidden>
+    <div class="ok-card">
+      <div class="ok-card-seigaiha ok-seigaiha-band"></div>
+      <div class="ok-card-kanji" id="ok-card-kanji">休憩</div>
+      <h3 id="ok-card-title">Break time</h3>
+      <p id="ok-card-body"></p>
+      <div class="ok-card-btns" id="ok-card-btns"></div>
+    </div>
+  </div>
+</div>

@@ -484,19 +484,7 @@
 
   function initGears() {
     wireGears();
-    if (window.MutationObserver) {
-      // Anki re-renders the deck list after operations (study, rename,
-      // collapse). Coalesce mutations into one rAF tick before re-wiring.
-      var pending = 0;
-      var mo = new MutationObserver(function () {
-        if (pending) return;
-        pending = requestAnimationFrame(function () {
-          pending = 0;
-          wireGears();
-        });
-      });
-      mo.observe(document.body, { childList: true, subtree: true });
-    }
+    // The HTML list delegates its gear events from the list container.
   }
 
   if (document.readyState === "loading") {

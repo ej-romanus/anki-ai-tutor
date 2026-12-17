@@ -1,0 +1,21 @@
+/* Onigiri Reviewer Immersion Modes & Custom Bar Styling */
+:root[data-oni-mode="zen"] .ba-rv-head {
+  opacity: 0.14;
+  transition: opacity 160ms ease;
+}
+:root[data-oni-mode="zen"] .ba-rv-head:hover { opacity: 1; }
+:root[data-oni-mode="flow"] .ba-rv-counts { opacity: 0.45; }
+
+/* Optional Onigiri Reviewer card width / text scale / custom bar colors */
+:root[data-oni-prog-colored="1"] .ba-rv-progress {
+  background: var(--oni-prog-bg, var(--rf-line, rgba(127, 127, 127, .16)));
+}
+:root[data-oni-prog-colored="1"] .ba-rv-progress-fill,
+:root[data-oni-prog-colored="1"] .ba-rv-progress > span {
+  background: var(--oni-prog-fg, var(--rf-accent, #2386d8));
+}
+:root[data-oni-bar-colored="1"] .ba-rv-foot,
+:root[data-oni-bar-colored="1"] .ba-rv-actions {
+  background: var(--oni-rv-bar-bg);
+  color: var(--oni-rv-bar-fg);
+}

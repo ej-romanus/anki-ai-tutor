@@ -83,7 +83,11 @@
       // hook in __init__.py rewrites to "start studying" (skips overview
       // unless that's switched off in Settings). Same dispatch keeps that
       // behaviour.
-      onStudy: function (did) { bridge('open:' + did); },
+      onStudy: function (did) {
+        var host = (window.OSRHostWin || window.parent).OSR;
+        if (host && host.press) host.press('open:' + did, window);
+        else bridge('open:' + did);
+      },
     });
     // Hidden decks: a quiet line under the list to show or hide them again
     var hd = window.__baHiddenDecks;

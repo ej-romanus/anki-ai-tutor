@@ -12,7 +12,7 @@
   };
 
   var MODELS = [
-    { id: "auto", label: "Automatic", sub: "Claude picks for each task" },
+    { id: "auto", label: "Automatic", sub: "Chosen for each task" },
     { id: "tier:quick", label: "Fastest", sub: "Quick replies, lightest model" },
     { id: "tier:default", label: "Balanced", sub: "The usual model" },
     { id: "tier:complex", label: "Most capable", sub: "Slower, for hard material" },
@@ -27,9 +27,24 @@
     settings: function () { return this.col.d.settings; },
     changed: function () { clearTimeout(this._ch); var self = this; this._ch = setTimeout(function () { self.refreshChrome(); }, 60); }
   };
-  G.OSR = app;
+  G.OSR = app; app.jobs = G.OSRJobs;
   G.OSRHostWin = G; // screens reach the app through this, framed or not
   app.K = K; app.esc = esc; app.MODELS = MODELS;
+
+  // The review iframe has its own layout viewport. Only the host knows how
+  // much of it is visible above the phone keyboard.
+  function fitTutor() {
+    var viewport = G.visualViewport, panel = app.win && app.win.document.getElementById("osr-tutor");
+    if (!panel || !viewport) return;
+    var compact = viewport.scale === 1 && G.innerHeight - viewport.height > 90;
+    panel.style.top = compact ? viewport.offsetTop + "px" : "";
+    panel.style.height = compact ? viewport.height + "px" : "";
+    panel.classList.toggle("osr-keyboard", compact);
+  }
+  if (G.visualViewport) {
+    G.visualViewport.addEventListener("resize", fitTutor);
+    G.visualViewport.addEventListener("scroll", fitTutor);
+  }
 
   // ------------------------------------------------------------ boot
   function sampleCol() {
@@ -67,6 +82,7 @@
     return col;
   }
   function setCol(col) {
+    positions = Object.create(null);
     app.col = col;
     var s = col.d.settings = col.d.settings || {};
     if (!s.model) s.model = "auto";
@@ -78,6 +94,12 @@
 
   var T = app.trace = function (m) { if (G.osrTrace) G.osrTrace(m); };
   app.boot = function () {
+    try {
+      var summary = JSON.parse(localStorage.getItem("osr:last-home"));
+      if (summary && summary.day === K.today()) document.getElementById("bootmsg").textContent =
+        summary.cards.toLocaleString() + " cards · " + summary.reviews + " reviews today · Updating…";
+      history.scrollRestoration = "manual";
+    } catch (_) {}
     app.inline = framesBlocked();
     T("screens " + (app.inline ? "in the app's page (frames blocked)" : "in frames"));
     if (!app.inline) warmFrame();
@@ -127,6 +149,8 @@
         d.onFinal(function (e) { if (app.dictSink) app.dictSink("final", e.text); });
         d.onState(function (e) { if (app.dictSink) app.dictSink("state", e.state); });
       });
+      if (app.studyLab && app.studyLab.checkMonthlyOptimize) app.studyLab.checkMonthlyOptimize(app.col);
+      if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.start(app);
       app.changed();
     }).catch(function (e) {
       // Say so rather than wait for ever; nothing is saved from a failed start.
@@ -196,14 +220,21 @@
       toastSoon(msg);
     }).catch(function (e) { toastSoon("Couldn't bring in the AnkiWeb sync: " + ((e && e.message) || e)); });
   }
-  app.save = function (now) {
+  app.editNote = function (note, fields, tags) {
+    var C = this.col, before = C.d.cards.length;
+    var clean = !C.dirty.meta && !Object.keys(C.dirty.notes).length && !C.d.sample;
+    C.updateNote(note, fields, tags); note.fdirty = 1;
+    if (!clean || C.d.cards.length !== before || !Store.saveNote(C, note)) this.save(true);
+  };
+  app.save = function (now, grade) {
     if (app.col.d.sample && (app.col.d.notes.length !== 6 || app.col.d.revlog.length)) delete app.col.d.sample;
     if (app.col.d.sample) return;
-    Store.save(app.col, now);
+    Store.save(app.col, now, grade);
+    if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.notifyNative(app.col);
   };
   app.storageNote = function () {
     var S = Store.S;
-    if (S.mode === "pending") return "Connecting to your Claude account…";
+    if (S.mode === "pending") return "Opening your collection…";
     if (S.mode === "unread") return "Couldn't load your account, so changes stay on this device until it loads";
     if (S.error) return "Couldn't save to your account: " + S.error;
     if (S.mode === "db") return "Saved to your account";
@@ -211,40 +242,159 @@
   };
 
   // ------------------------------------------------------------ views
+  function normalizeThemeMode(v) {
+    return v === "light" || v === "dark" ? v : "system";
+  }
+  function themeMode() {
+    var s = app.settings();
+    var extMode = s.onigiriExt && s.onigiriExt.onigiriThemeMode;
+    var oniMode = s.onigiri && s.onigiri.onigiriThemeMode;
+    var pref = s.theme;
+    // Migration: if s.theme is unset or default "system" while onigiriExt holds an explicit mode, honour it.
+    if ((pref !== "light" && pref !== "dark") && (extMode === "light" || extMode === "dark")) {
+      pref = extMode;
+      s.theme = pref;
+    } else if (!pref && (oniMode === "light" || oniMode === "dark")) {
+      pref = oniMode;
+      s.theme = pref;
+    }
+    pref = normalizeThemeMode(pref);
+    if (s.onigiriExt && s.onigiriExt.onigiriThemeMode !== pref) s.onigiriExt.onigiriThemeMode = pref;
+    return pref;
+  }
   function theme() {
-    var t = document.documentElement.getAttribute("data-theme");
-    var pref = (app.settings().theme || (app.settings().onigiri || {}).onigiriThemeMode || "system");
+    var pref = themeMode();
     if (pref === "light" || pref === "dark") return pref;
+    var t = document.documentElement.getAttribute("data-theme");
     return t === "light" || t === "dark" ? t : null;
   }
-  app.cfg = function () { var s = app.settings(); return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, s.look, Store.image("wallpaper")); };
+  app.themeMode = themeMode;
+  app.setThemeMode = function (mode) {
+    var s = app.settings();
+    var m = normalizeThemeMode(mode);
+    s.theme = m;
+    s.onigiriExt = s.onigiriExt || {};
+    s.onigiriExt.onigiriThemeMode = m;
+    if (app.col) app.col.touchView();
+    app.save();
+    app.applyLook();
+    try { G.dispatchEvent(new CustomEvent("osr-theme-mode-changed", { detail: { mode: m } })); } catch (e) {}
+    return m;
+  };
+  app.cfg = function () { var s = app.settings(); return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, s.look, Store.image("wallpaper"), s.onigiriExt); };
   app.theme = theme;
   app.image = function (n) { return Store.image(n); };
   app.setImage = function (n, data) { Store.setImage(n, data); };
   // Put a changed look on the screen now, without reloading it.
   app.applyLook = function () {
+    var c = app.cfg(), th = theme();
+    if (th) document.documentElement.dataset.rfTheme = th; else delete document.documentElement.dataset.rfTheme;
     var w = app.win; if (!w || !w.document) return;
-    var c = app.cfg(), th = theme(), d = w.document.documentElement, st = w.document.getElementById("osr-look");
+    var d = w.document.documentElement, st = w.document.getElementById("osr-look");
     if (st) st.textContent = Pg.style(c, th);
     if (th) d.dataset.rfTheme = th; else delete d.dataset.rfTheme;
+    if (w.document.body && w.document.body.classList.contains("card")) {
+      var dark = nightMode(w);
+      w.document.body.classList.toggle("nightMode", dark);
+      w.document.body.classList.toggle("night_mode", dark);
+    }
     if (c.image && (app.page === "home" || app.page === "congrats")) d.dataset.rfBackground = "image"; else delete d.dataset.rfBackground;
   };
+  function idle(fn) {
+    if (G.requestIdleCallback) G.requestIdleCallback(fn, { timeout: 1500 });
+    else setTimeout(fn, 80);
+  }
+  var shell, navigation = 0, press = 0, visited = {};
+  function currentShell() {
+    return shell && shell.win === app.win && shell.col === app.col && shell.tree === app.col.treeCounts() &&
+      shell.did === app.col.d.conf.curDeck && shell.style === Pg.style(app.cfg(), theme());
+  }
+  app.prepare = function (page) {
+    var owner = shell;
+    idle(function () {
+      if (!owner || shell !== owner || app.page === "review" || !currentShell()) return;
+      if (page === "card") prepareCard(null);
+      else owner.win.OSRTabs.prepare(page);
+    });
+  };
+  // Give the browser a paint before doing the work. A later press, keyboard
+  // navigation or a collection replacement supersedes a queued action.
+  app.press = function (cmd, w) {
+    var token = ++press;
+    if (NAV[cmd] && w.__baSetActive) {
+      w.__baSetActive(cmd);
+      if (NAV[cmd] === app.page && currentShell()) {
+        w.document.documentElement.classList.remove("osr-pressed");
+        return;
+      }
+    }
+    w.document.documentElement.classList.add("osr-pressed");
+    G.requestAnimationFrame(function () {
+      setTimeout(function () {
+        if (token !== press || w !== app.win) return;
+        w.document.documentElement.classList.remove("osr-pressed");
+        app.cmd(cmd, w);
+      }, 0);
+    });
+  };
+  var positions = Object.create(null), warmGeneration = 0;
+  function route() {
+    var h = location.hash.slice(1);
+    return h === "preferences" ? "settings" : /^(add|browse|stats|settings|import|notetypes|appearance|profile|reading|exam)$/.test(h) ? h : "home";
+  }
+  function leavePanel(hide) {
+    var tabs = app.win && app.win.OSRTabs;
+    if (tabs && tabs.leavePanel) tabs.leavePanel(hide);
+  }
   app.go = function (page, args) {
+    leavePanel();
+    if (!app.mounts && page === "home") page = route();
+    if (page === "options" && (!args || !app.col || !app.col.deck[args.did])) page = "home";
+    if (app.win && app.mounts) {
+      var tw = app.win.document.querySelector(".osr-tablewrap");
+      positions[app.page] = { y: app.win.scrollY, table: tw && tw.scrollTop };
+    }
     if (!app.mounts) T("open " + page);
     if (!app.col) return;
-    if (page !== "review" && app.review) app.endReview();
-    var c = app.cfg(), th = theme(), spec;
-    if (page === "home") spec = Pg.home(app.col, c, th);
+    if (page !== "review" && app.review) {
+      if (args && args.back === "review") {
+        clearTimeout(auto.timer); clearInterval(auto.tick); app.stopAudio();
+        if (app.review.card) app.review.front = app.review.card.id;
+      } else app.endReview();
+    }
+    var id = ++navigation, c = app.cfg(), th = theme(), spec;
+    press++;
+    if (app.win && app.win.document) app.win.document.documentElement.classList.remove("osr-pressed");
+    var shared = /^(home|browse|stats|settings|add|exam|appearance|profile|import|options|notetypes|reading)$/.test(page);
+    var reuse = shared && currentShell() && (page !== app.page || page === "home");
+    var first = shared && !reuse;
+    if (reuse) spec = null;
+    else if (first) spec = Pg.home(app.col, c, th);
     else if (page === "congrats") spec = Pg.congrats(app.col, c, th, args.did);
     else if (page === "review") spec = Pg.reviewer(app.col, c, th, args.name, args.counts);
     else spec = Pg.tab(app.col, c, th, page, args);
-    spec.after = function (w) { app.mounted(w, page, args); };
+    if (spec) {
+      shell = null;
+      var owner = first ? { col: app.col, tree: app.col.treeCounts(), did: app.col.d.conf.curDeck, style: spec.style } : null;
+      spec.after = function (w) {
+        if (id !== navigation) return;
+        if (owner) { shell = owner; owner.win = w; }
+        if (owner && page !== "home") {
+          w.OSRTabs.switchPanel(page, args || {});
+          app.mounted(w, page, args, false, true);
+        } else app.mounted(w, page, args);
+      };
+    }
     app.page = page; app.args = args || {};
-    var hash = HASH[page] || page;
-    if (page !== "review" && page !== "congrats" && page !== "home" && window.location.hash !== "#" + hash) {
-      try { history.replaceState(null, "", "#" + hash); } catch (e) {}
-    } else if (page === "home") { try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {} }
-    swap(spec);
+    var hash = page === "home" ? "" : "#" + (HASH[page] || page);
+    if (page !== "review" && page !== "congrats" && location.hash !== hash && !/^#pair/.test(location.hash)) {
+      try { history[app.mounts ? "pushState" : "replaceState"](null, "", location.pathname + location.search + hash); } catch (_) {}
+    }
+    if (reuse) {
+      app.win.document.documentElement.classList.toggle("osr-return", !!visited[page]);
+      app.win.OSRTabs.switchPanel(page, app.args);
+      app.mounted(app.win, page, args, true);
+    } else swap(spec);
   };
   // The first frame starts loading the home page's files as soon as the app
   // opens, and gets its page once the collection has loaded.
@@ -320,36 +470,65 @@
     document.getElementById("views").appendChild(next);
   }
   app.spec = function () { return app.pendingSpec; };
-  app.mounted = function (w, page, args) {
+  app.mounted = function (w, page, args, reused, switched) {
     if (!app.mounts) T("opened " + page);
     var frame = w.frameElement;
-    if (frame) {
-      // the new screen fades in over the old one, which goes once it has
-      Array.prototype.slice.call(document.querySelectorAll("#views iframe")).forEach(function (f) {
-        if (f === frame || f === app.warmFrame || f === app.pendingFrame) return;
-        f.classList.remove("on"); f.classList.add("off"); f.setAttribute("aria-hidden", "true");
-        setTimeout(function () { if (f.parentNode && !f.classList.contains("on")) f.remove(); }, 320);
-      });
-      frame.removeAttribute("aria-hidden"); frame.classList.remove("off");
-      void frame.offsetWidth; frame.classList.add("on");
+    if (frame && !app.inline && !reused) {
+      document.querySelectorAll("#views iframe").forEach(function (f) { if (f !== frame) f.remove(); });
+      frame.removeAttribute("aria-hidden"); frame.classList.add("on");
     }
     app.win = w; app.mounts = (app.mounts || 0) + 1;
     var boot = document.getElementById("boot");
-    if (!boot.hidden && !boot.classList.contains("out")) { boot.classList.add("out"); setTimeout(function () { boot.hidden = true; boot.classList.remove("out"); }, 260); }
-    try { w.focus(); } catch (e) {}
-    if (w.OSRTabs) w.OSRTabs.mount(page, args || {});
-    if (page === "review") app.showQuestion();
-    if (page === "congrats" && args.drill) app.studyLab.finish(w.document,args.drill);
-    app.refreshChrome();
+    if (boot) boot.hidden = true;
+    if (!reused) {
+      w.document.documentElement.classList.toggle("osr-return", !!visited[page]);
+      if (!switched && w.OSRTabs) w.OSRTabs.mount(page, args || {});
+    }
+    visited[page] = true;
+    var pos = positions[page];
+    if (pos && pos.table && !(args && (args.q != null || args.edit))) {
+      var table = w.document.querySelector(".osr-tablewrap");
+      if (table) { if (table.hasAttribute("aria-busy")) table._restore = pos.table; table.scrollTop = pos.table; }
+    }
+    w.scrollTo(0, pos ? pos.y : 0);
+    if (page === "home") {
+      if (w.__osrRows) w.__osrRows();
+      if (w.__baRefreshAdvancedStats) w.__baRefreshAdvancedStats();
+      var source = app.col;
+      var job = ++warmGeneration;
+      idle(function warm() {
+        if (job !== warmGeneration) return;
+        if (source !== app.col || app.page === "review") return;
+        if (!source.indexBatch(250)) setTimeout(warm, 8);
+      });
+    }
+    if (page === "review") { app.showQuestion(); if (G.OSROnigiri && G.OSROnigiri.focusDango) G.OSROnigiri.focusDango.resetSession(); }
+    if (page === "congrats" && args && args.drill) app.studyLab.finish(w.document, args.drill);
+    if (G.OSROnigiri && G.OSROnigiri.applyChrome) G.OSROnigiri.applyChrome(w);
+    app.refreshChrome(true);
+    var id = navigation;
+    G.requestAnimationFrame(function () {
+      setTimeout(function () {
+        if (id !== navigation) return;
+        if (!reused && !app.inline) try { w.focus(); } catch (e) {}
+        if (shell && page === "home") {
+          app.prepare("card"); app.prepare("browse"); app.prepare("stats");
+        }
+      }, 0);
+    });
+    if (!app.ready) {
+      app.ready = true;
+      G.dispatchEvent(new Event("osr-ready"));
+    }
   };
   // Live bits on whatever screen is showing.
-  app.refreshChrome = function () {
+  app.refreshChrome = function (mounted) {
     var w = app.win; if (!w || !app.col) return;
     if (w.__baSetSync) {
       var pend = app.sync && app.sync.state === "on" ? app.sync.pendingCount() : 0;
       w.__baSetSync(app.sync && app.sync.busy ? "active" : pend ? "pending" : "");
     }
-    if (w.OSRTabs) w.OSRTabs.refresh();
+    if (w.OSRTabs && mounted !== true) w.OSRTabs.refresh();
   };
   app.toast = function (msg, kind) {
     var w = app.win;
@@ -365,7 +544,28 @@
   app.cmd = function (cmd, w) {
     var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
-    if (NAV[cmd]) { app.go(NAV[cmd], {}); return true; }
+    if (NAV[cmd]) {
+      if (app.page === "review" && cmd === "decks" && G.OSROnigiri && G.OSROnigiri.focusDango) {
+        if (typeof G.OSROnigiri.openFocusDangoGuard === "function") {
+          var fdCfg = G.OSROnigiri.getConfig().focus_dango || {};
+          if (fdCfg.enabled) {
+            G.OSROnigiri.openFocusDangoGuard(function () { app.go(NAV[cmd], {}); });
+            return true;
+          }
+        }
+        var check = G.OSROnigiri.focusDango.checkExit();
+        if (!check.allow) {
+          if (w && w.OSRTabs && w.OSRTabs.showFocusDangoLock) {
+            w.OSRTabs.showFocusDangoLock(check, function () { app.go(NAV[cmd], {}); });
+            return true;
+          }
+          app.toast(check.message + (check.attemptsLeft ? " (" + check.attemptsLeft + " tries left)" : ""));
+          return true;
+        }
+      }
+      app.go(NAV[cmd], {});
+      return true;
+    }
     if ((m = /^open:(\d+)$/.exec(cmd)) || (m = /^study:(\d+)$/.exec(cmd))) { app.study(+m[1]); return true; }
     if ((m = /^create:(.*)$/.exec(cmd))) {
       var name = m[1]; try { name = decodeURIComponent(name); } catch (e) {} name = name.trim(); if (!name) return true;
@@ -383,7 +583,7 @@
     if ((m = /^task-add:(.*)$/.exec(cmd))) { var tx = decodeURIComponent(m[1]).trim().slice(0, 200); if (tx) { app.col.d.tasks.push({ id: Math.random().toString(16).slice(2, 10), text: tx, done: false }); app.col.touch(); app.save(); } app.pushTasks(); return true; }
     if ((m = /^task-toggle:(\w+)$/.exec(cmd))) { app.col.d.tasks.forEach(function (t) { if (t.id === m[1]) t.done = !t.done; }); app.col.touch(); app.save(); app.pushTasks(); return true; }
     if ((m = /^task-remove:(\w+)$/.exec(cmd))) { app.col.d.tasks = app.col.d.tasks.filter(function (t) { return t.id !== m[1]; }); app.col.touch(); app.save(); app.pushTasks(); return true; }
-    if ((m = /^deck:collapse:(\d+):([01])$/.exec(cmd))) { var cl = app.col.d.conf.collapsed = app.col.d.conf.collapsed || {}; if (m[2] === "1") cl[m[1]] = 1; else delete cl[m[1]]; app.col.touch(); app.save(); return true; }
+    if ((m = /^deck:collapse:(\d+):([01])$/.exec(cmd))) { var cl = app.col.d.conf.collapsed = app.col.d.conf.collapsed || {}; if (m[2] === "1") cl[m[1]] = 1; else delete cl[m[1]]; app.col.touchView(); app.save(); return true; }
     if ((m = /^deck:reparent:(\d+):(\d*)$/.exec(cmd))) { try { app.col.reparent(+m[1], m[2] ? +m[2] : 0); app.save(); } catch (e) { app.toast(e.message); } app.go("home"); return true; }
     if ((m = /^deck:rename-to:(\d+):(.*)$/.exec(cmd))) {
       var dk = app.col.deck[+m[1]]; if (!dk) return true;
@@ -459,7 +659,7 @@
   // ------------------------------------------------------------ cmd-K
   app.cmdkSearch = function (seq, q, w) {
     var col = app.col, ql = q.toLowerCase().trim(), sections = [];
-    var acts = [["decks", "Decks", "Go to your deck list", "home"], ["add", "Add cards", "Write a note or make cards with Claude", "add"], ["browse", "Browse", "Search and edit cards", "browse"],
+    var acts = [["decks", "Decks", "Go to your deck list", "home"], ["add", "Add cards", "Write a note or make cards with AI", "add"], ["browse", "Browse", "Search and edit cards", "browse"],
       ["stats", "Statistics", "Reviews, forecast and retention", "stats"], ["mistakes", "Review mistakes", "Re-quiz the cards you got wrong lately", "flag"], ["exam", "Exam practice", "A timed practice paper from your cards", "card"], ["sync", "Sync with Anki", "Send reviews, get Anki's changes", "sync"], ["settings", "Settings", "Model, studying, Anki link", "settings"], ["profile", "Profile", "Your name, photo, level and milestones", "user"], ["appearance", "Appearance", "Colours, wallpaper and fonts", "palette"],
       ["import", "Import", "Text, CSV or a backup", "import"], ["undo", "Undo", "Undo the last answer", "undo"],
       ["filtered", "Create filtered deck", "Study cards from a search", "deck"], ["notetypes", "Note types", "Fields, card templates and styling", "settings"], ["checkdb", "Check database", "Find and fix problems", "settings"]];
@@ -476,13 +676,12 @@
     if (ql.length >= 2) {
       var cards = [];
       for (var i = 0; i < col.d.notes.length && cards.length < 8; i++) {
-        var n = col.d.notes[i], txt = K.stripHtml(n.f.join(" · "));
-        var at = txt.toLowerCase().indexOf(ql);
+        var n = col.d.notes[i], entry = col.indexNote(n), txt = entry.summary;
+        var at = entry.lower.indexOf(ql);
         if (at >= 0) { var cs = col.cardsOf[n.id] || []; if (cs[0]) cards.push({ do: "card:" + cs[0].id, title: K.stripHtml(n.f[0]).slice(0, 90), sub: txt.slice(Math.max(0, at - 30), at + 60), icon: "card" }); }
       }
       if (cards.length) sections.push({ title: "Cards", items: cards });
-      var tags = {}; col.d.notes.forEach(function (n) { n.tags.forEach(function (t) { if (t.toLowerCase().indexOf(ql) >= 0) tags[t] = 1; }); });
-      var tg = Object.keys(tags).slice(0, 5).map(function (t) { return { do: "tag:" + encodeURIComponent(t), title: t, icon: "tag" }; });
+      var tg = col.allTags().map(function (t) { return t.tag; }).filter(function (t) { return t.toLowerCase().indexOf(ql) >= 0; }).slice(0, 5).map(function (t) { return { do: "tag:" + encodeURIComponent(t), title: t, icon: "tag" }; });
       if (tg.length) sections.push({ title: "Tags", items: tg });
       sections.push({ title: "Search", items: [{ do: "search:" + encodeURIComponent(q), title: "Search cards for “" + q + "”", icon: "search" }] });
     }
@@ -501,16 +700,26 @@
   // ------------------------------------------------------------ reviewer
   app.study = function (did) {
     if (!app.col.deck[did]) return;
-    app.col.d.conf.curDeck = did; app.col.touch(); app.save();
+    var s = app.settings();
+    s.recentDecks = [did].concat((s.recentDecks || []).filter(function (id) { return id !== did; })).slice(0, 4);
+    app.col.touchView(); app.save();
+    if (app.col.d.conf.curDeck !== did) {
+      app.col.d.conf.curDeck = did; app.col.touchView(); app.save(true);
+    }
     var nx = app.col.nextCard(did);
     if (!nx.card) { app.go("congrats", { did: did }); return; }
     app.review = { did: did, total: 0, card: null, state: "question", shownAt: 0, tutor: null };
     app.go("review", { name: app.col.deck[did].name, counts: nx.counts });
   };
   // Custom study: a fixed list of cards, answered with the normal scheduler.
-  app.customSession = function (did, cids) {
-    app.review = { did: did, total: cids.length, card: null, state: "question", custom: cids.slice(), seen: {} };
-    app.go("review", { name: app.col.deck[did].name + " (custom)", counts: app.col.counts(did) });
+  // Third arg can be boolean `practice` or `{ practice, concept, title }`.
+  app.customSession = function (did, cids, opts) {
+    var isObj = opts && typeof opts === "object";
+    var practice = isObj ? !!opts.practice : opts === true;
+    var concept = isObj ? (opts.concept || "") : "";
+    var title = isObj && opts.title ? opts.title : (concept ? concept + " (concept review)" : (app.col.deck[did] ? app.col.deck[did].name + " (custom)" : "Custom study"));
+    app.review = { did: did, total: cids.length, card: null, state: "question", custom: cids.slice(), seen: {}, practice: practice, concept: concept };
+    app.go("review", { name: title, counts: app.col.counts(did) });
   };
   function customNext(r) {
     var col = app.col, now = K.nowS(), list = r.custom.map(function (id) { return col.card[id]; }).filter(Boolean);
@@ -519,6 +728,9 @@
     return list.filter(function (c) { return !r.seen[c.id] && c.queue >= 0; })[0] || null;
   }
   app.restore = function (data) {
+    leavePanel();
+    if (app.win && app.win.OSRTabs) app.win.OSRTabs.captureDraft = null;
+    try { G.sessionStorage.removeItem("osr:add-draft:v1"); } catch (e) {}
     var col = data ? new K.Col(data) : new K.Col();
     if (!data) col.d.settings = app.col.d.settings;
     setCol(col); Store.saveAll(col); app.go("home");
@@ -526,8 +738,8 @@
   };
   app.endReview = function () { clearTimeout(auto.timer); clearInterval(auto.tick); app.stopAudio(); if (app.review && app.review.tutor && app.review.tutor.abort) app.review.tutor.abort.abort(); app.review = null; };
   function counts() { return app.col.counts(app.review.did); }
-  app.progress = function () {
-    var r = app.review, w = app.win, c = counts(), rem = c.new + c.learn + c.review;
+  app.progress = function (current) {
+    var r = app.review, w = app.win, c = current || counts(), rem = c.new + c.learn + c.review;
     if (r.custom) { rem = r.custom.filter(function (id) { var x = app.col.card[id]; return x && (!r.seen[id] || (x.queue === 1 && x.due <= K.nowS() + 1200)); }).length; }
     if (rem > r.total) r.total = rem;
     var total = r.total || 1, done = Math.max(0, total - rem);
@@ -537,20 +749,55 @@
     var kind = !r.card ? "" : r.card.type === 0 ? "new" : (r.card.type === 1 || r.card.type === 3) ? "learn" : "due";
     w.document.body.dataset.cardKind = kind;
   };
+  // Prediction is a rendering hint only. The scheduler still chooses after
+  // the grade, including burial, relearning, filtered and custom sessions.
+  var prepared;
+  function prepareCard(r) {
+    var col = app.col, did = r ? r.did : col.d.conf.curDeck;
+    if (!col.deck[did] || (app.review || null) !== r) return;
+    var card = r && r.custom ? customNext(r) : col.queue(did).list.find(function (c) {
+      return !r || c !== r.card;
+    });
+    if (!card || (r && card === r.card)) return;
+    var scripts = scriptsOn(), html = col.renderCard(card, { scripts: scripts });
+    var hint = prepared = { col: col, gen: col.gen, card: card, html: html, scripts: scripts, images: [] };
+    // A template is inert. Don't run card scripts, play audio or contact
+    // third-party image hosts for a question the learner might never see.
+    var template = document.createElement("template");
+    template.innerHTML = html.q;
+    template.content.querySelectorAll("img[src]").forEach(function (img) {
+      var src = img.getAttribute("src");
+      if (/^(?:https?:|\/\/)/i.test(src)) return;
+      var name = src.split("/").pop();
+      try { name = decodeURIComponent(name); } catch (e) {}
+      var url = /^(?:data:|blob:)/i.test(src) ? Promise.resolve(src) : mediaGet(name);
+      url.then(function (u) {
+        if (!u || prepared !== hint) return;
+        var pic = new Image(); hint.images.push(pic); pic.src = u;
+        if (pic.decode) pic.decode().catch(function () {});
+      }).catch(function () {});
+    });
+    html.q.replace(/\[sound:([^\]]+)\]/g, function (_, name) { mediaGet(name).catch(function () {}); });
+  }
   app.showQuestion = function () {
     var r = app.review, w = app.win; if (!r || !w) return;
     var fc = r.front && app.col.card[r.front]; r.front = null;
     var nx = fc && fc.queue >= 0 && !K.isBuried(fc, K.today()) ? { card: fc } : r.custom ? { card: customNext(r) } : app.col.nextCard(r.did);
-    if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast(r.mistakes ? "Mistakes session done." : "Custom session done."); } app.go("congrats", { did: did, drill:(r.drill || []).map(function (x) { return x.cid; }) }); return; }
+    if (!nx.card) { var did = r.did; if (r.custom) { app.review = null; app.toast(r.concept ? "Concept review done: " + r.concept + "." : r.mistakes ? "Mistakes session done." : "Custom session done."); } app.go("congrats", { did: did, drill:(r.drill || []).map(function (x) { return x.cid; }) }); return; }
     if (r.custom) r.seen[nx.card.id] = 1;
     r.confidence = null; r.lockedConfidence = false;
-    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.html = app.col.renderCard(nx.card, { scripts: scriptsOn() }); r.typed = null;
+    r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.typed = null;
+    var hint = prepared, scripts = scriptsOn();
+    prepared = null;
+    r.html = hint && hint.col === app.col && hint.card === nx.card && hint.gen === app.col.gen && hint.scripts === scripts
+      ? hint.html : app.col.renderCard(nx.card, { scripts: scripts });
     var qa = w.document.getElementById("qa");
     w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (app.settings().buttonLabels !== false ? " osr-labels" : "") + (auto.on ? " osr-auto" : "");
+    w.document.body.classList.toggle("osr-focus", !!app.settings().focusMode);
     qa.innerHTML = app.wrapFields(r.card, r.html.q, false);
-    // each new card slides in after the first
+    // Keep the question readable from the first frame.
     var tabs = w.OSRTabs;
-    if (r.shownOnce && tabs && tabs.fx && !(tabs.tutorOpen && tabs.tutorOpen())) tabs.fx(qa, [{ opacity: 0, transform: "translateX(18px)" }, { opacity: 1, transform: "none" }], 280);
+    if (r.shownOnce && tabs && tabs.fx && !(tabs.tutorOpen && tabs.tutorOpen())) tabs.fx(qa, [{ opacity: 0.85 }, { opacity: 1 }], 120);
     r.shownOnce = true;
     app.stopAudio();
     // media first: it can rewrite the card's HTML, which would drop the scripts
@@ -564,8 +811,9 @@
     var fl = w.document.getElementById("_flag"); if (fl) { fl.hidden = !r.card.flags; fl.dataset.flag = r.card.flags || 0; }
     var mk = w.document.getElementById("_mark"); if (mk) mk.hidden = (app.col.note[r.card.nid].tags.indexOf("marked") < 0);
     if (w.__baSetEase) w.__baSetEase({}, 3, false);
-    app.progress();
+    app.progress(nx.counts);
     if (w.OSRTabs) w.OSRTabs.newCard(r.card);
+    idle(function () { if (app.review === r && r.card === nx.card) prepareCard(r); });
   };
   // Answer timer and auto advance (Anki's deck options: Timers, Auto Advance).
   var auto = { on: false, timer: null, tick: null };
@@ -589,6 +837,10 @@
       if (!auto.on || app.review !== r || r.card !== card || r.state !== want) return;
       auto.timer = setTimeout(function () {
         if (!auto.on || app.review !== r || r.card !== card || r.state !== want) return;
+        if (app.win.document.querySelector(".osr-selection:not([hidden]), .osr-modal .osr-passage, .osr-modal .osr-fieldrow")) {
+          armAuto(side, Promise.resolve());
+          return;
+        }
         if (side === "q") { if (cf.questionAction === "reminder") app.toast("Time to show the answer."); else app.showAnswer(); return; }
         var a = cf.answerAction;
         if (a === "reminder") app.toast("Time to answer.");
@@ -652,6 +904,7 @@
     var all = app.media(qa, { side: "a" }), qk = r.qKeys || [];
     runScripts(qa, w);
     r.aSounds = all; r.aOnly = all.filter(function (b) { return qk.indexOf(soundKey(b)) < 0; });
+    app.studyLab.link(qa,app.col.note[r.card.nid]);
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.aOnly); else if (!all.length) readAloud(app.col.renderCard(r.card, { typed: r.typed }).aText);
     clearInterval(auto.tick); armAuto("a", played);
@@ -671,17 +924,38 @@
     if (res.revlog && r.confidence) res.revlog.confidence = r.confidence;
     if (res.revlog && ease <= 2) (r.drill || (r.drill = [])).push(res.revlog);
     r.state = "answered"; // until the next card shows: a second key or click is ignored
-    // what the tutor sees of the session so far
+    // Only the answered note and its siblings may have changed.
+    if (prepared && prepared.gen === app.col.gen - 1 && prepared.card.nid !== card.nid) prepared.gen++;
+    // what the tutor sees of the session so far + record self-rating in tutorLog for the audit
+    if (tn) {
+      var lg = app.col.d.tutorLog || (app.col.d.tutorLog = []);
+      var lastLog = lg.length && lg[lg.length - 1];
+      if (lastLog && lastLog.cid === card.id && Date.now() - (lastLog.t || 0) < 600000) {
+        lastLog.self = ease;
+        if (tn.assisted) lastLog.assisted = true;
+      } else {
+        lg.push({ t: Date.now(), cid: card.id, g: tn.grade || 0, self: ease, assisted: !!tn.assisted, m: tn.missed ? String(tn.missed).slice(0, 240) : "" });
+        if (lg.length > 400) lg.splice(0, lg.length - 400);
+      }
+    }
     (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
     if (r.history.length > 30) r.history.shift();
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
+    var revMs = Date.now() - r.shownAt;
     r.suggest = null;
-    app.save();
-    setTimeout(function () { if (app.review === r) app.showQuestion(); }, 140);
+    // Persist every answer before yielding. Only visual updates may be coalesced.
+    app.save(false, res.revlog);
+    if (res.revlog && G.OSROnigiri && G.OSROnigiri.onReview) {
+      try { G.OSROnigiri.onReview(card, ease, revMs); } catch (e) {}
+    }
+    if (app.review === r) app.showQuestion();
   };
   app.undo = function () {
     var u = app.col.undo[app.col.undo.length - 1], c = app.col.undoLast();
     if (!c) { app.toast("Nothing to undo."); return; }
+    if (G.OSROnigiri && G.OSROnigiri.onUndo && u.kind !== "hide") {
+      try { G.OSROnigiri.onUndo(); } catch (e) {}
+    }
     app.save(); app.toast(u.kind === "hide" ? (u.before.length === 1 ? "Card is back." : u.before.length + " cards are back.") : "Undid the last answer.");
     // the card comes straight back, not wherever the queue would put it
     if (app.review && app.review.drill) app.review.drill = app.review.drill.filter(function (x) { return x.id !== u.rid; });
@@ -712,7 +986,17 @@
   };
 
   // Images and sounds: Anki's media, fetched through the link and kept in this browser.
-  var mediaCache = {}, idbP = null;
+  var mediaCache = new Map(), loading = new Map(), bytes = 0, idbP = null;
+  function remember(name, url) {
+    if (mediaCache.has(name)) { bytes -= mediaCache.get(name).length; mediaCache.delete(name); }
+    if (!url) return url;
+    bytes += url.length; mediaCache.set(name, url);
+    while (bytes > 16 * 1024 * 1024 || mediaCache.size > 96) {
+      var key = mediaCache.keys().next().value;
+      bytes -= mediaCache.get(key).length; mediaCache.delete(key);
+    }
+    return url;
+  }
   function idb() {
     return idbP || (idbP = new Promise(function (res) {
       try { var rq = indexedDB.open("osr-media", 1); rq.onupgradeneeded = function () { rq.result.createObjectStore("m"); }; rq.onsuccess = function () { res(rq.result); }; rq.onerror = function () { res(null); }; }
@@ -720,19 +1004,42 @@
     }));
   }
   function mediaGet(name) {
-    if (mediaCache[name]) return Promise.resolve(mediaCache[name]);
+    if (mediaCache.has(name)) return Promise.resolve(remember(name, mediaCache.get(name)));
+    if (!loading.has(name)) loading.set(name, fetchMedia(name).finally(function () { loading.delete(name); }));
+    return loading.get(name);
+  }
+  function bridgeMediaFetch(name) {
+    if (typeof fetch !== "function") return Promise.resolve(null);
+    var origin = (G.location && /^https?:$/i.test(G.location.protocol)) ? G.location.origin : "";
+    var st = app.col && app.col.d && app.col.d.settings;
+    var base = (st && st.bridgeUrl && /^https?:\/\//i.test(st.bridgeUrl)) ? st.bridgeUrl.replace(/\/+$/, "") : origin;
+    if (!base) return Promise.resolve(null);
+    var tok = "";
+    try { tok = localStorage.getItem("osr.bridgeToken:" + base) || (origin ? localStorage.getItem("osr.bridgeToken:" + origin) : "") || ""; } catch (e) {}
+    if (!tok) return Promise.resolve(null);
+    return fetch(base + "/api/media?name=" + encodeURIComponent(name), {
+      headers: { "Authorization": "Bearer " + tok }
+    }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  function fetchMedia(name) {
     return idb().then(function (db) {
       if (!db) return null;
       return new Promise(function (res) { var t = db.transaction("m").objectStore("m").get(name); t.onsuccess = function () { res(t.result || null); }; t.onerror = function () { res(null); }; });
     }).then(function (v) {
-      if (v) return (mediaCache[name] = v);
-      if (!app.sync || app.sync.state !== "on") return null;
-      return app.sync.media(name).then(function (r) {
+      // Self-heal if an empty or corrupted cache entry was stored previously
+      if (typeof v === "string" && /^(data:(?:image|audio)\/|blob:)/i.test(v) && v.length > 32) return remember(name, v);
+      var fromSync = (app.sync && app.sync.state === "on" && app.sync.media)
+        ? app.sync.media(name).catch(function () { return null; })
+        : Promise.resolve(null);
+      return fromSync.then(function (r) {
+        if (r && r.data) return r;
+        return bridgeMediaFetch(name);
+      }).then(function (r) {
         if (!r || !r.data) return null;
         var ext = (name.split(".").pop() || "").toLowerCase();
-        var type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4" }[ext] || "application/octet-stream";
+        var type = r.type || { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4" }[ext] || "application/octet-stream";
         var url = "data:" + type + ";base64," + r.data;
-        mediaCache[name] = url;
+        remember(name, url);
         idb().then(function (db) { if (db) try { db.transaction("m", "readwrite").objectStore("m").put(url, name); } catch (e) {} });
         return url;
       }, function () { return null; });
@@ -789,7 +1096,9 @@
         if (voice.url) URL.revokeObjectURL(voice.url);
         voice.url = voice.chunks.length ? URL.createObjectURL(new Blob(voice.chunks, { type: rec.mimeType || "audio/webm" })) : null;
         app.toast(voice.url ? "Recorded. Press V to hear it." : "Nothing was recorded.");
-        app.changed();
+        if (app.studyLab && app.studyLab.checkMonthlyOptimize) app.studyLab.checkMonthlyOptimize(app.col);
+      if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.start(app);
+      app.changed();
       };
       rec.start();
       return "recording";
@@ -827,7 +1136,7 @@
           var b64 = dataUrl.split(",")[1] || "", h = 0;
           for (var i = 0; i < b64.length; i += 7) h = (Math.imul(h, 31) + b64.charCodeAt(i)) | 0;
           var name = "paste-" + (h >>> 0).toString(16) + b64.length.toString(16) + (png ? ".png" : ".jpg");
-          mediaCache[name] = dataUrl;
+          remember(name, dataUrl);
           idb().then(function (db) { if (db) try { db.transaction("m", "readwrite").objectStore("m").put(dataUrl, name); } catch (e) {} });
           var p = app.col.d.sync.mediaPending = app.col.d.sync.mediaPending || [];
           if (p.indexOf(name) < 0) p.push(name);
@@ -851,7 +1160,22 @@
       var name = src.split("/").pop();
       try { name = decodeURIComponent(name); } catch (e) {}
       img.removeAttribute("src"); img.classList.add("osr-img-wait"); img.alt = img.alt || name;
-      mediaGet(name).then(function (url) { if (url) { img.src = url; img.classList.remove("osr-img-wait"); } else { img.classList.add("osr-img-missing"); img.title = name + " is in Anki's media. Link to Anki in the Claude desktop app once and it's kept here."; } });
+      mediaGet(name).then(function (url) {
+        if (url) { img.src = url; img.classList.remove("osr-img-wait"); }
+        else {
+          img.classList.add("osr-img-missing");
+          img.title = name + " is in Anki's media. Sync media or edit this card.";
+          if (root && root.isConnected && !root.querySelector('.osr-missing-media[data-name="' + name.replace(/"/g, "") + '"]')) {
+            var warn = root.ownerDocument.createElement("div");
+            warn.className = "osr-missing-media";
+            warn.setAttribute("role", "status");
+            warn.dataset.name = name;
+            warn.textContent = "Missing media: " + name + " didn't come across. Sync media from Anki or replace the image.";
+            if (img.parentNode) img.parentNode.insertBefore(warn, img.nextSibling);
+            else root.appendChild(warn);
+          }
+        }
+      });
     });
     var walker = root.ownerDocument.createTreeWalker(root, 4), nodes = [];
     while (walker.nextNode()) if (/\[sound:[^\]]+\]/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
@@ -889,14 +1213,14 @@
       return sample(prompt, o).then(function (r) {
         if (r && r.modelApplied) app.lastModel = r.modelApplied;
         var t = String((r && r.text) || "").trim(), j = t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1);
-        try { return JSON.parse(j); } catch (e) { throw { message: "Claude's reply couldn't be read. Try again." }; }
+        try { return JSON.parse(j); } catch (e) { throw { message: "The tutor’s reply couldn't be read. Try again." }; }
       });
     });
   };
   app.askError = function (e) {
-    if (e && e.code === "not_granted") return "Claude wasn't allowed to answer. You can still show the answer and grade it yourself.";
-    if (e && e.code === "rate_limited") return "Claude is busy for a moment. Wait a little, then try again.";
-    return (e && e.message) || "Something went wrong asking Claude.";
+    if (e && e.code === "not_granted") return "The tutor wasn't allowed to answer. You can still show the answer and grade it yourself.";
+    if (e && e.code === "rate_limited") return "The tutor is busy for a moment. Wait a little, then try again.";
+    return (e && e.message) || "The tutor couldn’t answer. Try again.";
   };
   app.sourcesFor = function (did) {
     var ids = app.col.subtreeIds(did);
@@ -953,7 +1277,7 @@
       front = "A labelled diagram with part of it covered (an image occlusion card). You can't see the picture; the student can." + (io.header ? "\nDiagram: " + io.header : "") + "\nThe student must name the covered part.";
       answer = io.labels.length ? "The covered part is: " + io.labels.join(" / ") + (io.extra ? "\nMore: " + io.extra : "") : "(The covered part's name wasn't written down when the card was made.)" + (io.extra ? "\nMore: " + io.extra : "");
       ioRule = io.labels.length ? "This is a diagram card: ask the student to name the covered part, and you may ask what it does or how it connects to the parts around it. Don't give away the name.\n"
-        : "This is a diagram card and you don't know the covered part's name. Ask the student to name it and say what it does, then have them press Show answer to check against the picture; take their word for whether they were right, and grade from that.\n";
+        : "This is a diagram card and you don't know the covered part's name. Ask the student to name it and say what it does, then have them use Reveal to check against the picture; take their word for whether they were right, and grade from that.\n";
     }
     var spokenRule = (turns.some(function (t) { return t.voice; }) ? "Student turns marked (spoken) were dictated, and speech recognition can mis-hear technical words (\"sito plasm\" for cytoplasm). If a word looks like a mis-hearing of the right term, ask them to confirm it rather than marking it wrong, and never comment on spelling.\n" : "") +
       (app.settings().voiceMode ? "Your replies are read aloud: write them to be heard, with no symbols, formulas or abbreviations that don't read well aloud.\n" : "");
@@ -964,7 +1288,17 @@
     }).join("\n") + "\n" : "This is the first card of the session.\n") +
       (next.length ? "COMING UP NEXT (don't ask about these yet or give their answers away)\n" + next.map(function (f, i) { return (i + 1) + ". " + f; }).join("\n") + "\n" : "This is the last card due in this session.\n");
     if (turns.some(function (t) { return t.who === "s"; })) r.lockedConfidence = true;
-    return (r.confidence === "Sure" ? "If a confident answer is wrong, after the attempt give a fuller correction. Explain the likely misconception and a contrasting example, then check understanding. " : "") + "You're tutoring one student through their flashcard reviews, the way a good teacher runs a lesson or a Cambridge supervision: one continuous conversation with the same person, card after card. Talk like a human who loves the subject: warm, plain words, a little personality, the odd vivid detail. Test understanding and logic over word-for-word memory. The card's answer is your answer key; the aim is that the student can reason their way to it and use it.\n\n" +
+    var trCfg = (app.settings().tutorRules) || {};
+    var helpRule = trCfg.helpAsAgain === false
+      ? "If the student needed hints or saw the answer, grade conservatively (Hard or Again depending on how much they recalled independently)."
+      : "If the student asked for a hint, said 'I don't know', or saw the answer before recalling, grade MUST be 1 (Again).";
+    var restateRule = trCfg.restate === false
+      ? ""
+      : " Require them to restate the answer in their own words before finishing if they needed help.";
+    var preCheckRule = trCfg.preCheck
+      ? " Before revealing or confirming the full answer, always run a quick understanding check first."
+      : "";
+    return (r.confidence === "Sure" ? "If a confident answer is wrong, after the attempt give a fuller correction. Explain the likely misconception and a contrasting example, then check understanding. " : "") + "You're tutoring one student through their flashcard reviews, the way a Director of Studies runs a Cambridge supervision: one continuous conversation with the same person, card after card. Sound like a supervisor, not a cheerleader: courteous, direct and rigorous, in plain words. Be economical: no chatty openers, no exclamation marks, no flattery, no padding. Your job is to find out whether they truly know and understand it, and to press on anything vague. Test understanding and logic over word-for-word memory. The card's answer is your answer key; the aim is that the student can reason their way to it and use it.\n\n" +
       "HOW YOU ASK\n" +
       "- Ask ONE question at a time. End your message immediately after the question: no hints, example answers or teaching after it.\n" +
       "- Prefer questions that make the student predict an outcome, explain why, find the flaw in a plausible-but-wrong claim, apply an idea to a new case, or connect two ideas.\n" +
@@ -974,26 +1308,29 @@
       "- Where it fits (a calculation, a procedure, a prediction), set a small practical exercise and check their actual working or answer, not their description of it.\n" +
       "- No empty praise: don't call an answer good unless it is. When something is right, say specifically what.\n\n" +
       "HOW THE LESSON FLOWS\n" +
-      "- On your first turn for a card, where the topic allows, start from life rather than reading the card out: a scene, an everyday puzzle, an experiment, a job (a farmer whose sheep all look alike, a cook whose sauce splits, a runner with a stitch). Set it up in a sentence or two, then ask one question that needs the card's idea to answer well. Choose a situation that leads towards the answer without giving it away. A bare fact with no story (a date, a name, a word-for-word definition) you can simply ask for, naturally.\n" +
+      "- On your first turn for a card, ask a direct question by default: clear and specific, worded so they have to recall or reason it out rather than read the card back (\"Why does...?\", \"What happens to... when...?\", \"What's the difference between...?\"). Don't give the answer away in the wording.\n" +
+      "- Add context only when it helps you judge whether they truly know it: a sentence that sets up the case, gives the values, or says which process or situation you mean, so the question makes sense, can't be answered by rote, or isn't a giveaway.\n" +
+      "- Use a scenario, story or real-world example only when it genuinely helps: to test whether they can apply the idea to a new case, or when the plain question would only get a recited answer. Most cards don't need one. Never wrap a fact, definition, name, date, list or straightforward recall question in a story, and don't make scenarios your habit across cards. If you do use one, keep it to a sentence or two and make sure answering it really needs the card's idea.\n" +
       "- Make cards flow into each other as a teacher would. If this card follows on from an earlier one, build on it (\"So if that's why the rate rises, what happens when...\"). If it's a new topic, move on the way a person changes subject mid-conversation, not with a cold restart. Use how earlier cards went: come back to a gap they showed, go gentler after a run of Again, push harder after a run of Easy. You can steer towards what's coming next, but don't ask about it or give it away.\n" +
-      "- Within a card, build each question on what they actually said, picking up their words, and use the opening scene again where it helps.\n" +
-      "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the scene if there was one), and finish the card.\n" +
+      "- Within a card, build each question on what they actually said, picking up their words, and if you set up a case, come back to it where it helps.\n" +
+      "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the case if you used one), and finish the card.\n" +
       "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
-      "Grade when you finish: 1 = couldn't recall or the answer had to be given, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure.\n" + rules + "\n" +
-      ioRule + spokenRule +
+      "Grade when you finish: 1 = couldn't recall or the answer had to be given or any hint/help was needed, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure. " + helpRule + restateRule + preCheckRule + " If the student says 'Go deeper', ask a transfer or counterexample probe.\n" + rules + "\n" +
+      ioRule + spokenRule + app.tutorImages.instructions(h, io, mode) +
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       session + "\n" + (app.mistakeBrief ? app.mistakeBrief(card) : "") +
       "THIS CARD\nFront: " + front + "\nBack: " + answer + "\nTags: " + note.tags.join(" ") + "\n" + (src ? "\nSTUDENT'S SOURCES\n" + src + "\n" : "") +
-      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : t.voice ? "Student (spoken): " : "Student: ") + t.text; }).join("\n") : "(none: this is your first turn on this card)") +
-      '\n\nReply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
+      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : t.voice ? "Student (spoken): " : "Student: ") + t.text + app.tutorImages.history(t.visual); }).join("\n") : "(none: this is your first turn on this card)") +
+      '\n\nReply with JSON only: {"message": "...", "visual": null or one visual object as described above, "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
   };
 
   // ------------------------------------------------------------ sync
   app.runSync = function (opts) {
+    leavePanel();
     opts = opts || {};
     var w = app.win;
     if (!app.sync) return;
-    if (app.sync.state === "off" && !opts.quiet) { app.toast(app.sync.note || "Link to Anki from the Claude desktop app."); if (w && w.__baSetSyncResult) w.__baSetSyncResult("error"); return; }
+    if (app.sync.state === "off" && !opts.quiet) { app.toast(app.sync.note || "Set up your Anki connection in Settings."); if (w && w.__baSetSyncResult) w.__baSetSyncResult("error"); return; }
     if (w && w.__baSetSync) w.__baSetSync("active");
     app.sync.run({ ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!app.settings().ankiweb, quiet: !!opts.quiet, progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
       if (!rep) return;
@@ -1013,9 +1350,9 @@
   };
 
   G.addEventListener("hashchange", function () {
-    var h = location.hash.slice(1); if (h === "preferences") h = "settings";
-    if (h && h !== app.page && /^(add|browse|stats|settings|import|notetypes)$/.test(h)) app.go(h, {});
+    if (app.col && route() !== app.page && !/^#pair/.test(location.hash)) app.go(route(), {});
   });
-  G.addEventListener("beforeunload", function () { if (app.col && !app.col.d.sample) Store.flush(app.col); });
-  document.addEventListener("visibilitychange", function () { if (document.hidden && app.col && !app.col.d.sample) Store.flush(app.col); });
+  G.addEventListener("pagehide", function () { leavePanel(); if (app.col && !app.col.d.sample) Store.flush(app.col); });
+  G.addEventListener("beforeunload", function () { leavePanel(); if (app.col && !app.col.d.sample) Store.flush(app.col); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) leavePanel(true); if (document.hidden && app.col && !app.col.d.sample) Store.flush(app.col); });
 })(window);

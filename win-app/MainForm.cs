@@ -1,0 +1,192 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
+
+namespace SocratesWin;
+
+public sealed class MainForm : Form
+{
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    private readonly WebView2 _webView;
+    private readonly BridgeServer _bridge;
+    private readonly string _stateFile;
+    private readonly int _port;
+
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public MainForm()
+    {
+        Text = "Socrates";
+        MinimumSize = new Size(420, 500);
+        Size = new Size(1240, 840);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = IsWindowsDarkTheme() ? Color.FromArgb(23, 23, 23) : Color.FromArgb(238, 238, 238);
+
+        var exeDir = AppContext.BaseDirectory;
+        var icoPath = Path.Combine(exeDir, "Socrates.ico");
+        if (File.Exists(icoPath))
+        {
+            try { Icon = new Icon(icoPath); } catch { }
+        }
+        else
+        {
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        }
+
+        var localData = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Socrates");
+        Directory.CreateDirectory(localData);
+        _stateFile = Path.Combine(localData, "window.json");
+        RestoreWindowBounds();
+
+        _port = 18765;
+        var webDir = ResolveWebDir(exeDir);
+        _bridge = new BridgeServer(_port, webDir, localData);
+
+        _webView = new WebView2
+        {
+            Dock = DockStyle.Fill,
+            DefaultBackgroundColor = BackColor
+        };
+        Controls.Add(_webView);
+
+        Load += async (_, _) => await InitializeAsync(localData);
+        FormClosing += (_, _) =>
+        {
+            SaveWindowBounds();
+            _bridge.Dispose();
+        };
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (IsWindowsDarkTheme())
+        {
+            int dark = 1;
+            _ = DwmSetWindowAttribute(Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+        }
+    }
+
+    private static bool IsWindowsDarkTheme()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            var val = key?.GetValue("AppsUseLightTheme");
+            return val is int i && i == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string ResolveWebDir(string exeDir)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(exeDir, "web"),
+            Path.Combine(exeDir, "..", "anki-socratic", "companion", "dist", "web"),
+            Path.Combine(exeDir, "..", "..", "..", "anki-socratic", "companion", "dist", "web")
+        };
+        foreach (var c in candidates)
+        {
+            var full = Path.GetFullPath(c);
+            if (File.Exists(Path.Combine(full, "index.html"))) return full;
+        }
+        return Path.Combine(exeDir, "web");
+    }
+
+    private async Task InitializeAsync(string localData)
+    {
+        try
+        {
+            _bridge.Start();
+            var userDataDir = Path.Combine(localData, "WebView2");
+            Directory.CreateDirectory(userDataDir);
+
+            var env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+            await _webView.EnsureCoreWebView2Async(env);
+
+            var core = _webView.CoreWebView2;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = true;
+            core.Settings.AreDevToolsEnabled = true;
+            core.Settings.IsZoomControlEnabled = true;
+
+            var tokenJson = JsonSerializer.Serialize(_bridge.LocalAppToken);
+            var pairJs =
+                "(function(){try{var t=" + tokenJson +
+                ",k='osr.bridgeToken:'+location.origin;" +
+                "if(localStorage.getItem(k)!==t)localStorage.setItem(k,t);" +
+                "}catch(e){}})();";
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(pairJs);
+
+            core.NewWindowRequested += (_, args) =>
+            {
+                if (!string.IsNullOrEmpty(args.Uri) &&
+                    (args.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                     args.Uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) &&
+                    !args.Uri.StartsWith($"http://127.0.0.1:{_port}/", StringComparison.OrdinalIgnoreCase))
+                {
+                    args.Handled = true;
+                    try { Process.Start(new ProcessStartInfo(args.Uri) { UseShellExecute = true }); } catch { }
+                }
+            };
+
+            core.Navigate($"http://127.0.0.1:{_port}/");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                "Could not start Socrates WebView2.\n\n" +
+                "Make sure Microsoft Edge WebView2 Runtime is installed (included on Windows 10/11).\n\n" +
+                ex.Message,
+                "Socrates",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private void RestoreWindowBounds()
+    {
+        try
+        {
+            if (!File.Exists(_stateFile)) return;
+            var json = File.ReadAllText(_stateFile);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            int w = root.TryGetProperty("w", out var wp) ? wp.GetInt32() : 1240;
+            int h = root.TryGetProperty("h", out var hp) ? hp.GetInt32() : 840;
+            if (w >= 420 && h >= 500) Size = new Size(w, h);
+            if (root.TryGetProperty("max", out var mp) && mp.GetBoolean())
+            {
+                WindowState = FormWindowState.Maximized;
+            }
+        }
+        catch { }
+    }
+
+    private void SaveWindowBounds()
+    {
+        try
+        {
+            var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            var obj = new { w = bounds.Width, h = bounds.Height, max = WindowState == FormWindowState.Maximized };
+            File.WriteAllText(_stateFile, JsonSerializer.Serialize(obj));
+        }
+        catch { }
+    }
+}

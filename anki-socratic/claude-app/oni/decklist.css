@@ -16,8 +16,8 @@
   /* Learning and Due need room for full translated labels, not just two-digit
      counts. Share the count tracks so the header and all deck rows stay aligned. */
   --ad-count-cols: 48px 88px 80px;
-  --ad-cols: 24px minmax(0, 1fr) 112px var(--ad-count-cols) 28px;
-  --ad-row-cols: minmax(0, 1fr) 112px var(--ad-count-cols) 28px;
+  --ad-cols: 28px minmax(0, 1fr) 112px var(--ad-count-cols) 32px;
+  --ad-row-cols: minmax(0, 1fr) 112px var(--ad-count-cols) 32px;
 }
 
 /* Column-label row — DECK / PROGRESS / NEW / LEARN / DUE, small caps, same grid as
@@ -46,10 +46,7 @@
    gradient + box-shadow — flat against the page in every state. We
    override `:hover` and `:active` explicitly so the deck-name button
    never paints a halo behind the text. */
-.ad-list button,
-.ad-list button:hover,
-.ad-list button:active,
-.ad-list button:focus {
+.ad-list button, .ad-list button:active, .ad-list button:focus {
   --canvas: transparent !important;
   background: transparent !important;
   background-image: none !important;
@@ -58,6 +55,18 @@
   font: inherit;
   color: inherit;
   cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+.ad-list button:hover {
+  --canvas: transparent !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
 }
 
 /* Row container: [chevron] [name] [counts] [gear].
@@ -73,7 +82,9 @@
   padding: 6px 6px;
   border-radius: 8px;
 }
+@media (hover: hover) and (pointer: fine) {
 .ad-list-row:hover .ad-list-gear { opacity: 0.85; }
+}
 
 /* The first row cell owns the hierarchy. Indentation lives here rather
    than on the whole row, so Due / Progress / New remain perfectly aligned
@@ -81,7 +92,7 @@
 .ad-list-tree {
   position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   min-width: 0;
   padding-left: var(--ad-indent, 0px);
@@ -98,8 +109,8 @@
   );
   padding: 10px;
   border-radius: 14px;
-  -webkit-backdrop-filter: blur(var(--rf-decks-blur, 0px));
-  backdrop-filter: blur(var(--rf-decks-blur, 0px));
+  -webkit-backdrop-filter: var(--rf-decks-filter, none);
+  backdrop-filter: var(--rf-decks-filter, none);
 }
 
 /* Hidden (collapsed under a parent). */
@@ -123,7 +134,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
-  transition: color 160ms ease;
+  transition: color 110ms ease;
 }
 .ad-list-title {
   position: relative;
@@ -139,14 +150,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ad-list-crumb {
+  display: none;
+  font: 400 11px/1.25 var(--rf-sans);
+  color: var(--rf-ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .ad-list-tree { padding-left: min(calc(var(--ad-depth, 0) * 12px), 24px); }
+  .ad-list-row { height: auto !important; min-height: 46px; }
+  .ad-list-name { white-space: normal; }
+  .ad-list-name-text {
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.28;
+  }
+  .ad-list-crumb { display: block; }
+}
 /* Deck-name hover — a quiet underline tracking the text width. Reads as
    "this is a link" without painting any boxy background behind the row. */
+@media (hover: hover) and (pointer: fine) {
 .ad-list-row:hover .ad-list-name {
   color: var(--rf-ink-strong);
   text-decoration: underline;
   text-decoration-color: var(--rf-line-2);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
+}
+.ad-list-row:has(.ad-list-chev:hover, .ad-list-gear:hover, .ad-list-deck-icon:hover) .ad-list-name {
+  color: var(--rf-ink);
+  text-decoration: none;
+}
 }
 .ad-list-name:focus { outline: none; }
 .ad-list-name:focus-visible {
@@ -185,9 +225,11 @@
   color: var(--ad-icon-light, var(--rf-ink-faint));
   text-decoration: none !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .ad-list .ad-list-deck-icon:hover {
   background: color-mix(in oklab, var(--rf-accent, #0077c8) 12%, transparent) !important;
   color: var(--ad-icon-light, var(--rf-accent, #0077c8));
+}
 }
 .ad-list .ad-list-deck-icon:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent) !important;
@@ -217,8 +259,10 @@
 :root[data-rf-theme="dark"] .ad-list .ad-list-deck-icon {
   color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-ink-faint)));
 }
+@media (hover: hover) and (pointer: fine) {
 :root[data-rf-theme="dark"] .ad-list .ad-list-deck-icon:hover {
   color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-accent, #0077c8)));
+}
 }
 :root:not([data-rf-theme="light"]).night-mode .ad-list .ad-list-deck-icon,
 :root:not([data-rf-theme="light"]).nightMode .ad-list .ad-list-deck-icon,
@@ -226,19 +270,20 @@
 :root:not([data-rf-theme="light"]) body.nightMode .ad-list .ad-list-deck-icon {
   color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-ink-faint)));
 }
-:root:not([data-rf-theme="light"]).night-mode .ad-list .ad-list-deck-icon:hover,
-:root:not([data-rf-theme="light"]).nightMode .ad-list .ad-list-deck-icon:hover,
-:root:not([data-rf-theme="light"]) body.night-mode .ad-list .ad-list-deck-icon:hover,
-:root:not([data-rf-theme="light"]) body.nightMode .ad-list .ad-list-deck-icon:hover {
+@media (hover: hover) and (pointer: fine) {
+:root:not([data-rf-theme="light"]).night-mode .ad-list .ad-list-deck-icon:hover, :root:not([data-rf-theme="light"]).nightMode .ad-list .ad-list-deck-icon:hover, :root:not([data-rf-theme="light"]) body.night-mode .ad-list .ad-list-deck-icon:hover, :root:not([data-rf-theme="light"]) body.nightMode .ad-list .ad-list-deck-icon:hover {
   color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-accent, #0077c8)));
+}
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-rf-theme="light"]) .ad-list .ad-list-deck-icon {
     color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-ink-faint)));
   }
-  :root:not([data-rf-theme="light"]) .ad-list .ad-list-deck-icon:hover {
+  @media (hover: hover) and (pointer: fine) {
+:root:not([data-rf-theme="light"]) .ad-list .ad-list-deck-icon:hover {
     color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-accent, #0077c8)));
   }
+}
 }
 
 /* Learn / Due / New — plain right-aligned counts around the progress bar.
@@ -283,7 +328,7 @@
   flex: 1;
   height: 4px;
   border-radius: 2px;
-  background: var(--rf-line-2);
+  background: color-mix(in srgb, currentColor 7%, transparent);
   overflow: hidden;
 }
 .ad-list-progress-fill {
@@ -292,7 +337,6 @@
   width: 0;
   border-radius: 2px;
   background: var(--rf-progress-color, #0077c8);
-  transition: width 320ms cubic-bezier(.2, .8, .2, 1);
 }
 .ad-list-progress-pct {
   flex: none;
@@ -303,39 +347,42 @@
   color: var(--rf-ink-faint);
 }
 
-/* Chevron — 12px icon inside a 24px square hover target. Big enough to
-   land on by mouse, padded so the icon never crowds the deck name. */
+/* Chevron — 12px icon inside a generous 28x30 hover target with a subtle pill
+   on hover so it is clearly distinct from clicking into the deck. */
 .ad-list-chev {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 30px;
   padding: 0;
   margin: 0;
   border: 0;
   background: transparent;
-  border-radius: 6px;
+  border-radius: 7px;
   color: var(--rf-ink-faint);
   cursor: pointer;
   text-decoration: none !important;
   -webkit-user-select: none;
   user-select: none;
-  transition: color 160ms ease, background 160ms ease,
+  transition: color 110ms ease, background-color 110ms ease, box-shadow 110ms ease,
               transform 240ms cubic-bezier(.2, .8, .2, 1);
 }
 .ad-list-chev svg {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   transform-origin: 50% 50%;
   transition: transform 240ms cubic-bezier(.2, .8, .2, 1);
 }
-/* Hover lifts the icon, no bg pill — the row-hover wash already provides
-   the "this row is targeted" affordance, so a second background under the
-   chevron just stacks visual weight. */
-.ad-list-chev:hover { color: var(--rf-ink); }
+@media (hover: hover) and (pointer: fine) {
+.ad-list .ad-list-chev:hover {
+  color: var(--rf-ink-strong, var(--rf-ink)) !important;
+  background: color-mix(in oklab, var(--rf-ink, #888888) 12%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-ink, #888888) 10%, transparent) !important;
+}
+}
 .ad-list-chev:focus { outline: none; }
 .ad-list-chev:focus-visible { outline: 2px solid var(--rf-line-2); outline-offset: 2px; }
 .ad-list-chev:active svg { transform: scale(0.88); }
@@ -349,25 +396,25 @@
   pointer-events: none;
 }
 
-/* Gear — 14px icon inside a 28px square hover target. Hidden until the
-   row is hovered, full opacity when the gear itself is hovered. The host
-   page is responsible for triggering the row-hover state since the row
-   container varies (tr.deck vs ba-cg-row). */
+/* Gear — 15px icon inside a generous 32x30 hover target with a subtle pill on
+   direct hover so it is easy to hit without clicking into the deck. */
 .ad-list-gear {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 30px;
   padding: 0;
   margin: 0;
   border: 0;
   background: transparent;
-  border-radius: 6px;
+  border-radius: 7px;
   cursor: pointer;
   color: var(--rf-ink-faint);
   opacity: 0;
-  transition: opacity 160ms ease, color 160ms ease, background 160ms ease;
+  transition: opacity 160ms ease, color 110ms ease, background-color 110ms ease, box-shadow 110ms ease;
 }
 .ad-list-gear-icon {
   width: 15px;
@@ -378,11 +425,17 @@
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: color 160ms ease;
+  transition: color 110ms ease;
 }
 
-/* Direct hover lifts opacity; no bg pill (matches chevron). */
-.ad-list-gear:hover { color: var(--rf-ink); }
+@media (hover: hover) and (pointer: fine) {
+.ad-list .ad-list-gear:hover {
+  opacity: 1;
+  color: var(--rf-ink-strong, var(--rf-ink)) !important;
+  background: color-mix(in oklab, var(--rf-ink, #888888) 12%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-ink, #888888) 10%, transparent) !important;
+}
+}
 .ad-list-gear:focus { outline: none; }
 .ad-list-gear:focus-visible { outline: 2px solid var(--rf-line-2); outline-offset: 2px; }
 
@@ -414,7 +467,7 @@
   letter-spacing: 0.01em;
   color: var(--rf-ink-faint);
   text-align: center;
-  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+  transition: color 110ms ease, border-color 110ms ease, background 110ms ease;
 }
 .ad-list-dropzone--show { display: block; }
 .ad-list-dropzone--over {
@@ -439,5 +492,8 @@
 .ad-list-hidden-tag { flex: none; margin-left: 8px; padding: 1px 7px; border-radius: 6px; border: 1px solid currentColor; font-size: 11px; line-height: 16px; opacity: .7; }
 .ad-hidden-decks { display: flex; justify-content: center; padding: 10px 0 2px; }
 .ad-hidden-decks button { background: none; border: 0; padding: 6px 10px; border-radius: 8px; color: inherit; opacity: .6; font: inherit; font-size: 13px; cursor: pointer; }
-.ad-hidden-decks button:hover, .ad-hidden-decks button:focus-visible { opacity: 1; background: rgba(127,127,127,.12); }
+.ad-hidden-decks button:focus-visible { opacity: 1; background: rgba(127,127,127,.12); }
+@media (hover: hover) and (pointer: fine) {
+.ad-hidden-decks button:hover { opacity: 1; background: rgba(127,127,127,.12); }
+}
 .ad-list-row[data-deck-hidden="true"] .ad-list-name { display: inline-flex; align-items: center; min-width: 0; }

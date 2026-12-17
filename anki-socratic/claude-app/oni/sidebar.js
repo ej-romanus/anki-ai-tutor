@@ -124,13 +124,28 @@
       : iconSVG(iconName);
     // .ba-side-l-text wraps the label so the sync row can rewrite it in
     // place ("Sync" → "Syncing…" → "Synced") without touching siblings.
+    var trAttr = it.trKey ? (' data-oni-tr="' + it.trKey + '" data-oni-tr-fallback="' + String(it.trFallback || it.label || "").replace(/"/g, "&quot;") + '"') : "";
     var inner = iconBlock
-              + '<span class="ba-side-l"><span class="ba-side-l-text">'
+              + '<span class="ba-side-l"><span class="ba-side-l-text"' + trAttr + '>'
               + it.label + '</span></span>';
     if (it.dot) inner += '<span class="ba-side-dot"></span>';
     if (it.key) inner += '<span class="ba-side-key">' + it.key + "</span>";
     b.innerHTML = inner;
-    b.addEventListener("click", function (e) { e.preventDefault(); send(it.cmd); });
+    var host = (window.OSRHostWin || window.parent).OSR, hover;
+    var navigate = host && host.press && /^(decks|browse|stats|settings|add|import|exam)$/.test(it.cmd);
+    if (navigate) {
+      b.addEventListener("pointerenter", function (e) {
+        if (e.pointerType === "mouse") hover = setTimeout(function () { host.prepare(it.cmd); }, 50);
+      });
+      b.addEventListener("pointerleave", function () { clearTimeout(hover); });
+    }
+    // :active provides immediate feedback. Only commit navigation after
+    // the pager has had the chance to cancel a drag.
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      if (navigate) host.press(it.cmd, window);
+      else send(it.cmd);
+    });
     return b;
   }
 
@@ -307,8 +322,23 @@
     if (totalEl) {
       var totalText = fmtNum(total);
       totalEl.textContent = totalText;
-      totalEl.classList.toggle("is-compact", totalText.length >= 5);
-      totalEl.classList.toggle("is-tiny", totalText.length >= 7);
+      totalEl.style.fontSize = "";
+      totalEl.classList.toggle("is-compact", totalText.length >= 4);
+      totalEl.classList.toggle("is-tiny", totalText.length >= 6);
+      totalEl.classList.toggle("is-micro", totalText.length >= 7);
+      var fitDonutTotal = function () {
+        if (!totalEl.isConnected) return;
+        var rEl = totalEl.closest && totalEl.closest("[data-donut-ring]");
+        var maxW = rEl && rEl.clientWidth ? Math.floor(rEl.clientWidth * 0.58) : 45;
+        var sw = totalEl.scrollWidth || totalEl.getBoundingClientRect().width;
+        if (sw > maxW && maxW > 0) {
+          var cur = parseFloat(window.getComputedStyle(totalEl).fontSize) || 14;
+          var next = Math.max(8, Math.floor(cur * (maxW / sw) * 10) / 10);
+          totalEl.style.fontSize = next + "px";
+        }
+      };
+      fitDonutTotal();
+      if (window.requestAnimationFrame) window.requestAnimationFrame(fitDonutTotal);
     }
 
     var ring = scope.querySelector("[data-donut-ring]");
@@ -595,8 +625,13 @@
     aside.className = "ba-side";
     var sidebarOpts = (window.__baOpts && window.__baOpts.sidebar) || {};
     var heroStat = sidebarOpts.heroStat;
-    if (heroStat !== "new" && heroStat !== "learn") heroStat = "due";
-    var HERO_LABELS = { due: window.onigiriText("Due Today"), new: window.onigiriText("New Cards"), learn: window.onigiriText("In Learning") };
+    if (heroStat !== "due" && heroStat !== "new" && heroStat !== "learn") heroStat = "all";
+    var HERO_LABELS = {
+      all: window.onigiriText("To Study Today"),
+      due: window.onigiriText("Due Today"),
+      new: window.onigiriText("New Cards"),
+      learn: window.onigiriText("In Learning")
+    };
 
     aside.innerHTML = ''
       // Hero — a single configurable stat (Settings → sidebar_hero_stat).
@@ -656,10 +691,10 @@
     var actions = document.createElement("nav");
     actions.className = "ba-side-actions-grid";
     [
-      { cmd: "decks",  label: window.onigiriText("Decks"),  key: "D", active: true },
-      { cmd: "add",    label: window.onigiriText("Add"),    key: "A" },
-      { cmd: "browse", label: window.onigiriText("Browse"), key: "B" },
-      { cmd: "stats",  label: window.onigiriText("Stats"),  key: "T" },
+      { cmd: "decks",  label: window.onigiriText("Decks"),  trKey: "decks",  trFallback: "Decks",  key: "D", active: true },
+      { cmd: "add",    label: window.onigiriText("Add"),    trKey: "add",    trFallback: "Add",    key: "A" },
+      { cmd: "browse", label: window.onigiriText("Browse"), trKey: "browse", trFallback: "Browse", key: "B" },
+      { cmd: "stats",  label: window.onigiriText("Stats"),  trKey: "stats",  trFallback: "Stats",  key: "T" },
     ].forEach(function (it) { actions.appendChild(makeRow(it)); });
     actions.appendChild(makeNewDeckRow());
     actions.appendChild(makeRow({ cmd: "import", label: window.onigiriText("Import file"), cls: "ba-side-act" }));
@@ -679,8 +714,8 @@
     var foot = document.createElement("div");
     foot.className = "ba-side-foot";
     [
-      { cmd: "sync",     label: window.onigiriText("Sync"),     key: window.onigiriText("Y"), dot: true },
-      { cmd: "settings", label: window.onigiriText("Settings"), key: ",", cls: "ba-side-settings" },
+      { cmd: "sync",     label: window.onigiriText("Sync"),     trKey: "sync",     trFallback: "Sync",     key: window.onigiriText("Y"), dot: true },
+      { cmd: "settings", label: window.onigiriText("Settings"), trKey: "settings", trFallback: "Settings", key: ",", cls: "ba-side-settings" },
     ].forEach(function (it) { foot.appendChild(makeRow(it)); });
     aside.appendChild(foot);
 
@@ -692,7 +727,7 @@
 
   function applyStanding(d) {
     if (!d) return;
-    var keys = ["streak", "due", "new", "learn", "today", "todayMin", "total", "dueTotal"];
+    var keys = ["streak", "all", "due", "new", "learn", "today", "todayMin", "total", "dueTotal"];
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
       var els = document.querySelectorAll('[data-x="' + k + '"]');
@@ -722,6 +757,8 @@
     for (var i = 0; i < els.length; i++) {
       if (els[i].getAttribute("data-cmd") === cmd) els[i].setAttribute("data-active", "true");
       else els[i].removeAttribute("data-active");
+      if (els[i].hasAttribute("data-active")) els[i].setAttribute("aria-current", "page");
+      else els[i].removeAttribute("aria-current");
     }
   }
   // The sync row drives a small state machine:
@@ -794,6 +831,134 @@
     }, hold);
   }
 
+  function renderOnigiriHub(aside) {
+    if (!aside) aside = document.querySelector(".ba-side");
+    if (!aside) return;
+    var host = window.OSRHostWin || window.parent;
+    var Oni = host && host.OSROnigiri;
+    var Addons = host && host.OSRAddons;
+    if (!Oni || !Oni.getConfig) return;
+    var cfg = Oni.getConfig();
+    var isRight = cfg.sidebarPosition === "right";
+    aside.classList.toggle("is-right", isRight);
+    document.body.classList.toggle("ba-side-right", isRight);
+
+    var old = aside.querySelector(".ba-side-oni-hub");
+    var stripPref = cfg.things_theme && cfg.things_theme.sidebar_games_strip;
+    var anyActive = typeof Oni.hasActiveGame === "function" ? Oni.hasActiveGame(cfg) : false;
+    var showStrip = stripPref === false ? false : (stripPref === true || anyActive);
+    if (!showStrip) { if (old) old.remove(); return; }
+    var hub = old;
+    if (!hub) {
+      hub = document.createElement("div");
+      hub.className = "ba-side-oni-hub";
+      var foot = aside.querySelector(".ba-side-foot");
+      if (foot) aside.insertBefore(hub, foot);
+      else aside.appendChild(hub);
+    }
+
+    function lineIco(d) {
+      return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;vertical-align:-2px">' + d + '</svg>';
+    }
+    var ICO_NOOK = lineIco('<path d="M3 10h18l-1.5 9a2 2 0 0 1-2 1.7h-11a2 2 0 0 1-2-1.7L3 10Z"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>');
+    var ICO_HEX = lineIco('<polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/>');
+    var ICO_MON = lineIco('<circle cx="12" cy="12" r="9"/><path d="M3 12h6m6 0h6"/><circle cx="12" cy="12" r="3"/>');
+    var ICO_POMO = lineIco('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/>');
+    var ICO_KIT = lineIco('<path d="M4 11h16v2a8 8 0 0 1-16 0v-2Z"/><path d="M6 11V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3"/>');
+    var ICO_HASHI = lineIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>');
+    var ICO_PREP = lineIco('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>');
+    var ICO_ADDON = lineIco('<path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><rect x="6" y="6" width="12" height="12" rx="2"/>');
+    var ICO_MAIL = lineIco('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>');
+
+    var src = cfg.profile_level_game || "nook";
+    var lvlText = ICO_NOOK + " <span>Nook Lv " + Oni.nook.getProgress().level + " · " + (cfg.restaurant_level.taiyaki_coins || 0) + "</span>";
+    var openLvl = function () { Oni.openNook(); };
+    if (src === "hexagon") {
+      var hl = Oni.hexagon.levelFromLands(Object.keys(Oni.hexagon.getState().tiles || {}).length);
+      lvlText = ICO_HEX + " <span>Hexagon Lv " + hl + " · " + (Oni.hexagon.getState().hex_coins || 0) + "</span>";
+      openLvl = function () { Oni.openHexagon(); };
+    } else if (src === "onigimon") {
+      var mon = Oni.onigimon.activeCompanion();
+      lvlText = ICO_MON + " <span>" + (mon ? ((mon.nickname || mon.name) + " Lv " + (mon.level || 1)) : "Onigimon") + "</span>";
+      openLvl = function () { Oni.openOnigimon(); };
+    }
+
+    var unread = Oni.comms ? Oni.comms.unreadCount() : 0;
+    var pst = Oni.pomodoro.state();
+    var pMin = Math.floor(Math.max(0, pst.remainingSec || 0) / 60);
+    var pSec = Math.round(Math.max(0, pst.remainingSec || 0) % 60);
+    var pClock = pMin + ":" + (pSec < 10 ? "0" : "") + pSec;
+
+    // Optional secondary Onigiri Profile bar (off by default — top .osr-prof is the unified profile card)
+    var profHtml = "";
+    if (cfg.g_nook_profile_bar === true) {
+      var nookP = Oni.nook.getProgress();
+      var pStyle = cfg.profileStyle || "ring";
+      var pMode = cfg.profilePictureMode || "image";
+      var cType = cfg.profilePictureContentType || "image";
+      var isDark = document.documentElement.getAttribute("data-rf-theme") === "dark";
+      var picData = isDark ? (cfg.profilePictureDataDark || cfg.profilePictureDataLight) : (cfg.profilePictureDataLight || cfg.profilePictureDataDark);
+      var picCol = isDark ? (cfg.profilePictureColorDark || "#475569") : (cfg.profilePictureColorLight || "#cbd5e1");
+      var ringCol = isDark ? (cfg.profileRingColorDark || "#38bdf8") : (cfg.profileRingColorLight || "#0077c8");
+      var ringCss = pStyle === "ring" ? ("box-shadow:0 0 0 2.5px " + ringCol + ";") : "";
+      var avBg = pMode === "accent" ? "var(--rf-accent,#0077c8)" : pMode === "color" ? picCol : (picData ? "transparent" : picCol);
+      var avInner = "";
+      if (pMode === "image" && cType === "image" && picData) {
+        avInner = '<img src="' + picData + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+      } else {
+        avInner = '<span style="font-weight:700;font-size:13px;color:#fff;">' + ((cfg.profilePictureLetter || cfg.userName || "U")[0].toUpperCase()) + '</span>';
+      }
+      var showBar = pStyle === "bar" || cfg.g_nook_profile_bar === true;
+      var nameFont = cfg.profileNameFont ? ("font-family:" + cfg.profileNameFont + ",sans-serif;") : "";
+      var nameSize = cfg.profileNameSize ? ("font-size:" + Math.max(11, Math.min(20, Number(cfg.profileNameSize))) + "px;") : "font-size:12px;";
+      var lvlSize = cfg.profileLevelSize ? ("font-size:" + Math.max(9.5, Math.min(15, Number(cfg.profileLevelSize))) + "px;") : "font-size:10.5px;";
+      var barFill = cfg.profileLevelBarMode === "custom" && cfg.profileLevelBarCustomColor
+        ? cfg.profileLevelBarCustomColor
+        : cfg.profileLevelBarMode === "gradient"
+          ? ("linear-gradient(90deg," + ringCol + ",#a855f7)")
+          : ringCol;
+      profHtml =
+        '<div class="ba-side-oni-prof is-' + pStyle + '" style="display:flex;align-items:center;gap:9px;margin-bottom:8px;cursor:pointer;" title="Open Profile Card">' +
+          '<div style="width:30px;height:30px;border-radius:50%;flex:0 0 30px;display:grid;place-items:center;overflow:hidden;background:' + avBg + ';' + ringCss + '">' + avInner + '</div>' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + nameFont + nameSize + '">' + (cfg.userName || "USER") + '</div>' +
+            '<div style="opacity:.68;' + lvlSize + '">Level ' + nookP.level + ' · Nook</div>' +
+            (showBar ? '<div style="height:4px;border-radius:999px;background:rgba(127,127,127,.2);margin-top:3px;overflow:hidden;"><i style="display:block;height:100%;width:' + nookP.pct + '%;background:' + barFill + ';"></i></div>' : '') +
+          '</div>' +
+        '</div>';
+    }
+
+    hub.innerHTML =
+      profHtml +
+      '<button type="button" class="ba-side-oni-lvl" data-oni-go="level"><span style="display:inline-flex;align-items:center;gap:5px;">' + lvlText + '</span><span style="display:inline-flex;align-items:center;gap:3px;">' + (unread ? (ICO_MAIL + " " + unread) : "›") + '</span></button>' +
+      '<div class="ba-side-oni-pills">' +
+        '<button type="button" class="ba-side-oni-pill' + (pst.running ? " is-on" : "") + '" data-oni-go="pomo" title="Pomodoro Timer">' + ICO_POMO + ' ' + pClock + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="nook" title="Nook &amp; Store">' + ICO_NOOK + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="hex" title="Hexagon Land">' + ICO_HEX + '</button>' +
+        '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("1908235722") ? " is-on" : "") + '" data-oni-go="mon" title="Onigimon">' + ICO_MON + '</button>' +
+        '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("427107295") ? " is-on" : "") + '" data-oni-go="kit" title="Onigiri Kitchen">' + ICO_KIT + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="hashi" title="Hashi Notes">' + ICO_HASHI + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="prep" title="Prep Station">' + ICO_PREP + '</button>' +
+        '<button type="button" class="ba-side-oni-pill" data-oni-go="addons" title="Add-ons">' + ICO_ADDON + '</button>' +
+      '</div>';
+
+    var profEl = hub.querySelector(".ba-side-oni-prof");
+    if (profEl) profEl.onclick = function () { if (Oni.openProfileDrawer) Oni.openProfileDrawer(); else Oni.openSettingsPage("profile"); };
+
+    hub.querySelector('[data-oni-go="level"]').onclick = openLvl;
+    hub.querySelector('[data-oni-go="pomo"]').onclick = function () {
+      var st = Oni.pomodoro.state();
+      if (st.running) Oni.pomodoro.pause(); else Oni.pomodoro.start(st.phase === "idle" ? "work" : st.phase);
+    };
+    hub.querySelector('[data-oni-go="nook"]').onclick = function () { Oni.openNook(); };
+    hub.querySelector('[data-oni-go="hex"]').onclick = function () { Oni.openHexagon(); };
+    hub.querySelector('[data-oni-go="mon"]').onclick = function () { Oni.openOnigimon(); };
+    hub.querySelector('[data-oni-go="kit"]').onclick = function () { Oni.openKitchen(); };
+    hub.querySelector('[data-oni-go="hashi"]').onclick = function () { Oni.openHashiNotes(); };
+    hub.querySelector('[data-oni-go="prep"]').onclick = function () { Oni.openPrepStation(); };
+    hub.querySelector('[data-oni-go="addons"]').onclick = function () { Oni.openSettingsPage("addons"); };
+  }
+
   function inject() {
     if (document.querySelector(".ba-side")) return;
     var aside = build();
@@ -803,6 +968,16 @@
     if (pending.active)   applyActive(pending.active);
     if (pending.sync)     applySync(pending.sync);
     if (pending.tasks)    renderTasks(pending.tasks);
+    renderOnigiriHub(aside);
+    var host = window.OSRHostWin || window.parent;
+    if (host && !aside._oniWired) {
+      aside._oniWired = true;
+      host.addEventListener("osr-onigiri-save", function () { renderOnigiriHub(); });
+      host.addEventListener("osr-onigiri-review", function () { renderOnigiriHub(); });
+      if (host.OSROnigiri && host.OSROnigiri.pomodoro) {
+        host.OSROnigiri.pomodoro.onChange(function () { renderOnigiriHub(); });
+      }
+    }
   }
 
   // ---- public hooks ---------------------------------------------------- //
@@ -841,20 +1016,4 @@
   if (document.readyState !== "loading") inject();
   else document.addEventListener("DOMContentLoaded", inject);
 
-  var moScheduled = false;
-  try {
-    new MutationObserver(function () {
-      if (moScheduled) return;
-      moScheduled = true;
-      requestAnimationFrame(function () {
-        moScheduled = false;
-        // Socratic Review shows its screens in one page when frames are
-        // blocked (a file opened from disk). Leaving a screen should stop
-        // this observer, but if it outlives home it must not draw the
-        // sidebar onto the review screen, which has no sidebar styles.
-        if (document.documentElement.dataset.page === "review") return;
-        if (!document.querySelector(".ba-side")) inject();
-      });
-    }).observe(document.documentElement, { childList: true, subtree: true });
-  } catch (e) {}
 })();

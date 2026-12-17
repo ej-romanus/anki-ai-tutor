@@ -14,7 +14,14 @@
   function settings() { return O.settings(); }
   function look() { var s = settings(); return s.look || (s.look = {}); }
   function profile() { var s = settings(); return s.profile || (s.profile = {}); }
-  function changed(live) { if (!live) { col().touch(); save(); } O.applyLook(); }
+  var frame, refreshPreview;
+  function changed(live) {
+    if (!live) { col().touchView(); save(); }
+    if (frame) return;
+    frame = W.requestAnimationFrame(function () {
+      frame = null; O.applyLook(); if (refreshPreview) refreshPreview();
+    });
+  }
 
   // ------------------------------------------------------------ colours
   function hex(v) {
@@ -36,7 +43,16 @@
   // colours from Anki, or the Things defaults.
   function base() {
     var s = settings();
-    return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "");
+    return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "", s.onigiriExt);
+  }
+  function activeThemeLabel(s, L) {
+    var extName = s.onigiriExt && s.onigiriExt.activeThemeName;
+    if (extName) return extName;
+    if (L && L.preset) {
+      var found = PRESETS.filter(function (x) { return x.id === L.preset; })[0];
+      if (found) return found.name + " (custom)";
+    }
+    return "Onigiri (Default)";
   }
   function defaultOf(key, mode, b) {
     var L = look(), m = mode;
@@ -78,6 +94,7 @@
   ];
   var PRESETS = [
     { id: "", name: "Onigiri", light: {}, dark: {} },
+    { id: "teal", name: "Onigiri Teal", light: { accent: "#33AEBF", bg: "#eef5f6", inset: "#ffffff", sidebar: "#e3eff1" }, dark: { accent: "#33AEBF", bg: "#10181a", inset: "#192427", sidebar: "#0c1315" } },
     { id: "ocean", name: "Ocean", light: { accent: "#1e78c8", bg: "#eaf1f7", inset: "#ffffff", sidebar: "#e0eaf3" }, dark: { accent: "#4ea5ff", bg: "#0e1620", inset: "#17222e", sidebar: "#0a1119" } },
     { id: "forest", name: "Forest", light: { accent: "#2e7d4f", bg: "#ecf2ec", inset: "#ffffff", sidebar: "#e1ebe2" }, dark: { accent: "#5fbf86", bg: "#0f1712", inset: "#17241c", sidebar: "#0b120e" } },
     { id: "sakura", name: "Sakura", light: { accent: "#c94f79", bg: "#f7eef1", inset: "#ffffff", sidebar: "#f0e2e7" }, dark: { accent: "#ee8bab", bg: "#1b1215", inset: "#281b20", sidebar: "#150e11" } },
@@ -92,13 +109,20 @@
   function shrink(file, max, quality, limit) {
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file), img = new Image();
-      img.onload = function () {
+      img.onload = async function () {
         var q = quality, m = max, out;
         do {
           var sc = Math.min(1, m / Math.max(img.width, img.height)), c = D.createElement("canvas");
           c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
           c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-          out = c.toDataURL("image/jpeg", q); q -= 0.1; m = Math.round(m * 0.85);
+          var blob = await new Promise(function (resolve) { c.toBlob(resolve, "image/jpeg", q); });
+          if (!blob) { URL.revokeObjectURL(url); rej(Error("Could not resize picture")); return; }
+          out = await new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function () { resolve(reader.result); };
+            reader.onerror = function () { URL.revokeObjectURL(url); rej(reader.error); resolve(""); };
+            reader.readAsDataURL(blob);
+          }); q -= 0.1; m = Math.round(m * 0.85);
         } while (out.length > limit && q > 0.35);
         URL.revokeObjectURL(url); res(out);
       };
@@ -191,12 +215,36 @@
       side.insertBefore(b, side.firstChild);
       b.onclick = function () { O.go("profile", {}); };
     }
+    var host = W.OSRHostWin || W.parent;
+    var Oni = host && host.OSROnigiri;
+    var cfg = Oni && Oni.getConfig ? Oni.getConfig() : null;
+    var dispName = p.name || (cfg && cfg.userName && cfg.userName !== "USER" ? cfg.userName : "Your profile");
     var sub = "Level " + lv.lv + (h.cur ? " · " + h.cur + "-day streak" : "");
-    var key = [p.name, p.color, O.image("avatar").length, lv.lv, Math.round(lv.pct * 50), h.cur].join("|");
+    var pct = lv.pct;
+    if (Oni && cfg && typeof Oni.hasActiveGame === "function" && Oni.hasActiveGame(cfg)) {
+      var src = cfg.profile_level_game || "nook";
+      if (src === "hexagon" && cfg.hexagon_land && cfg.hexagon_land.enabled && Oni.hexagon) {
+        var hl = Oni.hexagon.levelFromLands(Object.keys(Oni.hexagon.getState().tiles || {}).length);
+        sub = "Level " + hl + " · Hexagon";
+      } else if (src === "onigimon" && cfg.onigimon && cfg.onigimon.enabled && Oni.onigimon) {
+        var mon = Oni.onigimon.activeCompanion();
+        sub = mon ? ((mon.nickname || mon.name) + " · Lv " + (mon.level || 1)) : "Onigimon";
+      } else if (cfg.restaurant_level && cfg.restaurant_level.enabled && Oni.nook) {
+        var np = Oni.nook.getProgress();
+        sub = "Level " + np.level + " · Nook";
+        pct = Math.max(0, Math.min(1, (np.pct || 0) / 100));
+      }
+    }
+    var key = [dispName, p.color, O.image("avatar").length, sub, Math.round(pct * 50)].join("|");
     if (b.dataset.k === key) return;
     b.dataset.k = key;
-    b.innerHTML = avatar(40, lv.pct) + '<span class="osr-prof-t"><b>' + esc(p.name || "Your profile") + "</b><span>" + esc(sub) + '</span></span><svg class="osr-prof-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    b.innerHTML = avatar(40, pct) + '<span class="osr-prof-t"><b>' + esc(dispName) + "</b><span>" + esc(sub) + '</span></span><svg class="osr-prof-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
     b.classList.toggle("on", T.page === "profile");
+    if (host && !side._osrProfWired) {
+      side._osrProfWired = true;
+      host.addEventListener("osr-onigiri-save", function () { chip(); });
+      host.addEventListener("osr-onigiri-review", function () { chip(); });
+    }
   }
 
   // ------------------------------------------------------------ Profile page
@@ -249,25 +297,114 @@
     var np = $('[data-x="nophoto"]', body);
     if (np) np.onclick = function () { O.setImage("avatar", ""); T.mount("profile", {}); chip(); };
     $('[data-x="look"]', body).onclick = function () { O.go("appearance", {}); };
+    var OniP = (W.OSRHostWin || W.parent).OSROnigiri;
+    if (OniP && typeof OniP.openSettingsUI === "function") {
+      var profSecs = $$("section.osr-card-panel", body);
+      var PP = (W.OSRHostWin || W.parent).Promise || Promise;
+      PP.resolve().then(function () {
+        return OniP.openSettingsUI(body, { initialPage: "profile", legacyBundles: { profile: profSecs } });
+      });
+    }
   };
 
   // ------------------------------------------------------------ Appearance page
+  // Keep undo local to this editing session. Saved looks travel with
+  // collection preferences, while wallpaper bytes stay in local storage.
+  var history = [], redo = [], last, previewPage = "Home", previewMode;
+  function snapshot() {
+    return { look: JSON.stringify(look()), theme: settings().theme || "system", image: O.image("wallpaper") };
+  }
+  function checkpoint() {
+    var next = snapshot();
+    if (last && (last.look !== next.look || last.theme !== next.theme || last.image !== next.image)) {
+      history.push(last); if (history.length > 20) history.shift(); redo = [];
+    }
+    last = next;
+  }
+  function appearanceTools(body, remount) {
+    var s = settings(), L = look(), library = s.themeLibrary || [], favorites = s.favoriteThemes || [];
+    checkpoint();
+    var preview = el('<section class="osr-card-panel osr-live"><div class="osr-actions left">' +
+      '<select aria-label="Preview screen">' + ["Home", "Browse", "Review"].map(function (x) { return "<option>" + x + "</option>"; }).join("") + '</select>' +
+      '<button class="osr-link" data-action="mode"></button><button class="osr-link" data-action="undo">Undo</button><button class="osr-link" data-action="redo">Redo</button>' +
+      '<span class="dim small" role="status"></span></div><div class="osr-sample"></div></section>');
+    body.prepend(preview);
+    var select = $("select", preview), sample = $(".osr-sample", preview), toggle = $('[data-action="mode"]', preview);
+    var undo = $('[data-action="undo"]', preview), again = $('[data-action="redo"]', preview);
+    function move(from, to) {
+      if (!from.length) return;
+      to.push(snapshot()); last = from.pop(); s.look = JSON.parse(last.look);
+      if (O.setThemeMode) O.setThemeMode(last.theme); else s.theme = last.theme;
+      if (O.image("wallpaper") !== last.image) O.setImage("wallpaper", last.image || "");
+      changed(); remount();
+    }
+    undo.onclick = function () { move(history, redo); };
+    again.onclick = function () { move(redo, history); };
+    refreshPreview = function () {
+      if (!preview.isConnected && T.page !== "appearance") return;
+      var m = previewMode || mode(), b = base();
+      function color(key) { return hex(getVal(key, m) || defaultOf(key, m, b)); }
+      var ratio = Math.min(contrast(color("fg"), color("bg")), contrast(color("fg"), color("inset")));
+      var label = $("[role=status]", preview);
+      label.textContent = "Contrast " + ratio.toFixed(1) + "∶1" + (ratio < 4.5 ? " · Low" : "");
+      toggle.textContent = m === "dark" ? "Preview light" : "Preview dark";
+      undo.disabled = !history.length; again.disabled = !redo.length;
+      sample.style.backgroundColor = color("bg"); sample.style.color = color("fg");
+      sample.style.setProperty("--sample-accent", color("accent"));
+      sample.style.setProperty("--sample-panel", color("inset"));
+      sample.innerHTML = previewPage === "Review" ?
+        '<b>What powers the cell?</b><span>Mitochondria</span><div>' + ["again", "hard", "good", "easy"].map(function (key) { return '<strong style="color:' + color(key) + '">' + key + '</strong>'; }).join("") + '</div>' :
+        previewPage === "Browse" ? '<b>Question · Deck · Due</b><span>What powers the cell? · Biology · Today</span>' :
+        '<b>Today’s goal</b><span>Biology <strong>12 new</strong></span><span>Languages <strong>5 due</strong></span>';
+    };
+    select.value = previewPage;
+    select.onchange = function () { previewPage = select.value; refreshPreview(); };
+    toggle.onclick = function () { previewMode = (previewMode || mode()) === "dark" ? "light" : "dark"; refreshPreview(); };
+    refreshPreview();
+    $$(".osr-look-colors, .osr-wall, [data-o=font], [data-lk=radius]", body).forEach(function (box) {
+      var section = box.closest("section"), reset = el('<button class="osr-link">Reset section</button>');
+      section.appendChild(reset);
+      reset.onclick = function () {
+        if (box.classList.contains("osr-wall")) { delete L.surfaces; O.setImage("wallpaper", ""); }
+        else if (box.dataset.lk) { delete L.radius; delete L.glass; }
+        else if (box.matches("select")) ["font","density","fontSize","cardWidth"].forEach(function (key) { delete L[key]; });
+        else ["light","dark","active","progress","weekly","heatmap","preset"].forEach(function (key) { delete L[key]; });
+        changed(); remount();
+      };
+    });
+    body.onchange = function () { checkpoint(); refreshPreview(); };
+  }
   TABS.appearance = function (body) {
-    var s = settings(), L = look(), b = base(), cur = mode();
+    var s = settings(), L = look(), b = base(), curMode = O.themeMode ? O.themeMode() : (s.theme || "system");
     var swatch = function (key, m) {
       var v = getVal(key, m), d = defaultOf(key, m, b);
       return '<label class="osr-csw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
     };
     var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">↺</button>'; };
+    var bgL = hex(getVal("bg", "light") || defaultOf("bg", "light", b));
+    var accL = hex(getVal("accent", "light") || defaultOf("accent", "light", b));
+    var bgD = hex(getVal("bg", "dark") || defaultOf("bg", "dark", b));
+    var hasCustomColors = !!(Object.keys(L.light || {}).length || Object.keys(L.dark || {}).length || Object.keys(L.active || {}).length || L.heatmap || L.weekly || L.progress);
+    var activeName = activeThemeLabel(s, L);
     var html =
-      '<section class="osr-card-panel"><h3>Theme</h3><div class="osr-seg osr-look-mode">' + [["system", "Match Claude"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<button type="button" data-theme="' + o[0] + '"' + ((s.theme || "system") === o[0] ? ' class="on"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div>" +
-      '<div class="osr-presets">' + PRESETS.map(function (pr) {
-        var m = cur, P = pr[m] || {}, bg = P.bg || defaultOf("bg", m, b), ins = P.inset || defaultOf("inset", m, b), acc = P.accent || defaultOf("accent", m, b), sb = P.sidebar || bg;
-        var on = (L.preset || "") === pr.id;
-        return '<button type="button" class="osr-preset' + (on ? " on" : "") + '" data-p="' + pr.id + '"><span class="osr-preset-v" style="background:' + bg + '"><i style="background:' + sb + '"></i><em style="background:' + ins + '"><u style="background:' + acc + '"></u></em></span><span>' + pr.name + "</span></button>";
-      }).join("") + "</div>" +
-      '<p class="dim small">A starting point: it sets the accent and backgrounds below, which you can then change one by one.' + (s.onigiri && s.useOnigiri !== false ? " Onigiri uses the colours from your Anki." : "") + "</p></section>";
-    html += '<section class="osr-card-panel osr-look-colors"><h3>Colours</h3><div class="osr-look-head"><span></span><span>Light</span><span>Dark</span><span></span></div>' +
+      '<section class="osr-card-panel"><h3>Active theme &amp; display mode</h3>' +
+      '<div class="osr-row" style="align-items:center;gap:14px;margin-bottom:12px;">' +
+        '<div style="width:92px;aspect-ratio:1.4/1;border-radius:12px;overflow:hidden;border:2px solid var(--rf-accent);flex:none;">' +
+          '<svg viewBox="0 0 160 112" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:100%;display:block;">' +
+            '<rect width="160" height="112" fill="' + bgL + '"/>' +
+            '<path d="M0 44 Q80 24 160 44 L160 112 L0 112 Z" fill="' + accL + '"/>' +
+            '<path d="M0 78 Q80 58 160 78 L160 112 L0 112 Z" fill="' + bgD + '"/>' +
+          '</svg>' +
+        '</div>' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div style="font-weight:600;font-size:15px;overflow-wrap:anywhere;">' + esc(activeName) + '</div>' +
+          '<p class="dim small" style="margin:3px 0 8px;">' + (hasCustomColors ? "With custom colour overrides below. " : "") + 'Palette selection, import and export live in Themes.</p>' +
+          '<button type="button" class="osr-btn" data-x="openThemes">Browse palettes in Themes…</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="osr-field"><span>Display mode</span><div class="osr-seg osr-look-mode">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<button type="button" data-theme="' + o[0] + '"' + (curMode === o[0] ? ' class="on"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div></div>" +
+      "</section>";
+    html += '<section class="osr-card-panel osr-look-colors"><h3>Custom colour overrides</h3><div class="osr-look-head"><span></span><span>Light</span><span>Dark</span><span></span></div>' +
       PAIRS.map(function (g) {
         return '<h4 class="osr-sub">' + g[0] + (g[1] ? ' <span class="dim small">' + g[1] + "</span>" : "") + "</h4>" + g[2].map(function (r) {
           var any = getVal(r[0], "light") || getVal(r[0], "dark");
@@ -290,20 +427,30 @@
       '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="wall">' + (img ? "Change picture…" : "Choose a picture…") + "</button>" + (img ? '<button type="button" class="osr-btn" data-x="nowall">Remove</button>' : "") + "</div></div>" +
       '<p class="dim small">Shows behind your decks, as in Onigiri. The sidebar, the deck list and the widgets can let it show through.</p>' +
       '<div class="osr-ranges">' +
+        slider("wall", "x", "Horizontal crop", 0, 100, 50, "%") + slider("wall", "y", "Vertical crop", 0, 100, 50, "%") +
+        slider("wall", "zoom", "Zoom", 100, 220, 100, "%") +
         slider("sidebar", "opacity", "Sidebar opacity", 20, 100, 100, "%") + slider("sidebar", "blur", "Sidebar blur", 0, 30, 0, "px") +
         slider("decks", "opacity", "Deck list opacity", 20, 100, 100, "%") + slider("decks", "blur", "Deck list blur", 0, 30, 0, "px") +
         slider("widgets", "opacity", "Widgets opacity", 20, 100, 100, "%") + slider("widgets", "blur", "Widgets blur", 0, 30, 0, "px") +
       "</div></section>";
     var opt = function (k, list, curV) { return '<select data-o="' + k + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (String(curV || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
-    var bc = Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "");
-    html += '<section class="osr-card-panel"><h3>Type and cards</h3><div class="osr-row">' +
+    var bc = Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "", s.onigiriExt);
+    var radVal = L.radius != null ? L.radius : 12, glassVal = L.glass != null ? L.glass : 0;
+    html += '<section class="osr-card-panel"><h3>Shape &amp; glass</h3><div class="osr-ranges">' +
+      '<label class="osr-range"><span>Corner radius</span><input type="range" min="0" max="24" value="' + radVal + '" data-lk="radius"><output>' + radVal + 'px</output></label>' +
+      '<label class="osr-range"><span>Glass effect</span><input type="range" min="0" max="100" value="' + glassVal + '" data-lk="glass"><output>' + glassVal + '%</output></label>' +
+      '</div></section>' +
+      '<section class="osr-card-panel"><h3>Type and cards</h3><div class="osr-row">' +
+      '<label class="osr-field"><span>Density</span>' + opt("density", [["", "Comfortable"], ["compact", "Compact"], ["roomy", "Roomy"]], L.density) + '</label>' +
       '<label class="osr-field"><span>Font</span>' + opt("font", [["", "Poppins (Onigiri)"], ["system", "System"], ["rounded", "Rounded"], ["serif", "Serif"], ["mono", "Monospace"]], L.font) + "</label>" +
       '<label class="osr-field"><span>Card width</span>' + opt("cardWidth", [["", "Onigiri’s (" + bc.cardWidth + ")"], ["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"], ["full", "Full width"]], L.cardWidth) + "</label>" +
       '<label class="osr-field"><span>Card text</span>' + opt("fontSize", [["", "Onigiri’s (" + bc.fontSize + ")"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"], ["x-large", "Extra large"]], L.fontSize) + "</label>" +
       "</div></section>" +
-      '<section class="osr-card-panel"><h3>Share or start again</h3><p class="dim small">Copy your theme to use it on another account, or paste one in.</p><div class="osr-actions left">' +
+      '<section class="osr-card-panel"><h3>Share or start again</h3><p class="dim small">Export or import a theme file, or copy and paste theme text.</p><div class="osr-actions left">' +
+      '<button type="button" class="osr-btn" data-x="exportTheme">Export theme (.json)</button><button type="button" class="osr-btn" data-x="importTheme">Import theme (.json)</button>' +
       '<button type="button" class="osr-btn" data-x="copy">Copy theme</button><button type="button" class="osr-btn" data-x="paste">Paste a theme…</button><button type="button" class="osr-btn danger" data-x="resetall">Reset everything</button></div></section>';
     body.innerHTML = html;
+    appearanceTools(body, remount);
 
     function warn() {
       var m = mode(), msgs = [];
@@ -323,26 +470,28 @@
         changed(); remount();
       };
     });
+    var openThemesBtn = $('[data-x="openThemes"]', body);
+    if (openThemesBtn) openThemesBtn.onclick = function () { O.go("settings", { onigiriPage: "themes" }); };
     $$("[data-theme]", body).forEach(function (bt) {
-      bt.onclick = function () { s.theme = bt.dataset.theme; col().touch(); save(); O.applyLook(); remount(); };
-    });
-    $$("[data-p]", body).forEach(function (bt) {
       bt.onclick = function () {
-        var pr = PRESETS.filter(function (x) { return x.id === bt.dataset.p; })[0]; if (!pr) return;
-        ["light", "dark"].forEach(function (m) {
-          var cur2 = L[m] || {};
-          ["accent", "bg", "inset", "sidebar", "border"].forEach(function (k) { delete cur2[k]; });
-          for (var k in pr[m]) cur2[k] = pr[m][k];
-          L[m] = cur2;
-        });
-        if (pr.id) L.preset = pr.id; else delete L.preset;
-        changed(); remount();
+        previewMode = null;
+        if (O.setThemeMode) O.setThemeMode(bt.dataset.theme);
+        else { s.theme = bt.dataset.theme; col().touchView(); save(); O.applyLook(); }
+        remount();
       };
     });
-    $$(".osr-range input", body).forEach(function (r) {
+    $$(".osr-range input[data-s]", body).forEach(function (r) {
       r.oninput = function () {
         var sfx = L.surfaces = L.surfaces || {}, g = sfx[r.dataset.s] = sfx[r.dataset.s] || {};
         g[r.dataset.sk] = +r.value; r.nextElementSibling.textContent = r.value + (r.dataset.sk === "blur" ? "px" : "%");
+        changed(true);
+      };
+      r.onchange = function () { changed(); };
+    });
+    $$(".osr-range input[data-lk]", body).forEach(function (r) {
+      r.oninput = function () {
+        L[r.dataset.lk] = +r.value;
+        r.nextElementSibling.textContent = r.value + (r.dataset.lk === "radius" ? "px" : "%");
         changed(true);
       };
       r.onchange = function () { changed(); };
@@ -364,6 +513,33 @@
     };
     var nw = $('[data-x="nowall"]', body);
     if (nw) nw.onclick = function () { O.setImage("wallpaper", ""); changed(); remount(); };
+    function applyImportedTheme(raw) {
+      var j = JSON.parse(raw);
+      if (j && j.kind === "osr-theme" && typeof j.look === "object") {
+        s.look = j.look;
+      } else if (j && (typeof j.light === "object" || typeof j.dark === "object")) {
+        // Also accept native theme JSON shape
+        s.look = Object.assign({}, j.look || {}, { light: j.light || {}, dark: j.dark || {}, radius: j.radius, glass: j.glass });
+      } else {
+        throw new Error("That isn't a theme from this app.");
+      }
+      changed(); remount(); T.toast("Theme applied.");
+    }
+    $('[data-x="exportTheme"]', body).onclick = function () {
+      var t = JSON.stringify({ kind: "osr-theme", v: 1, look: JSON.parse(JSON.stringify(L)) }, null, 2);
+      if (H.download) { H.download("socrates-theme.json", t, "application/json"); return; }
+      var blob = new Blob([t], { type: "application/json" }), u = URL.createObjectURL(blob), a = D.createElement("a");
+      a.href = u; a.download = "socrates-theme.json"; D.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
+      T.toast("Theme exported.");
+    };
+    $('[data-x="importTheme"]', body).onclick = function () {
+      pickFile(".json,application/json", function (f) {
+        f.text().then(function (txt) {
+          try { applyImportedTheme(txt); } catch (e) { T.toast(e.message || "That isn't a theme from this app.", "error"); }
+        });
+      });
+    };
     $('[data-x="copy"]', body).onclick = function () {
       var t = JSON.stringify({ kind: "osr-theme", v: 1, look: (function () { var c = JSON.parse(JSON.stringify(L)); return c; })() });
       if (H.copyText) H.copyText("theme.json", t);
@@ -371,10 +547,8 @@
     };
     $('[data-x="paste"]', body).onclick = function () {
       ask("Paste a theme", "Paste the text from Copy theme.", "", "Use this theme", function (v) {
-        try {
-          var j = JSON.parse(v); if (!j || j.kind !== "osr-theme" || typeof j.look !== "object") throw new Error("That isn't a theme from this app.");
-          s.look = j.look; changed(); remount(); T.toast("Theme applied.");
-        } catch (e) { T.toast(e.message && /theme/.test(e.message) ? e.message : "That isn't a theme from this app.", "error"); }
+        try { applyImportedTheme(v); }
+        catch (e) { T.toast(e.message && /theme/.test(e.message) ? e.message : "That isn't a theme from this app.", "error"); }
       });
     };
     $('[data-x="resetall"]', body).onclick = function () {
@@ -385,6 +559,23 @@
       var sy = main ? main.scrollTop : 0;
       T.mount("appearance", {});
       (D.scrollingElement || D.documentElement).scrollTop = y; if (main) main.scrollTop = sy;
+    }
+    var OniA = (W.OSRHostWin || W.parent).OSROnigiri;
+    if (OniA && typeof OniA.openSettingsUI === "function") {
+      var lookSecs = $$("section.osr-card-panel", body);
+      lookSecs.forEach(function (section) {
+        var title = section.querySelector("h3");
+        if(!title || title.textContent === "Theme")return;
+        var fold = D.createElement("details"), summary = D.createElement("summary");
+        summary.textContent = title.textContent;
+        title.remove(); fold.appendChild(summary);
+        while(section.firstChild)fold.appendChild(section.firstChild);
+        section.appendChild(fold);
+      });
+      var PA = (W.OSRHostWin || W.parent).Promise || Promise;
+      PA.resolve().then(function () {
+        return OniA.openSettingsUI(body, { initialPage: "appearance", legacyBundles: { appearance: lookSecs } });
+      });
     }
   };
   H.copyText = H.copyText || T.copyText;

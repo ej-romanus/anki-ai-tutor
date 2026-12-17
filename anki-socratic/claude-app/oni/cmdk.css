@@ -7,37 +7,21 @@
   position: fixed;
   inset: 0;
   z-index: 9000;
-  /* Backdrop animates from clear → dim with the blur intensifying in lock
-     step, so the page "settles" behind the palette rather than snapping
-     into a dim. Both states have their colour declared so the transition
-     interpolates cleanly between them in either light or dark mode. */
-  background: rgba(8, 8, 12, 0);
-  backdrop-filter: blur(0) saturate(1);
-  -webkit-backdrop-filter: blur(0) saturate(1);
+  opacity: 0;
+  background: rgba(8, 8, 12, 0.42);
+  backdrop-filter: var(--rf-widgets-filter, none);
+  -webkit-backdrop-filter: var(--rf-widgets-filter, none);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding-top: 14vh;
   font-family: var(--rf-sans, ui-sans-serif, -apple-system, system-ui, sans-serif);
   pointer-events: none;
-  transition:
-    background 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    backdrop-filter 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    -webkit-backdrop-filter 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-:root[data-rf-theme="light"] .ba-cmdk-back {
-  background: rgba(36, 32, 22, 0);
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-rf-theme="dark"]) .ba-cmdk-back {
-    background: rgba(36, 32, 22, 0);
-  }
+  transition: opacity 110ms ease;
 }
 .ba-cmdk-back[data-open="true"] {
+  opacity: 1;
   pointer-events: auto;
-  background: rgba(8, 8, 12, 0.42);
-  backdrop-filter: blur(8px) saturate(1.05);
-  -webkit-backdrop-filter: blur(8px) saturate(1.05);
 }
 :root[data-rf-theme="light"] .ba-cmdk-back[data-open="true"] {
   background: rgba(36, 32, 22, 0.22);
@@ -220,16 +204,22 @@
     background: rgba(0, 0, 0, 0.04);
   }
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-cmdk-item:hover {
   background: rgba(255, 255, 255, 0.03);
 }
+}
+@media (hover: hover) and (pointer: fine) {
 :root[data-rf-theme="light"] .ba-cmdk-item:hover {
   background: rgba(0, 0, 0, 0.03);
 }
+}
 @media (prefers-color-scheme: light) {
-  :root:not([data-rf-theme="dark"]) .ba-cmdk-item:hover {
+  @media (hover: hover) and (pointer: fine) {
+:root:not([data-rf-theme="dark"]) .ba-cmdk-item:hover {
     background: rgba(0, 0, 0, 0.03);
   }
+}
 }
 
 .ba-cmdk-ico {

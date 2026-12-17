@@ -52,23 +52,29 @@
      changes between states is the thumb color. */
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
-  transition: scrollbar-color 160ms ease;
+  transition: scrollbar-color 110ms ease;
 }
 .rf-hm-scroll::-webkit-scrollbar { height: 5px; width: 5px; }
 .rf-hm-scroll::-webkit-scrollbar-track { background: transparent; }
 .rf-hm-scroll::-webkit-scrollbar-thumb {
   background: transparent;
   border-radius: 4px;
-  transition: background 160ms ease;
+  transition: background 110ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .rf-hm-scroll:hover {
   scrollbar-color: var(--rf-border, #3a4150) transparent;
 }
+}
+@media (hover: hover) and (pointer: fine) {
 .rf-hm-scroll:hover::-webkit-scrollbar-thumb {
   background: var(--rf-border, #3a4150);
 }
+}
+@media (hover: hover) and (pointer: fine) {
 .rf-hm-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--rf-text-dim, #5a6172);
+}
 }
 
 .rf-hm-months {
@@ -106,10 +112,12 @@
 .rf-hm-l4 { background: var(--rf-hm-l4, #7fc4ff); }
 
 .rf-hm-col .rf-hm-cell:not(.rf-hm-empty) { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
 .rf-hm-col .rf-hm-cell:not(.rf-hm-empty):hover {
   position: relative;
   z-index: 1;
   box-shadow: 0 0 0 1.5px var(--rf-text, #e6e8ee);
+}
 }
 
 /* custom instant tooltip (replaces the slow native title) */

@@ -228,12 +228,13 @@ body::-webkit-scrollbar-thumb {
   background-clip: padding-box;
   border: 2px solid transparent;
   border-radius: 999px;
-  transition: background-color 160ms ease;
+  transition: background-color 110ms ease;
 }
-html::-webkit-scrollbar-thumb:hover,
-body::-webkit-scrollbar-thumb:hover {
+@media (hover: hover) and (pointer: fine) {
+html::-webkit-scrollbar-thumb:hover, body::-webkit-scrollbar-thumb:hover {
   background: var(--rf-ink-faint);
   background-clip: padding-box;
+}
 }
 /* Border-box everywhere inside our scopes so width:100% + padding never
    overflows the parent. Fixes the narrow-display card overflow. */
@@ -256,9 +257,9 @@ body::before {
 :root[data-rf-background="image"] {
   background-color: var(--rf-paper) !important;
   background-image: var(--rf-background-image) !important;
-  background-position: center !important;
+  background-position: var(--osr-wall-pos, center) !important;
   background-repeat: no-repeat !important;
-  background-size: cover !important;
+  background-size: var(--osr-wall-size, cover) !important;
   background-attachment: fixed !important;
 }
 :root[data-rf-background="image"] body {
@@ -267,9 +268,9 @@ body::before {
      such as the Things sidebar. */
   background-color: transparent !important;
   background-image: var(--rf-background-image) !important;
-  background-position: center !important;
+  background-position: var(--osr-wall-pos, center) !important;
   background-repeat: no-repeat !important;
-  background-size: cover !important;
+  background-size: var(--osr-wall-size, cover) !important;
   background-attachment: fixed !important;
 }
 .descfont { color: var(--rf-ink-dim) !important; }
@@ -313,12 +314,11 @@ body::before {
   max-width: var(--rf-measure);
   margin: -6px auto 0;
   text-align: left;
-  animation: ba-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  animation-delay: 0.1s;
+  animation: ba-rise 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 .ba-home.ba-single > .ad-list-wrap .ad-list--home { margin: 0 auto; }
 .ba-home > br { display: none; }
-.ba-home > :not(table):not(.ad-list--home):not(.ad-list-wrap):not(.ad-hidden-decks):not(.ba-practice):not(.osr-todaycard):not(script):not(style):not(link) {
+.ba-home > :not(table):not(.ad-list--home):not(.ad-list-wrap):not(.ad-hidden-decks):not(.ba-practice):not(.osr-todaycard):not(.osr-home-extra):not(.ba-as-card):not(script):not(style):not(link) {
   display: none !important;
 }
 .ba-home > * {
@@ -326,22 +326,20 @@ body::before {
   max-width: var(--rf-measure);
 }
 
-/* page-load reveal: one calm staggered rise */
+/* page-load reveal: one short rise */
 @keyframes ba-rise {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(5px); }
 }
 .ba-home > table,
 .ba-home .ba-practice,
 .ba-home .ba-hero {
-  animation: ba-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: ba-rise 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.ba-home > table { animation-delay: 0.05s; }
-.ba-home .ba-practice { animation-delay: 0.18s; }
 /* A forwards-filled opacity animation makes this ancestor a backdrop root,
    preventing the widget cards from sampling the wallpaper even after the
    fade finishes. Keep the entrance movement without fading their parent. */
 @keyframes ba-rise-glass {
-  from { transform: translateY(10px); }
+  from { transform: translateY(5px); }
 }
 :where(:root[data-rf-background="image"]) .ba-home .ba-practice {
   animation-name: ba-rise-glass;
@@ -411,21 +409,27 @@ body::before {
   border-radius: 0 !important;
   padding: 8px 10px !important;
   vertical-align: middle;
-  transition: background 160ms ease;
+  transition: background 110ms ease;
 }
 .ba-home tr.deck td.decktd { padding-left: 4px !important; }
 .ba-home tr.deck td[align="end"] { padding: 8px 6px !important; }
 .ba-home tr.deck td.opts { padding: 6px 4px !important; }
+@media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td {
   background: var(--rf-row-hover) !important;
 }
+}
+@media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td:first-child {
   border-top-left-radius: 8px !important;
   border-bottom-left-radius: 8px !important;
 }
+}
+@media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td:last-child {
   border-top-right-radius: 8px !important;
   border-bottom-right-radius: 8px !important;
+}
 }
 .ba-home tr.deck.current td,
 .ba-home .current td {
@@ -459,7 +463,9 @@ body::before {
   letter-spacing: -0.005em;
   text-decoration: none !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-home a.deck:hover { color: var(--rf-ink-strong) !important; text-decoration: none !important; }
+}
 .ba-home a.deck.filtered {
   color: var(--rf-accent, #0077c8) !important;
   font-style: italic;
@@ -526,7 +532,9 @@ body::before {
   text-align: left !important;
   padding: 6px 0 6px 4px !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover td.opts .ad-list-gear { opacity: 0.85; }
+}
 
 /* Anki's <table>-based deck tree is replaced wholesale by the shared
    __adDeckList.render() output (homedeck.js). The styles above are kept
@@ -574,8 +582,8 @@ body::before {
     var(--rf-panel) var(--rf-widgets-opacity, 100%),
     transparent
   );
-  -webkit-backdrop-filter: blur(var(--rf-widgets-blur, 0px));
-  backdrop-filter: blur(var(--rf-widgets-blur, 0px));
+  -webkit-backdrop-filter: var(--rf-widgets-filter, none);
+  backdrop-filter: var(--rf-widgets-filter, none);
 }
 .ba-analytics-head {
   display: flex;
@@ -718,8 +726,10 @@ body::before {
      totals on the rare tall-bar case. */
   transition: opacity 180ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-today:has(.ba-today-bar-col:hover) .ba-today-head {
   opacity: 0;
+}
 }
 .ba-today-n {
   font-variant-numeric: tabular-nums;
@@ -803,18 +813,22 @@ body::before {
      coordinated piece instead of two unrelated visualisations. */
   background: var(--rf-hm-l4);
   border-radius: 3px 3px 0 0;
-  transition: background 160ms ease, filter 160ms ease;
+  transition: background 110ms ease, filter 160ms ease;
 }
 /* Hover lift: brighten the bar so the user can see which column the
    tooltip belongs to, while the count label above warms to ink to
    reinforce the focus. Light/dark themes both have headroom on a
    brightness(1.15) — l4 is the heatmap's most-saturated shade, not
    already white, so it still has somewhere to go. */
+@media (hover: hover) and (pointer: fine) {
 .ba-today-bar-col:hover .ba-today-bar {
   filter: brightness(1.15);
 }
+}
+@media (hover: hover) and (pointer: fine) {
 .ba-today-bar-col:hover .ba-today-bar-count {
   color: var(--rf-ink);
+}
 }
 
 /* ---------- TOOLTIP ----------
@@ -841,10 +855,12 @@ body::before {
   z-index: 10;
   transition: opacity 160ms ease, transform 200ms cubic-bezier(.2,.8,.2,1);
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-today-bar-col:hover .ba-today-bar-tip {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
   transition-delay: 60ms; /* tiny pause so quick scrub-overs don't strobe */
+}
 }
 .ba-today-bar-tip-h {
   display: block;
@@ -991,8 +1007,7 @@ body::before {
 
 /* Match the practice section's staggered entrance. */
 .ba-home .ba-pulse {
-  animation: ba-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  animation-delay: 0.18s;
+  animation: ba-rise 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .ba-home .ba-pulse { animation: none; }
@@ -1051,15 +1066,17 @@ body::before {
   cursor: pointer;
   color: var(--rf-ink-faint);
   opacity: 0.55;
-  transition: opacity 160ms ease, color 160ms ease, background 160ms ease;
+  transition: opacity 160ms ease, color 110ms ease, background 110ms ease;
   align-self: center;
   margin-bottom: 4px;
 }
 .ba-deck-opts svg { width: 18px; height: 18px; display: block; }
+@media (hover: hover) and (pointer: fine) {
 .ba-deck-opts:hover {
   opacity: 1;
   color: var(--rf-ink);
   background: var(--rf-row-hover);
+}
 }
 
 /* The card. Click anywhere to study. */
@@ -1082,7 +1099,7 @@ body::before {
   text-align: left;
   cursor: pointer;
   overflow: hidden;
-  transition: background 180ms ease, border-color 180ms ease;
+  transition: background 110ms ease, border-color 110ms ease;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -1090,9 +1107,13 @@ body::before {
    Earlier versions stacked an accent border, ring shadow, drop glow,
    gradient overlay, and translateY lift; together those read as a
    heavy dark blot on warm paper. */
-.ba-hero:hover,
 .ba-hero.is-hover {
   background: color-mix(in srgb, var(--rf-ink) 4%, var(--rf-panel));
+}
+@media (hover: hover) and (pointer: fine) {
+.ba-hero:hover {
+  background: color-mix(in srgb, var(--rf-ink) 4%, var(--rf-panel));
+}
 }
 .ba-hero:focus-visible {
   outline: 2px solid var(--rf-accent, #0077c8);
@@ -1102,8 +1123,10 @@ body::before {
   cursor: default;
   border-color: var(--rf-line);
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-hero.ba-hero--done:hover {
   background: var(--rf-panel);
+}
 }
 
 .ba-hero.ba-hero--done .ba-hero-go { display: none; }
@@ -1197,7 +1220,9 @@ body::before {
   margin: 0 0 26px !important;
   text-decoration: none !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-over .smallLink:hover { color: var(--rf-accent, #0077c8) !important; }
+}
 .ba-over .descfont,
 .ba-over .description {
   color: var(--rf-ink-dim) !important;
@@ -1296,5 +1321,137 @@ body::before {
   cursor: pointer;
   transition: filter 120ms ease, transform 90ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-over #study:hover { filter: brightness(1.08); }
+}
 .ba-over #study:active { transform: scale(0.98); }
+
+/* Live Onigiri Customization Toggles (Counts, Welcome, Progress, Seamless, Full) */
+:root[data-oni-hide-counts="1"] .ad-list-new,
+:root[data-oni-hide-counts="1"] .ad-list-learn,
+:root[data-oni-hide-counts="1"] .ad-list-due,
+:root[data-oni-hide-counts="1"] .ad-list-header-cell--new,
+:root[data-oni-hide-counts="1"] .ad-list-header-cell--learn,
+:root[data-oni-hide-counts="1"] .ad-list-header-cell--due { visibility: hidden !important; }
+:root[data-oni-hide-progress="1"] .ba-rv-progress { display: none !important; }
+:root[data-oni-hide-welcome="1"] .ba-welcome { display: none !important; }
+:root[data-oni-hide-today="1"] .ba-side-today,
+:root[data-oni-hide-streak="1"] .ba-side-streak { display: none !important; }
+:root[data-oni-seamless="1"] .ba-side { padding-top: 34px; }
+:root[data-oni-full="1"] .ba-rv-head { opacity: 0.08; transition: opacity 160ms; }
+:root[data-oni-full="1"] .ba-rv-head:hover { opacity: 1; }
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-side {
+  opacity: var(--oni-side-op, 1);
+  backdrop-filter: blur(var(--oni-side-blur, 0px));
+}
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-home .ad-list-wrap,
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-heatmap-card,
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-review-chart,
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-as-card {
+  backdrop-filter: blur(var(--oni-deck-blur, 0px));
+}
+
+/* Gallery custom backgrounds for Sidebar & Reviewer */
+.ba-side {
+  background-image: var(--rf-sidebar-bg-image, none);
+  background-size: cover;
+  background-position: center;
+}
+body.card {
+  background-image: var(--rf-reviewer-bg-image, none);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+/* Compact Pomodoro top-bar pill (when pomodoro.show_reviewer_chip is enabled) */
+.oni-rv-pomo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  background: rgba(127, 127, 127, 0.12);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-right: 4px;
+}
+.oni-rv-pomo-chip.is-running {
+  border-color: var(--rf-accent, #0077c8);
+  color: var(--rf-accent, #0077c8);
+}
+
+/* Congrats / Overview profile strip & next-learning-card notice */
+.ba-cg-prof-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.09);
+  border: 1px solid rgba(127, 127, 127, 0.18);
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.ba-cg-learn-notice {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+
+/* Unified token-driven Onigiri modal styling (crisp light & dark themes) */
+:root[data-rf-theme="light"] .oni-m-box {
+  background: var(--canvas-inset, #ffffff);
+  color: var(--fg, #18181b);
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
+}
+:root[data-rf-theme="light"] .oni-m-card {
+  background: var(--bg, #f6f7fa);
+  border-color: var(--border, rgba(15, 23, 42, 0.12));
+  color: var(--fg, #18181b);
+}
+:root[data-rf-theme="light"] .oni-m-btn.is-ghost {
+  background: rgba(15, 23, 42, 0.05);
+  color: var(--fg, #18181b);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+:root[data-rf-theme="dark"] .oni-m-box {
+  background: var(--canvas-inset, #1e1f24);
+  color: var(--fg, #f4f4f5);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+.oni-kbd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.oni-kbd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12.5px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.12);
+}
+.oni-kbd-row:last-child { border-bottom: 0; }
+.oni-kbd-row kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(127, 127, 127, 0.16);
+  border: 1px solid rgba(127, 127, 127, 0.25);
+}
+

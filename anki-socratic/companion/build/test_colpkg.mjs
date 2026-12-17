@@ -96,6 +96,9 @@ with tempfile.TemporaryDirectory() as td:
     while time.time() * 1000 <= top + 50:
         time.sleep(0.05)
     time.sleep(1.1)  # and into a later second than any of them
+    # Anki 26.9 can leave last-review timestamps unset after synthetic learning.
+    # Normalise only the newly created fixture. Keep both output checks strict.
+    col.fix_integrity()
     col.export_collection_package(${JSON.stringify(out)}, include_media=True, legacy=False)
 `);
   return out;

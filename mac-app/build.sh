@@ -1,16 +1,21 @@
 #!/bin/bash
-# Builds "Socrates.app" from SocraticReviewApp.swift (needs Xcode or the
-# Command Line Tools: xcode-select --install). Usage:
-#   ./build.sh            build into ./build
-#   ./build.sh --install  build and copy to /Applications (or ~/Applications)
+# Builds self-contained "Socrates.app" that opens directly into the HTML app with the
+# native Swift Socratic Bridge built in (no Node.js required at runtime).
+# Usage:
+#   ./build.sh            build into ./build/Socrates.app
+#   ./build.sh --install  build and install to /Applications (or ~/Applications)
 set -euo pipefail
 cd "$(dirname "$0")"
 APP="build/Socrates.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
 
-swiftc -O -o "$APP/Contents/MacOS/Socrates" SocraticReviewApp.swift \
-  -framework AppKit -framework WebKit 2>&1 | grep -v "^$" || true
+# Entry point must be named main.swift when compiling multiple Swift files with top-level code.
+cp SocraticReviewApp.swift build/main.swift
+swiftc -O -target "$(uname -m)-apple-macos13.0" \
+  -o "$APP/Contents/MacOS/Socrates" \
+  build/main.swift Bridge.swift Updater.swift \
+  -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications -lsqlite3
 [ -x "$APP/Contents/MacOS/Socrates" ] || { echo "Build failed"; exit 1; }
 
 swift make-icon.swift build/icon-1024.png
@@ -20,15 +25,24 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns build/icon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 cp Info.plist "$APP/Contents/Info.plist"
+BUILD_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo dev)"
+BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+/usr/libexec/PlistBuddy -c "Delete :SocratesBuildCommit" "$APP/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Delete :SocratesBuildTime" "$APP/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Delete :SocratesUpdateRepo" "$APP/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :SocratesBuildCommit string $BUILD_COMMIT" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :SocratesBuildTime string $BUILD_TIME" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :SocratesUpdateRepo string ej-romanus/anki-ai-tutor" "$APP/Contents/Info.plist"
 cp StudyRecorder.js "$APP/Contents/Resources/"
+../ios-app/build-page.sh "$PWD/$APP/Contents/Resources/web"
 codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
-echo "Built $APP"
+echo "Built $APP (commit $BUILD_COMMIT · $BUILD_TIME · built-in Socratic Bridge + auto-updater)"
 
 if [ "${1:-}" = "--install" ]; then
   DEST=/Applications
   [ -w "$DEST" ] || DEST="$HOME/Applications"
   mkdir -p "$DEST"
-  rm -rf "$DEST/Socrates.app" "$DEST/Socratic Review.app"   # the app's old name
+  rm -rf "$DEST/Socrates.app" "$DEST/Socratic Review.app"
   cp -R "$APP" "$DEST/"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST/Socrates.app" || true
   echo "Installed to $DEST/Socrates.app"

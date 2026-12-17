@@ -30,8 +30,10 @@ button.ba-side-item {
   color: var(--rf-ink) !important;
   background-color: var(--rf-row-current) !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-side .ba-side-item:hover {
   background-color: var(--rf-row-hover) !important;
+}
 }
 .ba-side .ba-side-icon {
   color: var(--rf-ink-faint) !important;
@@ -118,12 +120,17 @@ body.ba-with-side {
   padding: 2px 4px;
   border-radius: 6px;
   outline: none;
-  transition: color 160ms ease, background-color 160ms ease;
+  transition: color 110ms ease, background-color 110ms ease;
 }
-.ba-cg-title:hover,
 .ba-cg-title:focus-visible {
   color: var(--rf-ink-strong);
   background: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+.ba-cg-title:hover {
+  color: var(--rf-ink-strong);
+  background: transparent;
+}
 }
 .ba-cg-title:focus-visible {
   outline: 2px solid var(--rf-line-2);
@@ -195,7 +202,6 @@ body.ba-with-side {
 .ba-cg-seg {
   display: block;
   height: 100%;
-  transition: width 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .ba-cg-seg.again { background: var(--c-again); }
 .ba-cg-seg.hard  { background: var(--c-hard); }
@@ -297,10 +303,12 @@ body.ba-with-side {
   color: var(--rf-ink);
   text-decoration: none;
   border-bottom: 1px solid var(--rf-line-2);
-  transition: color 160ms ease, border-color 160ms ease;
+  transition: color 110ms ease, border-color 110ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-cg-clear a:hover {
   border-bottom-color: currentColor;
+}
 }
 .ba-cg-clear a:focus-visible {
   outline: 2px solid var(--rf-accent);
@@ -321,9 +329,11 @@ body.ba-with-side {
   color: var(--rf-ink-dim);
   text-decoration: none;
   border-bottom: 1px solid var(--rf-line-2);
-  transition: color 160ms ease, border-color 160ms ease;
+  transition: color 110ms ease, border-color 110ms ease;
 }
+@media (hover: hover) and (pointer: fine) {
 .ba-cg-foot a:hover {
   color: var(--rf-ink);
   border-bottom-color: currentColor;
+}
 }

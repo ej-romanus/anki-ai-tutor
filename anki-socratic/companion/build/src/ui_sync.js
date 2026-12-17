@@ -300,6 +300,16 @@
       pickBtn.disabled = true;
 
       file.arrayBuffer().then(function (ab) {
+        // A single-deck .apkg should be imported additively, never synced as a whole collection (which would delete other decks).
+        if (/\.apkg$/i.test(file.name) && host.OSRColpkg.importPackage) {
+          return host.OSRColpkg.importPackage(app, new Uint8Array(ab), {
+            includeSchedule: true,
+            cacheMedia: cacheMediaDataUrl,
+            progress: function (msg) { statusEl.textContent = msg; },
+          }).then(function (imp) {
+            return { __apkgImport: true, imp: imp };
+          });
+        }
         return host.OSRColpkg.syncFile(app, new Uint8Array(ab), {
           fileName: file.name,
           cacheMedia: cacheMediaDataUrl,
@@ -308,8 +318,26 @@
         });
       }).then(function (res) {
         inFlight = false;
-        lastResult = res;
         pickBtn.disabled = false;
+        if (res && res.__apkgImport) {
+          var imp = res.imp;
+          if (host.OSRStore) host.OSRStore.saveAll(app.col);
+          save();
+          summaryEl.innerHTML =
+            '<div style="font-weight:600;margin-bottom:6px;">Imported Anki deck (' + esc(file.name) + ')</div>' +
+            '<ul style="margin:6px 0 8px 18px;padding:0;line-height:1.55;">' +
+              '<li><b>Notes imported:</b> ' + imp.notesAdded.toLocaleString() + ' (' + imp.cardsAdded.toLocaleString() + ' cards)</li>' +
+              (imp.skipped ? '<li><b>Duplicates skipped:</b> ' + imp.skipped.toLocaleString() + '</li>' : '') +
+              (imp.reviewsAdded ? '<li><b>Reviews imported:</b> ' + imp.reviewsAdded.toLocaleString() + '</li>' : '') +
+              (imp.mediaImported ? '<li><b>Media files cached:</b> ' + imp.mediaImported.toLocaleString() + '</li>' : '') +
+            '</ul>' +
+            '<p class="dim small" style="margin:0;">Your existing decks were kept untouched. To sync two-way with Anki, export a whole-collection <b>.colpkg</b>.</p>';
+          summaryEl.hidden = false;
+          statusEl.textContent = "Imported cleanly.";
+          if (app.page === "home" || app.page === "browse") app.changed();
+          return;
+        }
+        lastResult = res;
         if (!res.needsSave) {
           // nothing of the app's to send: take Anki's side in now
           commitResult(res);
@@ -341,6 +369,7 @@
     var method = st.syncMethod || "auto";
     var acUrl = st.ankiConnectUrl || "http://localhost:8765";
     var mcpName = st.ankiMcpServer || "AnkiMCP";
+    var baUrl = st.bridgeAnkiUrl || (host.OSRBridgeAnki ? host.OSRBridgeAnki.defaultUrl(app) : "");
 
     var wrap = doc.createElement("div");
     wrap.className = "osr-sync-methods";
@@ -352,7 +381,8 @@
       '<div class="osr-row" style="margin-bottom:10px;">' +
         '<label class="osr-field"><span>Sync method</span>' +
           '<select data-x="syncMethod">' +
-            '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (AnkiMCP in Claude / AnkiConnect locally)</option>' +
+            '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (Bridge AnkiWeb / AnkiMCP / AnkiConnect)</option>' +
+            '<option value="bridge-anki"' + (method === "bridge-anki" ? " selected" : "") + '>Cloud VM / Bridge AnkiWeb (headless Anki \u2014 no quota, Mac off)</option>' +
             '<option value="colpkg"' + (method === "colpkg" ? " selected" : "") + '>Anki collection file (.colpkg) \u2014 no server</option>' +
             '<option value="ankimcp"' + (method === "ankimcp" ? " selected" : "") + '>Method 1: AnkiMCP connector (Claude)</option>' +
             '<option value="ankiconnect"' + (method === "ankiconnect" ? " selected" : "") + '>Method 2: AnkiConnect (localhost:8765)</option>' +
@@ -362,6 +392,19 @@
 
       '<div class="osr-actions left" style="margin-bottom:10px;">' +
         '<button type="button" class="osr-btn" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
+      '</div>' +
+
+      '<div data-x="baPanel" ' + (method === "bridge-anki" || (!host.claude && method === "auto" && app.sync && app.sync.backend === "bridge-anki") ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
+        '<div data-x="baStatus" class="small" style="margin-bottom:8px;">Checking Bridge AnkiWeb\u2026</div>' +
+        '<label class="osr-field"><span>Bridge URL (optional \u2014 defaults to this bridge / Tailscale VM)</span>' +
+          '<input type="text" data-x="bridgeAnkiUrl" value="' + esc(st.bridgeAnkiUrl || "") + '" placeholder="' + esc(baUrl || "https://your-vm.tailnet.ts.net") + '">' +
+        '</label>' +
+        '<div class="osr-actions left" style="margin-top:8px;flex-wrap:wrap;gap:6px;">' +
+          '<button type="button" class="osr-btn" data-x="baCheck">Check status</button>' +
+          '<button type="button" class="osr-btn primary" data-x="baSync">Sync with AnkiWeb now</button>' +
+          '<button type="button" class="osr-btn" data-x="baMedia">Sync media</button>' +
+        '</div>' +
+        '<p class="dim small" style="margin:8px 0 0;">Runs Anki\u2019s official headless Python sync engine on your Cloud VM (zero quotas, Mac can be off, lossless FSRS schedules &amp; history). Sign in once on the VM with <code>~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py login</code>.</p>' +
       '</div>' +
 
       '<div data-x="mcpPanel" ' + (method === "ankimcp" ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
@@ -380,6 +423,7 @@
         '</label>' +
         '<div class="osr-actions left" style="margin-top:8px;">' +
           '<button type="button" class="osr-btn" data-x="acTest">Test AnkiConnect</button>' +
+          '<button type="button" class="osr-btn" data-x="acPreview">Preview sync</button>' +
           '<button type="button" class="osr-btn" data-x="acPull">Pull decks from AnkiConnect</button>' +
         '</div>' +
         '<p class="dim small" style="margin:6px 0 0;">Requires Anki Desktop running with <b>AnkiConnect</b> (code <b>2055492159</b>) and <code>"file://"</code> or <code>"*"</code> in <code>webCorsOriginList</code>. Clicking Sync sends notes, media, reviews, review schedules, flags, deck moves, suspensions and deletions, then triggers AnkiWeb sync. Learning steps, deck renames, presets and note type edits wait for the Anki add-on or a .colpkg sync.</p>' +
@@ -390,21 +434,92 @@
     else section.appendChild(wrap);
 
     var sel = $('[data-x="syncMethod"]', wrap);
+    var baPanel = $('[data-x="baPanel"]', wrap);
+    var baStatus = $('[data-x="baStatus"]', wrap);
+    var baInput = $('[data-x="bridgeAnkiUrl"]', wrap);
     var mcpPanel = $('[data-x="mcpPanel"]', wrap);
     var acPanel = $('[data-x="acPanel"]', wrap);
     var mcpInput = $('[data-x="ankiMcpServer"]', wrap);
     var acInput = $('[data-x="ankiConnectUrl"]', wrap);
 
+    function refreshBridgeAnkiStatus() {
+      if (!baStatus || !host.OSRBridgeAnki) return;
+      var target = (baInput && baInput.value.trim()) || host.OSRBridgeAnki.defaultUrl(app);
+      baStatus.textContent = "Checking Bridge AnkiWeb\u2026";
+      host.OSRBridgeAnki.status(target).then(
+        function (d) {
+          if (!baStatus.isConnected) return;
+          if (d && d.loggedIn) {
+            var lastTxt = d.lastSyncAt ? " \xB7 last synced " + new Date(d.lastSyncAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+            baStatus.innerHTML =
+              '<span style="color:var(--osr-g3,#237a4b);font-weight:600;">\u25CF Signed in as ' + esc(d.user || "AnkiWeb") + "</span>" +
+              (d.cards ? ' <span class="dim">(' + Number(d.notes || 0).toLocaleString() + " notes, " + Number(d.cards || 0).toLocaleString() + " cards" + esc(lastTxt) + ")</span>" : "");
+            if (sel.value === "auto" && baPanel) baPanel.hidden = false;
+          } else if (d && d.available) {
+            baStatus.innerHTML = '<span style="opacity:.85;">Headless Anki is installed on the bridge, not signed in yet.</span> Run <code>anki-headless.py login</code> on the VM once.';
+          } else {
+            baStatus.innerHTML = '<span class="dim">Headless Anki isn\u2019t set up on this bridge yet (run <code>setup-cloud-vm.sh</code> on your Cloud VM).</span>';
+          }
+        },
+        function (err) {
+          if (!baStatus.isConnected) return;
+          baStatus.innerHTML = '<span class="dim">' + esc((err && err.message) || "Couldn't reach Bridge AnkiWeb.") + "</span>";
+        }
+      );
+    }
+
     sel.onchange = function () {
       st.syncMethod = sel.value;
       col.touch();
       save();
+      if (baPanel) baPanel.hidden = sel.value !== "bridge-anki";
       mcpPanel.hidden = sel.value !== "ankimcp";
       acPanel.hidden = !(sel.value === "ankiconnect" || (!host.claude && sel.value === "auto"));
+      if (sel.value === "bridge-anki") refreshBridgeAnkiStatus();
       if (app.sync) {
         app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); });
       }
     };
+
+    if (baInput) {
+      baInput.onchange = function () {
+        st.bridgeAnkiUrl = baInput.value.trim();
+        col.touch();
+        save();
+        refreshBridgeAnkiStatus();
+      };
+    }
+    var baCheckBtn = $('[data-x="baCheck"]', wrap);
+    if (baCheckBtn) baCheckBtn.onclick = function () {
+      refreshBridgeAnkiStatus();
+      if (app.sync) app.sync.connect().then(function () { tabs.refreshSettings && tabs.refreshSettings(); });
+    };
+    var baSyncBtn = $('[data-x="baSync"]', wrap);
+    if (baSyncBtn) baSyncBtn.onclick = function () {
+      st.syncMethod = "bridge-anki";
+      sel.value = "bridge-anki";
+      col.touch();
+      save();
+      app.runSync({ ankiweb: true });
+    };
+    var baMediaBtn = $('[data-x="baMedia"]', wrap);
+    if (baMediaBtn) baMediaBtn.onclick = function () {
+      if (!host.OSRBridgeAnki) return;
+      var target = (baInput && baInput.value.trim()) || host.OSRBridgeAnki.defaultUrl(app);
+      baMediaBtn.disabled = true;
+      tabs.toast("Syncing media with AnkiWeb on bridge\u2026", "progress");
+      host.OSRBridgeAnki.call(target, "sync_media", {}).then(
+        function (res) {
+          baMediaBtn.disabled = false;
+          tabs.toast((res && res.status) || "Media synced with AnkiWeb.");
+        },
+        function (err) {
+          baMediaBtn.disabled = false;
+          tabs.toast((err && err.message) || "Media sync failed.", "error");
+        }
+      );
+    };
+    if (!nat && (method === "bridge-anki" || method === "auto")) refreshBridgeAnkiStatus();
 
     var mcpNative = $('[data-x="mcpNative"]', wrap);
     function renderMcpNative() {
@@ -462,9 +577,9 @@
       );
     };
 
-    $('[data-x="acPull"]', wrap).onclick = function () {
+    function runAnkiConnectSync() {
       if (!host.OSRAnkiConnect) return;
-      tabs.toast("Pulling decks from AnkiConnect\u2026", "progress");
+      tabs.toast("Syncing with AnkiConnect\u2026", "progress");
       host.OSRAnkiConnect.pushAndSync(app, {
         url: acInput.value.trim() || "http://localhost:8765",
         pull: true,
@@ -488,7 +603,34 @@
           tabs.toast((err && err.message) || "AnkiConnect sync failed.", "error");
         }
       );
+    }
+
+    var acPrevBtn = $('[data-x="acPreview"]', wrap);
+    if (acPrevBtn) acPrevBtn.onclick = function () {
+      if (!host.OSRAnkiConnect || !host.OSRAnkiConnect.previewSync) return;
+      tabs.toast("Checking AnkiConnect changes\u2026", "progress");
+      host.OSRAnkiConnect.previewSync(app, acInput.value.trim() || "http://localhost:8765").then(
+        function (p) {
+          var conflictsHtml = p.conflicts && p.conflicts.length
+            ? '<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(214,153,70,.16);"><b>' + p.conflicts.length + ' potential conflict' + (p.conflicts.length === 1 ? "" : "s") + ':</b><ul style="margin:4px 0 0;padding-left:18px;font-size:12px;">' +
+                p.conflicts.slice(0, 12).map(function (c) { return "<li>" + esc(c.label) + " — " + esc(c.reason) + "</li>"; }).join("") + "</ul></div>"
+            : '<p class="dim small">No conflicts detected.</p>';
+          var d = tabs._.modal(
+            '<h2>AnkiConnect sync preview</h2>' +
+            '<ul style="font-size:13px;line-height:1.6;padding-left:18px;">' +
+              '<li><b>Receive from Anki:</b> ' + p.incomingNewCards.toLocaleString() + ' new cards (' + p.remoteTotalCards.toLocaleString() + ' total in Anki)</li>' +
+              '<li><b>Send to Anki:</b> ' + p.outgoingNewNotes + ' new notes, ' + p.outgoingEditedNotes + ' edited notes, ' + p.outgoingReviews + ' reviews, ' + p.outgoingDeletes + ' deletions</li>' +
+            '</ul>' + conflictsHtml +
+            '<div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Apply sync</button></div>'
+          );
+          $('[data-x="no"]', d).onclick = tabs._.closeModal;
+          $('[data-x="go"]', d).onclick = function () { tabs._.closeModal(); runAnkiConnectSync(); };
+        },
+        function (err) { tabs.toast((err && err.message) || "Couldn't preview AnkiConnect sync.", "error"); }
+      );
     };
+
+    $('[data-x="acPull"]', wrap).onclick = runAnkiConnectSync;
   }
 
   // ---- Fix sidebar donut ring: cleanly separated arc segments (no overlapping circles!) ----
@@ -1260,6 +1402,90 @@
     probeHealth();
   }
 
+  // ---- Enhance Settings with Mac App Auto-Updates (when running inside Socrates.app with built-in bridge) ----
+  function enhanceSettingsUpdatePanel() {
+    var main = $("main.osr-tab");
+    if (!main || main.querySelector("[data-osr-updates]")) return;
+    var ai = host.OSRAI;
+    var st = app.settings ? app.settings() : {};
+    var bridgeBase = (ai && (st.aiBridgeUrl || ai.defaultBridgeUrl())) || location.origin;
+    var tok = "";
+    try { tok = localStorage.getItem("osr.bridgeToken:" + new URL(bridgeBase, location.href).origin) || ""; } catch (e) {}
+    if (!tok) return;
+
+    function api(path, method, body) {
+      var headers = { "X-OSR-Token": tok };
+      if (method === "POST") headers["Content-Type"] = "application/json";
+      return fetch(bridgeBase.replace(/\/+$/, "") + path, {
+        method: method || "GET",
+        headers: headers,
+        body: method === "POST" ? JSON.stringify(body || {}) : undefined,
+      }).then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); });
+    }
+
+    api("/api/app/update", "GET").then(function (res) {
+      if (res.status !== 200 || !res.data || !res.data.ok || !main.isConnected || main.querySelector("[data-osr-updates]")) return;
+      var sec = doc.createElement("section");
+      sec.className = "osr-card-panel";
+      sec.setAttribute("data-osr-updates", "1");
+
+      function draw(d) {
+        var ver = "v" + (d.currentVersion || "2.0") + (d.currentCommit ? " (" + d.currentCommit + ")" : "");
+        var lastStr = d.lastChecked ? "Last checked " + new Date(d.lastChecked).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "." : "Not checked yet.";
+        var statusLine = d.installing
+          ? "<b>" + esc(d.progress || "Installing update…") + "</b>"
+          : d.available && d.latest
+            ? '<b style="color:var(--osr-g3,#237a4b);">Update available: ' + esc(d.latest.title || d.latest.tag) + "</b>" +
+              (d.latest.assetSize ? ' <span class="dim small">(' + (d.latest.assetSize / 1048576).toFixed(1) + " MB)</span>" : "")
+            : d.error
+              ? '<span style="color:var(--osr-danger,#c0392b);">' + esc(d.error) + "</span>"
+              : '<span class="dim">Up to date (' + esc(ver) + "). " + esc(lastStr) + "</span>";
+        sec.innerHTML =
+          '<h3>App updates</h3>' +
+          '<p class="small" data-x="ustatus">' + statusLine + "</p>" +
+          '<label class="osr-check"><input type="checkbox" data-x="uauto"' + (d.autoCheck !== false ? " checked" : "") + "> Automatically check for updates on launch</label>" +
+          '<div class="osr-actions left">' +
+            '<button type="button" class="osr-btn' + (d.available ? "" : " primary") + '" data-x="ucheck"' + (d.checking || d.installing ? " disabled" : "") + '>' + (d.checking ? "Checking…" : "Check for updates") + "</button>" +
+            (d.available
+              ? '<button type="button" class="osr-btn primary" data-x="uinstall"' + (d.installing ? " disabled" : "") + '>' + (d.installing ? "Installing…" : "Install & relaunch") + "</button>"
+              : "") +
+          "</div>";
+
+        var autoCb = $('[data-x="uauto"]', sec);
+        if (autoCb) autoCb.onchange = function () {
+          api("/api/app/update/autocheck", "POST", { enabled: !!autoCb.checked }).then(function (r) { if (r.data) draw(r.data); });
+        };
+        var checkBtn = $('[data-x="ucheck"]', sec);
+        if (checkBtn) checkBtn.onclick = function () {
+          checkBtn.disabled = true; checkBtn.textContent = "Checking…";
+          api("/api/app/update/check", "POST", {}).then(function (r) {
+            draw(r.data || d);
+            if (r.data && r.data.available) tabs.toast("Update available: " + (r.data.latest && r.data.latest.title || "Socrates"));
+            else if (r.data && !r.data.error) tabs.toast("Socrates is up to date.");
+          }, function (err) {
+            d.error = (err && err.message) || "Check failed.";
+            draw(d);
+          });
+        };
+        var instBtn = $('[data-x="uinstall"]', sec);
+        if (instBtn) instBtn.onclick = function () {
+          instBtn.disabled = true; instBtn.textContent = "Installing…";
+          var stEl = $('[data-x="ustatus"]', sec);
+          if (stEl) stEl.innerHTML = "<b>Downloading and verifying update… Socrates will relaunch automatically.</b>";
+          api("/api/app/update/install", "POST", {}).catch(function (err) {
+            tabs.toast((err && err.message) || "Update failed.", "error");
+            draw(d);
+          });
+        };
+      }
+
+      draw(res.data);
+      var credits = main.querySelector(".osr-credits");
+      if (credits && credits.parentNode) credits.parentNode.insertBefore(sec, credits);
+      else main.appendChild(sec);
+    }).catch(function () {});
+  }
+
   // Wrap OSRTabs.mount and OSRTabs.refreshSettings so the enhanced Settings panels always mount cleanly
   var origMount = tabs.mount;
   tabs.mount = function (page, args) {
@@ -1268,6 +1494,7 @@
     if (page === "settings") {
       enhanceSettingsAIPanel();
       enhanceSettingsAnkiPanel();
+      enhanceSettingsUpdatePanel();
     }
     return r;
   };
@@ -1295,13 +1522,17 @@
         if (curTabs && curTabs.colpkgSyncDialog) curTabs.colpkgSyncDialog();
         return;
       }
-      if (sync.backend === "ankiconnect" || sync.backend === "ankimcp" || (sync.mode && (sync.mode() === "ankiconnect" || sync.mode() === "ankimcp"))) {
+      if (sync.backend === "bridge-anki" || sync.backend === "ankiconnect" || sync.backend === "ankimcp" || (sync.mode && (sync.mode() === "bridge-anki" || sync.mode() === "ankiconnect" || sync.mode() === "ankimcp"))) {
         var w = app.win;
+        var isBridgeAnki = sync.backend === "bridge-anki" || (sync.mode && sync.mode() === "bridge-anki");
         w && w.__baSetSync && w.__baSetSync("active");
         sync.run({
           full: !!opts.full,
-          // AnkiWeb only when asked, or when Settings says so (off by default)
-          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(app.settings && app.settings().ankiweb),
+          // Bridge AnkiWeb always syncs with AnkiWeb unless explicitly disabled; AnkiConnect/AnkiMCP follow Settings
+          ankiweb: opts.ankiweb != null ? !!opts.ankiweb : (isBridgeAnki ? true : !!(app.settings && app.settings().ankiweb)),
+          allowFullUpload: !!opts.allowFullUpload,
+          allowFullDownload: !!opts.allowFullDownload,
+          syncMedia: !!opts.syncMedia,
           quiet: !!opts.quiet,
           progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); },
         }).then(
@@ -1312,6 +1543,7 @@
             if (p.notesNew) parts.push(localPlural(p.notesNew, "new note") + " sent");
             if (p.notesEdit) parts.push(localPlural(p.notesEdit, "edited note") + " sent");
             if (p.reviews) parts.push(localPlural(p.reviews, "review") + " sent");
+            if (!p.notesNew && !p.notesEdit && !p.reviews && p.pushed) parts.push(localPlural(p.pushed, "change") + " sent");
             if (p.pulledNotes) parts.push(localPlural(p.pulledNotes, "note") + " brought in from Anki");
             if (res.droppedExample) parts.push("the example deck was removed now that your Anki decks are here");
             if (p.unsentNote) parts.push(p.unsentNote);
@@ -1323,7 +1555,25 @@
             if (app.page === "home" || app.page === "settings" || app.page === "browse") app.go(app.page, app.args);
           },
           function (err) {
-            if (!opts.quiet) app.toast((err && err.message) || "Sync didn't finish.", "error");
+            if (!opts.quiet && err && err.code === "full_sync_required" && app.win && app.win.OSRTabs && app.win.OSRTabs._) {
+              var dir = err.fullSyncRequired === "download" ? "download" : "upload";
+              var t = app.win.OSRTabs;
+              var box = t._.modal(
+                '<h2>AnkiWeb requires a full ' + esc(dir) + '</h2>' +
+                '<p class="small">' + esc(err.message) + '</p>' +
+                '<div class="osr-actions">' +
+                  '<button type="button" class="osr-btn" data-x="no">Cancel</button>' +
+                  '<button type="button" class="osr-btn primary" data-x="yes">Confirm full ' + esc(dir) + '</button>' +
+                '</div>'
+              );
+              t._.$('[data-x="no"]', box).onclick = t._.closeModal;
+              t._.$('[data-x="yes"]', box).onclick = function () {
+                t._.closeModal();
+                app.runSync(dir === "download" ? { allowFullDownload: true, ankiweb: true } : { allowFullUpload: true, ankiweb: true });
+              };
+            } else if (!opts.quiet) {
+              app.toast((err && err.message) || "Sync didn't finish.", "error");
+            }
             app.win && app.win.__baSetSyncResult && app.win.__baSetSyncResult("error");
           }
         );

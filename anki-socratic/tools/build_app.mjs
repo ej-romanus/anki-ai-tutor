@@ -69,11 +69,11 @@ for (const [name, code] of chunks) fs.writeFileSync(path.join(OUT, name), code);
 let html = read('index.html');
 // the start-up record names the build it ran (index.html)
 html = html.replace('window.OSR_BUILD = "source"', 'window.OSR_BUILD = "' + new Date().toISOString().slice(0, 16) + '"');
-const appFiles = [...html.matchAll(/<script src="([^"]+)"><\/script>\n?/g)].map((m) => m[1]);
+const appFiles = [...html.matchAll(/<script src="([^"]+)"><\/script>\r?\n?/g)].map((m) => m[1]);
 appFiles.forEach((f) => bundled.add(f));
 fs.writeFileSync(path.join(OUT, 'js', 'app.bundle.js'), 'window.OSRBundles=' + JSON.stringify(map) + ';\n' + await min(join(appFiles), 'js'));
 let first = true;
-html = html.replace(/<script src="([^"]+)"><\/script>\n?/g, () => { if (!first) return ''; first = false; return '<script src="js/app.bundle.js"></script>\n'; });
+html = html.replace(/<script src="([^"]+)"><\/script>\r?\n?/g, () => { if (!first) return ''; first = false; return '<script src="js/app.bundle.js"></script>\n'; });
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 
 // minify what stays as its own file
@@ -81,6 +81,9 @@ fs.writeFileSync(path.join(OUT, 'js', 'view.js'), await min(read('js/view.js'), 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 for (const f of walk(SRC).map((f) => path.relative(SRC, f))) {
   if (f.endsWith('.css')) fs.writeFileSync(path.join(OUT, f), await min(read(f), 'css'));
+  else if (f.startsWith('oni/modules/') && f.endsWith('.js') && !f.endsWith('.min.js')) {
+    fs.writeFileSync(path.join(OUT, f), await min(read(f), 'js'));
+  }
 }
 // drop the scripts that only a bundle uses (view.js stays: view.html loads it)
 for (const f of bundled) if (f !== 'js/view.js') fs.rmSync(path.join(OUT, f), { force: true });

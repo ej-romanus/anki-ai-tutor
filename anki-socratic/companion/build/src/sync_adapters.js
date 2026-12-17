@@ -372,6 +372,43 @@ export const OSRAnkiConnect = {
     return { ok: true, version: ver, deckCount: Array.isArray(decks) ? decks.length : 0 };
   },
 
+  async previewSync(app, url) {
+    const col = app.col;
+    const S = col.d;
+    const endpoint = url || (S.settings && S.settings.ankiConnectUrl) || DEFAULT_ANKICONNECT_URL;
+    const invoke = (action, params) => ankiConnectInvoke(endpoint, action, params);
+    await invoke("version");
+    const changes = app.sync.changes();
+    const lastPull = Number((S.sync && S.sync.last) || 0);
+    const remoteCardIds = (await invoke("findCards", { query: "" })) || [];
+    const localAnkiCids = new Set(S.cards.filter((c) => c.anki).map((c) => Number(c.anki)));
+    const incomingNewCards = remoteCardIds.filter((id) => !localAnkiCids.has(Number(id))).length;
+    const outgoingReviews = changes.cards.reduce((sum, c) => sum + ((c.reviews && c.reviews.length) || 0), 0);
+    const conflicts = [];
+    if (changes.notesEdit.length && lastPull) {
+      const editIds = changes.notesEdit.map((n) => Number(n.anki)).filter(Boolean);
+      const remoteNotes = editIds.length ? ((await invoke("notesInfo", { notes: editIds })) || []) : [];
+      remoteNotes.forEach((rn) => {
+        if (rn && Number(rn.mod || 0) > lastPull) {
+          const fields = rn.fields || {};
+          const firstKey = Object.keys(fields)[0];
+          const label = firstKey ? String((fields[firstKey] && fields[firstKey].value) || "").replace(/<[^>]+>/g, "").trim().slice(0, 80) : "Note #" + rn.noteId;
+          conflicts.push({ id: rn.noteId, reason: "Edited in both Socrates and Anki since last sync", label: label || "Note #" + rn.noteId });
+        }
+      });
+    }
+    return {
+      incomingNewCards,
+      remoteTotalCards: remoteCardIds.length,
+      outgoingNewNotes: changes.notesNew.length,
+      outgoingEditedNotes: changes.notesEdit.length,
+      outgoingReviews,
+      outgoingCardUpdates: changes.cards.length,
+      outgoingDeletes: (changes.notesDelete || []).length + (changes.cardsDelete || []).length + (changes.decksDelete || []).length,
+      conflicts,
+    };
+  },
+
   async pushAndSync(app, opts = {}) {
     const col = app.col;
     const S = col.d;
@@ -1427,6 +1464,96 @@ export const OSRAnkiMCP = {
   },
 };
 
+// ---- Method 3: Headless Anki on Cloud VM / Socratic Bridge (/api/anki/*) ----
+// Runs Anki's official Python `anki` package on the bridge (with no GUI window).
+// Uses the exact same lossless protocol as addon/sync.py (FSRS memory state,
+// revlog timestamps, learning steps, presets, note types, media, deletions),
+// then syncs directly with AnkiWeb using Anki's real sync engine.
+export const OSRBridgeAnki = {
+  defaultUrl(app) {
+    try {
+      const s = (app && app.col && app.col.d && app.col.d.settings) || {};
+      if (s.bridgeAnkiUrl && String(s.bridgeAnkiUrl).trim()) {
+        return String(s.bridgeAnkiUrl).trim().replace(/\/+$/, "");
+      }
+      if (s.aiBridgeUrl && String(s.aiBridgeUrl).trim()) {
+        return String(s.aiBridgeUrl).trim().replace(/\/+$/, "");
+      }
+      if (globalThis.OSRAI && typeof globalThis.OSRAI.defaultBridgeUrl === "function") {
+        return String(globalThis.OSRAI.defaultBridgeUrl()).replace(/\/+$/, "");
+      }
+      if (typeof window !== "undefined" && /^https?:$/i.test(window.location.protocol)) {
+        return window.location.origin.replace(/\/+$/, "");
+      }
+    } catch {}
+    return "http://127.0.0.1:18765";
+  },
+
+  async status(bridgeUrl, opts) {
+    if (typeof location !== "undefined" && location.protocol === "file:" && !(opts && opts.manual)) {
+      return { ok: false, available: false, loggedIn: false, offlineFile: true };
+    }
+    const base = String(bridgeUrl || this.defaultUrl()).replace(/\/+$/, "");
+    const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), 6000) : null;
+    try {
+      const resp = await bridgeFetch(base + "/api/anki/status", {
+        method: "GET",
+        signal: ac ? ac.signal : undefined,
+      });
+      if (timer) clearTimeout(timer);
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data) {
+        const msg = (data && data.error) || ("Bridge Anki status HTTP " + resp.status);
+        throw new Error(msg);
+      }
+      return data;
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      throw err;
+    }
+  },
+
+  async call(bridgeUrl, tool, input = {}) {
+    const base = String(bridgeUrl || this.defaultUrl()).replace(/\/+$/, "");
+    const timeoutMs = /^(sync|sync_down|sync_media)$/.test(tool) ? 185000 : 50000;
+    const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
+    let resp;
+    try {
+      resp = await bridgeFetch(base + "/api/anki/call", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tool, input: input || {} }),
+        signal: ac ? ac.signal : undefined,
+      });
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      if (err && err.code === "pairing_required") throw err;
+      throw new Error(
+        err && err.name === "AbortError"
+          ? "Bridge AnkiWeb (" + tool + ") timed out after " + Math.round(timeoutMs / 1000) + "s."
+          : "Couldn't reach Bridge AnkiWeb at " + base + ": " + ((err && err.message) || err)
+      );
+    }
+    if (timer) clearTimeout(timer);
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      throw new Error((data && data.error) || ("Bridge AnkiWeb HTTP " + resp.status));
+    }
+    if (data && data.fullSyncRequired) {
+      const e = new Error(data.error || "AnkiWeb requires a full sync.");
+      e.code = "full_sync_required";
+      e.fullSyncRequired = data.fullSyncRequired;
+      throw e;
+    }
+    if (data && data.error) {
+      throw new Error(String(data.error));
+    }
+    return data == null ? data : JSON.parse(JSON.stringify(data));
+  },
+};
+
 // What the sync report says about changes a method couldn't send; they stay
 // waiting here (and in the pending count) until a sync that can carry them.
 export function unsentNote(n, via) {
@@ -1435,13 +1562,14 @@ export function unsentNote(n, via) {
     " \u2014 use the Anki add-on or .colpkg sync";
 }
 
-// ---- Patch OSRSync.prototype to seamlessly support host:anki, AnkiMCP, AND AnkiConnect ----
+// ---- Patch OSRSync.prototype to seamlessly support host:anki, Bridge AnkiWeb, AnkiMCP, AND AnkiConnect ----
 export function installSyncAdapters() {
   const OSRSync = globalThis.OSRSync;
   if (!OSRSync || OSRSync.__adaptersInstalled) return;
   OSRSync.__adaptersInstalled = true;
 
   const proto = OSRSync.prototype;
+  const origCall = proto.call;
   const origConnect = proto.connect;
   const origRun = proto.run;
 
@@ -1450,10 +1578,53 @@ export function installSyncAdapters() {
     return s.syncMethod || "auto";
   };
 
+  proto.call = function (tool, input) {
+    if (this.backend === "bridge-anki") {
+      const self = this;
+      const base = OSRBridgeAnki.defaultUrl(this.app);
+      return OSRBridgeAnki.call(base, tool, input || {}).catch((err) => {
+        self.note = (err && err.message) || "Bridge AnkiWeb couldn't be reached.";
+        throw err;
+      });
+    }
+    return origCall.call(this, tool, input);
+  };
+
   proto.connect = function () {
     const self = this;
     const mode = this.mode();
     const s = (this.app && this.app.col && this.app.col.d && this.app.col.d.settings) || {};
+
+    // Mode: Cloud VM / Bridge Headless AnkiWeb
+    if (mode === "bridge-anki") {
+      const base = OSRBridgeAnki.defaultUrl(self.app);
+      return OSRBridgeAnki.status(base).then(
+        (st) => {
+          self.backend = "bridge-anki";
+          self.bridgeAnkiStatus = st;
+          if (st.loggedIn) {
+            self.state = "on";
+            self.note = "Connected to Bridge AnkiWeb" + (st.user ? " (" + st.user + ")" : "") +
+              (st.cards ? " · " + Number(st.cards).toLocaleString() + " cards." : ".");
+            self.app.changed();
+            return true;
+          }
+          self.state = "unreachable";
+          self.note = st.available
+            ? "Headless Anki is installed on the bridge, but AnkiWeb isn't signed in yet. Run anki-headless.py login on your VM."
+            : "Headless Anki isn't installed on this bridge yet (run setup-cloud-vm.sh or pip install anki).";
+          self.app.changed();
+          return false;
+        },
+        (err) => {
+          self.backend = "bridge-anki";
+          self.state = "unreachable";
+          self.note = (err && err.message) || "Couldn't reach Bridge AnkiWeb at " + base + ".";
+          self.app.changed();
+          return false;
+        }
+      );
+    }
 
     // Mode: AnkiConnect (localhost:8765)
     if (mode === "ankiconnect") {
@@ -1544,24 +1715,41 @@ export function installSyncAdapters() {
           () => false
         );
       }
-      // Outside Claude (e.g., local HTML file): probe AnkiConnect automatically!
+      // Outside Claude (e.g., Cloud VM / local bridge / HTML file): prefer signed-in Bridge Headless AnkiWeb first, then AnkiConnect!
       if (typeof window !== "undefined" && !window.claude) {
-        return OSRAnkiConnect.check(s.ankiConnectUrl).then(
-          (info) => {
-            self.backend = "ankiconnect";
-            self.state = "on";
-            self.note = "Connected to AnkiConnect v" + info.version + " (" + info.deckCount + " decks).";
-            self.app.changed();
-            return true;
-          },
-          () => {
-            self.backend = "colpkg";
-            self.state = "off";
-            self.note = "Sync with an Anki .colpkg file, or open Anki with AnkiConnect (localhost:8765).";
-            self.app.changed();
+        const base = OSRBridgeAnki.defaultUrl(self.app);
+        return OSRBridgeAnki.status(base)
+          .then((st) => {
+            if (st && st.loggedIn) {
+              self.backend = "bridge-anki";
+              self.bridgeAnkiStatus = st;
+              self.state = "on";
+              self.note = "Connected to Bridge AnkiWeb" + (st.user ? " (" + st.user + ")" : "") +
+                (st.cards ? " · " + Number(st.cards).toLocaleString() + " cards." : ".");
+              self.app.changed();
+              return true;
+            }
             return false;
-          }
-        );
+          }, () => false)
+          .then((usedBridge) => {
+            if (usedBridge) return true;
+            return OSRAnkiConnect.check(s.ankiConnectUrl).then(
+              (info) => {
+                self.backend = "ankiconnect";
+                self.state = "on";
+                self.note = "Connected to AnkiConnect v" + info.version + " (" + info.deckCount + " decks).";
+                self.app.changed();
+                return true;
+              },
+              () => {
+                self.backend = "colpkg";
+                self.state = "off";
+                self.note = "Sync via Cloud VM Bridge AnkiWeb, an Anki .colpkg file, or AnkiConnect (localhost:8765).";
+                self.app.changed();
+                return false;
+              }
+            );
+          });
       }
       return false;
     });
@@ -1606,6 +1794,56 @@ export function installSyncAdapters() {
     };
 
     const runWithBackend = () => {
+      if (self.backend === "bridge-anki") {
+        const progress = opts.progress || (() => {});
+        const report = { droppedExample: dropExample() };
+        const doAnkiWeb = opts.ankiweb !== false;
+        const stepDown = doAnkiWeb && !opts.skipDown
+          ? (progress("Syncing bridge with AnkiWeb…"),
+             self.call("sync_down", {
+               allowFullDownload: !!opts.allowFullDownload,
+               media: !!opts.syncMedia,
+             }))
+          : Promise.resolve(null);
+        return stepDown
+          .then(() => self.push(progress))
+          .then((pushRes) => {
+            report.push = pushRes || { pushed: 0, reviews: 0, conflicts: [] };
+            return self.pull(progress);
+          })
+          .then(() => {
+            report.droppedExample = report.droppedExample || dropExample();
+            if (!doAnkiWeb) return null;
+            progress("Uploading to AnkiWeb…");
+            return self.call("sync", {
+              allowFullUpload: !!opts.allowFullUpload,
+              allowFullDownload: !!opts.allowFullDownload,
+              media: !!opts.syncMedia,
+            }).then((s) => {
+              report.ankiweb = (s && s.status) || "Synced with AnkiWeb";
+              if (s && s.notes != null) {
+                self.bridgeAnkiStatus = Object.assign({}, self.bridgeAnkiStatus || {}, {
+                  loggedIn: true,
+                  notes: s.notes,
+                  cards: s.cards,
+                  lastSyncAt: s.lastSyncAt || Date.now(),
+                });
+              }
+            });
+          })
+          .then(
+            () => {
+              self.pendCache = null;
+              finishBusy();
+              return report;
+            },
+            (err) => {
+              self.pendCache = null;
+              finishBusy();
+              throw err;
+            }
+          );
+      }
       if (self.backend === "ankiconnect") {
         return OSRAnkiConnect.pushAndSync(self.app, {
           ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!(self.app.col.d.settings && self.app.col.d.settings.ankiweb),
@@ -1666,8 +1904,8 @@ export function installSyncAdapters() {
         (ok) => {
           if (!ok) {
             finishBusy();
-            // AnkiMCP or AnkiConnect chosen but not answering: say why, don't switch to the file window
-            if (self.backend === "ankimcp" || self.backend === "ankiconnect") return Promise.reject({ message: self.note });
+            // Bridge AnkiWeb, AnkiMCP or AnkiConnect chosen but not answering: say why, don't switch to the file window
+            if (self.backend === "bridge-anki" || self.backend === "ankimcp" || self.backend === "ankiconnect") return Promise.reject({ message: self.note });
             if (!opts.quiet && self.app && self.app.win && self.app.win.OSRTabs && self.app.win.OSRTabs.colpkgSyncDialog) {
               self.app.win.OSRTabs.colpkgSyncDialog();
               return null;
@@ -1686,6 +1924,7 @@ export function installSyncAdapters() {
   };
 }
 
+globalThis.OSRBridgeAnki = OSRBridgeAnki;
 globalThis.OSRAnkiConnect = OSRAnkiConnect;
 globalThis.OSRAnkiMCP = OSRAnkiMCP;
 globalThis.OSRInstallSyncAdapters = installSyncAdapters;

@@ -62,6 +62,9 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
             if data == nil {
                 data = Data("<!doctype html><meta charset=utf-8><p style='font:17px -apple-system;padding:40px'>This build of Socrates has no built-in page. Turn on Settings &gt; Socrates &gt; Use a server.</p>".utf8)
             }
+        } else if path == "/js/colpkg.wasm.js" {
+            data = Bundle.main.url(forResource: "colpkg.wasm", withExtension: "js", subdirectory: "web/js").flatMap { try? Data(contentsOf: $0) }
+            mime = "application/javascript"
         } else if path == "/__migrate.html" {
             data = Data(LegacyDataMigration.restorePage.utf8)
         } else if path.hasPrefix("/__migrate/"), path.hasSuffix(".json") {

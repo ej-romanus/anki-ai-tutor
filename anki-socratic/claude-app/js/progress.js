@@ -55,30 +55,20 @@
       return groups[key] || (groups[key] = { key: key, name: seg[Math.min(seg.length, depth + 1) - 1], kids: false, cards: 0, cur: [0, 0], prev: [0, 0], due7: 0, fix: 0, own: key === n && key === path });
     }
     Object.keys(hid).forEach(function () { hiddenN++; });
-    var cg = {};
-    C.d.cards.forEach(function (c) {
-      var g = groupOf(c); if (!g) return;
-      cg[c.id] = g; g.cards++;
-      var dn = deckOf(C, c).name;
-      if (dn.split("::").length > depth + 1) g.kids = true;
-      if (c.queue === 2 || c.queue === 3) { var dd = c.due - t; if (dd <= 6) g.due7++; }
+    var stats = C.summaryCached() || (C._summary = K.summary(C.summaryInput()));
+    Object.keys(stats.decks).forEach(function (did) {
+      var g = groupOf({ did: did }); if (!g) return;
+      var b = stats.decks[did];
+      g.cards += b.cards; g.due7 += b.due7;
+      if (C.deck[did].name.split("::").length > depth + 1) g.kids = true;
+      ["cur", "prev"].forEach(function (key) { g[key][0] += b[key][0]; g[key][1] += b[key][1]; });
     });
-    var all = { cur: [0, 0], prev: [0, 0] }, week = { n: 0, ms: 0 }, msN = 0, msSum = 0;
-    C.d.revlog.forEach(function (r) {
-      var k = t - K.dayKey(r.id); if (k < 0) return;
-      if (k < 7) { week.n++; week.ms += Math.min(r.time || 0, 60000); }
-      if (k < WINDOW) { msN++; msSum += Math.min(r.time || 0, 60000); }
-      if (k >= 2 * WINDOW || !isReview(r)) return;
-      var g = cg[r.cid], ok = r.ease > 1 ? 1 : 0, b = k < WINDOW ? "cur" : "prev";
-      all[b][0]++; all[b][1] += ok;
-      if (g) { g[b][0]++; g[b][1] += ok; }
-    });
-    var mistakes = O.mistakes ? O.mistakes({}) : [];
-    mistakes.forEach(function (m) { var c = C.card[m.cid], g = c && cg[c.id]; if (g) g.fix++; });
+    var mistakes = stats.mistakes || (stats.mistakes = O.mistakes ? O.mistakes({}) : []);
+    mistakes.forEach(function (m) { var c = C.card[m.cid], g = c && groupOf(c); if (g) g.fix++; });
     var list = Object.keys(groups).map(function (k) { return groups[k]; });
     list.forEach(function (g) {
       g.acc = pct(g.cur[1], g.cur[0]); g.accPrev = pct(g.prev[1], g.prev[0]);
-      g.did = (Object.keys(C.deck).map(function (k) { return C.deck[k]; }).filter(function (d) { return d.name === g.key; })[0] || {}).id;
+      g.did = (C.deckByName[g.key.toLowerCase()] || {}).id;
     });
     // weakest first; decks with no reviews in the window go last, by size
     list.sort(function (a, b) {
@@ -86,28 +76,33 @@
       if (a.acc == null) return b.cards - a.cards;
       return (a.acc - b.acc) || (b.cur[0] - a.cur[0]);
     });
-    // forecast: the next 14 days, overdue counted today
-    var fut = [], i, overdue = 0;
-    for (i = 0; i < 14; i++) fut.push(0);
-    C.d.cards.forEach(function (c) {
-      var dk = deckOf(C, c); if (!dk || hid[dk.id]) return;
-      if (c.queue === 2 || c.queue === 3) { var dd = c.due - t; if (dd < 0) overdue++; else if (dd < 14) fut[dd]++; }
-      else if (c.queue === 1) fut[0]++;
-    });
-    fut[0] += overdue;
-    return { C: C, t: t, path: path, groups: list, all: all, week: week, secs: msN ? msSum / msN / 1000 : 8, fut: fut, overdue: overdue, mistakes: mistakes, hiddenN: hiddenN, hid: hid };
+    return { C: C, t: t, path: path, groups: list, all: stats.all, week: stats.week,
+      secs: stats.msN ? stats.msSum / stats.msN / 1000 : 8, fut: stats.fut, overdue: stats.overdue, mistakes: mistakes, hiddenN: hiddenN, hid: hid };
   }
 
   // ------------------------------------------------------------ view
   function render(body) {
     css();
+    var C = col();
+    if (!C.summaryCached() && O.jobs && C.d.cards.length + C.d.revlog.length > 4000) {
+      var input = C.summaryInput(), token = body._request = {};
+      body.innerHTML = '<p class="dim" role="status">Updating progress…</p>';
+      O.jobs.task("summary", input, function () { return K.summary(C.summaryInput()); }).then(function (result) {
+        if (col() !== C || body._request !== token || pv.view !== "progress") return;
+        C._summary = result; render(body);
+      });
+      return;
+    }
     var d = gather(), hb = CH.habit(d.C), html = "";
-    html += hero(d, hb);
+    if (!C.d.revlog.length) html += '<section class="osr-card-panel"><h3>Start tracking progress</h3><p class="dim">Your first review will fill in the calendar. Accuracy compares the last 30 days with the previous 30.</p><button class="osr-btn primary" data-start>' + (C.d.cards.length ? "Choose a deck" : "Add a card") + '</button></section>';
+    else html += hero(d, hb);
     html += calendar(d, hb);
-    html += mistakesPanel(d);
+    if (C.d.revlog.length || d.mistakes.length) html += mistakesPanel(d);
     html += decksPanel(d);
     html += forecastPanel(d);
     body.innerHTML = '<div class="osr-pg">' + html + "</div>";
+    var start = $("[data-start]", body);
+    if (start) start.onclick = function () { O.go(C.d.cards.length ? "home" : "add", {}); };
     CH.wireCharts(body);
     wire(body, d);
     O.studyLab.progress(body);
@@ -121,16 +116,22 @@
   }
 
   function hero(d, hb) {
-    var acc = pct(d.all.cur[1], d.all.cur[0]), accPrev = pct(d.all.prev[1], d.all.prev[0]);
+    var retTotal = d.all.cur[0] || 0;
+    var acc = pct(d.all.cur[1], retTotal), accPrev = pct(d.all.prev[1], d.all.prev[0]);
     var goalPct = hb.today / hb.goal, done = hb.today >= hb.goal;
+    var accNote = acc == null
+      ? (d.week.n || d.C.d.revlog.length ? "Needs review-stage cards (learning attempts excluded)" : "No retention reviews in " + WINDOW + " days")
+      : retTotal < 5
+        ? "Low data (" + plural(retTotal, "retention review") + ")"
+        : "Retention · last " + WINDOW + " days " + trend(acc, accPrev);
     return '<section class="osr-card-panel osr-pg-hero" aria-label="Summary">' +
       '<div class="osr-pg-stat osr-pg-streak"><span class="osr-pg-k">Streak</span><b>' + hb.cur.toLocaleString() + '<small> day' + (hb.cur === 1 ? "" : "s") + "</small></b>" +
         '<span class="osr-pg-s">' + (hb.atRisk ? "Study today to keep it" : hb.cur && hb.cur >= hb.best ? "Your best yet" : "Best " + hb.best.toLocaleString()) + "</span></div>" +
       '<div class="osr-pg-stat osr-pg-goal"><div class="osr-pg-ring">' + CH.ring(goalPct, 52) + "<i>" + (done ? "✓" : Math.round(Math.min(1, goalPct) * 100) + "%") + '</i></div><div><span class="osr-pg-k">Today</span><b>' + hb.today.toLocaleString() + "<small> / " + hb.goal + "</small></b>" +
-        '<span class="osr-pg-s">' + (done ? "Daily goal reached" : (hb.goal - hb.today) + " to your goal") + "</span></div></div>" +
-      '<div class="osr-pg-stat"><span class="osr-pg-k">Accuracy</span><b>' + (acc == null ? "—" : acc + "<small>%</small>") + "</b>" +
-        '<span class="osr-pg-s">' + (acc == null ? "No reviews in " + WINDOW + " days" : "Last " + WINDOW + " days " + trend(acc, accPrev)) + "</span></div>" +
-      '<div class="osr-pg-stat"><span class="osr-pg-k">This week</span><b>' + d.week.n.toLocaleString() + "<small> reviews</small></b>" +
+        '<span class="osr-pg-s">' + (done ? "Daily goal reached" : (hb.goal - hb.today) + " attempts to goal") + "</span></div></div>" +
+      '<div class="osr-pg-stat"><span class="osr-pg-k">Retention accuracy</span><b>' + (acc == null ? "—" : acc + "<small>%</small>") + "</b>" +
+        '<span class="osr-pg-s">' + accNote + "</span></div>" +
+      '<div class="osr-pg-stat"><span class="osr-pg-k">This week</span><b>' + d.week.n.toLocaleString() + "<small> study attempts</small></b>" +
         '<span class="osr-pg-s">' + fmtMin(d.week.ms) + " studying</span></div>" +
       "</section>";
   }
@@ -168,12 +169,14 @@
 
   function mistakesPanel(d) {
     var C = d.C, list = d.mistakes, ready = list.filter(function (m) { return !m.passedToday; });
+    if (!list.length) {
+      return '<section class="osr-card-panel osr-pg-fix osr-pg-fix-empty"><div class="osr-pg-head" style="margin:0;"><h3>Mistakes to fix</h3><span class="dim small">None in the last ' + WINDOW + ' days</span></div></section>';
+    }
     var gaps = [], seen = {};
     list.slice().sort(function (a, b) { return b.last - a.last; }).forEach(function (m) { m.gaps.forEach(function (g) { if (!seen[g] && gaps.length < 4) { seen[g] = 1; gaps.push({ g: g, cid: m.cid }); } }); });
     var top = list.slice(0, 5);
     var html = '<section class="osr-card-panel osr-pg-fix"><div class="osr-pg-head"><h3>Mistakes to fix</h3>' +
       (ready.length ? '<button type="button" class="osr-btn primary" data-fix="">Review ' + plural(ready.length > 60 ? 60 : ready.length, "mistake") + "</button>" : "") + "</div>";
-    if (!list.length) return html + '<p class="dim">Nothing to fix: no card has slipped in the last ' + WINDOW + " days.</p></section>";
     html += '<p class="dim small">' + plural(list.length, "card") + " you got wrong in the last " + WINDOW + " days and haven’t passed on two separate days since." +
       (list.length > ready.length ? " " + (list.length - ready.length) + " passed today wait until tomorrow." : "") + " The tutor starts each one at what went wrong before.</p>";
     html += '<ol class="osr-pg-cards">' + top.map(function (m) {
@@ -266,7 +269,7 @@
       ".osr-pg-cards { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }",
       ".osr-pg-cards li { display: flex; align-items: center; gap: 10px; }",
       ".osr-pg-card { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 0; background: none; padding: 7px 8px; margin: 0 -8px; border-radius: 8px; cursor: pointer; color: inherit; font: inherit; }",
-      ".osr-pg-card:hover { background: var(--rf-row-hover); }",
+      "@media (hover:hover) and (pointer:fine) { .osr-pg-card:hover { background: var(--rf-row-hover); } }",
       ".osr-pg-front { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }",
       ".osr-pg-miss { flex: none; font: 600 12px/1 var(--rf-sans); color: var(--rf-ink-dim); font-variant-numeric: tabular-nums; padding: 4px 7px; border-radius: 6px; background: var(--rf-row-hover); }",
       ".osr-pg-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; margin: 0 0 6px; }",
@@ -277,7 +280,7 @@
       ".osr-pg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }",
       ".osr-pg-name.drill { display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 6px 8px; margin: -6px -8px; border-radius: 8px; color: inherit; font: inherit; font-size: 14px; cursor: pointer; text-align: left; min-height: 36px; }",
       ".osr-pg-name.drill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-      ".osr-pg-name.drill:hover { background: var(--rf-row-hover); }",
+      "@media (hover:hover) and (pointer:fine) { .osr-pg-name.drill:hover { background: var(--rf-row-hover); } }",
       ".osr-pg-name.drill svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--rf-ink-dim); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }",
       ".osr-pg-name:focus-visible, .osr-pg-card:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: 2px; }",
       ".osr-pg-acc { display: flex; align-items: center; gap: 8px; }",

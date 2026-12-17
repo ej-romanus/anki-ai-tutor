@@ -4,6 +4,8 @@ import esbuild from "esbuild";
 import * as fflate from "fflate";
 
 import os from "os";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "url";
 
 // Paths: set OSR_SRC_ZIP to the zip that tools/build_app.mjs makes from claude-app/.
@@ -13,6 +15,12 @@ const APP_DIR = process.env.OSR_APP_DIR || path.join(BUILD_DIR, "out", "app");
 const DIST_DIR = process.env.OSR_DIST_DIR || path.join(BUILD_DIR, "..", "dist");
 
 fs.mkdirSync(DIST_DIR, { recursive: true });
+let revision = "local";
+try {
+  revision = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { cwd: BUILD_DIR, encoding: "utf8" }).trim();
+  if (execFileSync("git", ["status", "--porcelain", "--", "../../claude-app", "../../tools/build_app.mjs", "src", "build.mjs"], { cwd: BUILD_DIR }).length) revision += "-dirty";
+} catch {}
+const stamp = new Date().toISOString().slice(0, 16) + "Z " + revision;
 
 // 1. Re-extract pristine Socratic Review.zip into APP_DIR so build is 100% idempotent
 fs.rmSync(APP_DIR, { recursive: true, force: true });
@@ -53,8 +61,7 @@ const zstdWasmB64 = fs.readFileSync(
   path.join(BUILD_DIR, "node_modules/@bokuweb/zstd-wasm/dist/web/zstd.wasm")
 ).toString("base64");
 
-const colpkgBuild = await esbuild.build({
-  entryPoints: [path.join(BUILD_DIR, "src/entry_colpkg.js")],
+const options = {
   bundle: true,
   minify: true,
   format: "iife",
@@ -67,12 +74,26 @@ const colpkgBuild = await esbuild.build({
     "process.env.NODE_ENV": '"production"',
     "import.meta.url": '"https://osr.local/js/colpkg.bundle.js"',
   },
-});
+};
+const srcDir = path.join(BUILD_DIR, "src");
+const entry = path.join(srcDir, "entry_colpkg.js");
+const [colpkgBuild, webBuild, fileBuild] = await Promise.all([
+  esbuild.build({ ...options, entryPoints: [entry] }),
+  esbuild.build({ ...options, stdin: { resolveDir: srcDir,
+    contents: fs.readFileSync(entry, "utf8").replace('import "./colpkg.js";', 'import "./defer_colpkg.js";') } }),
+  esbuild.build({ ...options, entryPoints: [path.join(srcDir, "colpkg.js")] })
+]);
 
+const addonDir = path.resolve(BUILD_DIR, "..", "..", "addon");
 const bridgeFiles = {
   "socratic-bridge.mjs": fs.readFileSync(path.join(DIST_DIR, "socratic-bridge.mjs"), "utf8"),
+  "anki-headless.py": fs.readFileSync(path.join(DIST_DIR, "anki-headless.py"), "utf8"),
+  "anki_addon/__init__.py": "# Headless Anki sync helpers for Socratic Bridge\n",
+  "anki_addon/sync.py": fs.readFileSync(path.join(addonDir, "sync.py"), "utf8"),
+  "anki_addon/cards.py": fs.readFileSync(path.join(addonDir, "cards.py"), "utf8"),
   "Start Socratic Review.command": fs.readFileSync(path.join(DIST_DIR, "Start Socratic Review.command"), "utf8"),
   "Start Socratic Review.bat": fs.readFileSync(path.join(DIST_DIR, "Start Socratic Review.bat"), "utf8"),
+  "deploy-to-cloud-vm.sh": fs.readFileSync(path.join(DIST_DIR, "deploy-to-cloud-vm.sh"), "utf8"),
   "setup-cloud-vm.sh": fs.readFileSync(path.join(DIST_DIR, "setup-cloud-vm.sh"), "utf8"),
   "CLOUD_VM_SETUP.md": fs.readFileSync(path.join(DIST_DIR, "CLOUD_VM_SETUP.md"), "utf8"),
   "README.txt": [
@@ -177,9 +198,9 @@ const continuousTutorCss = `
 }
 
 /* Frosted surfaces, custom thin scrollbars & tactile polish across app */
-.osr-menu,.osr-more{background:var(--osr-glass);-webkit-backdrop-filter:blur(16px) saturate(1.35);backdrop-filter:blur(16px) saturate(1.35)}
+.osr-menu,.osr-more{background:var(--osr-glass);-webkit-backdrop-filter:var(--rf-widgets-filter,none);backdrop-filter:var(--rf-widgets-filter,none)}
 /* The action buttons float as a tab bar over the page only on phones (osr.css, max-width 700px); wider, they sit on the sidebar and keep its colour */
-@media (max-width:700px){.ba-side-actions-grid{background:var(--osr-glass);-webkit-backdrop-filter:blur(16px) saturate(1.35);backdrop-filter:blur(16px) saturate(1.35)}}
+@media (max-width:700px){.ba-side-actions-grid{background:var(--osr-glass);-webkit-backdrop-filter:var(--rf-widgets-filter,none);backdrop-filter:var(--rf-widgets-filter,none)}}
 .osr-tt-log,.osr-fb-body,.osr-dialog,.osr-tablewrap,.osr-editor{scrollbar-width:thin;scrollbar-color:var(--rf-line-2, rgba(127,127,127,.32)) transparent}
 .osr-tutor:not([hidden]){animation:osr-tutor-in .22s cubic-bezier(.2,.8,.2,1)}
 .osr-tutor .osr-msg{animation:osr-msg-in .22s cubic-bezier(.2,.8,.2,1)}
@@ -197,17 +218,22 @@ const continuousTutorCss = `
 .osr-tt-top-right{display:flex;align-items:center;justify-content:flex-end;justify-self:end;gap:8px;min-width:0}
 .osr-tt-prog,.osr-tt-fb-btn,.osr-tt-q-btn,.osr-rb-btn,.osr-fb-nav,.osr-fb-close,.osr-q-item-btn,.osr-q-more{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .osr-tt-prog{box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;border:1px solid var(--rf-line-2, rgba(127,127,127,.28));background:var(--rf-panel, rgba(127,127,127,.12));color:var(--rf-ink);cursor:pointer;transition:transform .12s cubic-bezier(.2,.8,.2,1),border-color .15s,background .15s}
-.osr-tt-prog:hover{border-color:var(--rf-accent, #0077c8);background:color-mix(in srgb,var(--rf-accent, #0077c8) 12%, transparent)}
+@media (hover: hover) and (pointer: fine) {
+.osr-tt-prog:hover {border-color:var(--rf-accent, #0077c8);background:color-mix(in srgb,var(--rf-accent, #0077c8) 12%, transparent)}
+}
 .osr-tt-prog:active,.osr-tt-fb-btn:active,.osr-tt-q-btn:active,.osr-rb-btn:active,.osr-fb-nav:active,.osr-fb-close:active{transform:scale(.96)}
 .osr-tt-prog:focus-visible,.osr-tt-fb-btn:focus-visible,.osr-tt-q-btn:focus-visible,.osr-rb-btn:focus-visible,.osr-fb-nav:focus-visible,.osr-fb-close:focus-visible,.osr-q-item-btn:focus-visible{outline:2px solid var(--rf-accent, #0077c8);outline-offset:2px}
 .osr-tt-prog-track{width:68px;height:6px;border-radius:999px;background:color-mix(in srgb,currentColor 14%, transparent);overflow:hidden;flex:none;contain:layout style}
-.osr-tt-prog-fill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#5fa8e0,#66c289);transition:width .38s cubic-bezier(.2,.8,.2,1)}
+.osr-tt-prog-fill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#5fa8e0,#66c289);transition:none}
 .osr-tt-prog-fill.started{min-width:5px}
 .osr-tt-prog-fill.almost{background:linear-gradient(90deg,#66c289,#34c759)}
 .osr-tt-prog-txt{font:600 11.5px/1 var(--rf-sans);color:var(--rf-ink-dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .osr-tt-fb-btn,.osr-tt-q-btn{position:relative;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--rf-line-2, rgba(127,127,127,.3));background:var(--rf-panel, rgba(127,127,127,.12));color:var(--rf-ink);font:600 12px/1.2 var(--rf-sans);cursor:pointer;white-space:nowrap;transition:transform .12s cubic-bezier(.2,.8,.2,1),background .15s,border-color .15s}
 .osr-tt-fb-btn[hidden],.osr-tt-q-btn[hidden]{display:none !important}
-.osr-tt-fb-btn:hover,.osr-tt-fb-btn.on,.osr-tt-q-btn:hover,.osr-tt-q-btn.on{border-color:var(--rf-accent, #0077c8);background:color-mix(in srgb,var(--rf-accent, #0077c8) 14%, transparent)}
+.osr-tt-fb-btn.on, .osr-tt-q-btn.on {border-color:var(--rf-accent, #0077c8);background:color-mix(in srgb,var(--rf-accent, #0077c8) 14%, transparent)}
+@media (hover: hover) and (pointer: fine) {
+.osr-tt-fb-btn:hover, .osr-tt-q-btn:hover {border-color:var(--rf-accent, #0077c8);background:color-mix(in srgb,var(--rf-accent, #0077c8) 14%, transparent)}
+}
 .osr-tt-fb-btn.pulse::after{content:"";position:absolute;inset:-2px;border-radius:999px;border:2px solid var(--rf-accent, #5fa8e0);pointer-events:none;animation:osr-fb-pulse .95s cubic-bezier(.2,.8,.2,1) forwards}
 .osr-q-btn-sub{font-weight:500;opacity:.68}
 .osr-fb-dot,.osr-q-dot{display:inline-block;width:7px;height:7px;border-radius:999px;flex:none}
@@ -229,7 +255,9 @@ const continuousTutorCss = `
 .osr-rb-btns{display:flex;gap:6px;flex:1;justify-content:flex-end;flex-wrap:wrap}
 .osr-rb-btn{display:inline-flex;align-items:baseline;justify-content:center;gap:5px;padding:6px 12px;border-radius:9px;border:1px solid var(--rf-line-2, rgba(127,127,127,.28));background:color-mix(in srgb,currentColor 4%, transparent);color:var(--rf-ink);font:600 12.5px/1.1 var(--rf-sans);cursor:pointer;transition:transform .12s cubic-bezier(.2,.8,.2,1),border-color .15s,background .15s}
 .osr-rb-btn span{font-weight:400;font-size:11px;opacity:.75}
-.osr-rb-btn:hover{background:color-mix(in srgb,currentColor 9%, transparent)}
+@media (hover: hover) and (pointer: fine) {
+.osr-rb-btn:hover {background:color-mix(in srgb,currentColor 9%, transparent)}
+}
 .osr-rb-btn.g1.sug{border-color:#e07466;background:color-mix(in srgb,#e07466 15%, transparent);color:var(--osr-g1)}
 .osr-rb-btn.g2.sug{border-color:#d4a35d;background:color-mix(in srgb,#d4a35d 15%, transparent);color:var(--osr-g2)}
 .osr-rb-btn.g3.sug{border-color:#66c289;background:color-mix(in srgb,#66c289 15%, transparent);color:var(--osr-g3)}
@@ -240,22 +268,26 @@ const continuousTutorCss = `
 .osr-tt-drawers > *{pointer-events:auto}
 
 /* Corner notification pill */
-.osr-fb-corner{display:flex;align-items:center;width:min(320px, calc(100vw - 32px));border-radius:12px;border:1px solid var(--rf-line-2, rgba(127,127,127,.3));background:var(--osr-glass);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);color:var(--rf-ink);box-shadow:var(--osr-shadow-md);overflow:hidden;animation:osr-fb-in .22s cubic-bezier(.2,.9,.3,1)}
+.osr-fb-corner{display:flex;align-items:center;width:min(320px, calc(100vw - 32px));border-radius:12px;border:1px solid var(--rf-line-2, rgba(127,127,127,.3));background:var(--osr-glass);-webkit-backdrop-filter:var(--rf-widgets-filter,none);backdrop-filter:var(--rf-widgets-filter,none);color:var(--rf-ink);box-shadow:var(--osr-shadow-md);overflow:hidden;animation:osr-fb-in .22s cubic-bezier(.2,.9,.3,1)}
 .osr-fb-corner[hidden]{display:none}
 .osr-fb-corner.g1{border-left:4px solid #e07466}
 .osr-fb-corner.g2{border-left:4px solid #d4a35d}
 .osr-fb-corner.g3{border-left:4px solid #66c289}
 .osr-fb-corner.g4{border-left:4px solid #5fa8e0}
 .osr-fb-corner-main{display:flex;align-items:center;gap:9px;padding:10px 12px;border:0;background:none;color:inherit;text-align:left;cursor:pointer;flex:1;min-width:0;transition:background .14s}
-.osr-fb-corner-main:hover{background:color-mix(in srgb,currentColor 5%, transparent)}
+@media (hover: hover) and (pointer: fine) {
+.osr-fb-corner-main:hover {background:color-mix(in srgb,currentColor 5%, transparent)}
+}
 .osr-fb-corner-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
 .osr-fb-corner-txt b{font:600 13px/1.2 var(--rf-sans)}
 .osr-fb-corner-txt small{font:400 11.5px/1.25 var(--rf-sans);color:var(--rf-ink-dim)}
 .osr-fb-corner-x{border:0;background:none;color:var(--rf-ink-dim);font:400 18px/1 var(--rf-sans);padding:8px 11px;cursor:pointer}
-.osr-fb-corner-x:hover{color:var(--rf-ink)}
+@media (hover: hover) and (pointer: fine) {
+.osr-fb-corner-x:hover {color:var(--rf-ink)}
+}
 
 /* Matched floating drawers: Feedback (right) + Current/Next Cards (left) */
-.osr-fb-drawer,.osr-q-drawer{width:min(368px, calc(100vw - 32px));max-height:min(74dvh, 580px);display:flex;flex-direction:column;border-radius:14px;border:1px solid var(--rf-line-2, rgba(127,127,127,.3));background:var(--osr-glass);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);color:var(--rf-ink);box-shadow:var(--osr-shadow-lg);overflow:hidden;animation:osr-fb-in .2s cubic-bezier(.2,.9,.3,1)}
+.osr-fb-drawer,.osr-q-drawer{width:min(368px, calc(100vw - 32px));max-height:min(74dvh, 580px);display:flex;flex-direction:column;border-radius:14px;border:1px solid var(--rf-line-2, rgba(127,127,127,.3));background:var(--osr-glass);-webkit-backdrop-filter:var(--rf-widgets-filter,none);backdrop-filter:var(--rf-widgets-filter,none);color:var(--rf-ink);box-shadow:var(--osr-shadow-lg);overflow:hidden;animation:osr-fb-in .2s cubic-bezier(.2,.9,.3,1)}
 .osr-fb-drawer[hidden],.osr-q-drawer[hidden]{display:none}
 .osr-fb-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--rf-line, rgba(127,127,127,.2))}
 .osr-fb-head-l,.osr-fb-head-r{display:flex;align-items:center;gap:6px;min-width:0}
@@ -267,7 +299,9 @@ const continuousTutorCss = `
 .osr-fb-cardnum{font:600 12px/1 var(--rf-sans);color:var(--rf-ink-dim);white-space:nowrap}
 .osr-fb-pager{font:500 11.5px/1 var(--rf-sans);color:var(--rf-ink-dim);font-variant-numeric:tabular-nums}
 .osr-fb-nav,.osr-fb-close{border:0;background:color-mix(in srgb,currentColor 7%, transparent);color:var(--rf-ink);width:26px;height:26px;border-radius:7px;cursor:pointer;font:600 14px/1 var(--rf-sans);display:grid;place-items:center;transition:transform .12s,background .14s}
-.osr-fb-nav:hover:not(:disabled),.osr-fb-close:hover{background:color-mix(in srgb,currentColor 13%, transparent)}
+@media (hover: hover) and (pointer: fine) {
+.osr-fb-nav:hover:not(:disabled), .osr-fb-close:hover {background:color-mix(in srgb,currentColor 13%, transparent)}
+}
 .osr-fb-nav:disabled{opacity:.35;cursor:default}
 .osr-fb-body{position:relative;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;font:400 13px/1.45 var(--rf-sans)}
 .osr-fb-desc{margin:0;color:var(--rf-ink-dim);font-style:italic;font-size:12.5px}
@@ -304,7 +338,9 @@ const continuousTutorCss = `
 .osr-q-item{border-radius:8px;background:color-mix(in srgb,currentColor 3%, transparent);border:1px solid var(--rf-line, rgba(127,127,127,.14));overflow:hidden;transition:border-color .15s,background .15s}
 .osr-q-item.exp{border-color:var(--rf-line-2, rgba(127,127,127,.32));background:color-mix(in srgb,currentColor 5%, transparent)}
 .osr-q-item-btn{width:100%;display:flex;align-items:flex-start;gap:8px;padding:7px 8px;border:0;background:none;color:inherit;text-align:left;cursor:pointer;font:400 12.5px/1.35 var(--rf-sans);transition:background .14s}
-.osr-q-item-btn:hover{background:color-mix(in srgb,currentColor 4%, transparent)}
+@media (hover: hover) and (pointer: fine) {
+.osr-q-item-btn:hover {background:color-mix(in srgb,currentColor 4%, transparent)}
+}
 .osr-q-pos{flex:none;width:20px;font:700 11px/1.45 var(--rf-sans);color:var(--rf-ink-faint);font-variant-numeric:tabular-nums;text-align:right}
 .osr-q-item-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .osr-q-item-q{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--rf-ink)}
@@ -320,7 +356,9 @@ const continuousTutorCss = `
 .osr-q-item-exp{padding:0 10px 8px 36px;font-size:12.5px}
 .osr-q-exp-q{margin:0 0 4px !important;color:var(--rf-ink);line-height:1.4}
 .osr-q-more{margin-top:4px;padding:7px 10px;border-radius:8px;border:1px dashed var(--rf-line-2, rgba(127,127,127,.3));background:none;color:var(--rf-ink-dim);font:600 11.5px/1.2 var(--rf-sans);cursor:pointer;text-align:center;transition:color .14s,border-color .14s}
-.osr-q-more:hover{color:var(--rf-ink);border-color:var(--rf-ink-dim)}
+@media (hover: hover) and (pointer: fine) {
+.osr-q-more:hover {color:var(--rf-ink);border-color:var(--rf-ink-dim)}
+}
 
 @media (max-width:1040px){
   .osr-tt-model{display:none}
@@ -417,12 +455,12 @@ function htmlPatchOnce(src, from, to, what) {
 indexHtml = htmlPatchOnce(
   indexHtml,
   /window\.OSR_BUILD\s*=\s*"[^"]+"/,
-  'window.OSR_BUILD = "2026-12-10T18:00"',
+  'window.OSR_BUILD = "' + stamp + '"',
   "window.OSR_BUILD"
 );
 indexHtml = htmlPatchOnce(
   indexHtml,
-  '<script src="js/app.bundle.js"></script>\n<script>OSR.boot();</script>',
+  /<script src="js\/app\.bundle\.js"><\/script>\s*<script>OSR\.boot\(\);<\/script>/,
   '<script src="js/app.bundle.js"></script>\n<script src="js/colpkg.bundle.js"></script>\n<script>if(window.OSRInstallSyncAdapters)OSRInstallSyncAdapters();if(window.OSRAI)OSRAI.install();OSR.boot();</script>',
   "the app.bundle.js + OSR.boot() script tags"
 );
@@ -451,9 +489,9 @@ const assetCss = {};
 const assetJs = {};
 const svgDataUrls = {};
 
-// Encode all SVGs as data URLs
+// Encode only sidebar/deck SVG icons as eager boot data URLs (keep oni/assets/**/*.svg lazy in oniLazyBlocks!)
 for (const [rel, u8] of Object.entries(allFiles)) {
-  if (rel.endsWith(".svg")) {
+  if (rel.endsWith(".svg") && (rel.startsWith("oni/icons/") || rel.startsWith("oni/deck-icons/"))) {
     const b64 = Buffer.from(u8).toString("base64");
     svgDataUrls[rel] = "data:image/svg+xml;base64," + b64;
   }
@@ -468,7 +506,7 @@ for (const [rel, u8] of Object.entries(allFiles)) {
 }
 
 for (const [rel, u8] of Object.entries(allFiles)) {
-  if (rel.endsWith(".css")) {
+  if (rel.endsWith(".css") && !rel.startsWith("oni/assets/") && !rel.startsWith("oni/modules/")) {
     let css = Buffer.from(u8).toString("utf8");
     // Rewrite ../oni/fonts/poppins/*.woff2 -> data URL
     css = css.replace(/url\(['"]?\.\.\/(oni\/fonts\/[^'")]+)['"]?\)/g, (m, target) => {
@@ -507,38 +545,63 @@ if (!faTotal || !dkTotal) {
 }
 console.log("Inlined SVG icon URLs: fa-icon builders", faTotal, "deck-icon builders", dkTotal);
 
-// Patch appBundle for single-file inline mode:
-// In OSRView.show, replace stylesheet <link> with inline <style> from __OSR_CSS__,
-// and replace script src loading with inline script execution + //# sourceURL=https://osr.local/<path>
-let singleAppBundle = appBundle;
-
-// Check exact patterns in OSRView (at end of app.bundle.js)
-singleAppBundle = patchOnce(
-  singleAppBundle,
-  /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{var ([\w$]+)=\2\.createElement\("link"\);return \4\.rel="stylesheet",\4\.href=\3,\4\}/,
-  'function $1($2,$3){if(window.__OSR_CSS__&&window.__OSR_CSS__[$3]!=null){var st=$2.createElement("style");st.textContent=window.__OSR_CSS__[$3];return st}var $4=$2.createElement("link");return $4.rel="stylesheet",$4.href=$3,$4}',
-  "the stylesheet helper"
-);
-
-// Also in OSRView.show, because inline <style> has no onload event, fire onload immediately for <style>!
-singleAppBundle = patchOnce(
-  singleAppBundle,
-  /([\w$]+)&&\(([\w$]+)\.onload=\2\.onerror=function\(\)\{--([\w$]+)===0&&([\w$]+)\(\)\}\),([\w$]+)\.head\.appendChild\(\2\)/,
-  '$1&&($2.tagName==="STYLE"?--$3===0&&setTimeout($4,0):$2.onload=$2.onerror=function(){--$3===0&&$4()}),$5.head.appendChild($2)',
-  "the CSS load hook"
-);
-
-// Replace script loader in OSRView W() so inline __OSR_JS__ scripts execute synchronously with sourceURL!
-singleAppBundle = patchOnce(
-  singleAppBundle,
-  /([\w$]+)\.forEach\(function\(([\w$]+)\)\{var ([\w$]+)=([\w$]+)\.createElement\("script"\);\3\.src=\2,\3\.async=!1,\3\.onload=\3\.onerror=function\(\)\{--([\w$]+)===0&&([\w$]+)\(\)\},\4\.body\.appendChild\(\3\)\}\)/,
-  '$1.forEach(function($2){var $3=$4.createElement("script");if(window.__OSR_JS__&&window.__OSR_JS__[$2]!=null){$3.textContent=window.__OSR_JS__[$2]+String.fromCharCode(10)+"//# sourceURL=https://osr.local/"+$2;$4.body.appendChild($3);--$5===0&&setTimeout($6,0)}else{$3.src=$2,$3.async=!1,$3.onload=$3.onerror=function(){--$5===0&&$6()},$4.body.appendChild($3)}})',
-  "the script loader"
-);
+// view.js loads the embedded scripts and styles directly in standalone mode.
+const singleAppBundle = appBundle;
 
 // Safe inline script escape: escape </script to <\/script
 const safeScript = (js) => js.replace(/<\/script/gi, "<\\/script");
 
+// Lazy Onigiri modules & assets for standalone single-file HTML:
+// Keep game artwork, Pokédex JSON, Kitchen assets, icon packs, and translations out of the
+// single-file HTML (hosted dist/web, Socrates.app, and Socratic Bridge serve them on demand).
+const SINGLE_FILE_ONI_KEEP = new Set([
+  ...Object.keys(allFiles).filter(k => k.startsWith("oni/assets/i18n/")),
+  "oni/assets/themes.json",
+  "oni/modules/settings_schema.js",
+  "oni/modules/settings_ui.js",
+  "oni/modules/settings_ui.css",
+  "oni/modules/profile_drawer.js",
+  "oni/modules/hashi.js",
+  "oni/modules/prep_station.js",
+  "oni/modules/focus_dango_modal.js",
+  "oni/modules/guide.js",
+  "oni/modules/communications.js",
+  "oni/modules/birthday.js",
+]);
+const oniLazyBlocks = [];
+for (const rel of Object.keys(allFiles).sort()) {
+  if (!SINGLE_FILE_ONI_KEEP.has(rel)) continue;
+  const u8 = allFiles[rel];
+  const ext = path.extname(rel).toLowerCase();
+  let val = "";
+  let enc = "utf8";
+  if (ext === ".svg") {
+    val = svgDataUrls[rel] || ("data:image/svg+xml;base64," + Buffer.from(u8).toString("base64"));
+    enc = "dataurl";
+  } else if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".woff2", ".wav"].includes(ext)) {
+    const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".woff2": "font/woff2", ".wav": "audio/wav" }[ext];
+    val = `data:${mime};base64,` + Buffer.from(u8).toString("base64");
+    enc = "dataurl";
+  } else {
+    val = Buffer.from(u8).toString("utf8");
+  }
+  const attrRel = rel.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  oniLazyBlocks.push(`<script type="text/plain" data-oni-file="${attrRel}" data-oni-enc="${enc}">${safeScript(val)}</script>`);
+}
+
+// Keep the portable file self contained. Its inert data blocks live
+// outside the body that view.js replaces on navigation.
+// Keep both file readers offline without parsing their payloads at startup.
+const packEngine = bytes => Buffer.from(fflate.gzipSync(bytes, {level: 9})).toString("base64");
+const pdfLicense = fs.readFileSync(path.join(BUILD_DIR,"node_modules/pdfjs-dist/LICENSE"),"utf8");
+const pdfParts = '<script type="text/plain" id="pdfjs-license">PDF.js 5.4.624 · Mozilla Foundation\n' + safeScript(pdfLicense) + '</script>\n' + ["pdf", "pdf.worker"].map(name => {
+  const bytes = fs.readFileSync(path.join(BUILD_DIR, "node_modules/pdfjs-dist/build", name + ".min.mjs"));
+  return '<script type="text/plain" id="osr-' + name + '">' + packEngine(bytes) + '</script>';
+}).join("\n");
+const engines = `<script type="text/plain" data-packed="gzip" id="osr-wasm-sqlite">${packEngine(Buffer.from(sqliteWasmB64,"base64"))}</script>
+<script type="text/plain" data-packed="gzip" id="osr-wasm-zstd">${packEngine(Buffer.from(zstdWasmB64,"base64"))}</script>
+${oniLazyBlocks.join("\n")}
+`;
 const singleHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -569,13 +632,13 @@ const singleHtml = `<!DOCTYPE html>
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #boot .ring { animation: none; } }
 </style>
-</head>
+${pdfParts}\n${engines}</head>
 <body>
 <div id="views"></div>
 <div id="boot" role="status"><div><div class="ring"></div><div id="bootmsg">Opening your decks\u2026</div><pre id="bootdiag" hidden></pre></div></div>
 <script>
 window.OSR_INLINE = true;
-window.OSR_BUILD = "2026-12-10T18:00-standalone";
+window.OSR_BUILD = "${stamp}";
 window.OSRTrace = [];
 window.osrTrace = function (m) { if (OSRTrace.length < 300) OSRTrace.push([Math.round(performance.now()), String(m).slice(0, 400)]); };
 addEventListener("error", function (e) { var t = e.target; osrTrace(t && t !== window && (t.src || t.href) ? "could not load " + (t.src || t.href) : "error: " + e.message); }, true);
@@ -587,8 +650,6 @@ window.__OSR_JS__ = ${safeScript(JSON.stringify(assetJs))};
 <script>
 ${safeScript(singleAppBundle)}
 </script>
-<script type="text/plain" id="osr-wasm-sqlite">${sqliteWasmB64}</script>
-<script type="text/plain" id="osr-wasm-zstd">${zstdWasmB64}</script>
 <script>
 ${safeScript(colpkgInlineJs)}
 </script>
@@ -603,4 +664,45 @@ OSR.boot();
 
 const outHtmlPath = path.join(DIST_DIR, "Socratic Review.html");
 fs.writeFileSync(outHtmlPath, singleHtml);
-console.log("Wrote single self-contained HTML:", outHtmlPath, "(" + (singleHtml.length / 1024).toFixed(0) + " KB)");
+const singleHtmlBytes = Buffer.byteLength(singleHtml, "utf8");
+const appBundleBytes = Buffer.byteLength(appBundle, "utf8");
+console.log("Wrote single self-contained HTML:", outHtmlPath, "(" + (singleHtmlBytes / 1024).toFixed(0) + " KB; app.bundle.js " + (appBundleBytes / 1024).toFixed(0) + " KB)");
+const maxHtmlBytes = Number(process.env.OSR_MAX_HTML_BYTES || (4 * 1024 * 1024));
+const maxBundleBytes = Number(process.env.OSR_MAX_BUNDLE_BYTES || (400 * 1024));
+if (singleHtmlBytes > maxHtmlBytes) {
+  throw new Error(`Build size guard failed: Socratic Review.html is ${(singleHtmlBytes / (1024 * 1024)).toFixed(2)} MB (limit ${(maxHtmlBytes / (1024 * 1024)).toFixed(2)} MB)`);
+}
+if (appBundleBytes > maxBundleBytes) {
+  throw new Error(`Build size guard failed: js/app.bundle.js is ${(appBundleBytes / 1024).toFixed(0)} KB (limit ${(maxBundleBytes / 1024).toFixed(0)} KB)`);
+}
+
+// Static hosting variant. Only .colpkg import/export fetches the engines.
+const web = path.join(DIST_DIR, "web");
+fs.mkdirSync(path.join(web, "js"), { recursive: true });
+const fileEngine = wasmJs + fileBuild.outputFiles[0].text;
+const hosted = singleHtml.replace(safeScript(colpkgInlineJs), () => safeScript(bridgeHeader + webBuild.outputFiles[0].text)).replace(engines, `<script>
+if (window.isSecureContext && "serviceWorker" in navigator && !window.webkit?.messageHandlers?.socrates) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js")
+    .catch(e => console.warn("Offline cache unavailable", e)));
+}
+</script>`);
+const hash = createHash("sha256").update(hosted).update(fileEngine);
+for (const key of Object.keys(allFiles).filter(k => k.startsWith("oni/")).sort())
+  hash.update(key).update(createHash("sha256").update(allFiles[key]).digest());
+const version = hash.digest("hex").slice(0, 16);
+const worker = fs.readFileSync(path.join(BUILD_DIR, "src/sw.js"), "utf8").replace("__VERSION__", version);
+fs.writeFileSync(path.join(web, "index.html"), hosted);
+fs.writeFileSync(path.join(web, "js/colpkg.wasm.js"), fileEngine);
+fs.writeFileSync(path.join(web, "sw.js"), worker);
+// Copy lazy Onigiri assets, modules, and deferred scripts into dist/web/oni/ so hosted/Bridge/Socrates.app load them on demand
+for (const sub of ["assets", "modules"]) {
+  const srcSub = path.join(APP_DIR, "oni", sub);
+  const dstSub = path.join(web, "oni", sub);
+  fs.rmSync(dstSub, { recursive: true, force: true });
+  if (fs.existsSync(srcSub)) fs.cpSync(srcSub, dstSub, { recursive: true });
+}
+for (const lazyJs of ["addons.js", "particles.js", "eye_tracker.js", "magnetic_select.js"]) {
+  const srcJs = path.join(APP_DIR, "oni", lazyJs);
+  if (fs.existsSync(srcJs)) fs.copyFileSync(srcJs, path.join(web, "oni", lazyJs));
+}
+console.log("Static web app:", web, "(" + (hosted.length / 1024).toFixed(0) + " KB initial HTML)");

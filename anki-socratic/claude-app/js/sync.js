@@ -4,7 +4,7 @@
    their real times with the app's FSRS schedule, new and edited notes,
    card and deck changes, deletions), then Anki's current state is
    pulled. Anki's own AnkiWeb sync carries it on to other devices. */
-(function (G) {
+(function installSync(G) {
   "use strict";
   var K = G.OSRCore;
   var SERVER = "host:anki";
@@ -136,17 +136,48 @@
     this.pendCache = this.busy ? null : { col: col, gen: col.gen, n: n };
     return n;
   };
+  // The number of changes() would send, without building them: the sidebar
+  // asks after every answer, and changes() walks every note and card.
   P.countPending = function () {
-    var col = this.app.col, c = this.changes(), ex = {};
-    col.d.notes.forEach(function (n) { if (n.example) ex[n.id] = 1; });
-    function real(x) { return !ex[x.nid != null ? x.nid : x.id]; }
-    return c.notesNew.filter(real).length + c.notesEdit.length + c.cards.filter(function (x) { var cd = col.card[x.id]; return !cd || !ex[cd.nid]; }).length +
-      c.notesDelete.length + c.decksDelete.length + c.decks.filter(function (x) { return !(col.deck[x.id] || {}).example; }).length +
-      c.presets.length + c.models.length + c.retype.length + c.media.length + c.cardsDelete.length + c.modelsDelete.length;
+    var col = this.app.col, d = col.d, n = 0, localRev = {}, newMid = {};
+    d.revlog.forEach(function (r) { if (r.local) localRev[r.cid] = 1; });
+    d.notes.forEach(function (note) {
+      if (note.example) {
+        if (!note.anki) { newMid[note.mid] = 1; return; }
+        if (note.fdirty) n++;
+        return; // its cards are the example deck's: never counted
+      }
+      if (!note.anki) { n++; newMid[note.mid] = 1; }
+      else if (note.fdirty) n++;
+    });
+    d.cards.forEach(function (c) {
+      if (!c.dirty && !localRev[c.id]) return;
+      var note = col.note[c.nid];
+      if (note && !note.example) n++;
+    });
+    d.decks.forEach(function (x) {
+      if (x.dirty && !x.dyn && !x.example && !(x.id === 1 && !x.anki && x.name === "Default" && !x.confDirty)) n++;
+    });
+    d.dconf.forEach(function (cf) { if (cf.dirtyLocal) n++; });
+    Object.keys(d.models).forEach(function (k) {
+      var m = d.models[k];
+      if (m.mdirty || (!m.anki && !K.NOTETYPES[k] && newMid[k])) n++;
+    });
+    var sy = d.sync || {};
+    ["retype", "mediaPending", "deletedCards", "deletedModels", "deletedNotes", "deletedDecks"].forEach(function (k) { n += (sy[k] || []).length; });
+    return n;
   };
-
   P.push = function (progress) {
-    var self = this, col = this.app.col, d = col.d, all = this.changes();
+    var self = this, col = this.app.col, gen = col.gen;
+    function local() { return self.changes(); }
+    if (!this.app.jobs || col.d.cards.length < 2000) return this.pushChanges(progress, local());
+    return this.app.jobs.task("sync", col.d, local).then(function (all) {
+      if (col !== self.app.col) throw Error("Collection changed during sync");
+      return self.pushChanges(progress, col.gen === gen ? all : local());
+    });
+  };
+  P.pushChanges = function (progress, all) {
+    var self = this, col = this.app.col, d = col.d;
     if (all.decks.length || all.presets.length || all.models.length || all.retype.length) {
       // presets, note types and decks first, so every later batch can name
       // them by their Anki ids; then notes that changed type
@@ -419,5 +450,6 @@
   };
   P.media = function (name) { return this.call("media", { name: name }); };
 
+  K.installSync = installSync;
   G.OSRSync = Sync;
 })(window);

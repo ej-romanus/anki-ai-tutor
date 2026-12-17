@@ -126,8 +126,30 @@
       }).observe(scroll);
     } catch (e) {}
 
+    var days = Array.from(scroll.querySelectorAll(".rf-hm-cell:not(.rf-hm-empty)"));
+    days.forEach(function (day, i) {
+      day.tabIndex = i === days.length - 1 ? 0 : -1;
+      day.setAttribute("aria-label", day.dataset.human + ", " + day.dataset.count + " reviews");
+    });
+    scroll.addEventListener("keydown", function (e) {
+      var step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[e.key];
+      if (!step) return;
+      var next = days[days.indexOf(e.target) + step];
+      if (next) { e.preventDefault(); e.target.tabIndex = -1; next.tabIndex = 0; next.focus(); }
+    });
+    scroll.addEventListener("focusin", onOver);
+    scroll.addEventListener("focusout", onOut);
     scroll.addEventListener("mouseover", onOver);
     scroll.addEventListener("mouseout", onOut);
+
+    var grid = scroll.querySelector(".rf-hm-grid, table");
+    if (grid && window.Particles && !grid._oniPtc) {
+      var oniCfg = window.OSROnigiri && window.OSROnigiri.getConfig && window.OSROnigiri.getConfig();
+      var ptcOn = !oniCfg || !oniCfg.things_theme || oniCfg.things_theme.heatmap_particles !== false;
+      if (ptcOn) {
+        try { grid._oniPtc = new window.Particles(grid); } catch (e) {}
+      }
+    }
   }
 
   function scan() {
@@ -139,17 +161,4 @@
   document.addEventListener("DOMContentLoaded", scan);
   window.addEventListener("load", scan);
 
-  // The deck browser re-renders its content (and the dev watcher hot-reloads
-  // it); re-scan when the DOM changes, debounced to one check per frame.
-  var pending = false;
-  try {
-    new MutationObserver(function () {
-      if (pending) return;
-      pending = true;
-      requestAnimationFrame(function () {
-        pending = false;
-        scan();
-      });
-    }).observe(document.documentElement, { childList: true, subtree: true });
-  } catch (e) {}
 })();

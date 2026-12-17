@@ -194,6 +194,9 @@ function fetchWithTimeout(url, init, timeoutMs, externalSignal, authOpts) {
 export async function checkBridgeHealth(bridgeUrl, opts) {
   // The iPad app has no bridge: "ready" means an API key is saved for that provider.
   if (isNativeApp()) return directHealth();
+  if (typeof location !== "undefined" && location.protocol === "file:" && !(opts && opts.refresh)) {
+    return { ok: false, offlineFile: true, providers: {} };
+  }
   const base = (bridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
   const suffix = opts && opts.refresh ? "?refresh=1" : "";
   // Background checks don't re-prompt for a pairing code once the user has cancelled one.
@@ -240,10 +243,9 @@ export function installAIProviders() {
     app.__tutorPromptEnhanced = true;
     app.tutorPrompt = function (card, turns) {
       let base = origTutorPrompt.call(app, card, turns);
-      const oldJsonLine = 'Reply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
       const newJsonLine =
-        'When done is true, in "message" briefly and warmly tell the student how they did in 1-3 short sentences (keep the chat natural and concise), and put the detailed breakdown into the JSON fields below.\n' +
-        'Reply with JSON only: {"message": "...", "done": true|false, "grade": 1|2|3|4|null, ' +
+        'When done is true, in "message" briefly and plainly tell the student how they did in 1-3 short sentences, as a supervisor would (no flattery), and put the detailed breakdown into the JSON fields below.\n' +
+        'Reply with JSON only: {"message": "...", "visual": null or one visual object as described above, "done": true|false, "grade": 1|2|3|4|null, ' +
         '"gotRight": ["short bullet of what the student got right (empty array [] if none or not done)"], ' +
         '"partial": ["short bullet of what they partially got right (empty array [] if none or not done)"], ' +
         '"wrong": ["short bullet of what they got wrong or missed (empty array [] if none or not done)"], ' +

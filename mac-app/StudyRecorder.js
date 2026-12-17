@@ -16,6 +16,10 @@
 
   var native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.socrates;
   if (!native) return;
+  window.__socratesBundledEngine = true;
+  function ready() { native.postMessage({ op: "ready" }); }
+  if (window.OSR && window.OSR.ready) ready();
+  else window.addEventListener("osr-ready", ready, { once: true });
   function write(path, content, append) {
     try { native.postMessage({ op: "write", path: path, content: content, append: !!append }); } catch (e) {}
   }
@@ -144,7 +148,13 @@
   }
 
   var timer = null;
-  function scheduleSave(ms) { clearTimeout(timer); timer = setTimeout(function () { saveAll(false); }, ms); }
+  function scheduleSave(ms) {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (window.requestIdleCallback) window.requestIdleCallback(function () { saveAll(false); }, { timeout: 3000 });
+      else saveAll(false);
+    }, ms);
+  }
   window.__socratesSaveNow = function () { saveAll(true); };
 
   function boot() {

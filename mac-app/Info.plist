@@ -8,14 +8,32 @@
   <key>CFBundleExecutable</key><string>Socrates</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.1</string>
-  <key>CFBundleVersion</key><string>2</string>
-  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>CFBundleShortVersionString</key><string>2.0</string>
+  <key>CFBundleVersion</key><string>10</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Socrates transcribes spoken answers on this device when you tap the microphone.</string>
   <key>NSMicrophoneUsageDescription</key><string>Socrates records your spoken answers when you use voice answers.</string>
   <key>NSCameraUsageDescription</key><string>Socrates only uses the camera if a page feature asks for it.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.ankiweb.apkg</string>
+      <key>UTTypeDescription</key><string>Anki Deck Package</string>
+      <key>UTTypeConformsTo</key><array><string>public.zip-archive</string><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>apkg</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.ankiweb.colpkg</string>
+      <key>UTTypeDescription</key><string>Anki Collection Package</string>
+      <key>UTTypeConformsTo</key><array><string>public.zip-archive</string><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>colpkg</string></array></dict>
+    </dict>
+  </array>
 </dict>
 </plist>

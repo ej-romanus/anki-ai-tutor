@@ -3,19 +3,13 @@
 A small native Mac app (Swift + WKWebView, no Xcode project needed) that gives
 Socratic Review its own Dock icon and window, under the name Socrates.
 
-What it does when you open it:
+The window opens from the bundled HTML while the companion bridge starts in
+the background. The original loopback base address keeps your cards and pairing
+token under the same WebKit origin. You can study while the bridge is offline.
 
-1. Checks whether the companion bridge answers on `http://127.0.0.1:18765/`.
-2. If not, starts `socratic-bridge.mjs` with Node through a login shell (so the
-   bridge sees the same `PATH` as Terminal and finds the claude / codex / gemini
-   CLIs). Output goes to `~/Library/Logs/Socratic Review Bridge.log`. The bridge
-   keeps running after the app quits, like `Start Socratic Review.command` did.
-3. Shows the page the bridge serves in its own window.
-
-Because the page comes from `Socratic Review.html` in the bridge folder, a new
-build is picked up by dropping the new HTML into that folder and pressing
-**Cmd-R** (or **Shift-Cmd-R** to skip the cache). The app itself only needs
-rebuilding when this wrapper changes.
+**Cmd-R** reopens the bundle. **Shift-Cmd-R** requests the current page from the
+bridge. An external bridge folder can supply its own page. Rebuild the Mac app
+to change its bundled copy.
 
 The wrapper handles the things a bare web view would drop: alert / confirm /
 prompt (used by pairing), file pickers (Import file), downloads (backups and
@@ -24,7 +18,7 @@ shortcuts (copy / paste), zoom, and opening outside links in the default browser
 
 ## Build and install
 
-Needs the Xcode Command Line Tools (`xcode-select --install`).
+Needs Node.js, npm and the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 ./build.sh --install

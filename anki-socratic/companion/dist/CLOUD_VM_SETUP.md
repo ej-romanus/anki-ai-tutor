@@ -38,8 +38,9 @@ The script will automatically:
 1. Upload `Socratic Review.html` and `socratic-bridge.mjs` to the VM.
 2. Install Node.js 22 LTS and **Tailscale**.
 3. Ask which AI CLIs you want (**Claude**, **Gemini**, **ChatGPT**) and walk you through signing into each with your normal account (zero API keys).
-4. Install an always-on `systemd` service (`socratic-bridge.service`) that starts on boot and auto-restarts.
-5. Enable **Tailscale Serve HTTPS** (`https://<vm-name>.<your-tailnet>.ts.net/`) with zero public firewall ports.
+4. Optionally install **Anki's official headless Python sync engine** (`pip install anki`) and ask you to type your AnkiWeb login **once** on the VM (exchanged for Anki's sync key with `chmod 600` — your password is never saved). The VM keeps a headless copy of your collection and syncs with AnkiWeb using Anki's real code — zero quotas, works 24/7 with your Mac off.
+5. Install an always-on `systemd` service (`socratic-bridge.service`) that starts on boot and auto-restarts.
+6. Enable **Tailscale Serve HTTPS** (`https://<vm-name>.<your-tailnet>.ts.net/`) with zero public firewall ports.
 
 *(If Tailscale asks you to enable HTTPS Certificates: open https://login.tailscale.com/admin/dns → enable **MagicDNS** and **HTTPS Certificates**, then run `sudo tailscale serve --bg 18765` on the VM.)*
 
@@ -80,3 +81,8 @@ Whenever `Socratic Review.html` gets updated on your Mac, push the new file to y
   - Gemini: `gemini` (choose Login with Google)
   - ChatGPT: `codex login --device-auth`
   Then restart the bridge: `sudo systemctl restart socratic-bridge`.
+- **Headless AnkiWeb sync commands on the VM:**
+  - Sign in once (or re-authenticate): `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py login`
+  - Check status: `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py status`
+  - Manual AnkiWeb sync (including media): `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py sync --media`
+  - Sign out: `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py logout`

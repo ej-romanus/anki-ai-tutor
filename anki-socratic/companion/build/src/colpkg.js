@@ -180,6 +180,15 @@ function loadWasmFile(key, scriptId) {
   if (wasmAvailable(key, scriptId)) return Promise.resolve();
   if (!_wasmFilePromise) {
     _wasmFilePromise = new Promise((resolve, reject) => {
+      const native = window.webkit?.messageHandlers?.socrates;
+      if (native && window.__socratesBundledEngine && /^https?:$/.test(location.protocol)) {
+        window.addEventListener("osr-engine", () => {
+          if (wasmAvailable(key, scriptId)) resolve();
+          else { _wasmFilePromise = null; reject(new Error("Missing bundled .colpkg engine.")); }
+        }, { once: true });
+        native.postMessage({ op: "engine" });
+        return;
+      }
       const s = document.createElement("script");
       s.src = WASM_SCRIPT_URL;
       s.async = true;
@@ -195,17 +204,20 @@ function loadWasmFile(key, scriptId) {
   return _wasmFilePromise;
 }
 
+const _wasmCache = {};
 function takeEmbeddedWasm(key, scriptId) {
+  if (_wasmCache[key]) return _wasmCache[key];
   if (globalThis.__OSR_WASM__ && globalThis.__OSR_WASM__[key]) {
-    const b64 = globalThis.__OSR_WASM__[key];
-    delete globalThis.__OSR_WASM__[key];
-    return b64ToBytes(b64);
+    const bytes = b64ToBytes(globalThis.__OSR_WASM__[key]);
+    _wasmCache[key] = bytes;
+    return bytes;
   }
   if (typeof document !== "undefined") {
     const el = document.getElementById(scriptId);
     if (el && el.textContent) {
-      const bytes = b64ToBytes(el.textContent.trim());
-      el.textContent = "";
+      const raw = b64ToBytes(el.textContent.trim());
+      const bytes = el.dataset?.packed === "gzip" ? fflate.gunzipSync(raw) : raw;
+      _wasmCache[key] = bytes;
       return bytes;
     }
   }
@@ -220,12 +232,17 @@ async function getSqlite(customWasmBytes) {
       const opts = { locateFile: (f) => f };
       if (wasmBinary) {
         opts.wasmBinary = wasmBinary;
+        let instReject = null;
+        const instFail = new Promise((_, rej) => { instReject = rej; });
         opts.instantiateWasm = (imports, successCallback) => {
           WebAssembly.instantiate(wasmBinary, imports).then((res) => {
             successCallback(res.instance, res.module);
+          }, (err) => {
+            if (instReject) instReject(err);
           });
           return {};
         };
+        return await Promise.race([sqlite3InitModule(opts), instFail]);
       }
       return await sqlite3InitModule(opts);
     })().catch((err) => {
@@ -263,25 +280,49 @@ function zstdDecompress(u8) {
   return fzstd.decompress(u8);
 }
 
-// ---- Open .colpkg into SQLite WASM with Anki's unicase collation ----
+// ---- Open .colpkg / .apkg into SQLite WASM with Anki's unicase collation ----
 export async function openColpkg(bytes, opts = {}) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  const zipEntries = fflate.unzipSync(u8);
+  // In importOnly mode, first unzip only the database + media index + meta so huge media decks don't exhaust RAM.
+  const coreNames = new Set(["collection.anki21b", "collection.anki21", "collection.anki2", "media", "meta"]);
+  const baseName = (name) => String(name || "").split("/").pop();
+  const filters = opts.importOnly ? { filter: f => coreNames.has(baseName(f.name)) } : {};
+  const zipEntries = typeof Worker === "undefined" ? fflate.unzipSync(u8, filters) :
+    await new Promise((resolve, reject) => fflate.unzip(u8, filters, (err, entries) => err ? reject(err) : resolve(entries)));
+
+  const findEntry = (target) => {
+    if (zipEntries[target] && zipEntries[target].length) return target;
+    for (const k of Object.keys(zipEntries)) {
+      if (baseName(k) === target && zipEntries[k] && zipEntries[k].length) return k;
+    }
+    return null;
+  };
+  const findEntryAny = (target) => {
+    if (zipEntries[target]) return target;
+    for (const k of Object.keys(zipEntries)) {
+      if (baseName(k) === target) return k;
+    }
+    return null;
+  };
 
   let format = null;
   let dbEntryName = null;
-  if (zipEntries["collection.anki21b"]) {
+  const e21b = findEntry("collection.anki21b");
+  const e21 = findEntry("collection.anki21");
+  const e2 = findEntry("collection.anki2");
+  if (e21b) {
     format = "v18";
-    dbEntryName = "collection.anki21b";
-  } else if (zipEntries["collection.anki21"]) {
+    dbEntryName = e21b;
+  } else if (e21) {
     format = "v11";
-    dbEntryName = "collection.anki21";
-  } else if (zipEntries["collection.anki2"]) {
+    dbEntryName = e21;
+  } else if (e2) {
     format = "v11";
-    dbEntryName = "collection.anki2";
+    dbEntryName = e2;
   } else {
-    throw new Error("That file doesn't look like an Anki collection (.colpkg).");
+    throw new Error("That file doesn't look like an Anki package (.apkg or .colpkg).");
   }
+  const dirPrefix = dbEntryName.indexOf("/") >= 0 ? dbEntryName.slice(0, dbEntryName.lastIndexOf("/") + 1) : "";
 
   let dbBytes = zipEntries[dbEntryName];
   if (format === "v18" || isZstd(dbBytes)) {
@@ -326,41 +367,50 @@ export async function openColpkg(bytes, opts = {}) {
   delete zipEntries[dbEntryName];
 
   try {
-    // Confirm schema version from col table (some .anki21 files can actually be v18 or vice versa)
+    // Confirm schema version from col table (Anki schema 16+ uses normalized decks/notetypes/deck_config tables)
     const colRow = db.selectObject("SELECT id, crt, mod, scm, ver, dty, usn, ls FROM col LIMIT 1");
-    const isV18Schema = colRow && Number(colRow.ver) >= 18;
+    const hasNormalized = !!db.selectObject("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name='notetypes'");
+    const isV18Schema = !!(hasNormalized || (colRow && Number(colRow.ver) >= 16));
 
-    // Parse media index
+    // Parse media index defensively so a quirky/empty media member never blocks importing cards
     let mediaEntries = []; // [{ index: "0", name, size, sha1 }]
     let mediaByName = Object.create(null);
-    const rawMedia = zipEntries["media"];
+    const mediaKey = findEntryAny("media");
+    const rawMedia = mediaKey ? zipEntries[mediaKey] : null;
     if (rawMedia && rawMedia.length) {
-      if (format === "v18" || isZstd(rawMedia)) {
-        const dec = zstdDecompress(rawMedia);
-        // Could be protobuf MediaEntries OR legacy JSON if someone mixed formats
-        if (dec.length && dec[0] === 0x7b) {
-          const obj = JSON.parse(TD.decode(dec));
-          for (const k of Object.keys(obj)) {
-            const e = { index: k, name: obj[k], size: 0, sha1: new Uint8Array(0) };
-            mediaEntries.push(e);
-            mediaByName[e.name] = e;
+      try {
+        if (format === "v18" || isZstd(rawMedia)) {
+          const dec = zstdDecompress(rawMedia);
+          if (dec && dec.length) {
+            // Could be protobuf MediaEntries OR legacy JSON if someone mixed formats
+            if (dec[0] === 0x7b) {
+              const obj = JSON.parse(TD.decode(dec));
+              for (const k of Object.keys(obj)) {
+                const e = { index: k, name: obj[k], size: 0, sha1: new Uint8Array(0) };
+                mediaEntries.push(e);
+                mediaByName[e.name] = e;
+              }
+            } else {
+              const list = decodeMediaEntries(dec);
+              list.forEach((m, idx) => {
+                const e = { index: String(idx), name: m.name, size: m.size, sha1: m.sha1 };
+                mediaEntries.push(e);
+                mediaByName[e.name] = e;
+              });
+            }
           }
         } else {
-          const list = decodeMediaEntries(dec);
-          list.forEach((m, idx) => {
-            const e = { index: String(idx), name: m.name, size: m.size, sha1: m.sha1 };
-            mediaEntries.push(e);
-            mediaByName[e.name] = e;
-          });
+          const text = TD.decode(rawMedia).trim();
+          if (text) {
+            const obj = JSON.parse(text);
+            for (const k of Object.keys(obj)) {
+              const e = { index: k, name: obj[k], size: 0, sha1: new Uint8Array(0) };
+              mediaEntries.push(e);
+              mediaByName[e.name] = e;
+            }
+          }
         }
-      } else {
-        const obj = JSON.parse(TD.decode(rawMedia));
-        for (const k of Object.keys(obj)) {
-          const e = { index: k, name: obj[k], size: 0, sha1: new Uint8Array(0) };
-          mediaEntries.push(e);
-          mediaByName[e.name] = e;
-        }
-      }
+      } catch {}
     }
 
     return {
@@ -380,9 +430,55 @@ export async function openColpkg(bytes, opts = {}) {
       extractMedia(name) {
         const e = mediaByName[name];
         if (!e) return null;
-        const raw = zipEntries[e.index];
+        let raw = zipEntries[e.index] || (dirPrefix ? zipEntries[dirPrefix + e.index] : null);
+        if (!raw && opts.importOnly) {
+          try {
+            const want1 = e.index;
+            const want2 = dirPrefix + e.index;
+            const picked = fflate.unzipSync(u8, { filter: (f) => f.name === want1 || f.name === want2 });
+            raw = picked[want1] || picked[want2] || null;
+          } catch {}
+        }
         if (!raw) return null;
-        return format === "v18" ? zstdDecompress(raw) : raw;
+        try {
+          return (format === "v18" || isZstd(raw)) ? zstdDecompress(raw) : raw;
+        } catch {
+          return raw;
+        }
+      },
+      extractMediaBatch(names, maxBytes = 8 * 1024 * 1024) {
+        const wantedIdx = new Map();
+        for (const name of names) {
+          const e = mediaByName[name];
+          if (!e) continue;
+          wantedIdx.set(e.index, name);
+          if (dirPrefix) wantedIdx.set(dirPrefix + e.index, name);
+        }
+        if (!wantedIdx.size) return {};
+        const out = {};
+        if (opts.importOnly) {
+          try {
+            const picked = fflate.unzipSync(u8, {
+              filter: (f) => wantedIdx.has(f.name) && (f.originalSize == null || f.originalSize <= maxBytes),
+            });
+            for (const [k, raw] of Object.entries(picked)) {
+              const name = wantedIdx.get(k);
+              if (!name || !raw || !raw.length) continue;
+              try {
+                const dec = (format === "v18" || isZstd(raw)) ? zstdDecompress(raw) : raw;
+                if (dec && dec.length && dec.length <= maxBytes) out[name] = dec;
+              } catch {
+                if (raw.length <= maxBytes) out[name] = raw;
+              }
+            }
+          } catch {}
+        } else {
+          for (const name of names) {
+            const dec = this.extractMedia(name);
+            if (dec && dec.length && dec.length <= maxBytes) out[name] = dec;
+          }
+        }
+        return out;
       },
       close() {
         try { db.close(); } catch {}
@@ -437,7 +533,8 @@ export async function saveColpkg(handle) {
       zipInput[k] = [data, { level: 6 }];
     }
   }
-  return fflate.zipSync(zipInput);
+  if (typeof Worker === "undefined") return fflate.zipSync(zipInput);
+  return new Promise((resolve, reject) => fflate.zip(zipInput, (err, bytes) => err ? reject(err) : resolve(bytes)));
 }
 
 // ---- Read full collection metadata, notes, cards, revlog from opened handle ----
@@ -2009,6 +2106,385 @@ export async function syncColpkgFile(app, fileBytes, opts = {}) {
   }
 }
 
+// ---- One-way additive import of an Anki .apkg or .colpkg into Socratic Review ----
+// Never deletes existing local decks, models, or notes; deduplicates by guid / Anki ID.
+export async function importAnkiPackage(app, fileBytes, opts = {}) {
+  const OSRCore = globalThis.OSRCore || (app && app.K);
+  const col = app.col;
+  const S = col.d;
+  const progress = opts.progress || (() => {});
+  const includeSchedule = opts.includeSchedule !== false;
+  const enums = globalThis.OSRSyncEnums || {
+    GATHER: { 0: "deck", 5: "deckRandom", 1: "posAsc", 2: "posDesc", 3: "randomNotes", 4: "randomCards" },
+    NSORT: { 0: "template", 1: "gather", 2: "templateRandom", 3: "noteRandomTemplate", 4: "random" },
+    RSORT: { 0: "day", 1: "dayDeck", 2: "deckDay", 3: "ivlAsc", 4: "ivlDesc", 5: "easeAsc", 6: "easeDesc", 7: "rAsc", 11: "rDesc", 12: "overdue", 8: "random", 9: "added", 10: "addedDesc" },
+    MIX: { 0: "mix", 1: "after", 2: "before" },
+    QACT: { 0: "answer", 1: "reminder" },
+    AACT: { 0: "bury", 1: "again", 2: "good", 3: "hard", 4: "reminder" },
+  };
+
+  progress("Opening Anki package…");
+  const handle = await openColpkg(fileBytes, Object.assign({}, opts, { importOnly: true }));
+  try {
+    progress("Reading decks, notes and cards…");
+    const data = readColpkgData(handle, opts);
+    const today = OSRCore.today();
+    delete S.sample;
+
+    // Presets (dconf): add new presets without clobbering existing local ones
+    const presetMap = Object.create(null);
+    for (const c of data.configs) {
+      const aid = "a" + c.id;
+      let cur = S.dconf.find((x) => x.id === aid);
+      if (!cur) {
+        const mapped = {
+          id: aid,
+          name: c.name || "Imported",
+          newPerDay: c.newPerDay != null ? c.newPerDay : 20,
+          revPerDay: c.revPerDay != null ? c.revPerDay : 200,
+          learnSteps: c.learnSteps && c.learnSteps.length ? c.learnSteps : [1, 10],
+          relearnSteps: c.relearnSteps && c.relearnSteps.length ? c.relearnSteps : [10],
+          retention: c.retention != null ? c.retention : 0.9,
+          maxIvl: c.maxIvl || 36500,
+          leechFails: c.leechFails || 8,
+          leechAction: c.leechAction || "tag",
+          buryNew: !!c.buryNew,
+          buryRev: !!c.buryRev,
+          newOrder: "due",
+          w: c.w || null,
+        };
+        if (c.newGather != null) {
+          Object.assign(mapped, {
+            newGather: enums.GATHER[c.newGather] || "deck",
+            newSort: enums.NSORT[c.newSort] || "template",
+            reviewSort: enums.RSORT[c.reviewSort] || "day",
+            newMix: enums.MIX[c.newMix] || "mix",
+            interdayMix: enums.MIX[c.interdayMix] || "mix",
+            buryInterday: !!c.buryInterday,
+            autoplay: c.autoplay !== false,
+            replayQ: c.replayQ !== false,
+            showTimer: !!c.showTimer,
+            maxAnswerSecs: c.maxAnswerSecs || 60,
+            secsQ: c.secsQ || 0,
+            secsA: c.secsA || 0,
+            questionAction: enums.QACT[c.questionAction] || "answer",
+            answerAction: enums.AACT[c.answerAction] || "bury",
+            waitAudio: c.waitAudio !== false,
+            easyDays: c.easyDays && c.easyDays.length === 7 ? c.easyDays : [1, 1, 1, 1, 1, 1, 1],
+          });
+        }
+        cur = Object.assign(JSON.parse(JSON.stringify(OSRCore.DEFAULT_CONF)), mapped);
+        S.dconf.push(cur);
+      }
+      presetMap[c.id] = cur.id;
+    }
+
+    // Decks: create missing decks additively; skip empty dummy "Default" deck from single-deck .apkg exports
+    const usedDeckIds = new Set();
+    for (const n of data.notes) {
+      for (const c of n.cards) usedDeckIds.add(c.did);
+    }
+    const deckIdMap = Object.create(null);
+    let decksAdded = 0;
+    for (const d of data.decks) {
+      if (d.dyn) continue;
+      if (d.id === 1 && d.name === "Default" && !usedDeckIds.has(1)) continue;
+      const existed = !!col.deckByName[d.name.toLowerCase()];
+      const localId = col.deckId(d.name, true);
+      deckIdMap[d.id] = localId;
+      if (!existed) {
+        decksAdded++;
+        const dk = col.deck[localId];
+        if (dk) {
+          if (presetMap[d.conf]) dk.conf = presetMap[d.conf];
+          if (d.desc) dk.desc = d.desc;
+        }
+      }
+    }
+
+    // Models: reuse matching model or allocate a non-colliding key
+    const modelKeyMap = Object.create(null);
+    const sameList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+    for (const m of data.models) {
+      let key = "a" + m.id;
+      const cur = S.models[key];
+      if (cur && (!sameList(cur.fields, m.fields) || !!cur.cloze !== !!m.cloze)) {
+        let suffix = 2;
+        while (S.models["a" + m.id + "_" + suffix]) suffix++;
+        key = "a" + m.id + "_" + suffix;
+      }
+      if (!S.models[key]) {
+        S.models[key] = {
+          name: m.name || "Imported",
+          cloze: !!m.cloze,
+          fields: m.fields && m.fields.length ? m.fields : ["Front", "Back"],
+          tmpls: m.tmpls && m.tmpls.length ? m.tmpls : [{ name: "Card 1", q: "{{Front}}", a: "{{FrontSide}}<hr id=answer>{{Back}}" }],
+          css: m.css || "",
+          sortf: m.sortf || 0,
+          io: !!m.io,
+          fieldOrds: (m.fields || []).map((_, idx) => idx),
+          tmplOrds: (m.tmpls || []).map((_, idx) => idx),
+        };
+      }
+      modelKeyMap[m.id] = key;
+    }
+
+    col.reindex();
+
+    // Track existing IDs and GUIDs to avoid collisions or duplicates
+    const existingGuids = Object.create(null);
+    const existingNoteAnki = Object.create(null);
+    const usedNoteIds = new Set();
+    const usedCardIds = new Set();
+    for (const n of S.notes) {
+      usedNoteIds.add(n.id);
+      if (n.guid) existingGuids[n.guid] = 1;
+      if (n.anki) existingNoteAnki[n.anki] = 1;
+    }
+    for (const c of S.cards) usedCardIds.add(c.id);
+
+    let nextLocalId = Date.now();
+    const allocUnique = (preferred, usedSet) => {
+      let cand = Number(preferred);
+      if (Number.isFinite(cand) && cand > 0 && !usedSet.has(cand)) {
+        usedSet.add(cand);
+        return cand;
+      }
+      while (usedSet.has(nextLocalId)) nextLocalId++;
+      usedSet.add(nextLocalId);
+      return nextLocalId++;
+    };
+
+    let chunk = S.conf.fillChunk || 0;
+    let chunkCount = S.notes.filter((n) => (n.k || 0) === chunk).length;
+    let notesAdded = 0;
+    let cardsAdded = 0;
+    let skipped = 0;
+    const cardIdMap = Object.create(null);
+    const referencedMedia = new Set();
+
+    const collectMediaRefs = (fields) => {
+      for (const raw of fields || []) {
+        const s = String(raw || "");
+        let m;
+        const imgRe = /<img[^>]*?src\s*=\s*(?:["']([^"']+)["']|([^\s"'>]+))/gi;
+        while ((m = imgRe.exec(s))) {
+          const name = m[1] || m[2];
+          if (name && !/^data:/i.test(name)) {
+            referencedMedia.add(name);
+            try { referencedMedia.add(decodeURIComponent(name)); } catch {}
+          }
+        }
+        const sndRe = /\[sound:([^\]]+)\]/gi;
+        while ((m = sndRe.exec(s))) {
+          if (m[1]) referencedMedia.add(m[1]);
+        }
+      }
+    };
+
+    const fallbackDid = S.conf.curDeck || (S.decks[0] && S.decks[0].id) || 1;
+    for (const n of data.notes) {
+      if (!n.cards || !n.cards.length) { skipped++; continue; }
+      if ((n.guid && existingGuids[n.guid]) || existingNoteAnki[n.id]) {
+        skipped++;
+        continue;
+      }
+      if (chunkCount >= 300) { chunk++; chunkCount = 0; }
+      const localNid = allocUnique(n.id, usedNoteIds);
+      const mid = (modelKeyMap[n.mid] && S.models[modelKeyMap[n.mid]]) ? modelKeyMap[n.mid] : "basic";
+      const modelObj = S.models[mid] || S.models.basic;
+      const expectedFlds = (modelObj && modelObj.fields && modelObj.fields.length) || 2;
+      const normFields = (Array.isArray(n.f) ? n.f.slice() : []).map((v) => (v == null ? "" : String(v)));
+      while (normFields.length < expectedFlds) normFields.push("");
+      const localN = {
+        id: localNid,
+        mid,
+        f: normFields,
+        tags: n.tags || [],
+        mod: n.mod || Math.floor(Date.now() / 1000),
+        k: chunk,
+        dirty: 1,
+      };
+      if (n.guid) {
+        localN.guid = n.guid;
+        existingGuids[n.guid] = 1;
+      }
+      chunkCount++;
+      S.notes.push(localN);
+      col.dirty.notes[localN.k || 0] = 1;
+      notesAdded++;
+      collectMediaRefs(normFields);
+
+      for (const c of n.cards) {
+        const localCid = allocUnique(c.id, usedCardIds);
+        const did = deckIdMap[c.did] || fallbackDid;
+        const cc = col.confFor(did);
+        let ord = Number(c.ord || 0);
+        if (!Number.isFinite(ord) || ord < 0) ord = 0;
+        if (modelObj && !modelObj.cloze && modelObj.tmpls && modelObj.tmpls.length && ord >= modelObj.tmpls.length) {
+          ord = 0;
+        }
+        const localC = {
+          id: localCid,
+          nid: localNid,
+          did,
+          ord,
+          flags: c.flags || 0,
+          mod: c.mod || Math.floor(Date.now() / 1000),
+          dirty: 1,
+        };
+        if (includeSchedule) {
+          localC.type = c.type || 0;
+          localC.queue = c.queue || 0;
+          localC.ivl = c.ivl || 0;
+          localC.reps = c.reps || 0;
+          localC.lapses = c.lapses || 0;
+          if ("dueDays" in c) localC.due = today + c.dueDays;
+          else if ("dueSecs" in c) localC.due = c.dueSecs;
+          else {
+            localC.due = c.pos != null ? c.pos : (S.conf.nextPos || 1);
+            S.conf.nextPos = Math.max(S.conf.nextPos || 1, (localC.due || 0) + 1);
+          }
+          const steps = localC.type === 3 ? (cc.relearnSteps || [10]) : (cc.learnSteps || [1, 10]);
+          localC.left = (localC.type === 1 || localC.type === 3)
+            ? Math.max(0, Math.min(steps.length - 1, steps.length - (c.left || steps.length)))
+            : 0;
+          localC.s = Number.isFinite(c.s) ? Math.max(0, Math.min(36500, c.s)) : null;
+          localC.d = Number.isFinite(c.d) ? Math.max(0, Math.min(10, c.d)) : null;
+          localC.lastReview = Number.isFinite(c.lastReview) ? c.lastReview : null;
+          if (localC.queue === -2 || localC.queue === -3) localC.buriedDay = today;
+          if (c.factor) localC.factor = c.factor;
+        } else {
+          localC.type = 0;
+          localC.queue = 0;
+          localC.ivl = 0;
+          localC.reps = 0;
+          localC.lapses = 0;
+          localC.due = S.conf.nextPos = (S.conf.nextPos || 1) + 1;
+          localC.left = 0;
+          localC.s = null;
+          localC.d = null;
+          localC.lastReview = null;
+        }
+        S.cards.push(localC);
+        cardIdMap[c.id] = localCid;
+        cardsAdded++;
+      }
+    }
+
+    // Revlog for imported cards
+    let reviewsAdded = 0;
+    if (includeSchedule && data.revlog && data.revlog.length) {
+      const seenRev = Object.create(null);
+      for (const r of S.revlog) seenRev[r.id] = 1;
+      for (const r of data.revlog) {
+        const localCid = cardIdMap[r[1]];
+        if (!localCid || seenRev[r[0]]) continue;
+        seenRev[r[0]] = 1;
+        S.revlog.push({ id: r[0], cid: localCid, ease: r[2], ivl: r[3], lastIvl: r[4], time: r[5], type: r[6], local: 1 });
+        reviewsAdded++;
+      }
+      if (reviewsAdded) S.revlog.sort((a, b) => a.id - b.id);
+      if (data.daysAgo) {
+        S.dayCounts = S.dayCounts || {};
+        for (const ago of Object.keys(data.daysAgo)) {
+          const day = today - Number(ago);
+          S.dayCounts[day] = Math.max(S.dayCounts[day] || 0, data.daysAgo[ago]);
+        }
+      }
+    }
+
+    // Cache media referenced by imported notes (extracted in one filtered pass so huge decks stay fast)
+    let mediaImported = 0;
+    if (opts.cacheMedia && handle.mediaEntries.length) {
+      progress("Importing card media…");
+      const toImport = referencedMedia.size
+        ? handle.mediaEntries.filter((e) => referencedMedia.has(e.name))
+        : handle.mediaEntries;
+      const list = (toImport.length ? toImport : handle.mediaEntries).slice(0, 500);
+      const extracted = handle.extractMediaBatch
+        ? handle.extractMediaBatch(list.map((e) => e.name), 8 * 1024 * 1024)
+        : null;
+      for (const e of list) {
+        const raw = extracted ? extracted[e.name] : handle.extractMedia(e.name);
+        if (raw && raw.length && raw.length <= 8 * 1024 * 1024) {
+          const dataUrl = "data:" + mimeFor(e.name) + ";base64," + bytesToB64(raw);
+          await opts.cacheMedia(e.name, dataUrl);
+          mediaImported++;
+        }
+      }
+    }
+
+    S.conf.fillChunk = chunk;
+    col.reindex();
+    col.unburyOld();
+    col.dirty.revlog = true;
+    col.dirty.allMonths = true;
+    col.dirty.meta = true;
+    col.touch();
+
+    return {
+      format: handle.format,
+      decksAdded,
+      notesAdded,
+      cardsAdded,
+      skipped,
+      reviewsAdded,
+      mediaImported,
+    };
+  } finally {
+    handle.close();
+  }
+}
+
+export async function readAnkimonDb(dbBytes, customWasmBytes) {
+  const sqlite3 = await getSqlite(customWasmBytes);
+  const u8 = dbBytes instanceof Uint8Array ? dbBytes : new Uint8Array(dbBytes);
+  const p = sqlite3.wasm.allocFromTypedArray(u8);
+  const db = new sqlite3.oo1.DB();
+  const rc = sqlite3.capi.sqlite3_deserialize(
+    db.pointer,
+    "main",
+    p,
+    u8.byteLength,
+    u8.byteLength,
+    sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_READONLY
+  );
+  if (rc) {
+    try { sqlite3.wasm.dealloc(p); } catch {}
+    db.close();
+    throw new Error("Could not open ankimon.db (SQLite " + rc + ")");
+  }
+  try {
+    const collection = [];
+    db.exec({
+      sql: "SELECT individual_id, is_main, data FROM captured_pokemon",
+      rowMode: "object",
+      callback: (r) => {
+        try {
+          const parsed = JSON.parse(r.data || "{}");
+          if (parsed && typeof parsed === "object") {
+            parsed.individual_id = String(parsed.individual_id || r.individual_id || "");
+            parsed.is_main = !!r.is_main;
+            collection.push(parsed);
+          }
+        } catch {}
+      },
+    });
+    const teamIds = [];
+    try {
+      db.exec({
+        sql: "SELECT individual_id FROM team ORDER BY slot_position ASC",
+        rowMode: "array",
+        callback: (r) => { if (r && r[0]) teamIds.push(String(r[0])); },
+      });
+    } catch {}
+    return { collection, teamIds };
+  } finally {
+    db.close();
+  }
+}
+
 export const OSRColpkg = {
   open: openColpkg,
   save: saveColpkg,
@@ -2016,6 +2492,9 @@ export const OSRColpkg = {
   push: pushChangesToColpkg,
   pullInto: pullDataIntoCol,
   syncFile: syncColpkgFile,
+  importPackage: importAnkiPackage,
+  readAnkimonDb,
+  unzip: (u8) => fflate.unzipSync(u8 instanceof Uint8Array ? u8 : new Uint8Array(u8)),
   sha1Bytes,
   fieldChecksum,
 };

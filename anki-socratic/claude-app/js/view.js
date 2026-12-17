@@ -11,6 +11,7 @@
 (function () {
   "use strict";
   var W = window;
+  document.addEventListener("touchstart", function () {}, { passive: true });
 
   // Fill the document D of window W with spec's screen; done() once its
   // scripts have run.
@@ -33,6 +34,13 @@
     if (!left) return end();
     scripts.forEach(function (src) {
       var s = D.createElement("script");
+      s.dataset.osrPage = "1";
+      if (W.__OSR_JS__ && W.__OSR_JS__[src] != null) {
+        s.textContent = W.__OSR_JS__[src] + "\n//# sourceURL=https://osr.local/" + src;
+        D.body.appendChild(s);
+        if (--left === 0) setTimeout(end, 0);
+        return;
+      }
       s.src = src; s.async = false;
       s.onload = s.onerror = function () { if (--left === 0) end(); };
       D.body.appendChild(s);
@@ -48,27 +56,13 @@
 
   // ------------------------------------------------------------ in the host's page
   if (W.OSR) {
-    // the screen scripts; listeners, observers and timers they start are theirs
-    var PAGE_JS = /\/(?:oni\/[\w-]+|js\/tabsx?|b\/[\w-]+)\.js/;
-    var URL_RE = /((?:https?|blob|file):[^\s()@]+?):\d+:\d+/;
     var live = null, first = null, seq = 0;
-    // Whether the code calling a wrapper below is a screen's: the stack is
-    // fromPage, the wrapper, then its caller. Safari sometimes leaves the
-    // wrapper's frame out (WebKit bug 276187), so the caller is the first
-    // frame after fromPage's that isn't in the wrapper's own file. Without
-    // this the screen's observers outlived it, and home's sidebar drew
-    // itself, unstyled, onto the review screen.
+    // Screen scripts own synchronous registrations. Delayed resources
+    // explicitly register disposal rather than inspecting a JS stack.
+    W.osrDispose = function (fn) { if (live) live.cleanup.push(fn); };
     function fromPage() {
-      var urls = [];
-      String(new Error().stack || "").split("\n").forEach(function (l) { var m = URL_RE.exec(l); if (m) urls.push(m[1]); });
-      if (urls.length >= 2) {
-        var caller = urls[1] !== urls[0] ? urls[1] : urls[2];
-        if (caller) return PAGE_JS.test(caller);
-      }
-      // No usable stack: a screen script running its own top-level code is
-      // still the one starting the observer or timer.
-      var cs = W.document.currentScript;
-      return !!cs && (PAGE_JS.test(cs.src || "") || PAGE_JS.test(String(cs.text || "").slice(-200)));
+      var tag = W.document.currentScript;
+      return !!(tag && tag.dataset.osrPage);
     }
     function patch() {
       var D = W.document;
@@ -104,6 +98,7 @@
     function clear() {
       var D = W.document, d = D.documentElement;
       if (!live) return;
+      live.cleanup.forEach(function (fn) { fn(); });
       live.listeners.forEach(function (l) { try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (e) {} });
       live.observers.forEach(function (o) { try { o.disconnect(); } catch (e) {} });
       live.timers.forEach(function (t) { try { t[0].call(W, t[1]); } catch (e) {} });
@@ -114,6 +109,23 @@
       ["rfTheme", "rfCardstyle", "rfDensity", "rfBackground", "page"].forEach(function (k) { delete d.dataset[k]; });
       D.body.removeAttribute("style");
       live = null;
+    }
+    var sheets = Object.create(null);
+    function styles(D, spec) {
+      var head = [styleEl(D, spec.style, "osr-look")], adopted = [];
+      spec.css.forEach(function (href) {
+        var text = W.__OSR_CSS__ && W.__OSR_CSS__[href];
+        if (text == null) { head.push(linkEl(D, href)); return; }
+        if (D.adoptedStyleSheets && W.CSSStyleSheet && W.CSSStyleSheet.prototype.replaceSync) {
+          if (!sheets[href]) {
+            var sheet = new W.CSSStyleSheet();
+            sheet.replaceSync(text); sheets[href] = sheet;
+          }
+          adopted.push(sheets[href]);
+        } else head.push(styleEl(D, text));
+      });
+      if (adopted.length) D.adoptedStyleSheets = adopted;
+      return head;
     }
     W.OSRView = {
       show: function (spec, host) {
@@ -129,11 +141,11 @@
           if (hs) hs.textContent = hs.textContent.split("/* boot */")[1] || "";
         }
         // The next screen's styles load first, switched off, so nothing shows unstyled.
-        var head = [styleEl(D, spec.style, "osr-look")].concat(spec.css.map(function (h) { return linkEl(D, h); }));
-        var waiting = head.length - 1;
+        var head = styles(D, spec);
+        var waiting = head.filter(function (n) { return n.tagName === "LINK"; }).length;
         head.forEach(function (n, i) {
           n.media = "not all";
-          if (i) n.onload = n.onerror = function () { if (--waiting === 0) go(); };
+          if (n.tagName === "LINK") n.onload = n.onerror = function () { if (--waiting === 0) go(); };
           D.head.appendChild(n);
         });
         var timer = setTimeout(go, 4000);
@@ -145,7 +157,7 @@
           clear();
           head.forEach(function (n) { n.media = "all"; n.onload = n.onerror = null; });
           var before = {}; Object.keys(W).forEach(function (k) { before[k] = 1; });
-          live = { listeners: [], observers: [], timers: [], head: head, globals: Object.keys(spec.globals || {}) };
+          live = { cleanup: [], listeners: [], observers: [], timers: [], head: head, globals: Object.keys(spec.globals || {}) };
           W.scrollTo(0, 0);
           fill(W, host, spec, scriptsFor(host, spec), function () {
             Object.keys(W).forEach(function (k) { if (!before[k] && live && live.globals.indexOf(k) < 0) live.globals.push(k); });

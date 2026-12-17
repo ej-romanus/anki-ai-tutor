@@ -159,7 +159,7 @@
       + (collapsed ? ' ad-list-chev--collapsed' : '')
       + '" type="button" data-did="' + did + '"'
       + ' aria-label="' + (collapsed ? window.onigiriText('Expand') : window.onigiriText('Collapse'))
-      + ' sub-decks" tabindex="-1">'
+      + ' sub-decks" aria-expanded="' + !collapsed + '">'
       + CHEV_SVG + '</button>';
   }
 
@@ -189,6 +189,7 @@
   // Update a chevron element's collapsed state visually + aria. Used by
   // page-specific click handlers after toggle().
   function paintChev(chevEl, collapsed) {
+    chevEl.setAttribute("aria-expanded", String(!collapsed));
     chevEl.classList.toggle("ad-list-chev--collapsed", collapsed);
     chevEl.setAttribute("aria-label",
       (collapsed ? window.onigiriText("Expand") : window.onigiriText("Collapse")) + " sub-decks");
@@ -333,13 +334,18 @@
       ? chevronHTML(did, collapsed)
       : spacerHTML();
     var attrs = ' data-did="' + did + '" data-depth="' + depth + '"'
-      + ' style="--ad-indent:' + (depth * 24) + 'px"';
+      + ' style="--ad-indent:' + (depth * 24) + 'px;--ad-depth:' + depth + '"';
     if (node.parentDid != null) attrs += ' data-parent-did="' + node.parentDid + '"';
     if (node.isParent) attrs += ' data-has-children="true" data-collapsed="'
       + (collapsed ? 'true' : 'false') + '"';
     if (node.current)  attrs += ' data-current="true"';
     if (node.filtered) attrs += ' data-filtered="true"';
     if (node.hidden) attrs += ' data-deck-hidden="true"';
+    var crumb = '';
+    if (depth >= 2 && node.path) {
+      var parts = String(node.path).split('::');
+      if (parts.length > 1) crumb = '<span class="ad-list-crumb">' + escapeHTML(parts.slice(0, -1).join(' › ')) + '</span>';
+    }
     return ''
       + '<div class="ad-list-row"' + attrs + '>'
       +   '<div class="ad-list-tree">'
@@ -347,6 +353,7 @@
       +     '<span class="ad-list-title">'
       +       deckIconHTML(node)
       +       '<button class="ad-list-name" type="button" data-did="' + did + '">'
+      +         crumb
       +         '<span class="ad-list-name-text">' + escapeHTML(name) + '</span>'
       +         (node.hidden ? '<span class="ad-list-hidden-tag">' + escapeHTML(window.onigiriText ? window.onigiriText('hidden') : 'hidden') + '</span>' : '')
       +       '</button>'
@@ -408,10 +415,6 @@
       } catch (_) {}
     }
 
-    rowsOf(container).forEach(function (row) {
-      row.setAttribute('draggable', 'true');
-    });
-
     container.addEventListener('dragstart', function (e) {
       var row = e.target.closest && e.target.closest('.ad-list-row');
       if (!row) return;
@@ -420,19 +423,14 @@
         e.preventDefault();
         return;
       }
-      var all = rowsOf(container);
-      var idx = all.indexOf(row);
+      var all = container.__adNodes;
       drag.did = rowDid(row);
+      var idx = all.findIndex(function (n) { return String(n.did) === drag.did; });
       drag.depth = rowDepth(row);
-      drag.blocked = {};
-      drag.blocked[drag.did] = 1;
-      var i;
-      for (i = idx + 1; i < all.length; i++) {       // descendants
-        if (rowDepth(all[i]) <= drag.depth) break;
-        drag.blocked[rowDid(all[i])] = 1;
-      }
-      for (i = idx - 1; i >= 0; i--) {                // current parent
-        if (rowDepth(all[i]) < drag.depth) { drag.blocked[rowDid(all[i])] = 1; break; }
+      drag.blocked = {}; drag.blocked[drag.did] = 1;
+      for (var i = idx + 1; i < all.length && all[i].depth > drag.depth; i++) drag.blocked[all[i].did] = 1;
+      for (i = idx - 1; i >= 0; i--) {
+        if (all[i].depth < drag.depth) { drag.blocked[all[i].did] = 1; break; }
       }
       try {
         e.dataTransfer.effectAllowed = 'move';
@@ -493,13 +491,58 @@
     opts = opts || {};
     var nodes = annotateParents(decks);
     var state = initialState(nodes);
-    var html = nodes
-      .map(function (n) { return rowHTML(n, state); })
-      .join('');
-    if (opts.header !== false) html = HEADER_HTML + html;
-    container.innerHTML = html;
-    applyVisibility(rowsOf(container), rowDid, rowDepth, state);
-
+    var flat = [], pool = new Map(), top = document.createElement("div"), bottom = document.createElement("div");
+    var movable = opts.dragMove !== false && listOpts().dragMove !== false;
+    container.__adNodes = nodes;
+    container.innerHTML = opts.header !== false ? HEADER_HTML : "";
+    container.append(top, bottom);
+    var raf, previous = "";
+    function paint() {
+      raf = 0;
+      if (container.closest("[hidden]")) return;
+      var height = parseFloat(getComputedStyle(container).getPropertyValue("--osr-row-height")) || 40;
+      var start = flat.length > 90 ? Math.min(flat.length - 1, Math.max(0, Math.floor(-top.getBoundingClientRect().top / height) - 10)) : 0;
+      var end = flat.length > 90 ? Math.min(flat.length, start + Math.ceil(innerHeight / height) + 24) : flat.length;
+      var key = start + "/" + end + "/" + height;
+      if (key === previous) return;
+      previous = key;
+      top.style.height = start * height + "px"; bottom.style.height = (flat.length - end) * height + "px";
+      var next = new Map(), before = bottom;
+      for (var i = end - 1; i >= start; i--) {
+        var n = flat[i], row = pool.get(n.did);
+        if (!row) {
+          var temp = document.createElement("template");
+          temp.innerHTML = rowHTML(n, state); row = temp.content.firstElementChild;
+          row.draggable = movable;
+        } else if (n.isParent) paintChev(row.querySelector("button.ad-list-chev"), !!state[n.did]);
+        if (row.nextElementSibling !== before) container.insertBefore(row, before);
+        next.set(n.did, row); before = row;
+      }
+      pool.forEach(function (row, id) { if (!next.has(id)) row.remove(); }); pool = next;
+    }
+    function visibleRows(s) {
+      state = s; flat = []; previous = "";
+      var hiddenBelow = Infinity;
+      nodes.forEach(function (n) {
+        if (n.depth > hiddenBelow) return;
+        hiddenBelow = s[n.did] ? n.depth : Infinity;
+        flat.push(n);
+      });
+      container.dataset.visibleCount = flat.length;
+      paint();
+    }
+    container.__adPaint = visibleRows;
+    visibleRows(state);
+    if (container.__stopRows) container.__stopRows();
+    function layout() { if (!raf) raf = requestAnimationFrame(paint); }
+    window.addEventListener("scroll", layout, { passive: true });
+    window.addEventListener("resize", layout);
+    container.__stopRows = function () {
+      window.removeEventListener("scroll", layout); window.removeEventListener("resize", layout);
+      cancelAnimationFrame(raf);
+    };
+    if (window.osrDispose) window.osrDispose(container.__stopRows);
+    window.__osrRows = paint;
     if (!container.__adWired) {
       container.__adWired = true;
       container.addEventListener('click', function (e) {
@@ -511,8 +554,9 @@
           var did = chev.getAttribute('data-did');
           if (!did) return;
           var s = toggle(did);
-          paintChev(chev, !!s[did]);
-          applyVisibility(rowsOf(container), rowDid, rowDepth, s);
+          container.__adPaint(s);
+          var next = container.querySelector('.ad-list-chev[data-did="' + did + '"]');
+          if (next) next.focus({ preventScroll: true });
           return;
         }
         // Deck icon: open the same collection-backed chooser Classic uses.
@@ -541,8 +585,34 @@
           else if (window.__adDeckOpts) window.__adDeckOpts(gdid, e);
           return;
         }
-        // Name (or anywhere else on the row that's not a control): study.
+        // Guard near-miss clicks in the row padding right next to the chevron or gear so they don't open the deck.
         var row = e.target.closest && e.target.closest('.ad-list-row');
+        if (row && typeof e.clientX === 'number' && !e.target.closest('.ad-list-title, .ad-list-progress, .ad-list-new, .ad-list-learn, .ad-list-due')) {
+          var rowChev = row.querySelector('button.ad-list-chev');
+          if (rowChev) {
+            var cr = rowChev.getBoundingClientRect();
+            if (e.clientX >= cr.left - 8 && e.clientX <= cr.right + 4) {
+              e.preventDefault(); e.stopPropagation();
+              var cdid = rowChev.getAttribute('data-did');
+              if (cdid) { var cs = toggle(cdid); container.__adPaint(cs); }
+              return;
+            }
+          }
+          var rowGear = row.querySelector('button.ad-list-gear');
+          if (rowGear) {
+            var gr = rowGear.getBoundingClientRect();
+            if (e.clientX >= gr.left - 6) {
+              e.preventDefault(); e.stopPropagation();
+              var rgdid = parseInt(rowGear.getAttribute('data-did') || '0', 10);
+              if (rgdid) {
+                if (opts.onOptsClick) opts.onOptsClick(rgdid, e);
+                else if (window.__adDeckOpts) window.__adDeckOpts(rgdid, e);
+              }
+              return;
+            }
+          }
+        }
+        // Name (or anywhere else on the row that's not a control): study.
         if (row && opts.onStudy) {
           var ndid = parseInt(row.getAttribute('data-did') || '0', 10);
           if (ndid) opts.onStudy(ndid, e);

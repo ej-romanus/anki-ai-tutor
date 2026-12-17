@@ -24,7 +24,7 @@
     if (!Array.isArray(x.history)) x.history = [];
     return x;
   }
-  function commit() { col().touch(); save(); }
+  function commit() { col().touchView(); save(); }
   // older papers kept a spec reference in place of a topic
   function topicOf(q) { return q.topic || q.ref || "General"; }
   function titleOf(h) { return h.subject || "Practice paper"; }
@@ -37,33 +37,45 @@
   function live(body) { return body && body.isConnected && T.page === "exam"; }
 
   // ------------------------------------------------------------ cards
-  // Cards the exam may draw on: in the chosen deck, not hidden (suspended or
-  // buried) and not in a hidden deck. One card per note.
-  function pool(did) {
-    var C = col(), sub = did ? C.subtreeIds(did) : null, hid = C.hiddenDeckIds(), seen = {};
-    return C.d.cards.filter(function (c) {
+  // Cards the exam may draw on: shared selection rule via O.studyLab.selectCards
+  // (one card per note so sibling cards don't duplicate exam questions).
+  function poolInfo(dids, includeSubdecks) {
+    var C = col(), S = O.studyLab;
+    var list = Array.isArray(dids) ? dids.map(Number).filter(Boolean) : (dids ? [+dids] : []);
+    if (S && S.selectCardsMulti) {
+      return S.selectCardsMulti(C, { dids: list, includeSubdecks: includeSubdecks !== false, onePerNote: true, includeFiltered: false });
+    }
+    var did = list[0] || 0;
+    if (S && S.selectCards) {
+      return S.selectCards(C, { did: did, includeSubdecks: includeSubdecks !== false, onePerNote: true, includeFiltered: false });
+    }
+    var sub = did ? (includeSubdecks !== false ? C.subtreeIds(did) : (function () { var o = {}; o[did] = 1; return o; })()) : null;
+    var hid = C.hiddenDeckIds(), seen = {}, cards = [];
+    C.d.cards.forEach(function (c) {
       var d = c.odid || c.did;
-      if (c.queue < 0 || hid[d] || (sub && !sub[d]) || seen[c.nid]) return false;
-      seen[c.nid] = 1; return true;
+      if (c.queue < 0 || hid[d] || c.odid || (sub && !sub[d]) || seen[c.nid]) return;
+      seen[c.nid] = 1; cards.push(c);
     });
+    return { cards: cards, excluded: { hidden: 0, hiddenDeck: 0, filtered: 0, siblingCards: 0 }, totalInScope: cards.length };
   }
-  function cardText(c) {
+  function pool(dids, includeSubdecks) { return poolInfo(dids, includeSubdecks).cards; }
+  function cardEvidence(c) {
+    var C = col(), S = O.studyLab;
+    if (S && S.cardEvidence) return S.cardEvidence(C, c);
     try {
-      // a Socratic Card: its own fields (the rendered front carries the deck name)
-      var C = col(), note = C.note[c.nid], m = (note && C.d.models[note.mid]) || {}, F = m.fields || [];
-      var fi = function (n) { var i = F.indexOf(n); return i < 0 ? "" : clean(note.f[i]); };
-      if (fi("Front") && F.indexOf("Answer") >= 0) {
-        var sa = [fi("Answer"), fi("Elaboration")].filter(Boolean).join(" ");
-        return { q: cut(fi("Front"), 240), a: cut(sa, 280), spec: cut(fi("Spec"), 60) };
-      }
       var h = C.renderCard(c), q = clean(h.qText), a = clean(h.aText);
       if (q && a.indexOf(q) === 0) a = a.slice(q.length).trim();
-      return { q: cut(q, 240), a: cut(a, 280) };
+      return { cid: c.id, nid: c.nid, q: q, a: a, spec: "", extraFields: [], passage: "", uninspected: [], hasMediaOnly: false, extract: { q: cut(q, 160), a: cut(a, 180) } };
     } catch (e) { return null; }
   }
+  function formatCardForPrompt(ev, label) {
+    var S = O.studyLab;
+    if (S && S.formatCardEvidence) return S.formatCardEvidence(ev, { label: label });
+    return (label ? label + ". " : "") + "[card:" + ev.cid + "] " + (ev.spec ? "[spec " + ev.spec + "] " : "") + "Q: " + ev.q + "\nA: " + ev.a;
+  }
   // Studied cards first (that's what you know), shuffled, then new ones.
-  function pick(did, n) {
-    var all = pool(did), seen = shuffle(all.filter(function (c) { return c.reps > 0; })), fresh = shuffle(all.filter(function (c) { return !(c.reps > 0); }));
+  function pick(did, n, includeSubdecks) {
+    var all = pool(did, includeSubdecks), seen = shuffle(all.filter(function (c) { return c.reps > 0; })), fresh = shuffle(all.filter(function (c) { return !(c.reps > 0); }));
     return seen.concat(fresh).slice(0, n);
   }
   function defaultDeck() {
@@ -78,7 +90,8 @@
       "Write " + n + " exam questions that test the ideas in the student's flashcards below, " + (style ? "in the style, wording and difficulty of real " + style + " exams." : "in the style, wording and difficulty of real exams for this subject and level. Work out the subject and level from the cards.") + " Together they should be worth about " + marks + " marks.",
       "",
       "Rules:",
-      "- Base every question on one or more flashcards and list their labels (like \"c4\") in \"cards\". Skip flashcards that don't belong to " + (style ? "this exam" : "the subject most of the cards are about") + ". If fewer good questions are possible, write fewer: never pad with questions the cards don't support.",
+      "- Base every question on one or more flashcards and list their labels (like \"c4\") in \"cards\". Read the complete text of each card, including worked steps, extra fields and points near the end. Skip flashcards that don't belong to " + (style ? "this exam" : "the subject most of the cards are about") + ". If fewer good questions are possible, write fewer: never pad with questions the cards don't support.",
+      "- If a flashcard notes [Uninspected evidence: ...] (such as an image or audio clip you cannot see), do not invent details from that uninspected media. Only test facts clearly supported by the text, or skip the card if the text alone is insufficient.",
       "- Give each question a short \"topic\" (two to five words) naming the part of the course it tests. Use the same wording for questions on the same topic. Where a flashcard gives a [spec] point, name the topic from it.",
       "- Use the command words this kind of exam uses (for example State, Describe, Explain, Suggest, Compare, Calculate, Evaluate, Discuss). Put the one you used in \"command\".",
       mcqN ? "- Make " + mcqN + " of them multiple choice: four options (no letters in the option text), exactly one correct, plausible distractors based on common misconceptions, 1 mark, \"answer\" is the letter A–D." : "- Do not write multiple-choice questions.",
@@ -91,8 +104,8 @@
       "",
       "Reply with JSON only: {\"subject\": \"...\", \"questions\": [{\"topic\": \"...\", \"type\": \"mcq\" | \"short\" | \"extended\", \"command\": \"Explain\", \"context\": \"\", \"q\": \"the question\", \"marks\": 3, \"options\": [\"...\", \"...\", \"...\", \"...\"] or null, \"answer\": \"B\" or null, \"scheme\": [\"...\"], \"levels\": {\"3\": \"...\", \"2\": \"...\", \"1\": \"...\"} or null, \"cards\": [\"c4\"]}]}",
       "",
-      "Flashcards:",
-      cards.map(function (c, i) { return "c" + (i + 1) + ". " + (c.t.spec ? "[spec " + c.t.spec + "] " : "") + "Q: " + c.t.q + " | A: " + c.t.a; }).join("\n")
+      "Flashcards (complete evidence):",
+      cards.map(function (c, i) { return formatCardForPrompt(c.t, "c" + (i + 1)); }).join("\n\n")
     ].filter(function (l) { return l !== ""; }).join("\n");
   }
   function tidyQ(x, cards) {
@@ -118,17 +131,29 @@
     } else if (q.marks > q.scheme.length) q.marks = q.scheme.length;
     return q;
   }
+  function buildBatches(picked, targetBatches) {
+    var S = O.studyLab;
+    var maxCards = Math.max(3, Math.ceil(picked.length / Math.max(1, targetBatches)));
+    if (S && S.batchEvidence) return S.batchEvidence(picked, { maxBatchChars: 16000, maxCards: maxCards });
+    var out = [];
+    for (var i = 0; i < picked.length; i += maxCards) out.push(picked.slice(i, i + maxCards));
+    return out;
+  }
   // A few calls side by side, each writing up to five questions from its own
-  // cards, so a long paper doesn't wait on one slow reply.
+  // cards, reducing batch size automatically when cards are long so evidence
+  // is not truncated.
   function writePaper(opt, onStep) {
     var L = LENGTHS[opt.len], n = L.q, mcqTotal = opt.mcq ? Math.round(n / 4) : 0;
-    var picked = pick(opt.did, Math.min(150, n * 7)).map(function (c) { return { c: c, t: cardText(c) }; }).filter(function (x) { return x.t && x.t.q; });
-    if (picked.length < 3) return Promise.reject({ message: picked.length ? "That deck has too few cards to write an exam from. Pick a bigger deck." : "That deck has no cards the exam can use (hidden cards are left out)." });
-    var batches = Math.max(1, Math.ceil(n / 5)), per = Math.ceil(picked.length / batches), jobs = [], left = n, mcqLeft = mcqTotal, done = 0, subject = "";
+    var picked = pick(opt.dids && opt.dids.length ? opt.dids : opt.did, Math.min(150, n * 7), opt.sub !== false).map(function (c) { return { c: c, t: cardEvidence(c) }; }).filter(function (x) { return x.t && (x.t.q || x.t.a || (x.t.extraFields && x.t.extraFields.length) || x.t.hasMediaOnly); });
+    var textUsable = picked.filter(function (x) { return !x.t.hasMediaOnly; });
+    if (picked.length < 3 || textUsable.length < 1) return Promise.reject({ message: picked.length ? "That deck has too few text-backed cards to write an exam from. Pick a bigger deck or include subdecks." : "That deck has no eligible cards the exam can use (hidden and filtered cards are left out)." });
+    var cardBatches = buildBatches(picked, Math.max(1, Math.ceil(n / 5)));
+    if (cardBatches.length > n) cardBatches = cardBatches.slice(0, n);
+    var batches = cardBatches.length, jobs = [], left = n, mcqLeft = mcqTotal, done = 0, subject = "";
     for (var b = 0; b < batches; b++) {
-      var bn = Math.ceil(left / (batches - b)), bm = Math.ceil(mcqLeft / (batches - b));
-      left -= bn; mcqLeft -= bm;
-      jobs.push({ n: bn, mcq: bm, cards: picked.slice(b * per, (b + 1) * per), extended: b === 0 && opt.len !== "short", marks: Math.round(L.marks * bn / n) });
+      var bn = Math.max(1, Math.ceil(left / (batches - b))), bm = Math.min(bn, Math.ceil(mcqLeft / (batches - b)));
+      left = Math.max(0, left - bn); mcqLeft = Math.max(0, mcqLeft - bm);
+      jobs.push({ n: bn, mcq: bm, cards: cardBatches[b], extended: b === 0 && opt.len !== "short", marks: Math.max(1, Math.round(L.marks * bn / n)) });
     }
     onStep(0, jobs.length);
     return limit(jobs.map(function (j) {
@@ -160,7 +185,13 @@
 
   // ------------------------------------------------------------ marking
   function markPrompt(q, answer, subject) {
-    var C = col(), cards = q.cards.map(function (id) { var c = C.card[id], t = c && cardText(c); return t ? "- " + t.q + " → " + t.a : ""; }).filter(Boolean).join("\n");
+    var C = col(), uninspected = [];
+    var cards = (q.cards || []).map(function (id, idx) {
+      var c = C.card[id], ev = c && cardEvidence(c);
+      if (!ev) return "";
+      if (ev.uninspected && ev.uninspected.length) uninspected = uninspected.concat(ev.uninspected);
+      return formatCardForPrompt(ev, "Source " + (idx + 1));
+    }).filter(Boolean).join("\n\n");
     return [
       "You are an experienced examiner" + (subject ? " for " + subject : "") + ". Mark one student answer strictly against the mark scheme, the way real examiners do.",
       "",
@@ -169,14 +200,15 @@
       q.type === "extended"
         ? "This is a levels-of-response question. Level 3 (5–6 marks): " + q.levels[3] + "\nLevel 2 (3–4 marks): " + q.levels[2] + "\nLevel 1 (1–2 marks): " + q.levels[1] + "\n0 marks: no response or nothing worthy of credit.\nIndicative content:\n" + q.scheme.map(function (s, i) { return (i + 1) + ". " + s; }).join("\n")
         : "Mark scheme (1 mark a point, " + q.marks + " marks at most):\n" + q.scheme.map(function (s, i) { return (i + 1) + ". " + s; }).join("\n"),
-      cards ? "\nThe flashcards it was written from, for reference only:\n" + cards : "",
+      cards ? "\nComplete source flashcards (for reference):\n" + cards : "",
+      uninspected.length ? "\nNote on uninspected evidence: " + uninspected.join("; ") + ". If any marking point depends on visual or audio evidence you could not inspect, do not guess — state this clearly in \"insufficientEvidence\" and in feedback." : "",
       "",
       "Student's answer:\n\"\"\"\n" + answer + "\n\"\"\"",
       "",
-      "Rules: credit a point only when the answer clearly makes it, in any wording that means the same thing. Follow the scheme's ALLOW, IGNORE and DO NOT ALLOW notes. A wrong statement that contradicts a correct one cancels that mark. Ignore spelling unless it changes the meaning (for example a different technical term) or the scheme says spelling counts. Never give more than " + q.marks + " marks." +
+      "Rules: credit a point only when the answer clearly makes it, in any wording that means the same thing. Follow the scheme's ALLOW, IGNORE and DO NOT ALLOW notes. Check the complete source flashcard evidence (including later steps, calculations and extra fields). A wrong statement that contradicts a correct one cancels that mark. Ignore spelling unless it changes the meaning (for example a different technical term) or the scheme says spelling counts. Never give more than " + q.marks + " marks." +
         (q.type === "extended" ? " Decide the level from the content first, then the mark within the level from how clear and well linked the answer is." : ""),
       "",
-      "Reply with JSON only: {\"marks\": 2, \"hit\": [1, 3], \"feedback\": \"one or two sentences to the student: what earned marks and what was missing\", \"model\": \"a short answer that would get full marks\", \"tip\": \"one exam-technique tip for this kind of question, or null\"}",
+      "Reply with JSON only: {\"marks\": 2, \"hit\": [1, 3], \"feedback\": \"one or two sentences to the student: what earned marks and what was missing\", \"model\": \"a short answer that would get full marks\", \"tip\": \"one exam-technique tip for this kind of question, or null\", \"insufficientEvidence\": \"note if any point could not be verified from text alone, or null\"}",
       "\"hit\" lists the numbers of the points credited."
     ].join("\n");
   }
@@ -187,7 +219,7 @@
     return O.ask(markPrompt(q, cut(a, 4000), run.subject), "default").then(function (r) {
       var m = Math.max(0, Math.min(q.marks, Math.round(+(r && r.marks)) || 0));
       var hit = (Array.isArray(r && r.hit) ? r.hit : []).map(Number).filter(function (n) { return n >= 1 && n <= q.scheme.length; });
-      run.res[i] = { marks: m, hit: hit, feedback: cut(String((r && r.feedback) || ""), 600), model: cut(String((r && r.model) || ""), 1200), tip: r && r.tip ? cut(String(r.tip), 300) : "" };
+      run.res[i] = { marks: m, hit: hit, feedback: cut(String((r && r.feedback) || ""), 600), model: cut(String((r && r.model) || ""), 1200), tip: r && r.tip ? cut(String(r.tip), 300) : "", insufficientEvidence: r && r.insufficientEvidence ? cut(String(r.insufficientEvidence), 300) : "" };
     }, function (e) { run.res[i] = { error: O.askError(e) }; });
   }
   // Marks every answer still unmarked (or whose marking failed), three at a time.
@@ -225,7 +257,10 @@
   }
 
   // ------------------------------------------------------------ the page
+  D.addEventListener("keydown", function (e) { if (W.__osrExamKeys && T.page === "exam") W.__osrExamKeys(e); });
+  if (W.osrDispose) W.osrDispose(function () { stopTick(); W.__osrExamKeys = null; });
   var tick = null;
+  T.stopClock = stopTick;
   function stopTick() { if (tick) { clearInterval(tick); tick = null; } }
 
   TABS.exam = function (body, args, tools) {
@@ -239,16 +274,18 @@
     if (run && run.phase === "taking") return taking(body, tools, run);
     if (run && run.phase === "marking") return marking(body, tools, run);
     setup(body, tools, args);
+    if (T.sandbox) T.sandbox(body, tools, args);
   };
   function again(args) { T.mount("exam", args || {}); }
 
   // ---- setup and past papers
   function setup(body, tools, args) {
     var X = store(), C = col(), s = O.settings(), pref = s.exam || {};
-    var did = args.did != null ? +args.did : pref.did != null && (pref.did === 0 || C.deck[pref.did]) ? pref.did : defaultDeck();
-    var opt = { did: did, style: String(pref.style || ""), len: LENGTHS[pref.len] ? pref.len : "standard", pace: PACE[pref.pace] ? pref.pace : "exam", mcq: pref.mcq !== false };
-    var hid = C.hiddenDeckIds();
-    var decks = C.decksSorted().filter(function (d) { return !hid[d.id] && !d.dyn; });
+    var initDids = args.did != null ? (+args.did ? [+args.did] : [])
+      : Array.isArray(pref.dids) ? pref.dids.map(Number).filter(function (id) { return C.deck[id] && !C.deck[id].dyn; })
+      : (pref.did && C.deck[pref.did] ? [+pref.did] : (defaultDeck() ? [defaultDeck()] : []));
+    var subDefault = pref.sub != null ? pref.sub !== false : (C.d.settings && C.d.settings.examIncludeSubdecks !== false);
+    var opt = { did: initDids[0] || 0, dids: initDids, sub: subDefault, style: String(pref.style || ""), len: LENGTHS[pref.len] ? pref.len : "standard", pace: PACE[pref.pace] ? pref.pace : "exam", mcq: pref.mcq !== false };
     function seg(key, map, lab) {
       return '<div class="osr-field"><span>' + lab + '</span><div class="osr-seg osr-exam-seg" role="radiogroup" aria-label="' + lab + '" data-k="' + key + '">' + Object.keys(map).map(function (k) {
         return '<button type="button" role="radio" data-v="' + k + '" aria-checked="' + (opt[key] === k) + '" class="' + (opt[key] === k ? "on" : "") + '">' + esc(map[k].label || map[k].name) + "</button>";
@@ -257,27 +294,62 @@
     body.innerHTML =
       '<section class="osr-card-panel osr-exam-setup">' +
         '<h3>Sit a practice paper</h3>' +
-        '<p class="dim small">The tutor writes exam questions from your cards, with marks in brackets as on a real paper. When you finish or time runs out, it marks each answer against a mark scheme. Your cards’ schedules don’t change.</p>' +
-        '<label class="osr-field"><span>Questions from</span><select data-x="deck"><option value="0">All decks</option>' + decks.map(function (d) {
-          var depth = d.name.split("::").length - 1;
-          return '<option value="' + d.id + '"' + (d.id === opt.did ? " selected" : "") + ">" + " ".repeat(depth) + esc(d.name.split("::").pop()) + "</option>";
-        }).join("") + "</select></label>" +
+        '<p class="dim small">The tutor writes exam questions from your ticked decks, with marks in brackets as on a real paper. When you finish or time runs out, it marks each answer against a mark scheme. Your cards’ schedules don’t change.</p>' +
+        '<div class="osr-field"><span>Questions from <i class="dim">(tick one or more decks, or leave blank for all)</i></span><div data-x="dtick"></div></div>' +
         '<label class="osr-field"><span>Exam or subject <i class="dim">(optional)</i></span><input type="text" data-x="style" maxlength="80" autocomplete="off" value="' + esc(opt.style) + '" placeholder="' + esc(stylePlaceholder()) + '"></label>' +
         '<p class="dim small osr-exam-paperline">Name the exam to match its style, such as an exam board and level. Leave it empty and the tutor works out the subject from your cards.</p>' +
         seg("len", LENGTHS, "Length") +
         seg("pace", PACE, "Time") +
         '<label class="osr-check" data-x="mcqrow"><input type="checkbox" data-x="mcq"' + (opt.mcq ? " checked" : "") + "> Start with multiple-choice questions</label>" +
+        '<div class="osr-exam-elig" data-x="elig" hidden></div>' +
         '<div class="osr-actions"><span class="dim small" data-x="sum"></span><button type="button" class="osr-btn primary" data-x="go">Write my paper</button></div>' +
         '<div class="osr-exam-gen" data-x="gen" hidden></div>' +
       "</section>" + past(X) + weak(X);
-    var sel = $('[data-x="deck"]', body);
-    if (!$('option[value="' + opt.did + '"]', sel)) { opt.did = 0; sel.value = "0"; }
+    var tickBox = $('[data-x="dtick"]', body);
+    var go = $('[data-x="go"]', body), gen = $('[data-x="gen"]', body), eligBox = $('[data-x="elig"]', body);
+    var picker = null;
+    var poolGen, poolKey, info;
     function sync() {
-      var L = LENGTHS[opt.len], secs = Math.round(L.marks * SEC_PER_MARK * PACE[opt.pace].f), n = pool(opt.did).length;
-      $('[data-x="sum"]', body).textContent = "About " + L.q + " questions and " + L.marks + " marks" + (secs ? " in " + fmtMins(secs) : ", no time limit") + ". " + (n ? plural(n, "card") + " to draw on." : "No cards to draw on.");
-      s.exam = { did: opt.did, style: opt.style, len: opt.len, pace: opt.pace, mcq: opt.mcq };
+      opt.did = opt.dids[0] || 0;
+      var key = opt.dids.join(",") + ":" + (opt.sub ? 1 : 0);
+      if (poolGen !== col().gen || poolKey !== key) {
+        poolKey = key; poolGen = col().gen; info = poolInfo(opt.dids, opt.sub);
+      }
+      var L = LENGTHS[opt.len], secs = Math.round(L.marks * SEC_PER_MARK * PACE[opt.pace].f), n = info.cards.length;
+      var S = O.studyLab;
+      var excl = S && S.formatExclusions ? S.formatExclusions(info.excluded) : "";
+      $('[data-x="sum"]', body).textContent = "About " + L.q + " questions and " + L.marks + " marks" + (secs ? " in " + fmtMins(secs) : ", no time limit") + ". " +
+        (n ? plural(n, "eligible card") + " (one per note)" : "No eligible cards") + (excl ? " · excluding " + excl : "") + ".";
+      var eligible = n >= 3;
+      if (!O._examGen) go.disabled = !eligible;
+      if (!eligible) {
+        var msg = n ? "Needs at least 3 eligible cards to write a practice paper (currently " + n + ")." : "No eligible cards in this selection" + (excl ? " (" + excl + " excluded)." : ".");
+        var suggest = opt.dids.length === 1 && S && S.nearestSuitableParent ? S.nearestSuitableParent(col(), opt.dids[0], 3, { onePerNote: true, includeFiltered: false }) : null;
+        var canEnableSub = opt.dids.length > 0 && !opt.sub && poolInfo(opt.dids, true).cards.length >= 3;
+        eligBox.hidden = false;
+        eligBox.innerHTML = '<p class="dim small" style="margin:6px 0 0;">' + esc(msg) +
+          (canEnableSub ? ' <button type="button" class="osr-link" data-x="enablesub">Include subdecks</button>' : "") +
+          (!canEnableSub && suggest ? ' <button type="button" class="osr-link" data-x="useparent">Use ' + esc(suggest.name.split("::").pop()) + " (" + plural(suggest.count, "card") + ")</button>" : "") +
+          (!canEnableSub && !suggest && opt.dids.length ? ' <button type="button" class="osr-link" data-x="useall">Use all decks</button>' : "") +
+          "</p>";
+        var enSub = $('[data-x="enablesub"]', eligBox);
+        if (enSub) enSub.onclick = function () { opt.sub = true; if (picker) picker.setSelection(opt.dids, true); else { sync(); commit(); } };
+        var useP = $('[data-x="useparent"]', eligBox);
+        if (useP && suggest) useP.onclick = function () { opt.dids = suggest.did ? [suggest.did] : []; opt.sub = true; if (picker) picker.setSelection(opt.dids, true); else { sync(); commit(); } };
+        var useAll = $('[data-x="useall"]', eligBox);
+        if (useAll) useAll.onclick = function () { opt.dids = []; opt.sub = true; if (picker) picker.setSelection([], true); else { sync(); commit(); } };
+      } else {
+        eligBox.hidden = true; eligBox.innerHTML = "";
+      }
+      s.exam = { did: opt.did, dids: opt.dids.slice(), sub: opt.sub, style: opt.style, len: opt.len, pace: opt.pace, mcq: opt.mcq };
+      if (col().d.settings) col().d.settings.examIncludeSubdecks = opt.sub;
     }
-    sel.onchange = function () { opt.did = +sel.value; sync(); commit(); };
+    if (O.studyLab && O.studyLab.deckTicklist) {
+      picker = O.studyLab.deckTicklist(tickBox, {
+        col: C, selected: opt.dids, includeSubdecks: opt.sub, onePerNote: true, maxHeight: "190px", emptyLabel: "All decks",
+        onChange: function (st) { opt.dids = st.dids; opt.sub = st.includeSubdecks; sync(); commit(); }
+      });
+    }
     $$(".osr-exam-seg", body).forEach(function (g) {
       $$("button", g).forEach(function (b) {
         b.onclick = function () {
@@ -292,7 +364,6 @@
     sty.oninput = function () { opt.style = sty.value.replace(/\s+/g, " ").trim().slice(0, 80); sync(); };
     sty.onchange = function () { sync(); commit(); };
     sync();
-    var go = $('[data-x="go"]', body), gen = $('[data-x="gen"]', body);
     // A paper still being written when the page was left: show its progress.
     if (O._examGen) { go.disabled = true; gen.hidden = false; gen.innerHTML = genHtml(O._examGen.step, O._examGen.of); O._examGen.view = gen; }
     go.onclick = function () {
@@ -397,6 +468,7 @@
       var un = run.qs.filter(function (q, i) { return !answered(i); }).length;
       $('[data-x="left"]', body).textContent = un ? plural(un, "question") + " not answered" : "Every question answered";
     }
+    T.flushExam = flushText;
     function flushText() { if (saveT) { clearTimeout(saveT); saveT = null; commit(); } }
     function scrollTop() { var p = $(".osr-exam-paper", body); if (p && p.getBoundingClientRect().top < 0) p.scrollIntoView({ block: "start" }); }
     $('[data-x="prev"]', body).onclick = function () { flushText(); show(run.cur - 1); scrollTop(); };
@@ -449,7 +521,7 @@
       if ((!t && e.key === "]") || (e.altKey && e.key === "ArrowRight")) { e.preventDefault(); $('[data-x="next"]', body).click(); }
       else if ((!t && e.key === "[") || (e.altKey && e.key === "ArrowLeft")) { e.preventDefault(); $('[data-x="prev"]', body).click(); }
     };
-    if (!W.__osrExamKeyOn) { W.__osrExamKeyOn = 1; D.addEventListener("keydown", function (e) { if (W.__osrExamKeys) W.__osrExamKeys(e); }); }
+
     show(run.cur || 0);
   }
   function ctxHtml(s) {
@@ -486,7 +558,8 @@
   function results(body, tools, h) {
     var s = score(h), pct = s.max ? Math.round(s.got / s.max * 100) : 0;
     var failed = h.qs.filter(function (q, i) { return h.res[i] && h.res[i].error; }).length;
-    var lost = {}; h.qs.forEach(function (q, i) { var r = h.res[i]; if (!r || r.error || r.marks < q.marks) q.cards.forEach(function (id) { if (col().card[id]) lost[id] = 1; }); });
+    var lost = {}, missedQs = [];
+    h.qs.forEach(function (q, i) { var r = h.res[i]; if (!r || r.error || r.marks < q.marks) { missedQs.push(JSON.parse(JSON.stringify(q))); q.cards.forEach(function (id) { if (col().card[id]) lost[id] = 1; }); } });
     var lostIds = Object.keys(lost).map(Number);
     var topics = Object.keys(s.topics).map(function (r) { return [r, s.topics[r][0], s.topics[r][1]]; });
     tools.innerHTML = '<button type="button" class="osr-btn" data-x="new">New paper</button>';
@@ -497,11 +570,25 @@
           "<p>" + esc(titleOf(h)) + ". " + plural(h.qs.length, "question") + " from " + esc(String(h.deckName || "").split("::").pop()) + ". " +
           (h.secs ? (h.timeUp ? "You used all " + fmtMins(h.secs) + "." : "You took " + fmtMins(h.used || 0) + " of " + fmtMins(h.secs) + ".") : "Untimed.") + "</p>" +
           (failed ? '<p class="osr-exam-err">' + plural(failed, "answer") + ' couldn’t be marked. <button type="button" class="osr-link" data-x="remark">Mark again</button></p>' : "") +
-          '<div class="osr-actions left">' + (lostIds.length ? '<button type="button" class="osr-btn primary" data-x="study">Study the ' + plural(lostIds.length, "card") + " behind lost marks</button>" : "") + "</div>" +
+          '<div class="osr-actions left">' +
+            (missedQs.length ? '<button type="button" class="osr-btn primary" data-x="retryMissed">Retry missed questions (' + missedQs.length + ')</button>' : "") +
+            (lostIds.length ? '<button type="button" class="osr-btn' + (missedQs.length ? "" : " primary") + '" data-x="study">Study the ' + plural(lostIds.length, "card") + " behind lost marks</button>" : "") +
+          "</div>" +
         "</div></section>" +
       '<section class="osr-card-panel"><h3>By topic</h3>' + topicRows(topics) + "</section>" +
       '<section class="osr-exam-review" aria-label="Your answers">' + h.qs.map(function (q, i) { return reviewQ(h, q, i); }).join("") + "</section>";
     $('[data-x="new"]', tools).onclick = function () { again({}); };
+    var retryBtn = $('[data-x="retryMissed"]', body);
+    if (retryBtn) retryBtn.onclick = function () {
+      var marks = missedQs.reduce(function (sum, q) { return sum + (q.marks || 1); }, 0);
+      var f = (PACE[h.pace] || PACE.exam).f;
+      var secs = f ? Math.round(marks * SEC_PER_MARK * f) : 0;
+      var now = Date.now();
+      store().run = { id: uid(), phase: "taking", at: now, started: now, deadline: secs ? now + secs * 1000 : 0, secs: secs,
+        pace: h.pace || "exam", did: h.did || 0, deckName: h.deckName || "", subject: titleOf(h) + " (missed)",
+        qs: missedQs, ans: {}, flags: {}, cur: 0 };
+      commit(); again({});
+    };
     var st = $('[data-x="study"]', body);
     if (st) st.onclick = function () {
       var did = h.did && col().deck[h.did] ? h.did : col().card[lostIds[0]].odid || col().card[lostIds[0]].did;
@@ -511,6 +598,9 @@
     if (rm) rm.onclick = function () {
       var X = store(); X.history = X.history.filter(function (x) { return x.id !== h.id; }); h.phase = "marking"; X.run = h; commit(); again({});
     };
+    $$("[data-cid]", body).forEach(function (a) {
+      a.onclick = function (e) { e.preventDefault(); T.mount("browse", { edit: +a.dataset.cid }); };
+    });
   }
   function reviewQ(h, q, i) {
     var r = h.res[i] || { error: "Not marked." }, a = String(h.ans[i] || ""), full = !r.error && r.marks === q.marks, zero = !r.error && r.marks === 0;
@@ -529,13 +619,17 @@
         }).join("") + "</ol></div>";
     var fb = r.error ? '<p class="osr-exam-err">' + esc(r.error) + "</p>" :
       (r.feedback ? '<p class="osr-exam-fb">' + esc(r.feedback) + "</p>" : "") +
+      (r.insufficientEvidence ? '<p class="osr-exam-tip"><b>Evidence note.</b> ' + esc(r.insufficientEvidence) + "</p>" : "") +
       (r.model ? '<div class="osr-exam-model"><h4>A full-mark answer</h4><p>' + esc(r.model) + "</p></div>" : "") +
       (r.tip ? '<p class="osr-exam-tip"><b>Exam tip.</b> ' + esc(r.tip) + "</p>" : "");
+    var srcIds = (q.cards || []).filter(function (id) { return col().card[id]; });
+    var srcNote = srcIds.length ? '<p class="dim small" style="margin-top:8px;">Source ' + plural(srcIds.length, "card") + ': ' + srcIds.map(function (id) { return '<a href="#browse" class="osr-link" data-cid="' + id + '">#' + id + "</a>"; }).join(", ") + "</p>" : "";
     return '<details class="osr-exam-rq ' + (r.error ? "err" : full ? "full" : zero ? "zero" : "part") + '"' + (full ? "" : " open") + ">" +
       '<summary><span class="osr-exam-qn">' + (i + 1) + '</span><span class="osr-exam-rqt">' + esc(cut(q.q, 140)) + '</span><span class="osr-exam-rqref">' + esc(topicOf(q)) + '</span><span class="osr-exam-got">' + (r.error ? "–" : r.marks) + "/" + q.marks + "</span></summary>" +
       '<div class="osr-exam-rqb">' + (q.context ? '<div class="osr-exam-ctx">' + ctxHtml(q.context) + "</div>" : "") +
-        '<p class="osr-exam-stem"><span>' + esc(q.q) + '</span><span class="osr-exam-marks">[' + q.marks + "]</span></p>" + yours + scheme + fb +
+        '<p class="osr-exam-stem"><span>' + esc(q.q) + '</span><span class="osr-exam-marks">[' + q.marks + "]</span></p>" + yours + scheme + fb + srcNote +
         "</div></details>";
   }
+  T._exam = { poolInfo: poolInfo, cardEvidence: cardEvidence, genPrompt: genPrompt, markPrompt: markPrompt, buildBatches: buildBatches };
 
 })(window);

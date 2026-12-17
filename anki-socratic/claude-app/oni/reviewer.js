@@ -109,12 +109,10 @@
       cleanupBody();
       wrapAnswer();
     });
-    mo.observe(document.body, {
-      attributes: true,
-      attributeFilter: ["style"],
-      childList: true,
-      subtree: true,
-    });
+    mo.observe(document.body, { attributes: true, attributeFilter: ["style"] });
+    var qa = document.getElementById("qa");
+    if (qa) mo.observe(qa, { childList: true, subtree: true });
+    if (window.osrDispose) window.osrDispose(function () { mo.disconnect(); });
   }
 
   // Click-the-card to reveal: clicking anywhere on the card area while in
@@ -127,6 +125,9 @@
     qa.addEventListener("click", function (e) {
       // Don't advance the card while the user is editing it.
       if (document.body.classList.contains("ba-editing")) return;
+      // Dragging to select a passage is not a request to flip the card.
+      var selection = window.getSelection();
+      if (selection && !selection.isCollapsed && qa.contains(selection.anchorNode)) return;
       // Already on the answer side? Skip — pycmd("ans") on an already-shown
       // answer just re-renders the same content (wasteful). Check Python's
       // authoritative state first; fall back to DOM for the first paint
