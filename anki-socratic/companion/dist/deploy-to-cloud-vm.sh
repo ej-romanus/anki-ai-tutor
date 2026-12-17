@@ -59,6 +59,7 @@ UPLOAD_FILES=(
 )
 [ -f "$DIR/Socratic Review.html" ] && UPLOAD_FILES+=("$DIR/Socratic Review.html")
 [ -f "$DIR/anki-headless.py" ] && UPLOAD_FILES+=("$DIR/anki-headless.py")
+[ -f "$DIR/ankimcp-proxy.mjs" ] && UPLOAD_FILES+=("$DIR/ankimcp-proxy.mjs")
 scp ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} "${UPLOAD_FILES[@]}" "$TARGET:~/socratic-bridge/"
 
 if [ -d "$DIR/anki_addon" ]; then

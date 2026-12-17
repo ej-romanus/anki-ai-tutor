@@ -33,10 +33,15 @@ BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 /usr/libexec/PlistBuddy -c "Add :SocratesBuildCommit string $BUILD_COMMIT" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :SocratesBuildTime string $BUILD_TIME" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :SocratesUpdateRepo string ej-romanus/anki-ai-tutor" "$APP/Contents/Info.plist"
+# One version for every device: OSR_VERSION from CI (VERSION file + run number), else VERSION-dev.
+APP_VERSION="${OSR_VERSION:-$(tr -d '[:space:]' < ../VERSION)-dev}"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$APP/Contents/Info.plist"
+if [[ "$APP_VERSION" =~ \.([0-9]+)$ ]]; then BUNDLE_BUILD="${BASH_REMATCH[1]}"; else BUNDLE_BUILD=0; fi
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUNDLE_BUILD" "$APP/Contents/Info.plist"
 cp StudyRecorder.js "$APP/Contents/Resources/"
 ../ios-app/build-page.sh "$PWD/$APP/Contents/Resources/web"
 codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
-echo "Built $APP (commit $BUILD_COMMIT · $BUILD_TIME · built-in Socratic Bridge + auto-updater)"
+echo "Built $APP ($APP_VERSION, commit $BUILD_COMMIT · $BUILD_TIME · built-in Socratic Bridge + auto-updater)"
 
 if [ "${1:-}" = "--install" ]; then
   DEST=/Applications
