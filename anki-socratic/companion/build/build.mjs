@@ -305,6 +305,7 @@ const continuousTutorCss = `
 .osr-fb-nav:disabled{opacity:.35;cursor:default}
 .osr-fb-body{position:relative;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;font:400 13px/1.45 var(--rf-sans)}
 .osr-fb-desc{margin:0;color:var(--rf-ink-dim);font-style:italic;font-size:12.5px}
+.osr-fb-depth{margin:0;color:var(--rf-ink-dim);font-size:12.5px}.osr-fb-depth b{color:var(--rf-ink);font-weight:600}.osr-fb-depth.d1 b{color:var(--rf-hard)}
 .osr-fb-sec{padding:8px 10px;border-radius:9px;background:color-mix(in srgb,currentColor 4%, transparent);border-left:3px solid var(--rf-line-2)}
 .osr-fb-sec.right,.osr-fb-sec.st-rev{border-left-color:#66c289}
 .osr-fb-sec.partial,.osr-fb-sec.st-learn{border-left-color:#d4a35d}

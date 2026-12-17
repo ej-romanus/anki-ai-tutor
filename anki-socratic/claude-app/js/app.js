@@ -908,11 +908,19 @@
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.aOnly); else if (!all.length) readAloud(app.col.renderCard(r.card, { typed: r.typed }).aText);
     clearInterval(auto.tick); armAuto("a", played);
-    var st = app.col.nextStates(r.card), lab = {};
+    var st = app.col.nextStates(r.card, app.depthOpts(r)), lab = {};
     [1, 2, 3, 4].forEach(function (g) { lab[g] = st[g].label; });
     r.labels = lab;
     if (w.__baSetEase) w.__baSetEase(lab, r.suggest || 3, true);
     if (w.OSRTabs) w.OSRTabs.answerShown(r.card);
+  };
+  // Depth of understanding the tutor found: 1 = recall only, 2 = explained why, 3 = applied or defended.
+  // Recall without understanding fades faster, so a recall-only pass comes back sooner. FSRS memory is not changed.
+  app.DEPTH_SCALE = 0.7;
+  app.depthOpts = function (r) {
+    var tn = r && r.tutorNote, rules = app.settings().tutorRules || {};
+    if (!tn || tn.depth !== 1 || rules.depthSchedule === false) return null;
+    return { ivlScale: app.DEPTH_SCALE };
   };
   app.answer = function (ease) {
     var r = app.review, w = app.win; if (!r || !r.card || r.state === "answered") return;
@@ -920,7 +928,7 @@
     if (app.settings().passFail && (ease === 2 || ease === 4)) ease = 3;
     clearTimeout(auto.timer);
     if (w.__baEaseFx) { try { w.__baEaseFx(ease); } catch (e) {} }
-    var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt);
+    var card = r.card, tn = r.tutorNote, res = app.col.answer(card, ease, Date.now() - r.shownAt, app.depthOpts(r));
     if (res.revlog && r.confidence) res.revlog.confidence = r.confidence;
     if (res.revlog && ease <= 2) (r.drill || (r.drill = [])).push(res.revlog);
     r.state = "answered"; // until the next card shows: a second key or click is ignored
@@ -933,12 +941,13 @@
       if (lastLog && lastLog.cid === card.id && Date.now() - (lastLog.t || 0) < 600000) {
         lastLog.self = ease;
         if (tn.assisted) lastLog.assisted = true;
+        if (tn.depth) lastLog.dp = tn.depth;
       } else {
-        lg.push({ t: Date.now(), cid: card.id, g: tn.grade || 0, self: ease, assisted: !!tn.assisted, m: tn.missed ? String(tn.missed).slice(0, 240) : "" });
+        lg.push({ t: Date.now(), cid: card.id, g: tn.grade || 0, self: ease, assisted: !!tn.assisted, dp: tn.depth || 0, m: tn.missed ? String(tn.missed).slice(0, 240) : "" });
         if (lg.length > 400) lg.splice(0, lg.length - 400);
       }
     }
-    (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
+    (r.history || (r.history = [])).push({ front: app.cardFront(card), ease: ease, next: (r.labels || {})[ease] || "", tutored: !!tn, suggested: tn ? tn.grade : 0, depth: tn ? tn.depth || 0 : 0, summary: tn ? tn.summary : "", missed: tn ? tn.missed : "" });
     if (r.history.length > 30) r.history.shift();
     if (res.leech) app.toast("That card is a leech: it's been forgotten " + card.lapses + " times." + (card.queue === -1 ? " It's suspended." : " It's tagged leech."));
     var revMs = Date.now() - r.shownAt;
@@ -1284,7 +1293,7 @@
     var marks = /Marking points \((\d+)\)/.exec(answer);
     var r = app.review || {}, hist = (r.history || []).slice(-6), next = app.upcoming(card, 3), G = ["", "Again", "Hard", "Good", "Easy"];
     var session = (hist.length ? "EARLIER IN THIS SESSION (oldest first)\n" + hist.map(function (h, i) {
-      return (i + 1) + ". " + h.front + " | rated " + G[h.ease] + (h.next ? ", back in " + h.next : "") + (h.tutored && h.suggested && h.suggested !== h.ease ? " (you suggested " + G[h.suggested] + ")" : "") + (h.summary ? " | " + h.summary : "") + (h.missed ? " | gap: " + h.missed : "");
+      return (i + 1) + ". " + h.front + " | rated " + G[h.ease] + (h.next ? ", back in " + h.next : "") + (h.tutored && h.suggested && h.suggested !== h.ease ? " (you suggested " + G[h.suggested] + ")" : "") + (h.depth ? " | depth " + h.depth : "") + (h.summary ? " | " + h.summary : "") + (h.missed ? " | gap: " + h.missed : "");
     }).join("\n") + "\n" : "This is the first card of the session.\n") +
       (next.length ? "COMING UP NEXT (don't ask about these yet or give their answers away)\n" + next.map(function (f, i) { return (i + 1) + ". " + f; }).join("\n") + "\n" : "This is the last card due in this session.\n");
     if (turns.some(function (t) { return t.who === "s"; })) r.lockedConfidence = true;
@@ -1315,13 +1324,15 @@
       "- Within a card, build each question on what they actually said, picking up their words, and if you set up a case, come back to it where it helps.\n" +
       "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the case if you used one), and finish the card.\n" +
       "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
-      "Grade when you finish: 1 = couldn't recall or the answer had to be given or any hint/help was needed, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure. " + helpRule + restateRule + preCheckRule + " If the student says 'Go deeper', ask a transfer or counterexample probe.\n" + rules + "\n" +
+      "Grade when you finish: 1 = couldn't recall or the answer had to be given or any hint/help was needed, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure. " + helpRule + restateRule + preCheckRule + " If the student says 'Go deeper', ask a transfer or counterexample probe.\n" +
+      "Also judge depth of understanding, separately from the grade, from what they showed on this card: 1 = recalled the fact but could not say why it holds or use it; 2 = explained the reason or mechanism in their own words; 3 = applied it correctly to a new case or defended it under challenge. A student can recall fluently (grade 4) at depth 1. Use null only for pure facts with no reason behind them (a name, date, symbol, vocabulary item); don't probe those for depth. Depth 1 brings the card back sooner, so before finishing a card that has a reason behind it, ask at least one why or apply question.\n" +
+      "For every reply, set verdict to how the student's latest answer held up: right, partly or wrong (null if they haven't answered yet or only asked for help). Questions that press a correct answer further are not failures.\n" + rules + "\n" +
       ioRule + spokenRule + app.tutorImages.instructions(h, io, mode) +
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       session + "\n" + (app.mistakeBrief ? app.mistakeBrief(card) : "") +
       "THIS CARD\nFront: " + front + "\nBack: " + answer + "\nTags: " + note.tags.join(" ") + "\n" + (src ? "\nSTUDENT'S SOURCES\n" + src + "\n" : "") +
       "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : t.voice ? "Student (spoken): " : "Student: ") + t.text + app.tutorImages.history(t.visual); }).join("\n") : "(none: this is your first turn on this card)") +
-      '\n\nReply with JSON only: {"message": "...", "visual": null or one visual object as described above, "done": true|false, "grade": 1|2|3|4|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
+      '\n\nReply with JSON only: {"message": "...", "visual": null or one visual object as described above, "done": true|false, "grade": 1|2|3|4|null, "verdict": "right"|"partly"|"wrong"|null, "depth": 1|2|3|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
   };
 
   // ------------------------------------------------------------ sync

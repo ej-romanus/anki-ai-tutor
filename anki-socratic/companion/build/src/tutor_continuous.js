@@ -27,6 +27,9 @@
     "Fast, complete, and defended under pressure.",
   ];
 
+  // Depth of understanding the tutor judged: 1 recall only, 2 explained why, 3 applied or defended.
+  var DEPTH = ["", "Recall only: knew the fact, not yet why it holds", "Explained why in own words", "Applied to a new case or defended it"];
+
   var MIC_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   var SPEAKER_SVG =
@@ -347,7 +350,7 @@
     };
 
     function ensureGuard(cur) {
-      if (!cur.guard && app.studyLab && app.studyLab.tutorGuard) cur.guard = app.studyLab.tutorGuard.create();
+      if (!cur.guard && app.studyLab && app.studyLab.tutorGuard) cur.guard = app.studyLab.tutorGuard.create(app.settings().tutorRules);
       return cur.guard;
     }
     app.tutorImages.actions(el, sendStudentInput);
@@ -836,6 +839,7 @@
           '</div>' +
           '<div class="osr-fb-body">' +
             '<p class="osr-fb-desc">' + esc(fb.summary || GRADE_DESC[fb.grade] || "") + '</p>' +
+            (fb.depth ? '<p class="osr-fb-depth d' + fb.depth + '"><b>Depth</b> \u00B7 ' + esc(DEPTH[fb.depth]) + (fb.sooner ? '. Good and Easy come back sooner.' : '') + '</p>' : '') +
             renderSec("right", "What you got right", fb.gotRight, "Nothing recalled yet on this attempt.") +
             renderSec("partial", "Partially right", fb.partial, null) +
             renderSec("wrong", "What you got wrong / missed", fb.wrong, null) +
@@ -908,7 +912,7 @@
     cur.err = null;
     renderThread(true);
 
-    if (!cur.guard && app.studyLab && app.studyLab.tutorGuard) cur.guard = app.studyLab.tutorGuard.create();
+    if (!cur.guard && app.studyLab && app.studyLab.tutorGuard) cur.guard = app.studyLab.tutorGuard.create(app.settings().tutorRules);
     if (rev.state === "answer" && app.studyLab && app.studyLab.tutorGuard) app.studyLab.tutorGuard.onReveal(cur.guard);
 
     function handleSuccess(res) {
@@ -941,7 +945,14 @@
           if (!improve.length && missed) improve.push("Review and actively recall: " + missed);
 
           var wasAssisted = !!(cur.guard && cur.guard.assisted);
-          rev.tutorNote = { grade: cur.grade, summary: summary, missed: missed || wrong[0] || "", assisted: wasAssisted };
+          if ([1, 2, 3].indexOf(Number(res.depth)) >= 0) cur.depth = Number(res.depth);
+          rev.tutorNote = { grade: cur.grade, depth: cur.depth || 0, summary: summary, missed: missed || wrong[0] || "", assisted: wasAssisted };
+          // Grade-button intervals follow the depth found (recall-only passes come back sooner).
+          if (rev.state === "answer" && app.depthOpts && app.col && app.col.nextStates) {
+            var dns = app.col.nextStates(card, app.depthOpts(rev)), dlb = {};
+            [1, 2, 3, 4].forEach(function (g) { dlb[g] = dns[g].label; });
+            rev.labels = dlb;
+          }
 
           var autoRate = !!app.settings().tutorAutoRate;
           var info = cardSummaryText(card);
@@ -953,6 +964,8 @@
             grade: cur.grade,
             gradeLabel: GRADES[cur.grade] || "Good",
             autoRated: autoRate,
+            depth: cur.depth || 0,
+            sooner: !!(app.depthOpts && app.depthOpts(rev)),
             summary: summary,
             gotRight: gotRight,
             partial: partial,
@@ -970,7 +983,7 @@
 
           if (firstDone) {
             var logArr = (app.col.d.tutorLog = app.col.d.tutorLog || []);
-            logArr.push({ t: Date.now(), cid: card.id, g: cur.grade, assisted: wasAssisted, m: (missed || wrong[0] || "").slice(0, 240) });
+            logArr.push({ t: Date.now(), cid: card.id, g: cur.grade, dp: cur.depth || 0, assisted: wasAssisted, m: (missed || wrong[0] || "").slice(0, 240) });
             if (logArr.length > 600) logArr.splice(0, logArr.length - 600);
             app.col.touch();
             save();
@@ -997,7 +1010,7 @@
               clearAutoTimer(tt);
               var autoEase = app.settings().passFail ? (cur.grade === 1 ? 1 : 3) : cur.grade;
               var snapNow = getQueueSnapshot();
-              var ns = app.col && app.col.nextStates ? app.col.nextStates(card) : null;
+              var ns = app.col && app.col.nextStates ? app.col.nextStates(card, app.depthOpts ? app.depthOpts(rev) : null) : null;
               var graduates = ns && ns[autoEase] ? ns[autoEase].queue === 2 : (autoEase === 4 || cardRemainingSteps(card) <= 1);
               var isLastCard = !snapNow.upcoming.length && graduates;
               var delayMs = isLastCard ? 1600 : 420;
