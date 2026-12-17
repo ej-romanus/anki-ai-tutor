@@ -21,26 +21,31 @@
       } catch (e) { self.postMessage({ id: x.id, error: String(e.message || e) }); }
     };
   }
+  // Safari loads a worker's script after new Worker() returns, so the blob
+  // URL must live until the worker has answered (revoking it at once killed
+  // the worker there, and every job ran on the page instead).
+  var blobUrl;
+  function release() { if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; } }
   function stop() {
+    release();
     disabled = true; owner = null;
     if (thread) thread.terminate();
     thread = null; pending.forEach(function (p) { p.reject(Error("Worker unavailable")); }); pending.clear();
   }
   function start() {
     if (!thread && !disabled && G.Worker) {
-      var url;
       try {
         var code = [K.install, K.installTools, K.installSync, runner].filter(Boolean)
           .map(function (fn) { return "(" + fn.toString() + ")(self);"; }).join("\n");
-        url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-        thread = new Worker(url); thread.onerror = stop;
+        blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+        thread = new Worker(blobUrl); thread.onerror = stop;
         thread.onmessage = function (ev) {
+          release();
           var x = ev.data, p = pending.get(x.id); if (!p) return;
           pending.delete(x.id);
           if (x.error) p.reject(Error(x.error)); else p.resolve(x.out);
         };
       } catch (_) { stop(); }
-      finally { if (url) URL.revokeObjectURL(url); }
     }
     return thread;
   }
