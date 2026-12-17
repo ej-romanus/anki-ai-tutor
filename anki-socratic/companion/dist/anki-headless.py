@@ -135,7 +135,12 @@ def _update_meta(**fields: Any) -> dict[str, Any]:
 
 def _build_sync_auth(SyncAuth, rec: dict[str, Any]):
     ep = os.environ.get("ANKIWEB_ENDPOINT") or rec.get("endpoint") or ""
-    auth = SyncAuth(hkey=str(rec["hkey"]), endpoint=str(ep))
+    # AnkiWeb's own sign-in returns no endpoint. An empty endpoint must be left unset:
+    # Anki treats a set-but-empty one as a custom server and fails with
+    # "Invalid sync server specified".
+    auth = SyncAuth(hkey=str(rec["hkey"]))
+    if ep:
+        auth.endpoint = str(ep)
     return auth
 
 
