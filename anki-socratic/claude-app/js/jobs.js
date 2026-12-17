@@ -38,12 +38,17 @@
       try {
         var code = [K.install, K.installTools, K.installSync, runner].filter(Boolean)
           .map(function (fn) { return "(" + fn.toString() + ")(self);"; }).join("\n");
+        // Report a failure inside the worker in words, not as a bare error event.
+        code = "self.addEventListener('error',function(e){self.postMessage({fatal:'error: '+e.message+' line '+e.lineno})});\n" +
+          "try{" + code + "}catch(e){self.postMessage({fatal:'start: '+e+' '+String(e.stack||'').slice(0,300)})}";
         blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
         thread = new Worker(blobUrl); thread.onerror = stop;
         if (G.osrTrace) G.osrTrace("job worker started");
         thread.onmessage = function (ev) {
           release();
-          var x = ev.data, p = pending.get(x.id); if (!p) return;
+          var x = ev.data;
+          if (x && x.fatal) { stop({ message: x.fatal }); return; }
+          var p = pending.get(x.id); if (!p) return;
           pending.delete(x.id);
           if (x.error) p.reject(Error(x.error)); else p.resolve(x.out);
         };
