@@ -245,7 +245,7 @@ export function installAIProviders() {
       let base = origTutorPrompt.call(app, card, turns);
       const newJsonLine =
         'When done is true, in "message" briefly and plainly tell the student how they did in 1-3 short sentences, as a supervisor would (no flattery), and put the detailed breakdown into the JSON fields below.\n' +
-        'Reply with JSON only: {"message": "...", "visual": null or one visual object as described above, "done": true|false, "grade": 1|2|3|4|null, ' +
+        'Reply with JSON only: {"message": "...", "visual": null or one visual object as described above, "done": true|false, "grade": 1|2|3|4|null, "verdict": "right"|"partly"|"wrong"|null, "depth": 1|2|3|null, ' +
         '"gotRight": ["short bullet of what the student got right (empty array [] if none or not done)"], ' +
         '"partial": ["short bullet of what they partially got right (empty array [] if none or not done)"], ' +
         '"wrong": ["short bullet of what they got wrong or missed (empty array [] if none or not done)"], ' +

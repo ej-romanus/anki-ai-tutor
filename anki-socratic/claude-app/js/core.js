@@ -1067,7 +1067,8 @@
     return (Math.round(d / 365 * 10) / 10).toString().replace(/\.0$/, "") + "y";
   }
   // Every possible next state for a card, as Anki's describe_next_states.
-  P.nextStates = function (c) {
+  // opts.ivlScale (0-1): shorten Good/Easy day intervals, e.g. when the tutor found only rote recall.
+  P.nextStates = function (c, opts) {
     var dk = this.deck[c.did];
     if (dk && dk.dyn && dk.resched === false) {
       var pv = {}, secs = [0, dk.previewAgain == null ? 60 : dk.previewAgain, dk.previewHard == null ? 600 : dk.previewHard, dk.previewGood || 0, 0];
@@ -1123,6 +1124,15 @@
     if (out[3].queue === 2 && out[4].queue === 2 && out[4].ivl <= out[3].ivl) { out[4].ivl = Math.min(max, out[3].ivl + 1); out[4].due = t + out[4].ivl; out[4].secs = out[4].ivl * DAY; }
     if (c.type === 2 && out[3].ivl <= out[2].ivl && out[2].queue === 2) { out[3].ivl = Math.min(max, out[2].ivl + 1); out[3].due = t + out[3].ivl; out[3].secs = out[3].ivl * DAY; if (out[4].ivl <= out[3].ivl) { out[4].ivl = Math.min(max, out[3].ivl + 1); out[4].due = t + out[4].ivl; out[4].secs = out[4].ivl * DAY; } }
     // Apply after fuzz, load balancing and grade ordering. Never change FSRS memory.
+    var scale = opts && opts.ivlScale;
+    if (scale > 0 && scale < 1) for (g = 3; g <= 4; g++) {
+      var sc = out[g];
+      if (sc.queue !== 2) continue;
+      var floor = out[2].queue === 2 ? out[2].ivl : 1;
+      var iv2 = Math.max(1, floor, Math.round(sc.ivl * scale));
+      if (g === 4 && out[3].queue === 2) iv2 = Math.max(iv2, out[3].ivl + 1);
+      if (iv2 < sc.ivl) { sc.ivl = iv2; sc.due = t + iv2; sc.secs = iv2 * DAY; sc.scaled = 1; }
+    }
     if (plan && plan.days > 1) for (g = 1; g <= 4; g++) {
       var next = out[g];
       if (next.queue === 2 && next.ivl > deadline) {
@@ -1132,8 +1142,8 @@
     for (g = 1; g <= 4; g++) out[g].label = fmtIvl(out[g].secs);
     return out;
   };
-  P.answer = function (c, ease, ms) {
-    var cf = this.cconf(c), st = this.nextStates(c)[ease], now = nowS();
+  P.answer = function (c, ease, ms, opts) {
+    var cf = this.cconf(c), st = this.nextStates(c, opts)[ease], now = nowS();
     var before = JSON.parse(JSON.stringify(c));
     if (st.preview) {
       if (st.secs > 0) c.previewDue = now + st.secs; else this.returnHome(c);

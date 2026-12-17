@@ -150,3 +150,50 @@ const starters = S.addStarterCards(col);
 assert.equal(starters.added, 5);
 assert.equal(S.addStarterCards(col).added, 0);
 console.log("Planning, priorities, backlog rescue, CMRR, concept review, reading, offline tutor, audit, report and starters passed");
+
+// Supervision guard: pressing a right answer is not a failed scaffold; wrong answers are.
+const pressed = S.tutorGuard.create();
+S.tutorGuard.onStudentTurn(pressed, 'Because collisions need enough energy', false);
+for (let i = 0; i < 5; i++) {
+  const r = S.tutorGuard.applyReply(pressed, { message: 'And if the temperature fell?', done: false, verdict: 'right' }, 'Answer');
+  assert.equal(r.message, 'And if the temperature fell?');
+}
+assert(!pressed.assisted);
+assert.equal(S.tutorGuard.applyReply(pressed, { message: 'Yes.', done: true, grade: 4, verdict: 'right' }, 'Answer').grade, 4);
+const failing = S.tutorGuard.create();
+S.tutorGuard.onStudentTurn(failing, 'No idea really, maybe heat', false);
+for (let i = 0; i < 2; i++) S.tutorGuard.applyReply(failing, { message: 'Narrower?', done: false, verdict: 'wrong' }, 'Answer');
+assert(!failing.closure);
+assert(S.tutorGuard.applyReply(failing, { message: 'Narrower?', done: false, verdict: 'wrong' }, 'Answer').message.startsWith('The reference answer'));
+assert(failing.assisted);
+const uncapped = S.tutorGuard.create({ helpAsAgain: false });
+S.tutorGuard.onStudentTurn(uncapped, 'Hint', false);
+assert.equal(S.tutorGuard.applyReply(uncapped, { message: 'Ok.', done: true, grade: 3 }, 'Answer').grade, 3);
+
+// Depth into scheduling: recall-only passes come back sooner; memory state and Again/Hard are untouched.
+{
+  const dc = new K.Col(); dc.d.settings = {};
+  const dn = dc.addNote('basic', ['Why do enzymes denature?', 'Heat breaks the bonds that hold the active site shape'], 1, []);
+  const card = dc.cardsOf[dn.id][0];
+  card.type = 2; card.queue = 2; card.ivl = 40; card.due = K.today(); card.s = 40; card.d = 5; card.reps = 6; card.lastReview = Math.floor(Date.now() / 1000) - 40 * 86400;
+  const plain = dc.nextStates(card), shallow = dc.nextStates(card, { ivlScale: 0.7 });
+  assert(plain[3].ivl > 10);
+  assert(shallow[3].ivl < plain[3].ivl && shallow[3].ivl >= Math.round(plain[3].ivl * 0.7) - 1);
+  assert(shallow[4].ivl > shallow[3].ivl && shallow[4].ivl < plain[4].ivl);
+  assert(shallow[3].ivl >= shallow[2].ivl);
+  assert.equal(shallow[1].secs, plain[1].secs); assert.equal(shallow[2].ivl, plain[2].ivl);
+  assert.equal(shallow[3].s, plain[3].s); assert.equal(shallow[3].d, plain[3].d);
+  assert.equal(shallow[3].due, K.today() + shallow[3].ivl);
+  dc.answer(card, 3, 5000, { ivlScale: 0.7 });
+  assert.equal(card.ivl, shallow[3].ivl);
+  assert.equal(card.s, plain[3].s);
+}
+
+// Audit: depth breakdown, lenient self-grading flag
+col.d.tutorLog = [];
+for (let i = 0; i < 10; i++) col.d.tutorLog.push({ t: Date.now(), cid: c.id, g: 2, self: i < 4 ? 4 : 2, dp: i < 3 ? 1 : 2 });
+const da = S.tutorAudit(col);
+assert.deepEqual([da.depth.recall, da.depth.explained, da.depth.applied], [3, 7, 0]);
+assert.equal(da.roteKind, 3);
+assert(da.lenient);
+console.log("Supervision guard, depth scheduling and grade audit passed");
