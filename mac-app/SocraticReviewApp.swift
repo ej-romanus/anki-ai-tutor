@@ -13,7 +13,7 @@ import AppKit
 import WebKit
 import UserNotifications
 
-let appName = "Socrates"
+let appName = "Neurogenesis"
 let dataDir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Socrates Study Data")
 let logPath = "\(NSHomeDirectory())/Library/Logs/Socrates Bridge.log"
 let defaults = UserDefaults.standard
@@ -288,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                     self.promptUpdate(info)
                 } else {
                     let a = NSAlert()
-                    a.messageText = "Socrates is up to date"
+                    a.messageText = "\(appName) is up to date"
                     let commit = AppUpdater.shared.currentCommit
                     a.informativeText = "Version \(AppUpdater.shared.currentVersion)" + (commit.isEmpty ? "" : " (\(commit))") + " matches the latest release (\(info.tag))."
                     a.addButton(withTitle: "OK")
@@ -509,7 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation nav: WKNavigation!, withError error: Error) {
         let e = error as NSError
         if e.code == NSURLErrorCancelled || e.code == 102 { return }
-        showMessage("Couldn't open Socrates", detail: e.localizedDescription, retry: true)
+        showMessage("Couldn't open \(appName)", detail: e.localizedDescription, retry: true)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { openAppPage() }

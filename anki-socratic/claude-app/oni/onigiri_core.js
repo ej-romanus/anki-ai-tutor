@@ -246,7 +246,7 @@
     if (!m) return;
     var doc = m.doc, p = doc.createElement("p");
     p.style.cssText = "margin:0 0 14px;line-height:1.55;font-size:14px;";
-    p.textContent = "Nook Level, Hexagon Land, Onigimon, Onigiri Kitchen and the other games are kept out of Socrates so it opens quickly. Turn them on in Settings > Games to download them to this device.";
+    p.textContent = "Nook Level, Hexagon Land, Onigimon, Onigiri Kitchen and the other games are kept out of Neurogenesis so it opens quickly. Turn them on in Settings > Games to download them to this device.";
     var b = doc.createElement("button");
     b.type = "button"; b.className = "oni-m-btn"; b.textContent = "Open Games settings";
     b.onclick = function () { m.close(); openSettingsPage("gamification"); };
@@ -273,7 +273,7 @@
       if (!G.DecompressionStream) return Promise.reject(new Error("This browser can't open pack files."));
       return new G.Response(file.stream().pipeThrough(new G.DecompressionStream("gzip"))).text().then(function (txt) {
         var data = JSON.parse(txt);
-        if (!data || data.format !== "socrates-games-pack" || !data.files) throw new Error("That isn't a Socrates games pack file.");
+        if (!data || data.format !== "socrates-games-pack" || !data.files) throw new Error("That isn't a Neurogenesis games pack file.");
         var files = {};
         Object.keys(data.files).forEach(function (rel) {
           if (!isPackFile(rel)) return;
@@ -826,10 +826,10 @@
   var BUILTIN_ANNOUNCEMENTS = [
     {
       id: "onigiri-socrates-welcome",
-      title: "Welcome to Onigiri inside Socrates",
+      title: "Welcome to Onigiri inside Neurogenesis",
       category: "Release",
       date: "2026-12-15",
-      body: "All Onigiri features — Nook Level, Hexagon Land, Onigimon, Focus Dango, Mochi Messages, Pomodoro, Hashi Notes, Prep Station, and Onigiri Settings — now run natively in the Socrates HTML app."
+      body: "All Onigiri features — Nook Level, Hexagon Land, Onigimon, Focus Dango, Mochi Messages, Pomodoro, Hashi Notes, Prep Station, and Onigiri Settings — now run natively in the Neurogenesis HTML app."
     },
     {
       id: "ankimon-bridge-hint",

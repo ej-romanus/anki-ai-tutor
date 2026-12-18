@@ -847,7 +847,7 @@
       var b2 = doc.createElement("button"); b2.type = "button"; b2.className = "oni-m-btn is-ghost"; b2.textContent = "Import from Local Anki";
       b2.onclick = function () {
         A.importFromBridge("427107295").then(bootIframe, function (e) {
-          O.notify({ title: "Bridge Notice", body: (e && e.message) || "Start Socratic Bridge with Anki 427107295 installed.", emoji: "🍱" });
+          O.notify({ title: "Bridge Notice", body: (e && e.message) || "Start Neurogenesis Bridge with Anki 427107295 installed.", emoji: "🍱" });
         });
       };
       var fInp = doc.createElement("input"); fInp.type = "file"; fInp.accept = ".ankiaddon,.zip"; fInp.style.display = "none";

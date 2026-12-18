@@ -60,7 +60,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         if path == "/index.html" {
             data = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web").flatMap { try? Data(contentsOf: $0) }
             if data == nil {
-                data = Data("<!doctype html><meta charset=utf-8><p style='font:17px -apple-system;padding:40px'>This build of Socrates has no built-in page. Turn on Settings &gt; Socrates &gt; Use a server.</p>".utf8)
+                data = Data("<!doctype html><meta charset=utf-8><p style='font:17px -apple-system;padding:40px'>This build of Neurogenesis has no built-in page. Turn on Settings &gt; Neurogenesis &gt; Use a server.</p>".utf8)
             }
         } else if path == "/js/colpkg.wasm.js" {
             data = Bundle.main.url(forResource: "colpkg.wasm", withExtension: "js", subdirectory: "web/js").flatMap { try? Data(contentsOf: $0) }

@@ -393,7 +393,7 @@ export const OSRAnkiConnect = {
           const fields = rn.fields || {};
           const firstKey = Object.keys(fields)[0];
           const label = firstKey ? String((fields[firstKey] && fields[firstKey].value) || "").replace(/<[^>]+>/g, "").trim().slice(0, 80) : "Note #" + rn.noteId;
-          conflicts.push({ id: rn.noteId, reason: "Edited in both Socrates and Anki since last sync", label: label || "Note #" + rn.noteId });
+          conflicts.push({ id: rn.noteId, reason: "Edited in both Neurogenesis and Anki since last sync", label: label || "Note #" + rn.noteId });
         }
       });
     }

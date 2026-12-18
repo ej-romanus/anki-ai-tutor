@@ -123,7 +123,7 @@ public sealed class HeadlessAnki : IDisposable
             if (_worker is { HasExited: false } && _ready != null) return _ready;
         }
         var py = FindPython(true) ?? throw new HttpError(503,
-            "Anki's sync engine isn't in this copy of Socrates. Download the latest Socrates-Windows.zip and extract all of it.");
+            "Anki's sync engine isn't in this copy of Neurogenesis. Download the latest Socrates-Windows.zip and extract all of it.");
         var psi = new ProcessStartInfo(py)
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,

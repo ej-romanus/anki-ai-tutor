@@ -4,7 +4,7 @@
      - 427107295  (Onigiri Kitchen — unlocks Onigiri Kitchen mini-game)
      - 516325516 / 1799253175 / 585575504 (Bento third-party game slots)
    Supports 3 install methods:
-     1. One-click import from local Anki addons21/ via Socratic Bridge (/api/addons/*)
+     1. One-click import from local Anki addons21/ via Neurogenesis Bridge (/api/addons/*)
      2. Uploading a .ankiaddon / .zip package directly in the browser (fflate + sqlite3)
      3. One-click install of the compatible built-in extension pack (works offline)
 */

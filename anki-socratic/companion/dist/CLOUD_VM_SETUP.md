@@ -1,4 +1,4 @@
-# Socratic Review on iPhone — Always-On Free Cloud VM Setup (No Home Computer, Zero API Fees)
+# Neurogenesis on iPhone — Always-On Free Cloud VM Setup (No Home Computer, Zero API Fees)
 
 Run `socratic-bridge.mjs` 24/7 on a free cloud VM and connect privately from your iPhone via **Tailscale HTTPS** (zero open ports, real HTTPS for Safari Add to Home Screen & voice dictation, Mac can be completely shut down).
 
@@ -54,12 +54,12 @@ The script will automatically:
    ```
    https://<vm-name>.<your-tailnet>.ts.net/
    ```
-4. The first time, Socratic Review asks for a **pairing code**. It was printed at the end of Step 2; for a fresh one, run `sudo systemctl restart socratic-bridge && journalctl -u socratic-bridge -n 20 | grep Pairing` on the VM. A code works once, for 10 minutes.
-5. Tap **Share → Add to Home Screen** — Socratic Review now runs like a native iOS app anywhere on 5G/Wi-Fi with your Mac turned off!
+4. The first time, Neurogenesis asks for a **pairing code**. It was printed at the end of Step 2; for a fresh one, run `sudo systemctl restart socratic-bridge && journalctl -u socratic-bridge -n 20 | grep Pairing` on the VM. A code works once, for 10 minutes.
+5. Tap **Share → Add to Home Screen** — Neurogenesis now runs like a native iOS app anywhere on 5G/Wi-Fi with your Mac turned off!
 
 ---
 
-## Updating Socratic Review Later (2 seconds)
+## Updating Neurogenesis Later (2 seconds)
 
 Whenever `Socratic Review.html` gets updated on your Mac, push the new file to your VM without re-logging in:
 
@@ -82,7 +82,7 @@ Whenever `Socratic Review.html` gets updated on your Mac, push the new file to y
   - ChatGPT: `codex login --device-auth`
   Then restart the bridge: `sudo systemctl restart socratic-bridge`.
 - **Sign in to AnkiWeb from the app:** Settings › Sync shows an AnkiWeb sign-in on your server's panel. The password goes to AnkiWeb once; the VM keeps only AnkiWeb's sync key. The first sync then downloads your collection. With the sync method on Automatic, AnkiWeb via the VM is tried before AnkiMCP and AnkiConnect, so AnkiMCP calls are spent only when the VM can't sync.
-- **The Socrates iPad app with no server:** with "Use a server" on, it syncs through the VM like Safari. With it off there is nothing to run Anki's sync code, so it stays on AnkiMCP. AnkiWeb sync on the iPad alone would mean building Anki's Rust sync engine (rslib, AGPL-3) into the app and porting `addon/sync.py` (about 600 lines) to it: a few weeks of work, so the VM is the recommended route.
+- **The Neurogenesis iPad app with no server:** with "Use a server" on, it syncs through the VM like Safari. With it off there is nothing to run Anki's sync code, so it stays on AnkiMCP. AnkiWeb sync on the iPad alone would mean building Anki's Rust sync engine (rslib, AGPL-3) into the app and porting `addon/sync.py` (about 600 lines) to it: a few weeks of work, so the VM is the recommended route.
 - **Headless AnkiWeb sync commands on the VM:**
   - Sign in once (or re-authenticate), if you'd rather use the terminal: `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py login`
   - Check status: `~/socratic-bridge/anki-venv/bin/python ~/socratic-bridge/anki-headless.py status`

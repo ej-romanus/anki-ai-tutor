@@ -8,8 +8,9 @@
     <AssemblyName>Socrates</AssemblyName>
     <RootNamespace>SocratesWin</RootNamespace>
     <ApplicationIcon>Socrates.ico</ApplicationIcon>
-    <Product>Socrates</Product>
-    <Description>Socrates — Offline FSRS Flashcards, Socratic Tutor, Onigiri UI &amp; Built-in Socratic Bridge</Description>
+    <Product>Neurogenesis</Product>
+    <AssemblyTitle>Neurogenesis</AssemblyTitle>
+    <Description>Neurogenesis — Offline FSRS Flashcards, Socratic Tutor, Onigiri UI &amp; Built-in Bridge</Description>
     <Version>2.7.0</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>

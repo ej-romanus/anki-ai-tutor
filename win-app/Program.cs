@@ -15,8 +15,8 @@ internal static class Program
         if (!isNew)
         {
             MessageBox.Show(
-                "Socrates is already running.",
-                "Socrates",
+                "Neurogenesis is already running.",
+                "Neurogenesis",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;

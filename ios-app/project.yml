@@ -32,7 +32,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Socrates
+        CFBundleDisplayName: Neurogenesis
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: LaunchScreen
@@ -51,10 +51,10 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         UIStatusBarStyle: UIStatusBarStyleDefault
         UIViewControllerBasedStatusBarAppearance: true
-        NSMicrophoneUsageDescription: Socrates records your spoken answers when you use voice answers.
-        NSSpeechRecognitionUsageDescription: Socrates turns your spoken answers into text.
-        NSCameraUsageDescription: Socrates only uses the camera if a page feature asks for it.
-        NSPhotoLibraryUsageDescription: Socrates lets you pick images to import.
+        NSMicrophoneUsageDescription: Neurogenesis records your spoken answers when you use voice answers.
+        NSSpeechRecognitionUsageDescription: Neurogenesis turns your spoken answers into text.
+        NSCameraUsageDescription: Neurogenesis only uses the camera if a page feature asks for it.
+        NSPhotoLibraryUsageDescription: Neurogenesis lets you pick images to import.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSAllowsArbitraryLoadsInWebContent: true

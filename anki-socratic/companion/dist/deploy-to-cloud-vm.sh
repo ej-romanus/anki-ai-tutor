@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run this on your Mac to deploy Socratic Review + Socratic Bridge to your Cloud VM in one command!
+# Run this on your Mac to deploy Neurogenesis + Neurogenesis Bridge to your Cloud VM in one command!
 #
 # First-time setup:
 #   ./deploy-to-cloud-vm.sh ubuntu@<VM_PUBLIC_IP>
@@ -52,7 +52,7 @@ done
 echo "Creating ~/socratic-bridge on $TARGET..."
 ssh ${SSH_ARGS[@]+"${SSH_ARGS[@]}"} "$TARGET" "mkdir -p ~/socratic-bridge/anki_addon"
 
-echo "Uploading Socratic Review, socratic-bridge.mjs, anki-headless.py, and setup-cloud-vm.sh..."
+echo "Uploading Neurogenesis, socratic-bridge.mjs, anki-headless.py, and setup-cloud-vm.sh..."
 UPLOAD_FILES=(
   "$DIR/socratic-bridge.mjs"
   "$DIR/setup-cloud-vm.sh"
@@ -66,7 +66,7 @@ if [ -d "$DIR/anki_addon" ]; then
   scp -r ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} "$DIR/anki_addon/." "$TARGET:~/socratic-bridge/anki_addon/"
 elif [ -f "$DIR/../../addon/sync.py" ]; then
   TMP_ADDON="$(mktemp -d)"
-  printf '# Headless Anki sync helpers for Socratic Bridge\n' > "$TMP_ADDON/__init__.py"
+  printf '# Headless Anki sync helpers for Neurogenesis Bridge\n' > "$TMP_ADDON/__init__.py"
   cp "$DIR/../../addon/sync.py" "$DIR/../../addon/cards.py" "$TMP_ADDON/"
   scp -r ${SCP_ARGS[@]+"${SCP_ARGS[@]}"} "$TMP_ADDON/." "$TARGET:~/socratic-bridge/anki_addon/"
   rm -rf "$TMP_ADDON"

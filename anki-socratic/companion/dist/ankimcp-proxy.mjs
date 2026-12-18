@@ -326,11 +326,11 @@ export async function handleAnkiMcp(req, res, url, parsedUrl) {
       const err = parsedUrl.searchParams.get("error");
       const p = pending.get(state);
       if (err) {
-        page(res, 400, "AnkiMCP sign-in cancelled", `<p>${esc(parsedUrl.searchParams.get("error_description") || err)}</p><p><a href="/">Back to Socratic Review</a></p>`);
+        page(res, 400, "AnkiMCP sign-in cancelled", `<p>${esc(parsedUrl.searchParams.get("error_description") || err)}</p><p><a href="/">Back to Neurogenesis</a></p>`);
         return true;
       }
       if (!p || !code) {
-        page(res, 400, "Sign-in link expired", `<p>Please try Connect AnkiMCP again.</p><p><a href="/">Back to Socratic Review</a></p>`);
+        page(res, 400, "Sign-in link expired", `<p>Please try Connect AnkiMCP again.</p><p><a href="/">Back to Neurogenesis</a></p>`);
         return true;
       }
       pending.delete(state);
@@ -342,7 +342,7 @@ export async function handleAnkiMcp(req, res, url, parsedUrl) {
         code_verifier: p.verifier,
       });
       mcpSession = null;
-      page(res, 200, "AnkiMCP connected", `<p>Socratic Review can now sync through AnkiMCP. Keep Anki open on your Mac with the AnkiMCP tunnel connected when you sync.</p><p><a href="/">Back to Socratic Review</a></p><script>setTimeout(function(){location.replace("/")},1500)</script>`);
+      page(res, 200, "AnkiMCP connected", `<p>Neurogenesis can now sync through AnkiMCP. Keep Anki open on your Mac with the AnkiMCP tunnel connected when you sync.</p><p><a href="/">Back to Neurogenesis</a></p><script>setTimeout(function(){location.replace("/")},1500)</script>`);
       return true;
     }
 

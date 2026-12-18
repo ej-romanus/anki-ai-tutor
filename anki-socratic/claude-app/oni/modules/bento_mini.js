@@ -154,7 +154,7 @@
       card.innerHTML =
         '<img src="' + O.assetUrl(meta.thumb) + '" alt="" style="width:68px;height:68px;border-radius:16px;object-fit:cover;">' +
         '<h3 style="margin:10px 0 6px;">Install ' + esc(meta.title) + ' (' + esc(id) + ')</h3>' +
-        '<p style="font-size:13px;opacity:.75;max-width:52ch;margin:0 auto 16px;">Unlock this Bento companion add-on directly inside Socrates or import from your local Anki add-ons folder.</p>' +
+        '<p style="font-size:13px;opacity:.75;max-width:52ch;margin:0 auto 16px;">Unlock this Bento companion add-on directly inside Neurogenesis or import from your local Anki add-ons folder.</p>' +
         '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">' +
           '<button type="button" class="oni-m-btn" id="oni-bm-inst">Install ' + esc(meta.title) + ' Starter Pack</button>' +
           '<button type="button" class="oni-m-btn is-ghost" id="oni-bm-br">Import from Local Anki</button>' +

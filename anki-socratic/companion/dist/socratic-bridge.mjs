@@ -1138,7 +1138,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (!originAllowed(req)) {
-    sendJson(res, 403, { error: "Requests from this page are not allowed. Open Socratic Review from the bridge's own address." });
+    sendJson(res, 403, { error: "Requests from this page are not allowed. Open Neurogenesis from the bridge's own address." });
     return;
   }
   if (req.method === "OPTIONS") {
@@ -1172,7 +1172,7 @@ const server = http.createServer(async (req, res) => {
 
     // Unpaired callers learn only that a bridge is here and wants pairing (the app's cue to ask for the code).
     if (!isAuthorized(req)) {
-      sendJson(res, 401, { error: "This device isn't paired with the Socratic Review bridge. Enter the pairing code shown in the bridge's window.", pairing: "required" });
+      sendJson(res, 401, { error: "This device isn't paired with the Neurogenesis Bridge. Enter the pairing code shown in the bridge's window.", pairing: "required" });
       return;
     }
 
@@ -1539,7 +1539,7 @@ server.listen(PORT, HOST, () => {
     (clis.gemini || clis.agy) && "Gemini",
     clis.codex && "ChatGPT",
   ].filter(Boolean);
-  console.log(`Socratic Review Companion ready (${process.platform})!`);
+  console.log(`Neurogenesis Bridge ready (${process.platform})!`);
   console.log(`  Local: http://127.0.0.1:${PORT}/`);
   if (HOST !== "127.0.0.1") console.log(`  Wi-Fi LAN: http://${lanIp}:${PORT}/`);
   if (tsHttps) console.log(`  iPhone (Tailscale HTTPS anywhere): ${tsHttps}/`);
@@ -1551,7 +1551,7 @@ server.listen(PORT, HOST, () => {
   const code = newPairingCode();
   console.log("");
   console.log(`  Pairing code: ${code}   (works once, for 10 minutes)`);
-  console.log(`  Paste it into Socratic Review when asked, or open:`);
+  console.log(`  Paste it into Neurogenesis when asked, or open:`);
   console.log(`    http://127.0.0.1:${PORT}/#osr-pair=${code}`);
   console.log(`  Paired devices: ${devices.length}. Run with --unpair-all to forget them.`);
 });

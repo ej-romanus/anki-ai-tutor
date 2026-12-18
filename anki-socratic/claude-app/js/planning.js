@@ -753,7 +753,7 @@
       var body = due > 0 ? due + " card" + (due === 1 ? "" : "s") + " due for review today." : "All caught up for today!";
       S.reminders.notifyNative(col);
       if (typeof G.Notification === "function" && G.Notification.permission === "granted") {
-        try { new G.Notification("Socrates · Time to study", { body: body }); return true; } catch (e) {}
+        try { new G.Notification("Neurogenesis · Time to study", { body: body }); return true; } catch (e) {}
       }
       if (force && O.toast) O.toast("Study reminder: " + body);
       return false;
