@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Anki Design — Cmd-K palette.
    Self-contained floating modal injected into every themed webview. Pulls
    colors from the addon's design tokens (--rf-paper, --rf-ink, --rf-line,
@@ -349,4 +351,5 @@
 }
 @media (max-width: 540px) {
   .ba-cmdk-hint { display: none; }
+}
 }

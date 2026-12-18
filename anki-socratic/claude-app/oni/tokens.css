@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Anki Design — design tokens.
    Anki 25.x colors every built-in component (deck browser, toolbar, bottom
    bars, overview, reviewer chrome) through these CSS custom properties.
@@ -122,3 +124,4 @@ body:not(.card) {
 }
 :root[data-rf-theme="light"] { color-scheme: light; }
 :root[data-rf-theme="dark"] { color-scheme: dark; }
+}

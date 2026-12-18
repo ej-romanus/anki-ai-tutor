@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 :root, :host {
     --onigiri-notification-max-width: min(360px, calc(100vw - 32px));
     --onigiri-notification-bg-light: #ffffff;
@@ -240,4 +242,5 @@ html.night-mode .onigiri-mini-notification,
     overflow: hidden;
     text-overflow: ellipsis;
     line-height: 1.2;
+}
 }

@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Onigimon Draggable Reviewer Battle & Care HUD (1:1 Onigiri + Ankimon port) */
 .onigimon-hud-host {
   position: fixed;
@@ -162,4 +164,5 @@
 .oh-qbtn:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 640px) {
   .onigimon-hud-host { right: 10px; bottom: 72px; max-width: calc(100vw - 20px); }
+}
 }

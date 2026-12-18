@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Anki Design — custom deck-options menu.
 
    Triggered by the gear button next to a deck name. Replaces Anki's
@@ -271,4 +273,5 @@
 .ad-menu .ad-menu-picker-list::-webkit-scrollbar-thumb {
   background: var(--rf-line-2, #cfc8b6);
   border-radius: 3px;
+}
 }

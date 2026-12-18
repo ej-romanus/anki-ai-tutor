@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Anki Design — redesigned congrats page.
    A session debrief: confetti burst over the deck name, one-line result,
    proportional accuracy bar, click-to-jump deck list. Top half centered
@@ -344,3 +346,4 @@ body.ba-with-side.ba-side-right {
 /* the page's one primary action */
 .ba-cg-cta { display: flex; justify-content: center; margin: 28px 0 8px; }
 .ba-cg-cta .osr-btn { min-height: 44px; padding: 0 22px; font-size: 14px; }
+}

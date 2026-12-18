@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer app {
 /* Shared controls inherit Things and the user's light/dark overrides. */
 :root {
   --osr-gap: 12px;
@@ -294,3 +296,4 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 .sr-spec-topic > summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .sr-spec-list { display: grid; gap: 8px; margin-top: 10px; }
 .osr-dtick { display: grid; gap: 8px; width: 100%; min-width: 0; }
+}

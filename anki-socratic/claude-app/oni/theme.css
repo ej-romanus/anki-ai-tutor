@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Anki Design — deck homepage + global palette.
 
    Loads on the deck browser AND the Overview. The heavy homepage layout is
@@ -1454,4 +1456,4 @@ body.card {
   background: rgba(127, 127, 127, 0.16);
   border: 1px solid rgba(127, 127, 127, 0.25);
 }
-
+}

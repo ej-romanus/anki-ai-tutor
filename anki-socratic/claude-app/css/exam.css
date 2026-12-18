@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer app {
 /* Socratic Review — exam practice (js/exam.js). The paper borrows the look
    of a printed exam paper: a boxed question number, marks in square
    brackets at the right margin and dotted answer lines. Everything else is
@@ -170,4 +172,5 @@ button.osr-exam-opt:active { transform: scale(.99); }
   .osr-exam-tbar > i { animation: none; }
   .osr-exam-genbar > i { transition: none; animation: none; }
   button.osr-exam-opt:active, .osr-exam-dot:active { transform: none; }
+}
 }

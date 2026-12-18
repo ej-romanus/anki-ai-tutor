@@ -1,3 +1,28 @@
+@layer oni, app, ui;
+/* Resets sit under the app's own control styles, as they did before layers. */
+@layer oni {
+.osw-host button {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.osw-host input,
+.osw-host select,
+.osw-host textarea {
+  font: inherit;
+  color: inherit;
+}
+}
+@layer ui {
 /* Onigiri 1:1 Settings WebUI Styles — strictly scoped under .osw-host
    so Things (Kome) Home / Browse / Stats / Reviewer CSS is never polluted. */
 
@@ -81,26 +106,7 @@
   box-sizing: border-box;
 }
 
-.osw-host button {
-  font: inherit;
-  color: inherit;
-  margin: 0;
-  padding: 0;
-  border: 1px solid transparent;
-  background: none;
-  box-shadow: none;
-  outline: none;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-}
 
-.osw-host input,
-.osw-host select,
-.osw-host textarea {
-  font: inherit;
-  color: inherit;
-}
 
 .osw-host ::-webkit-scrollbar { width: 8px; height: 8px; }
 .osw-host ::-webkit-scrollbar-track { background: transparent; }
@@ -1130,3 +1136,4 @@
 .osw-host .osw-pack-bar[hidden] { display: none; }
 .osw-host .osw-pack-bar i { display: block; height: 100%; width: 0; background: var(--osw-accent); transition: width 160ms ease; }
 @media (max-width: 700px) { .osw-host .osw-pack-btns { justify-content: flex-start; } }
+}

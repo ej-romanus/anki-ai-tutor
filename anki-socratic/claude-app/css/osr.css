@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer app {
 /* Socratic Review — the app's own screens, on Onigiri's tokens
    (--rf-paper, --rf-panel, --rf-ink, --rf-line, --rf-accent, --rf-radius). */
 
@@ -1348,3 +1350,4 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 /* Delete Note always reads as destructive, not only on hover */
 .osr-more .om-danger, .osr-more .om-danger .om-lbl { color: var(--osr-danger, #c8435f); }
 .om-lbl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}

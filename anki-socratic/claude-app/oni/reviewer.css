@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Anki Design — reviewer card-area chrome.
    We don't touch card content (note-type CSS is sacred), but we own the
    surrounding chrome: page background, body typography, the answer divider,
@@ -846,3 +848,4 @@ body.ba-editing [data-ba-field]:focus {
    still useful context (deck name, position) but shouldn't compete. */
 body.ba-editing .ba-rv-head { opacity: 0.55; }
 body.ba-editing .ba-rv-head .ba-rv-icon-btn { pointer-events: none; }
+}

@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Anki Design — shared deck-list visual primitives.
    The chevron / gear / row layout is identical between the home tree and
    the congrats Keep-going list. Both pages render via __adDeckList.render()
@@ -497,3 +499,4 @@
 .ad-hidden-decks button:hover { opacity: 1; background: rgba(127,127,127,.12); }
 }
 .ad-list-row[data-deck-hidden="true"] .ad-list-name { display: inline-flex; align-items: center; min-width: 0; }
+}

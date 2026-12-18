@@ -1,3 +1,5 @@
+@layer oni, app, ui;
+@layer oni {
 /* Anki Design — left sidebar.
    Vertical layered structure: wordmark · totals · nav · quick · (stretch) ·
    streak block · footer. Sections separated by subtle rules + breathing
@@ -1413,4 +1415,5 @@ body.ba-with-side .ba-cog { display: none; }
 @media (min-width: 701px) {
   .ba-side > .ba-side-exam:has(+ .ba-side-reading) { margin-bottom: 2px; }
   .ba-side > .ba-side-exam:has(+ .ba-side-reading)::after { display: none; }
+}
 }
