@@ -1,4 +1,4 @@
-@layer oni, app, ui;
+@layer oni, app, card, ui;
 @layer oni {
 /* Anki Design — design tokens.
    Anki 25.x colors every built-in component (deck browser, toolbar, bottom

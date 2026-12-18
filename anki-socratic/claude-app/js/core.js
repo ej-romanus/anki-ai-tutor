@@ -738,6 +738,13 @@
   }
   // A note type's CSS goes inside a <style>: it must never be able to close it.
   function safeCss(css) { return String(css || "").replace(/<\/?(style|script)\b/gi, "").replace(/<!--|-->/g, ""); }
+  // A note type's CSS sits in the card layer, above the app's sheets as in
+  // Anki (its fonts and sizes apply); the theme keeps card colours readable
+  // with !important rules in the app layer. @import must stay at the top level.
+  function cardCss(css) {
+    var imports = [], body = safeCss(css).replace(/@import\s[^;]*;/gi, function (m) { imports.push(m); return ""; });
+    return imports.join("\n") + "\n@layer oni, app, card, ui;\n@layer card {\n" + BASE_CSS + body + "\n}";
+  }
   // A note's id across Anki: Anki's own when known, else one made from the
   // app's id. Here (not only in apkg.js) so sync's worker has it too.
   var GUID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&()*+,-./:;<=>?@[]^_`{|}~";
@@ -757,7 +764,7 @@
     var deck = (this.deck[c.odid || c.did] || {}).name || "", base = { deck: deck, flag: c.flags, ord: c.ord };
     var q = render(m, t.q, note, c.ord, Object.assign({ answer: false }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, typed: opts.typed }, base));
-    var css = "<style>" + BASE_CSS + safeCss(m.css) + "</style>";
+    var css = "<style>" + cardCss(m.css) + "</style>";
     var plain = function (h) { return stripHtml(textOnly(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
     var qt = plain(q), at = plain(a.replace(q, ""));
     q = steps(q, false); a = steps(a, true);
@@ -777,7 +784,7 @@
     var q = m.cloze ? render(m, t.q, note, c.ord, Object.assign({ answer: false }, base)) : render(m, t.q, note, c.ord, Object.assign({ answer: false, wrap: true }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, wrap: !m.cloze, typed: opts.typed }, base));
     if (m.cloze && !m.io) a = a.replace(/(<br>\s*)([\s\S]*)$/, function (all, br, rest) { return br + (rest.trim() ? rest : ""); });
-    return "<style>" + BASE_CSS + safeCss(m.css) + "</style>" + clean(steps(a, true), opts.scripts);
+    return "<style>" + cardCss(m.css) + "</style>" + clean(steps(a, true), opts.scripts);
   };
 
   // ------------------------------------------------------------ counting

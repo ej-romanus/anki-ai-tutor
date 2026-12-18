@@ -1,4 +1,4 @@
-@layer oni, app, ui;
+@layer oni, app, card, ui;
 @layer oni {
 /* Anki Design — reviewer card-area chrome.
    We don't touch card content (note-type CSS is sacred), but we own the

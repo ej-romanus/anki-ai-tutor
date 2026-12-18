@@ -1,4 +1,4 @@
-@layer oni, app, ui;
+@layer oni, app, card, ui;
 @layer app {
 /* Socratic Review — the app's own screens, on Onigiri's tokens
    (--rf-paper, --rf-panel, --rf-ink, --rf-line, --rf-accent, --rf-radius). */

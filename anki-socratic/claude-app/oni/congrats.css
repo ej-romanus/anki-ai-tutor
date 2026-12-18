@@ -1,4 +1,4 @@
-@layer oni, app, ui;
+@layer oni, app, card, ui;
 @layer oni {
 /* Anki Design — redesigned congrats page.
    A session debrief: confetti burst over the deck name, one-line result,

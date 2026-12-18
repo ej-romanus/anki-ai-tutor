@@ -1,4 +1,4 @@
-@layer oni, app, ui;
+@layer oni, app, card, ui;
 @layer oni {
 /* Anki Design — left sidebar.
    Vertical layered structure: wordmark · totals · nav · quick · (stretch) ·

@@ -1,4 +1,4 @@
-@layer oni, app, ui;
+@layer oni, app, card, ui;
 @layer oni {
 :root, :host {
     --onigiri-notification-max-width: min(360px, calc(100vw - 32px));

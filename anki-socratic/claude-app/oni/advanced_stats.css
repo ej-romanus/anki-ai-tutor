@@ -1,4 +1,4 @@
-@layer oni, app, ui;
+@layer oni, app, card, ui;
 @layer oni {
 /* Things (Kome) Advanced Stats Card on Home (1:1 Onigiri port) */
 .ba-as-card {

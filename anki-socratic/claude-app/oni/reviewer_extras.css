@@ -1,4 +1,4 @@
-@layer oni, app, ui;
+@layer oni, app, card, ui;
 @layer oni {
 /* Onigiri Reviewer Immersion Modes & Custom Bar Styling */
 :root[data-oni-mode="zen"] .ba-rv-head {

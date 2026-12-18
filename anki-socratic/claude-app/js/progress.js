@@ -237,7 +237,7 @@
     if (D.getElementById("osr-pg-css")) return;
     var s = D.createElement("style"); s.id = "osr-pg-css";
     // In the app layer with css/osr.css, so the page's own rules keep their order.
-    s.textContent = "@layer oni, app, ui;\n@layer app {\n" + [
+    s.textContent = "@layer oni, app, card, ui;\n@layer app {\n" + [
       ".osr-pg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'hero hero' 'cal fix' 'fc fix' 'decks decks'; grid-template-rows: auto auto 1fr auto; gap: 16px; align-items: start; }",
       ".osr-pg-hero { grid-area: hero; } .osr-pg-cal { grid-area: cal; } .osr-pg-fix { grid-area: fix; align-self: stretch; } .osr-pg-fc { grid-area: fc; } .osr-pg-decks { grid-area: decks; } .osr-pg-start { grid-area: hero; }",
       ".osr-pg.nofix { grid-template-areas: 'hero hero' 'cal fc' 'decks decks'; grid-template-rows: auto auto auto; }",
