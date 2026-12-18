@@ -536,9 +536,11 @@ final class CompanionServer:@unchecked Sendable {
                     let mime = ["js":"application/javascript; charset=utf-8","html":"text/html; charset=utf-8","css":"text/css; charset=utf-8",
                                 "svg":"image/svg+xml","woff2":"font/woff2","png":"image/png","webp":"image/webp","jpg":"image/jpeg",
                                 "jpeg":"image/jpeg","gif":"image/gif","wav":"audio/wav","json":"application/json; charset=utf-8"][ext] ?? "application/octet-stream"
+                    // web/assets/ names carry a hash of their bytes, so they never change: keep them for good.
+                    let cache = parts.count == 2 && parts[0] == "assets" ? "public, max-age=31536000, immutable" : "no-cache"
                     let etag = "\"" + Insecure.SHA1.hash(data:data).prefix(8).map { String(format:"%02x",$0) }.joined() + "\""
-                    if req.header("if-none-match") == etag { return HTTPResponse(status:304,headers:[("ETag",etag),("Cache-Control","no-cache")]) }
-                    return HTTPResponse(status:200,headers:[("Content-Type",mime),("ETag",etag),("Cache-Control","no-cache")],body:req.method == "HEAD" ? Data() : data)
+                    if req.header("if-none-match") == etag { return HTTPResponse(status:304,headers:[("ETag",etag),("Cache-Control",cache)]) }
+                    return HTTPResponse(status:200,headers:[("Content-Type",mime),("ETag",etag),("Cache-Control",cache)],body:req.method == "HEAD" ? Data() : data)
                 }
             }
         }

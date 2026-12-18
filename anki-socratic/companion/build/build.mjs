@@ -643,6 +643,12 @@ const engines = `<script type="text/plain" id="osr-colpkg-engine">${packEngine(B
 <script type="text/plain" data-packed="gzip" id="osr-wasm-zstd">${packEngine(Buffer.from(zstdWasmB64,"base64"))}</script>
 ${oniLazyBlocks.join("\n")}
 `;
+// Icons, stylesheets and page scripts: inline here, their own cached files in the hosted build.
+const dataScripts = [
+  `window.__OSR_SVGS__ = ${JSON.stringify(svgDataUrls)};`,
+  `window.__OSR_CSS__ = ${JSON.stringify(assetCss)};`,
+  `window.__OSR_JS__ = ${JSON.stringify(assetJs)};`,
+];
 const singleHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -689,9 +695,7 @@ window.OSRTrace = [];
 window.osrTrace = function (m) { if (OSRTrace.length < 300) OSRTrace.push([Math.round(performance.now()), String(m).slice(0, 400)]); };
 addEventListener("error", function (e) { var t = e.target; osrTrace(t && t !== window && (t.src || t.href) ? "could not load " + (t.src || t.href) : "error: " + e.message); }, true);
 addEventListener("unhandledrejection", function (e) { var r = e.reason; osrTrace("rejected: " + (r && (r.message || r.code) || r)); });
-window.__OSR_SVGS__ = ${safeScript(JSON.stringify(svgDataUrls))};
-window.__OSR_CSS__ = ${safeScript(JSON.stringify(assetCss))};
-window.__OSR_JS__ = ${safeScript(JSON.stringify(assetJs))};
+${dataScripts.map(safeScript).join("\n")}
 </script>
 <script>
 ${safeScript(singleAppBundle)}
@@ -722,21 +726,54 @@ if (appBundleBytes > maxBundleBytes) {
   throw new Error(`Build size guard failed: js/app.bundle.js is ${(appBundleBytes / 1024).toFixed(0)} KB (limit ${(maxBundleBytes / 1024).toFixed(0)} KB)`);
 }
 
-// Static hosting variant. Only .colpkg import/export fetches the engines.
+// Static hosting variant (Mac, iPad/iPhone and Windows apps, Socratic Bridge).
+// The page itself stays small and is revalidated on every open; everything big
+// lives in web/assets/ under content-hashed names, so a server can cache those
+// files forever (Cache-Control: immutable) and a new build only re-downloads
+// the files that changed. Only .colpkg import/export fetches the engines.
 const web = path.join(DIST_DIR, "web");
 fs.mkdirSync(path.join(web, "js"), { recursive: true });
-const fileEngine = wasmJs + fileBuild.outputFiles[0].text;
-const hosted = singleHtml.replace(engines, `<script>
+fs.rmSync(path.join(web, "assets"), { recursive: true, force: true });
+fs.mkdirSync(path.join(web, "assets"), { recursive: true });
+const hostedAssets = [];
+const emitAsset = (name, ext, content) => {
+  const rel = `assets/${name}.${createHash("sha256").update(content).digest("hex").slice(0, 10)}.${ext}`;
+  fs.writeFileSync(path.join(web, rel), content);
+  hostedAssets.push(rel);
+  return rel;
+};
+const swapOnce = (text, from, to) => {
+  const parts = text.split(from);
+  if (parts.length !== 2) throw new Error("Hosted build: expected one copy of " + JSON.stringify(from.slice(0, 60)) + ", found " + (parts.length - 1));
+  return parts.join(to);
+};
+const scriptTag = rel => `<script src="${rel}"></script>`;
+const pdfAssets = {};
+for (const name of ["pdf", "pdf.worker"]) pdfAssets[name] = emitAsset(name, "js", fs.readFileSync(path.join(BUILD_DIR, "node_modules/pdfjs-dist/build", name + ".min.mjs")));
+fs.writeFileSync(path.join(web, "assets/pdfjs-LICENSE.txt"), "PDF.js 5.4.624 · Mozilla Foundation\n" + pdfLicense);
+let hosted = swapOnce(singleHtml, `${pdfParts}\n${engines}`, `<script>
+window.OSR_ASSETS = ${JSON.stringify(pdfAssets)};
 if (window.isSecureContext && "serviceWorker" in navigator && !window.webkit?.messageHandlers?.socrates) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js")
     .catch(e => console.warn("Offline cache unavailable", e)));
 }
 </script>`);
+const dataNames = ["icons", "styles", "pages"];
+hosted = swapOnce(hosted, "\n" + dataScripts.map(safeScript).join("\n") + "\n</script>",
+  "\n</script>\n" + dataScripts.map((js, i) => scriptTag(emitAsset(dataNames[i], "js", js))).join("\n"));
+hosted = swapOnce(hosted, `<script>\n${safeScript(singleAppBundle)}\n</script>`, scriptTag(emitAsset("app", "js", singleAppBundle)));
+hosted = swapOnce(hosted, `<script>\n${safeScript(colpkgInlineJs)}\n</script>`, scriptTag(emitAsset("colpkg", "js", colpkgInlineJs)));
+const hostedBytes = Buffer.byteLength(hosted, "utf8");
+const maxHostedBytes = Number(process.env.OSR_MAX_HOSTED_HTML_BYTES || (64 * 1024));
+if (hostedBytes > maxHostedBytes) throw new Error(`Build size guard failed: web/index.html is ${(hostedBytes / 1024).toFixed(0)} KB (limit ${(maxHostedBytes / 1024).toFixed(0)} KB); move what grew into web/assets/`);
+const fileEngine = wasmJs + fileBuild.outputFiles[0].text;
 const hash = createHash("sha256").update(hosted).update(fileEngine);
 for (const key of Object.keys(allFiles).filter(k => k.startsWith("oni/")).sort())
   hash.update(key).update(createHash("sha256").update(allFiles[key]).digest());
 const version = hash.digest("hex").slice(0, 16);
-const worker = fs.readFileSync(path.join(BUILD_DIR, "src/sw.js"), "utf8").replace("__VERSION__", version);
+const worker = fs.readFileSync(path.join(BUILD_DIR, "src/sw.js"), "utf8")
+  .replace("__VERSION__", version)
+  .replace('"__ASSETS__"', JSON.stringify(hostedAssets));
 fs.writeFileSync(path.join(web, "index.html"), hosted);
 fs.writeFileSync(path.join(web, "js/colpkg.wasm.js"), fileEngine);
 fs.writeFileSync(path.join(web, "sw.js"), worker);
@@ -748,4 +785,5 @@ for (const sub of ["assets", "modules"]) {
   fs.rmSync(dstSub, { recursive: true, force: true });
   if (fs.existsSync(srcSub)) fs.cpSync(srcSub, dstSub, { recursive: true, filter: (f) => !PACK_RE.test(path.relative(APP_DIR, f).split(path.sep).join("/")) });
 }
-console.log("Static web app:", web, "(" + (hosted.length / 1024).toFixed(0) + " KB initial HTML)");
+console.log("Static web app:", web, "(" + (hostedBytes / 1024).toFixed(0) + " KB page + " + hostedAssets.length + " cached files in web/assets: " +
+  (hostedAssets.reduce((n, rel) => n + fs.statSync(path.join(web, rel)).size, 0) / 1024).toFixed(0) + " KB)");
