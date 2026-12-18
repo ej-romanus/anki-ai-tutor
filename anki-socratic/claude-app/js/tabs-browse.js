@@ -13,7 +13,17 @@
 
   // ------------------------------------------------------------ Browse
   var br = { q: "", sel: {}, sort: "due", dir: 1, active: null, last: null, side: O.settings().browseSide !== false && W.innerWidth > 1100 };
-  var FLAGS = [[1, "Red", "#d64545"], [2, "Orange", "#e8913a"], [3, "Green", "#4caf50"], [4, "Blue", "#3b7fc4"], [5, "Pink", "#e46fb5"], [6, "Turquoise", "#2bb3b0"], [7, "Purple", "#8a5cd1"]];
+  var BASE_FLAGS = [[1, "Red", "#d64545"], [2, "Orange", "#e8913a"], [3, "Green", "#4caf50"], [4, "Blue", "#3b7fc4"], [5, "Pink", "#e46fb5"], [6, "Turquoise", "#2bb3b0"], [7, "Purple", "#8a5cd1"]];
+  // The reviewer's custom flag names and colours (Onigiri's flag settings) apply here too.
+  var FLAGS = BASE_FLAGS;
+  function customFlags() {
+    var cfg = {}; try { cfg = (W.OSROnigiri && W.OSROnigiri.getConfig && (W.OSROnigiri.getConfig().onigiri_reviewer_flag_icons || {})) || {}; } catch (e) {}
+    FLAGS = BASE_FLAGS.map(function (f) {
+      var c = cfg[f[0]] || {}, color = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i.test(String(c.color || "").trim()) ? String(c.color).trim() : f[2];
+      D.documentElement.style.setProperty("--rf-flag" + f[0], color);
+      return [f[0], (c.label && String(c.label).trim()) || f[1], color];
+    });
+  }
   // Columns, as in Anki's browser. [key, label, cards, notes]
   var BCOLS = {
     sfld: ["Sort field", 1, 1], question: ["Question", 1, 0], answer: ["Answer", 1, 0], deck: ["Deck", 1, 1], due: ["Due", 1, 0],
@@ -27,6 +37,7 @@
     return list.length ? list : ["sfld"];
   }
   TABS.browse = function (body, args, tools) {
+    customFlags();
     if (args.q != null) br.q = args.q;
     if (args.edit) { br.active = args.edit; br.sel = {}; br.sel[args.edit] = 1; }
     var s = O.settings();
@@ -259,7 +270,7 @@
         var cls = (br.sel[c.id] ? "sel " : "") + (c.queue === -1 ? "susp " : "") + (c.queue < -1 ? "buried " : "") + (c.flags ? "flag" + c.flags + " " : "") + (n.tags.indexOf("marked") >= 0 ? "marked " : "") + (br.active === c.id ? "active" : "");
         if (mobile) {
           var qText = cellText(cols[0], c, n, C, cs).slice(0, 220);
-          var meta = [cellText("deck", c, n, C), dueText(c), c.queue < 0 ? "Hidden" : "", c.flags ? "Flag " + c.flags : ""].filter(Boolean).join(" · ");
+          var meta = [cellText("deck", c, n, C), dueText(c), c.queue < 0 ? "Hidden" : "", c.flags ? (FLAGS[c.flags - 1] || [0, "Flag " + c.flags])[1] + " flag" : ""].filter(Boolean).join(" · ");
           return '<tr tabindex="0" aria-rowindex="' + (start + i + 2) + '" data-id="' + c.id + '" class="' + cls + '"><td class="ck"><input type="checkbox" ' + (br.sel[c.id] ? "checked" : "") + ' aria-label="Select"></td>' +
             '<td class="q"><div class="osr-q-text">' + esc(qText) + '</div><small class="osr-q-meta">' + esc(meta) + "</small></td></tr>";
         }
@@ -495,6 +506,10 @@
     };
     var bk = $('[data-x="back"]', ed); if (bk) bk.onclick = function () { O.go("review", { name: C.deck[O.review.did].name, counts: C.counts(O.review.did) }); };
   }
+  if (H.addKeys) H.addKeys("Browse (selected cards)", [["/", "Search"], ["Ctrl+1", "Flag (Ctrl+1 to Ctrl+7)"], ["Ctrl+K", "Mark or unmark"],
+    ["Ctrl+Shift+A", "Add tags"], ["Ctrl+J", "Hide or unhide"], ["Ctrl+Shift+D", "Set due date"], ["Ctrl+Shift+S", "Reposition"],
+    ["Ctrl+Alt+N", "Reset to new"], ["Ctrl+Alt+F", "Find and replace"], ["Ctrl+Shift+M", "Change note type"],
+    ["Ctrl+Shift+P", "Preview"], ["Ctrl+Shift+I", "Card info"], ["Ctrl+Delete", "Delete notes"]], ["browse"]);
   D.addEventListener("keydown", function (e) {
     if (T.page !== "browse" || $(".osr-modal")) return;
     var mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), body = $("main.osr-tab .osr-tab-body"); if (!mod || !body) return;
@@ -509,6 +524,30 @@
     if (e.shiftKey && k === "m" && T.changeNotetype) { e.preventDefault(); T.changeNotetype(selNotes(selected()), function () { br.sel = {}; save(); run(body); }); return; }
     if (e.shiftKey && k === "d") { e.preventDefault(); setDueDialog(ids, function () { run(body); }); return; }
     if (e.shiftKey && k === "s") { e.preventDefault(); reposition(ids, body); return; }
+    // the bulk actions the More… menu advertises
+    var nids = selNotes(selected());
+    function done(msg) { save(); run(body); T.toast(msg); }
+    if (k === "k" && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      var allMarked = nids.every(function (n) { return C.note[n].tags.indexOf("marked") >= 0; });
+      nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, allMarked ? nt.tags.filter(function (t) { return t !== "marked"; }) : nt.tags.concat(["marked"])); });
+      done(allMarked ? "Unmarked." : "Marked."); return;
+    }
+    if (e.shiftKey && !e.altKey && k === "a") {
+      e.preventDefault();
+      ask("Add tags", "Tags (space-separated)", "", "Add", function (v) { var tg = v.split(/\s+/).filter(Boolean); nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, nt.tags.concat(tg)); }); done("Tags added."); });
+      return;
+    }
+    if (e.altKey && !e.shiftKey && (k === "n" || e.code === "KeyN")) {
+      e.preventDefault();
+      T.confirm("Reset " + plural(ids.length, "card") + " to new?", "Their review history stays, but they start again as new cards.", "Reset", function () { C.forget(ids); done("Reset to new."); });
+      return;
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && !H.typing(e)) {
+      e.preventDefault();
+      T.confirm("Delete " + plural(nids.length, "note") + "?", "All their cards go too, and from Anki when you next sync.", "Delete", function () { C.deleteNotes(nids); br.sel = {}; br.active = null; done("Deleted."); }, true);
+      return;
+    }
   });
 
   // Leaving Browse with a search still waiting to run: run it now (T.leavePanel).

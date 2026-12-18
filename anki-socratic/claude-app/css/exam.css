@@ -173,4 +173,7 @@ button.osr-exam-opt:active { transform: scale(.99); }
   .osr-exam-genbar > i { transition: none; animation: none; }
   button.osr-exam-opt:active, .osr-exam-dot:active { transform: none; }
 }
+/* Speak an answer (Settings > Voice): a microphone under the answer lines */
+.osr-exam-dictate { display: flex; justify-content: flex-end; margin-top: 4px; }
+.osr-sb-compose .space-bar .osr-dictate { margin-left: auto; margin-right: 6px; }
 }

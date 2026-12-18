@@ -129,6 +129,7 @@
         case "mode": tutor.setMode(ev.mode); break;
         case "sources": sourceCount = ev.count; tutor.setMode(mode); break;
         case "applied": tutor.applied(ev); break;
+        case "ungraded": tutor.ungraded(ev); break;
         case "ended": if (window.tutorEnded) window.tutorEnded(ev); break;
       }
     },
@@ -203,8 +204,28 @@
           <div class="k">Back</div><div class="v">${esc(g.back)}</div>${figures(g.back_images)}
         </div>`;
       el.querySelector(".top").onclick = () => el.classList.toggle("open");
+      // Only the latest grade can be taken back (Anki's undo goes one step).
+      document.querySelectorAll(".grade .undo-row").forEach((r) => r.remove());
+      const undo = document.createElement("div");
+      undo.className = "undo-row";
+      undo.innerHTML = `${g.capped_from ? `<span class="capped">Capped from ${esc(g.capped_from)}: ${g.rating === "again" ? "a hint was used" : "understanding not shown"}</span>` : ""}` +
+        `<button class="btn small" data-x="undo">Undo grade</button><button class="btn small" data-x="dispute">Dispute…</button>`;
+      undo.querySelector('[data-x="undo"]').onclick = (e) => { e.stopPropagation(); e.target.disabled = true; tutor.cmd("undo_grade", ""); };
+      undo.querySelector('[data-x="dispute"]').onclick = (e) => {
+        e.stopPropagation();
+        const why = window.prompt("What did the tutor get wrong about this grade?");
+        if (why != null) { e.target.disabled = true; tutor.cmd("undo_grade", why); }
+      };
+      el.appendChild(undo);
       append(el);
       typeset(el);
+    },
+
+    ungraded(ev) {
+      const all = document.querySelectorAll(".grade");
+      const last = all[all.length - 1];
+      if (last) last.classList.add("undone"), last.querySelector(".undo-row")?.remove();
+      tutor.notice(ev.text, false);
     },
 
     applied(ev) {

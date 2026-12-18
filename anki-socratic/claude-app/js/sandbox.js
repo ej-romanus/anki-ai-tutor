@@ -73,7 +73,7 @@
     const name = file.name || "file";
     if (/\.pdf$/i.test(name) && host.OSRPdfText) return host.OSRPdfText(file);
     if (/\.docx$/i.test(name) && host.OSRDocText) return host.OSRDocText(new Uint8Array(await file.arrayBuffer()));
-    if (/\.html?$/i.test(name)) return O.K.stripHtml(await file.text());
+    if (/\.html?$/i.test(name)) return O.K.stripHtml(await O.readTextFile(file));
     if (/\.(png|jpe?g|webp|heic|gif|bmp|tiff?)$/i.test(name)) {
       if (O.studyLab && O.studyLab.importSourceFile) return O.studyLab.importSourceFile(file);
       return "[Image source attached: " + name + "]";
@@ -81,8 +81,9 @@
     if (/\.(txt|md|markdown|csv|tsv|srt|vtt)$/i.test(name) && O.studyLab && O.studyLab.importSourceFile) {
       return O.studyLab.importSourceFile(file);
     }
-    // Accept any other text-based file (JSON, XML, YAML, code, LaTeX, BibTeX, etc.)
-    const text = await file.text();
+    // Accept any other text-based file (JSON, XML, YAML, code, LaTeX, BibTeX, etc.),
+    // never a binary (a PDF or DOCX with no extractor on this host included)
+    const text = await O.readTextFile(file);
     const cleaned = text.replace(/\u0000/g, "").trim();
     if (!cleaned) throw Error("No readable text found in " + name + ".");
     return cleaned;
@@ -776,6 +777,8 @@
 
       const ta = q("[data-ans]");
       ta.oninput = () => { state.draft = ta.value; };
+      const mic = O.voice && O.voice.micFor(ta, { toast: m => O.toast(m), send: () => q("form").requestSubmit() });
+      if (mic) q(".space-bar").insertBefore(mic, q(".space-bar").lastElementChild);
       ta.onkeydown = e => {
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();

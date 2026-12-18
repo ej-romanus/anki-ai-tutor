@@ -132,7 +132,7 @@
     var C = col(), st = O.settings();
     // Home refreshes after every save and sync step: rebuild only when the
     // collection, the day or the banner has changed, and keep the plan open.
-    var key = [C.gen, K.today(), st.optSuggestion ? 1 : 0, st.dailyPlanMinutes || 20].join(":");
+    var key = [C.gen, K.today(), st.optSuggestion ? st.optSuggestion.confId + "." + st.optSuggestion.at : 0, st.dailyPlanMinutes || 20].join(":");
     if (home.__osrExtras === key && home.__osrExtrasCol === C && $(".osr-plan-card", home)) return;
     home.__osrExtras = key; home.__osrExtrasCol = C;
     var wasOpen = !!$(".osr-plan-details[open]", home);
@@ -147,12 +147,11 @@
         esc(sg.confName || "Default") + " · " + plural(sg.items, "review") + " · loss " + sg.before.toFixed(4) + " → " + sg.after.toFixed(4) + '</div></div>' +
         '<div class="osr-actions"><button type="button" class="osr-btn primary small" data-x="apply">Apply weights</button><button type="button" class="osr-btn small" data-x="dismiss">Dismiss</button></div></div></section>');
       $('[data-x="apply"]', banner).onclick = function () {
-        var cf = C.d.dconf.filter(function (x) { return x.id === sg.confId; })[0] || C.d.dconf[0];
-        if (cf) { cf.w = sg.w.slice(); cf.dirtyLocal = 1; }
-        delete st.optSuggestion; C.touch(); save(); banner.remove();
-        T.toast("Fitted FSRS weights applied to future reviews.");
+        var more = S.resolveOptSuggestion(C, true); save(); banner.remove();
+        T.toast("Fitted FSRS weights applied to " + (sg.confName || "this preset") + "." + (more ? " Another preset has a suggestion too." : ""));
+        if (more) O.go("home", {});
       };
-      $('[data-x="dismiss"]', banner).onclick = function () { delete st.optSuggestion; C.touch(); save(); banner.remove(); };
+      $('[data-x="dismiss"]', banner).onclick = function () { var more = S.resolveOptSuggestion(C, false); save(); banner.remove(); if (more) O.go("home", {}); };
       home.prepend(banner);
     }
 
@@ -189,7 +188,7 @@
     function updatePlanUI() {
       var m = Math.max(5, Math.min(180, +minsIn.value || 20));
       st.dailyPlanMinutes = m;
-      home.__osrExtras = [C.gen, K.today(), st.optSuggestion ? 1 : 0, m].join(":");
+      home.__osrExtras = [C.gen, K.today(), st.optSuggestion ? st.optSuggestion.confId + "." + st.optSuggestion.at : 0, m].join(":");
       var p = S.planSummary(C, m);
       startBtn.textContent = "Start " + m + " min";
       startBtn.disabled = !p.count;
@@ -224,8 +223,12 @@
       $('[data-x="go"]', m).onclick = function () {
         var n = S.applySpread(C, prev);
         save(); closeModal();
-        T.toast("Spread " + plural(n, "overdue review") + " over " + prev.days + " days.");
         O.go("home", {});
+        T.toast("Spread " + plural(n, "overdue review") + " over " + prev.days + " days.", "", { label: "Undo", fn: function () {
+          var back = S.undoSpread(C, prev); save();
+          T.toast(plural(back, "review") + " back on " + (back === 1 ? "its" : "their") + " old due date" + (back === 1 ? "" : "s") + ".");
+          O.go("home", {});
+        } });
       };
     };
     $('[data-x="goRead"]', panel).onclick = function () { O.go("reading", {}); };
@@ -322,7 +325,7 @@
         if (cur) {
           html += '<div class="osr-read-passage">' + (r.source ? '<div class="dim small">' + esc(r.source) + '</div>' : '') +
             '<p class="osr-read-text">' + esc(cur) + '</p>' +
-            '<div class="osr-row"><input type="text" data-phrase="' + esc(r.id) + '" placeholder="Copy a phrase from this paragraph to hide as a cloze…">' +
+            '<div class="osr-row"><input type="text" data-phrase="' + esc(r.id) + '" aria-label="Phrase to hide" placeholder="Select a phrase above, or type it, to hide as a cloze…">' +
             '<button type="button" class="osr-btn" data-cloze="' + esc(r.id) + '">Make cloze</button></div>' +
             '<div class="osr-actions left">' +
               '<button type="button" class="osr-btn" data-wcard="' + esc(r.id) + '">Write card</button>' +
@@ -373,6 +376,21 @@
     $$("[data-rdel]", body).forEach(function (b) {
       b.onclick = function () { T.confirm("Remove reading?", "Cards you already made stay in your decks.", "Remove", function () { S.removeReading(C, b.dataset.rdel); save(); T.mount("reading", {}); }, true); };
     });
+    // Select words in the paragraph to fill the cloze box (mouse, touch or keyboard).
+    // One listener for the page, found again through the selection itself.
+    if (!readState.selHook) {
+      readState.selHook = true;
+      D.addEventListener("selectionchange", function () {
+        var sel = W.getSelection && W.getSelection();
+        if (!sel || sel.isCollapsed || !sel.anchorNode) return;
+        var node = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode;
+        var pEl = node && node.closest && node.closest(".osr-read-text");
+        if (!pEl || !pEl.contains(sel.focusNode)) return;
+        var item = pEl.closest("[data-rid]"), inp = item && D.querySelector('[data-phrase="' + item.dataset.rid + '"]');
+        var txt = sel.toString().replace(/\s+/g, " ").trim();
+        if (inp && txt) inp.value = txt;
+      });
+    }
     $$("[data-cloze]", body).forEach(function (b) {
       b.onclick = function () {
         var r = all.filter(function (x) { return x.id === b.dataset.cloze; })[0];
@@ -410,8 +428,12 @@
           }).join("");
           $$("[data-keep]", out).forEach(function (kb) {
             kb.onclick = function () {
-              var item = cards[+kb.dataset.keep];
-              var note = C.addNote("basic", [K.esc(item.question), K.esc(item.answer)], r.did || 1, ["reading"]);
+              var item = cards[+kb.dataset.keep], m = C.d.models.socratic, note;
+              // a Socratic Card when the collection has the type: the source and quote travel with it
+              if (m) note = C.addNote("socratic", m.fields.map(function (f) {
+                return f === "Front" ? K.esc(item.question) : f === "Answer" ? K.esc(item.answer) : f === "Source" ? K.esc(r.title + (r.source ? " · " + r.source : "") + " — “" + item.evidence + "”") : "";
+              }), r.did || 1, ["reading"]);
+              else note = C.addNote("basic", [K.esc(item.question), K.esc(item.answer)], r.did || 1, ["reading"]);
               if (src) note.evidence = { id: src.id, name: r.title, passage: item.evidence };
               if (r.priority && r.priority !== 3 && C.cardsOf[note.id] && C.cardsOf[note.id][0]) S.setCardPriority(C, C.cardsOf[note.id][0], r.priority);
               save(); kb.textContent = "Saved"; kb.disabled = true;
@@ -426,7 +448,8 @@
   function enhanceAdd(body) {
     // 1. Photo / transcript import in Make with Claude and Sources
     var ta = $('[data-x="text"]', body) || $("textarea", body);
-    if (ta && !body.querySelector(".osr-src-import")) {
+    // (Sources has its own file button, which reads transcripts and photos too: one button, not two.)
+    if (ta && !body.querySelector(".osr-src-import") && !body.querySelector('[data-x="file"]')) {
       var bar = el('<div class="osr-actions left osr-src-import"><label class="osr-btn small">Import transcript (.srt/.vtt/.txt) or scan photo…<input type="file" accept=".txt,.md,.srt,.vtt,image/*" hidden></label><span class="dim small" data-x="sstat"></span></div>');
       ta.parentNode.insertBefore(bar, ta);
       var inp = $("input", bar), stat = $('[data-x="sstat"]', bar);
@@ -445,15 +468,23 @@
     if (flds.length >= 2 && !body.querySelector(".osr-onefact-warn")) {
       var warn = el('<div class="osr-onefact-warn dim small" role="status"></div>');
       flds[1].parentNode.appendChild(warn);
+      // which fields are the question and the answer depends on the note type
+      function roles() {
+        var sel = $('[data-x="mid"]', body), m = sel && col().d.models[sel.value];
+        if (!m) return { q: 0, a: 1, cloze: false };
+        var q = m.fields.findIndex(function (f) { return /^(Front|Text|Question)$/i.test(f); });
+        var a = m.fields.findIndex(function (f) { return /^(Back|Answer)$/i.test(f); });
+        return { q: q < 0 ? 0 : q, a: a < 0 ? 1 : a, cloze: !!m.cloze };
+      }
       function checkLint() {
-        var q = (flds[0].textContent || "").trim(), a = (flds[1].textContent || "").trim();
-        if (!a) { warn.textContent = ""; return; }
-        var issues = S.lint ? S.lint(q, a, []) : [];
-        if (a.length > 200 && issues.indexOf("Test one idea") < 0) issues.push("Answer is long — consider splitting into one fact per card");
+        var r = roles(), all = $$(".osr-fld", body), qf = all[r.q], af = all[r.a];
+        var q = ((qf && qf.textContent) || "").trim(), a = ((af && af.textContent) || "").trim();
+        if (r.cloze ? !q : !a) { warn.textContent = ""; return; }
+        var issues = S.lint ? S.lint(q, a, [], { cloze: r.cloze }) : [];
+        if (!r.cloze && a.length > 200 && issues.indexOf("Test one idea") < 0) issues.push("Answer is long — consider splitting into one fact per card");
         warn.textContent = issues.length ? "One fact per card: " + issues.join(" · ") + "." : "";
       }
-      flds[0].addEventListener("input", checkLint);
-      flds[1].addEventListener("input", checkLint);
+      body.addEventListener("input", function (e) { if (e.target.closest && e.target.closest(".osr-fld")) checkLint(); });
       checkLint();
     }
   }
@@ -504,26 +535,7 @@
     $('[data-x="pickConcept"]', conceptCard).onclick = function () { showConceptPicker(0); };
     body.appendChild(conceptCard);
 
-    // 2. Tutor vs self-rating audit
-    var audit = S.tutorAudit(C);
-    var auditCard = el('<section class="osr-card-panel"><h3>Tutor vs. self-rating audit</h3>' +
-      (audit.total
-        ? '<div class="osr-audit-grid">' +
-            '<div><b>' + audit.total + '</b><span>Tutored reviews</span></div>' +
-            '<div><b>' + audit.assistedPct + '%</b><span>Needed help (' + audit.assisted + ')</span></div>' +
-            (audit.compared
-              ? '<div><b>' + audit.avgTutor + ' / ' + audit.avgSelf + '</b><span>Avg tutor / self grade</span></div>' +
-                '<div><b>' + audit.higher + ' · ' + audit.same + ' · ' + audit.lower + '</b><span>Higher · Matched · Lower</span></div>'
-              : '<div class="dim small">Rate cards after finishing a tutor turn to compare self-ratings against tutor grades.</div>') +
-            (audit.depth.judged
-              ? '<div><b>' + audit.depth.recall + ' · ' + audit.depth.explained + ' · ' + audit.depth.applied + '</b><span>Recall only · Explained · Applied</span></div>'
-              : '') +
-          '</div>' +
-          (audit.lenient ? '<p class="small"><b>You rate yourself above the tutor on ' + Math.round(audit.higher * 100 / audit.compared) + '% of cards.</b> Those cards come back later than your recall warrants; take the tutor\'s grade when you disagree.</p>' : '') +
-          (audit.roteKind ? '<p class="small dim">' + plural(audit.roteKind, "card") + ' rated Good or Easy where you recalled the fact but couldn\'t explain why.</p>' : '')
-        : '<p class="dim small">No tutored reviews recorded yet. Use the Tutor (T) during review to track help rates and self-rating accuracy.</p>') +
-      '</section>');
-    body.appendChild(auditCard);
+    // (The tutor vs self-rating audit lives in the Stats Tutor panel.)
 
     // 3. Review report (deck + date filter, 30-day recall periods, JSON export)
     var repCard = el('<section class="osr-card-panel osr-report-panel"><h3>Review report</h3>' +
@@ -583,12 +595,17 @@
       msg.textContent = "Checking review history…";
       S.checkMonthlyOptimize(C, true).then(function (sg) {
         if (sg) {
-          msg.innerHTML = 'Improvement found (loss ' + sg.before.toFixed(4) + ' → ' + sg.after.toFixed(4) + '). <button type="button" class="osr-link" data-es="applyNow">Apply weights</button>';
-          $('[data-es="applyNow"]', msg).onclick = function () {
-            var cf = C.d.dconf.filter(function (x) { return x.id === sg.confId; })[0] || C.d.dconf[0];
-            if (cf) { cf.w = sg.w.slice(); cf.dirtyLocal = 1; }
-            delete st.optSuggestion; C.touch(); save(); msg.textContent = "Applied.";
+          var offer = function (sg) {
+            msg.textContent = "";
+            msg.append((sg.confName || "Default") + ": improvement found (loss " + sg.before.toFixed(4) + " → " + sg.after.toFixed(4) + "). ");
+            var b = el('<button type="button" class="osr-link" data-es="applyNow">Apply weights</button>');
+            msg.appendChild(b);
+            b.onclick = function () {
+              var next = S.resolveOptSuggestion(C, true); save();
+              if (next) offer(next); else msg.textContent = "Applied.";
+            };
           };
+          offer(sg);
         } else msg.textContent = "No improvement found (or fewer than 50 eligible reviews).";
       });
     };

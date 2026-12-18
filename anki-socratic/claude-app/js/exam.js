@@ -27,7 +27,7 @@
   function commit() { col().touchView(); save(); }
   // older papers kept a spec reference in place of a topic
   function topicOf(q) { return q.topic || q.ref || "General"; }
-  function titleOf(h) { return h.subject || "Practice paper"; }
+  function titleOf(h) { return h.subject || (h.deckName ? String(h.deckName).split("::").pop() + " paper" : "Practice paper"); }
   function fmtClock(s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
   function fmtMins(s) { var m = Math.round(s / 60); return m < 1 ? "under a minute" : plural(m, "minute"); }
   function clean(s) { return K.stripHtml(String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<\/(div|p|li)>/gi, " ")).replace(/\[sound:[^\]]*\]/g, "").replace(/\s+/g, " ").trim(); }
@@ -458,6 +458,9 @@
       });
       var ta = $('[data-x="ans"]', qBox);
       if (ta) ta.oninput = function () { run.ans[run.cur] = ta.value; clearTimeout(saveT); saveT = setTimeout(commit, 1200); paintDots(); };
+      // speak an answer instead of typing it (Settings > Voice)
+      var mic = ta && O.voice && O.voice.micFor(ta, { toast: function (m) { O.toast(m); } });
+      if (mic) { var mw = D.createElement("div"); mw.className = "osr-exam-dictate"; mw.appendChild(mic); ta.parentNode.insertBefore(mw, ta.nextSibling); }
       $('[data-x="prev"]', body).disabled = run.cur === 0;
       $('[data-x="next"]', body).textContent = run.cur === run.qs.length - 1 ? "Review answers" : "Next";
       var fl = $('[data-x="flag"]', body); fl.setAttribute("aria-pressed", String(!!run.flags[run.cur])); fl.classList.toggle("on", !!run.flags[run.cur]);
@@ -527,14 +530,28 @@
 
     show(run.cur || 0);
   }
+  // Context text: plain paragraphs, and tables written as "a | b" or Markdown
+  // "| a | b |" rows. A table needs two or more rows; Markdown's |---| divider
+  // is dropped, and short rows are padded so every row has the header's cells.
+  var TABLE_DIV = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
   function ctxHtml(s) {
     var lines = String(s).split(/\n/), out = [], rows = [];
+    function cells(l) { return l.replace(/^\s*\||\|\s*$/g, "").split("|").map(function (c) { return c.trim(); }); }
     function flush() {
       if (!rows.length) return;
-      out.push('<div class="osr-scrollx"><table class="osr-exam-table">' + rows.map(function (r, i) { var tag = i === 0 ? "th" : "td"; return "<tr>" + r.map(function (c) { return "<" + tag + ">" + esc(c.trim()) + "</" + tag + ">"; }).join("") + "</tr>"; }).join("") + "</table></div>");
+      if (rows.length < 2) { out.push("<p>" + esc(rows[0].raw.trim()) + "</p>"); rows = []; return; }
+      var width = rows.reduce(function (m, r) { return Math.max(m, r.c.length); }, 0);
+      out.push('<div class="osr-scrollx"><table class="osr-exam-table">' + rows.map(function (r, i) {
+        var tag = i === 0 ? "th" : "td", c = r.c.slice(); while (c.length < width) c.push("");
+        return "<tr>" + c.map(function (x) { return "<" + tag + (tag === "th" ? ' scope="col"' : "") + ">" + esc(x) + "</" + tag + ">"; }).join("") + "</tr>";
+      }).join("") + "</table></div>");
       rows = [];
     }
-    lines.forEach(function (l) { if (l.indexOf(" | ") >= 0 || /^\s*\|.*\|\s*$/.test(l)) rows.push(l.replace(/^\s*\||\|\s*$/g, "").split("|")); else { flush(); if (l.trim()) out.push("<p>" + esc(l.trim()) + "</p>"); } });
+    lines.forEach(function (l) {
+      if (TABLE_DIV.test(l) && l.indexOf("-") >= 0 && (rows.length || l.indexOf("|") >= 0)) return;
+      if (l.indexOf(" | ") >= 0 || /^\s*\|.*\|\s*$/.test(l)) rows.push({ raw: l, c: cells(l) });
+      else { flush(); if (l.trim()) out.push("<p>" + esc(l.trim()) + "</p>"); }
+    });
     flush();
     return out.join("");
   }

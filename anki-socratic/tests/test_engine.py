@@ -131,6 +131,38 @@ def test_session_grades_cards_through_fsrs():
         col.close()
 
 
+def test_grade_purity_undo_and_notes_guard():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        notes = S.NotesStore(os.path.join(tmp, "user_files", "notes.json"))
+        sess = S.TutorSession(col, did, S.Settings(working_set_size=3), notes)
+        assert sess.start()
+        a, b = list(sess.working)[:2]
+
+        # A hint makes it Again, whatever the model proposed.
+        ev, msg, _ = sess.record_grade(a, "easy", "Got there with a hint.", {"hints_used": 1})
+        assert ev.rating == "again" and ev.details["capped_from"] == "easy" and "hints" in msg
+        assert col.db.list("select ease from revlog where cid = ?", a) == [1]
+        # Understanding the tutor couldn't verify caps it at Hard.
+        ev, msg, _ = sess.record_grade(b, "good", "Recited it.", {"understanding_verified": False})
+        assert ev.rating == "hard" and ev.details["capped_from"] == "good"
+        assert col.db.list("select ease from revlog where cid = ?", b) == [2]
+
+        # Undo the last grade: Anki's schedule and revlog go back; the card returns.
+        ok, msg = sess.undo_last_grade()
+        assert ok, msg
+        assert col.db.list("select ease from revlog where cid = ?", b) == []
+        assert b in sess.working and sess.tally["hard"] == 0
+        assert sess.undo_last_grade()[0] is False  # one step only
+
+        # Notes: an empty or tiny replacement can't wipe what's saved.
+        assert sess.save_notes("Confuses hydrolysis and condensation; mixes up Km and Vmax.") == "Notes saved."
+        assert "not saved" in sess.save_notes("")
+        assert "not saved" in sess.save_notes("ok")
+        assert notes.get(did).startswith("Confuses")
+        col.close()
+
+
 def test_practice_mode_when_nothing_due():
     with tempfile.TemporaryDirectory() as tmp:
         col, did = make_collection(tmp)

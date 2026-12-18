@@ -347,6 +347,7 @@ class TutorSession:
         self.cards: dict[int, Card] = {}
         self.graded_at: dict[int, float] = {}
         self.tally = {"again": 0, "hard": 0, "good": 0, "easy": 0}
+        self._last_grade: Optional[tuple[Any, Any, Any, Any]] = None
         self.history: list[GradeEvent] = []
         self.practice_mode = False
         self.rounds_without_student = 0
@@ -705,8 +706,7 @@ class TutorSession:
                     result.shows.append(shown)
                 return msg, False, []
             if name == "save_tutor_notes":
-                self.notes.set(self.deck_id, str(args.get("notes", "")))
-                return "Notes saved.", False, []
+                return self.save_notes(args.get("notes")), False, []
             return f"Unknown tool {name}.", True, []
         except Exception as e:  # report to the model rather than crash the session
             return f"Tool failed: {e}", True, []
@@ -725,22 +725,45 @@ class TutorSession:
         if cid not in self.working:
             return None, f"Card {cid} is not in the working set. {self.working_set_summary()}", []
 
+        # FSRS purity: a grade must say what the student recalled unaided. Any hint
+        # makes it Again; understanding the tutor could not confirm caps it at Hard.
+        cleaned = clean_details(details or {})
+        capped = ""
+        if cleaned.get("hints_used", 0) > 0 and rating != "again":
+            capped, rating = rating, "again"
+        elif cleaned.get("understanding_verified") is False and rating in ("good", "easy"):
+            capped, rating = rating, "hard"
+
         snap = self.working.pop(cid)
         card = self.cards.pop(cid)
         next_due = ""
         applied = False
+        undo_step = None
         if snap.status != "practice":
             next_due = self.answer_card(card, rating)
             applied = True
+            try:
+                # what Anki's Undo would take back now, and the review it logged
+                undo_step = (self.col.undo_status().undo,
+                             self.col.db.scalar("select max(id) from revlog"))
+            except Exception:
+                undo_step = None
 
         self.graded_at[cid] = time.time()
         self.tally[rating] += 1
+        if capped:
+            cleaned["capped_from"] = capped
         event = GradeEvent(cid, rating, str(evidence or ""), next_due, snap.front, snap.back, applied,
-                           snap.front_images, snap.back_images, clean_details(details or {}))
+                           snap.front_images, snap.back_images, cleaned)
         self.history.append(event)
+        self._last_grade = (event, snap, card, undo_step)
 
         added = self._fill_working_set()
         msg = f"Card {cid} recorded as {rating}"
+        if capped and rating == "again":
+            msg += f" (you proposed {capped}, but hints were used, so it counts as again)"
+        elif capped:
+            msg += f" (you proposed {capped}, but understanding wasn't verified, so it is capped at hard)"
         msg += f"; next due in {next_due}." if next_due else " (practice: schedule unchanged)."
         msg += " " + self.working_set_summary()
         if added:
@@ -755,6 +778,45 @@ class TutorSession:
             return msg, True, []
         result.grades.append(event)
         return msg, False, self._card_blocks(added) if added else []
+
+    def save_notes(self, notes: Any) -> str:
+        """Replace this deck's tutor notes, refusing an empty or near-empty
+        replacement of notes that hold something: a slip must not wipe them."""
+        text = str(notes or "").strip()
+        old = self.notes.get(self.deck_id).strip()
+        if not text:
+            return "Notes not saved: they were empty. Send the full notes to replace them."
+        if old and len(text) < min(40, len(old) // 4):
+            return ("Notes not saved: the new notes are much shorter than the saved ones. "
+                    "Send the complete notes (the old ones plus your changes).")
+        self.notes.set(self.deck_id, text)
+        return "Notes saved."
+
+    def undo_last_grade(self) -> tuple[bool, str]:
+        """Take back the tutor's last grade: Anki's own undo puts the card's
+        schedule and review log back, and the card returns to the working set."""
+        last = getattr(self, "_last_grade", None)
+        if not last:
+            return False, "Nothing to undo."
+        event, snap, card, step = last
+        if event.applied:
+            try:
+                status = self.col.undo_status()
+                # nothing reviewed since (in Anki or here), so Undo takes back this grade
+                latest = self.col.db.scalar("select max(id) from revlog")
+                if step is None or status.undo != step[0] or latest != step[1]:
+                    return False, "Anki has changed since that grade, so it can't be undone here. Use Edit > Undo in Anki."
+                self.col.undo()
+            except Exception as e:
+                return False, f"Couldn't undo: {e}"
+        self._last_grade = None
+        if event in self.history:
+            self.history.remove(event)
+        self.tally[event.rating] = max(0, self.tally[event.rating] - 1)
+        self.graded_at.pop(event.cid, None)
+        self.working[event.cid] = snap
+        self.cards[event.cid] = self.col.get_card(event.cid) if event.applied else card
+        return True, f"Undid the {event.rating} grade. The card is back in the working set."
 
     def answer_card(self, card: Card, rating: str) -> str:
         """Answer the card through Anki's scheduler, exactly as the reviewer's
@@ -878,9 +940,8 @@ class ClaudeCodeSession(TutorSession):
         if message:
             result.texts.append(message)
 
-        notes = str(out.get("notes") or "").strip()
-        if notes:
-            self.notes.set(self.deck_id, notes)
+        if str(out.get("notes") or "").strip():
+            self.save_notes(out.get("notes"))
 
         for src in out.get("sources") or []:
             if isinstance(src, dict) and str(src.get("url", "")).startswith(("http://", "https://")):

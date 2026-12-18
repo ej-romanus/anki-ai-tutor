@@ -556,6 +556,26 @@
     var t = e.target; if (!t || !t.tagName) return false;
     return /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable;
   }
+  // Keyboard shortcuts, listed where they are handled: each screen file adds
+  // its own group with H.addKeys, and the ? sheet is drawn from this list.
+  var NAV_KEYS = [["d", "decks", "Decks"], ["a", "add", "Add cards"], ["b", "browse", "Browse"], ["t", "stats", "Statistics"],
+    ["y", "sync", "Sync"], [",", "settings", "Settings"], ["i", "import", "Import"]];
+  var KEY_GROUPS = [];
+  H.addKeys = function (title, rows, pages) {
+    KEY_GROUPS = KEY_GROUPS.filter(function (g) { return g.title !== title; });
+    KEY_GROUPS.push({ title: title, rows: rows, pages: pages || null });
+  };
+  H.addKeys("Everywhere", [["Ctrl+K", "Command palette"], ["Ctrl+Z", "Undo"], ["?", "This list"], ["Esc", "Close or go back"]]);
+  H.addKeys("Go to", NAV_KEYS.map(function (x) { return [x[0] === "," ? "," : x[0].toUpperCase(), x[2]]; }).concat([["S", "Study the current deck"]]), ["home", "congrats", "browse", "stats", "add", "settings", "import", "exam", "reading"]);
+  function shortcutSheet() {
+    var cmdkOff = W.__baOpts && W.__baOpts.cmdk === false;
+    return '<div class="oni-kbd-grid">' + KEY_GROUPS.filter(function (g) { return !g.pages || g.pages.indexOf(T.page) >= 0; }).map(function (g) {
+      var rows = g.rows.filter(function (r) { return !(cmdkOff && r[0] === "Ctrl+K" && g.title === "Everywhere"); });
+      return '<div class="oni-m-card"><b>' + esc(g.title) + "</b>" + rows.map(function (r) {
+        return '<div class="oni-kbd-row"><span>' + esc(r[1]) + "</span><kbd>" + esc(keyLabel(r[0])) + "</kbd></div>";
+      }).join("") + "</div>";
+    }).join("") + "</div>";
+  }
   D.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       if ($(".osr-menu:not(.closing), .osr-more:not(.closing)")) { closeMenu(); e.preventDefault(); return; }
@@ -590,36 +610,14 @@
         var km = Oni.showModal({ title: "Keyboard Shortcuts", subtitle: "Press ? or Esc to close", wide: true });
         if (km) {
           km.back.dataset.oniKbd = "1";
-          km.body.innerHTML =
-            '<div class="oni-kbd-grid">' +
-              '<div class="oni-m-card"><b>Reviewer</b>' +
-                '<div class="oni-kbd-row"><span>Show answer / Default grade</span><kbd>Space</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Again / Hard / Good / Easy</span><kbd>1 – 4</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Toggle Socratic Tutor</span><kbd>T</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Edit current card</span><kbd>E</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Hide / Bury / Suspend</span><kbd>H</kbd></div>' +
-                '<div class="oni-kbd-row"><span>More options</span><kbd>M</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Flag card (1–7)</span><kbd>⌘1 – ⌘7</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Undo last grade</span><kbd>⌘Z</kbd></div>' +
-              '</div>' +
-              '<div class="oni-m-card"><b>Navigation &amp; Tools</b>' +
-                '<div class="oni-kbd-row"><span>Command Palette</span><kbd>⌘K</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Decks / Home</span><kbd>D</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Add card</span><kbd>A</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Browse collection</span><kbd>B</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Stats &amp; Exam readiness</span><kbd>T</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Sync</span><kbd>Y</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Settings</span><kbd>,</kbd></div>' +
-                '<div class="oni-kbd-row"><span>Close modal / Go back</span><kbd>Esc</kbd></div>' +
-              '</div>' +
-            '</div>';
+          km.body.innerHTML = shortcutSheet();
         }
         e.preventDefault();
         return;
       }
     }
     if (T.page === "review") { if (H.reviewKey) H.reviewKey(e, k); return; }
-    var nav = { d: "decks", a: "add", b: "browse", t: "stats", y: "sync", ",": "settings", i: "import" };
+    var nav = {}; NAV_KEYS.forEach(function (x) { nav[x[0]] = x[1]; });
     if (nav[k.toLowerCase()] && T.page !== nav[k.toLowerCase()]) { O.cmd(nav[k.toLowerCase()], W); e.preventDefault(); return; }
     if ((T.page === "home" || T.page === "congrats") && (k === "s" || k === "Enter") && col().deck[col().d.conf.curDeck]) {
       if (T.page === "home" || k === "s") { O.study(col().d.conf.curDeck); e.preventDefault(); }

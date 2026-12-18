@@ -12,6 +12,17 @@
   var stx = { scope: "deck", days: 30 };
   var PAL = { light: { learn: "#d08a1e", review: "#3b7fc4", relearn: "#c8435f" }, dark: { learn: "#b97f22", review: "#5a9ae0", relearn: "#e0657f" } };
   function isDark() { var t = D.documentElement.dataset.rfTheme; return t ? t === "dark" : W.matchMedia("(prefers-color-scheme: dark)").matches; }
+  // How honest the self-ratings are next to the tutor's grades (one place: the
+  // Tutor panel; this used to be a second "audit" card further down).
+  function tutorAuditHtml(tl) {
+    var S = O.studyLab; if (!S || !S.tutorAudit) return "";
+    var a = S.tutorAudit(col(), { log: tl }); if (!a.total) return "";
+    return '<div class="osr-tiles">' + tile(a.assistedPct + "%", "needed help") +
+      (a.compared ? tile(a.avgTutor + " / " + a.avgSelf, "tutor / your grade") : "") +
+      (a.depth.judged ? tile(a.depth.recall + " · " + a.depth.explained + " · " + a.depth.applied, "recall · explained · applied") : "") + "</div>" +
+      (a.lenient ? '<p class="small"><b>You rate yourself above the tutor on ' + Math.round(a.higher * 100 / a.compared) + "% of cards.</b> Those cards come back later than your recall warrants; take the tutor's grade when you disagree.</p>" : "") +
+      (a.roteKind ? '<p class="small dim">' + plural(a.roteKind, "card") + " rated Good or Easy where you recalled the fact but couldn't explain why.</p>" : "");
+  }
   TABS.stats = function (body, args, tools) {
     var C = col();
     tools.innerHTML = '<div class="osr-seg"><button type="button" data-s="deck"' + (stx.scope === "deck" ? ' class="on"' : "") + ">" + esc(((C.deck[C.d.conf.curDeck] || {}).name || "Deck").split("::").pop()) + '</button><button type="button" data-s="all"' + (stx.scope === "all" ? ' class="on"' : "") + '>Collection</button></div><div class="osr-seg">' +
@@ -82,6 +93,7 @@
       html += '<section class="osr-card-panel"><h3>Tutor</h3><div class="osr-tiles">' + tile(tl.length, "tutored cards") +
         ["", "Again", "Hard", "Good", "Easy"].slice(1).map(function (n, k) { return tile(Math.round(gc[k + 1] * 100 / tl.length) + "%", n.toLowerCase()); }).join("") + "</div>" +
         (matched ? '<p class="dim small">You took the tutor\'s suggested rating ' + Math.round(agree * 100 / matched) + "% of the time; you rated higher " + Math.round(higher * 100 / matched) + "% and lower " + Math.round(lower * 100 / matched) + "% of the time.</p>" : "") +
+        tutorAuditHtml(tl) +
         (gaps.length ? '<h4 class="osr-sub">Recent things to work on</h4><ul class="osr-gaps">' + gaps.map(function (x) { return "<li>" + esc(x.m) + '<span class="dim"> · ' + fmtDate(x.t) + "</span></li>"; }).join("") + "</ul>" : "") + "</section>";
     }
 

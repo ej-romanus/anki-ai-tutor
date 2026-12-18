@@ -121,7 +121,7 @@
     st.rec = r;
     r.lang = lang(); r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
     // Stop after a pause, as a person would take it: the answer is finished.
-    function pause() { clearTimeout(quiet); quiet = setTimeout(function () { if (st.rec === r) try { r.stop(); } catch (e) {} }, settings().voicePause ? +settings().voicePause * 1000 : 1800); }
+    function pause() { clearTimeout(quiet); quiet = setTimeout(function () { if (st.rec === r) try { r.stop(); } catch (e) {} }, (+settings().voicePause >= 1 && +settings().voicePause <= 6 ? +settings().voicePause : 2.8) * 1000); }
     r.onstart = function () { if (st.sink === sink) sink("state", "listening"); pause(); };
     r.onresult = function (e) {
       if (st.sink !== sink) return;
@@ -179,6 +179,21 @@
     listeners = listeners.filter(function (l) { return l.ta.isConnected; });
     listeners.forEach(function (l) { try { l.fn(); } catch (e) {} });
   }
+  // A microphone for any answer box (Exam practice, Sandbox): dictation into
+  // the text, never sent by itself. send(), when given, runs in voice mode
+  // after a pause, as the tutor does. Returns the button, or null when this
+  // device has no way to listen (the keyboard's own dictation key still works).
+  V.micFor = function (ta, opts) {
+    opts = opts || {};
+    if (!ta || !V.canListen()) return null;
+    var doc = ta.ownerDocument, b = doc.createElement("button");
+    b.type = "button"; b.className = "osr-icon-btn osr-tt-mic osr-dictate";
+    b.setAttribute("aria-label", "Speak your answer"); b.title = "Speak your answer";
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+    V.attach({ root: ta.parentNode, ta: ta, mic: b, send: opts.send || function () {}, open: function () { return !!opts.send && ta.isConnected; },
+      resize: function () { try { ta.dispatchEvent(new (doc.defaultView.Event)("input", { bubbles: true })); } catch (e) {} }, toast: opts.toast });
+    return b;
+  };
   V.attach = function (ui) {
     var ta = ui.ta, spoken = false, base = "", said = "", lastWords = false;
     function paint() {
@@ -228,7 +243,7 @@
     };
     // Typing over dictated words makes them typed.
     ta.addEventListener("input", function (e) { if (e.isTrusted && !ta.value.trim()) spoken = false; });
-    listeners.push({ ta: ta, fn: paint });
+    listeners = listeners.filter(function (l) { return l.ta.isConnected; }); listeners.push({ ta: ta, fn: paint });
     paint();
     return {
       spoken: function () { var s = spoken; spoken = false; return s; },

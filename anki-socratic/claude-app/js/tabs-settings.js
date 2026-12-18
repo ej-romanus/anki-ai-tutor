@@ -9,6 +9,7 @@
 
   // ------------------------------------------------------------ Settings
   // Voice answers (js/voice.js): the tutor reads aloud and listens.
+  function voicePause(s) { var v = +s.voicePause; return v >= 1 && v <= 6 ? v : 2.8; }
   function voiceSettings(s) {
     var V = O.voice; if (!V || !(V.canSpeak() || V.canListen())) return "";
     return '<section class="osr-card-panel"><h3>Voice</h3><p class="dim small">Answer the tutor out loud and hear its replies. ' +
@@ -19,7 +20,23 @@
       '<div class="osr-row"><label class="osr-field"><span>Tutor’s voice</span><select data-x="tutorVoice"><option value="">Automatic</option></select></label>' +
       '<label class="osr-field narrow"><span>Language</span><input type="text" data-x="voiceLang" value="' + esc(s.voiceLang || "") + '" placeholder="' + esc(s.readLang || (navigator.language || "en-GB")) + '"></label>' +
       '<label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="tutorRate" value="' + (+s.tutorRate || 1) + '"></label></div>' +
+      '<label class="osr-field"><span>Pause before sending: <output data-x="voicePauseOut">' + voicePause(s).toFixed(1) + ' s</output></span><input type="range" min="1" max="6" step="0.2" data-x="voicePause" value="' + voicePause(s) + '"' + (V.canListen() ? "" : " disabled") + ' aria-describedby="osr-vp-hint"><small class="dim" id="osr-vp-hint">How long you can stop to think before your spoken answer is sent.</small></label>' +
       '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="voiceTest">Hear the voice</button></div></section>';
+  }
+  // How strictly the tutor grades (s.tutorRules, read by app.tutorPrompt, the
+  // tutor guard and the depth-adjusted intervals).
+  var TUTOR_RULES = [
+    ["helpAsAgain", true, "Count a card as Again when I needed a hint or saw the answer first"],
+    ["restate", true, "After any help, have me restate the answer in my own words before grading"],
+    ["preCheck", false, "Check my understanding before confirming the full answer"],
+    ["depthSchedule", true, "Shorten the next interval when the tutor finds only rote recall"]
+  ];
+  function tutorRulesHtml(s) {
+    var r = s.tutorRules || {};
+    return '<fieldset class="osr-tutor-rules"><legend>Grading rules</legend>' + TUTOR_RULES.map(function (x) {
+      var on = x[1] ? r[x[0]] !== false : !!r[x[0]];
+      return '<label class="osr-check"><input type="checkbox" data-tr="' + x[0] + '"' + (on ? " checked" : "") + "> " + esc(x[2]) + "</label>";
+    }).join("") + "</fieldset>";
   }
   function fillVoices(root, s) {
     var sel = $('[data-x="tutorVoice"]', root); if (!sel || !O.voice) return;
@@ -84,7 +101,8 @@
       '<label class="osr-field' + (named ? "" : " off") + '" data-x="effortf"><span>Thinking effort</span><select data-x="effort">' + ["low", "medium", "high"].map(function (e) { return '<option value="' + e + '"' + (s.effort === e ? " selected" : "") + ">" + e.charAt(0).toUpperCase() + e.slice(1) + "</option>"; }).join("") + "</select></label>" +
       '<p class="dim small" data-x="applied">' + (O.lastModel ? "Last answer came from " + esc(O.lastModel) + "." : "") + "</p>" +
       '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and the tutor’s own knowledge + Wikimedia Commons images</option></select></label>" +
-      '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card<span class='osr-kbd-hint'> (otherwise press T)</span></label></section>" +
+      '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card<span class='osr-kbd-hint'> (otherwise press T)</span></label>" +
+      tutorRulesHtml(s) + "</section>" +
       voiceSettings(s) +
 
       '<section class="osr-card-panel"><h3>Studying</h3>' +
@@ -134,12 +152,18 @@
     $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
     bind("tutorMode", function (v) { s.tutorMode = v; });
     bind("tutorAuto", function (v) { s.tutorAuto = v; });
+    $$("[data-tr]", body).forEach(function (cb) {
+      cb.onchange = function () { var r = s.tutorRules || (s.tutorRules = {}); r[cb.dataset.tr] = cb.checked; C.touch(); save(); };
+    });
     if ($('[data-x="voiceMode"]', body)) {
       bind("voiceMode", function (v) { s.voiceMode = v; if (O.voice) { if (v) O.voice.unlock(); else O.voice.hush(); } });
       bind("voiceHandsFree", function (v) { s.voiceHandsFree = v; });
       bind("voiceAutoSend", function (v) { s.voiceAutoSend = v; });
       bind("tutorVoice", function (v) { if (v) s.tutorVoice = v; else delete s.tutorVoice; });
       bind("tutorRate", function (v) { s.tutorRate = Math.max(0.5, Math.min(2, +v || 1)); });
+      var vp = $('[data-x="voicePause"]', body);
+      vp.oninput = function () { $('[data-x="voicePauseOut"]', body).textContent = (+vp.value).toFixed(1) + " s"; };
+      bind("voicePause", function (v) { s.voicePause = Math.max(1, Math.min(6, +v || 2.8)); });
       bind("voiceLang", function (v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; fillVoices(body, s); });
       $('[data-x="voiceTest"]', body).onclick = function () { O.voice.unlock(); O.voice.say("Here's how I'll sound. What does the mitochondrion do, and why does a muscle cell need so many?"); };
       fillVoices(body, s);

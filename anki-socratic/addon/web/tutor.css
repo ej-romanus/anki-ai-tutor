@@ -308,3 +308,8 @@ img.diagram {
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* Undo / dispute the latest grade */
+.grade .undo-row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 6px; flex-wrap: wrap; }
+.grade .undo-row .capped { color: var(--muted); font-size: 12px; margin-right: auto; }
+.grade.undone { opacity: .5; text-decoration: line-through; }
