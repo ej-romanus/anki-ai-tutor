@@ -8,7 +8,10 @@ such as Tailscale).
 
 Every request except the page itself must carry the access token (the
 `t` query parameter or an X-Token header), which is part of the link the
-add-on shows. This module has no Qt or aqt imports: the Anki side is a
+add-on shows. The server listens only on this computer (127.0.0.1) until
+you let phones connect (phone_lan in the config, or the phone dialog's
+button). POSTs must be JSON, from this server's own page or no page at all,
+and a body over the limit is refused unread. This module has no Qt or aqt imports: the Anki side is a
 `Backend` whose methods run their work on Anki's main thread.
 """
 
@@ -32,6 +35,10 @@ WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 MAX_BODY = 64_000
 MAX_UPLOAD = 45_000_000  # a source file, base64 encoded, sent to /api/make
 LONG_POLL = 25.0  # seconds an events request may wait
+
+
+class _TooLarge(Exception):
+    pass
 
 
 class Backend(Protocol):
@@ -109,11 +116,29 @@ class Handler(BaseHTTPRequestHandler):
             host = host[7:]
         return host == "::1" or host.startswith("127.")
 
+    def _same_origin(self) -> bool:
+        """A POST from another web page (CSRF) is refused: browsers send Origin on
+        every cross-site POST, and it must name this server as the Host header does."""
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True  # not from a web page (mcp_bridge.py, curl)
+        host = (self.headers.get("Host") or "").lower()
+        o = urlparse(origin)
+        return o.scheme in ("http", "https") and bool(host) and o.netloc.lower() == host
+
+    def _json_request(self) -> bool:
+        return (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() == "application/json"
+
     def _body(self, limit: int = MAX_BODY) -> dict[str, Any]:
-        length = int(self.headers.get("Content-Length") or 0)
-        if length <= 0 or length > limit:
-            if length > 0:  # drain it so the connection stays usable
-                self.rfile.read(length)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0 or length > limit:
+            # Refuse it without reading it (a huge body would sit in memory), and close
+            # the connection, since the unread bytes are still on it.
+            raise _TooLarge()
+        if length == 0:
             return {}
         try:
             data = json.loads(self.rfile.read(length))
@@ -156,13 +181,28 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         backend = self.server.backend
         try:
+            if not self._same_origin():
+                self.close_connection = True
+                self._json({"error": "Requests from other sites are not allowed."}, 403)
+                return
+            if not self._json_request():
+                self.close_connection = True
+                self._json({"error": "Send JSON (Content-Type: application/json)."}, 415)
+                return
             if not self._authorised(query):
+                self.close_connection = True
                 self._json({"error": "This link is out of date. Scan the code in Anki again."}, 403)
                 return
-            body = self._body(MAX_UPLOAD if url.path == "/api/make" else MAX_BODY)
+            try:
+                body = self._body(MAX_UPLOAD if url.path == "/api/make" else MAX_BODY)
+            except _TooLarge:
+                self.close_connection = True
+                limit = "about 30 MB per file" if url.path == "/api/make" else "64 KB"
+                self._json({"error": f"That was too large to send (the limit is {limit})."}, 413)
+                return
             if url.path == "/api/make":
                 if not body:
-                    self._json({"error": "That was too large to send (the limit is about 30 MB per file)."}, 413)
+                    self._json({"error": "Nothing was sent."}, 400)
                     return
                 args = body.get("args")
                 self._json(backend.make(str(body.get("name") or ""), args if isinstance(args, dict) else {}))
@@ -240,7 +280,7 @@ class PhoneServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, backend: Backend, port: int, host: str = "0.0.0.0") -> None:
+    def __init__(self, backend: Backend, port: int, host: str = "127.0.0.1") -> None:
         self.backend = backend
         super().__init__((host, port), Handler)
         self.thread = threading.Thread(target=self.serve_forever, name="socratic-phone", daemon=True)

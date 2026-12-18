@@ -256,3 +256,43 @@ def test_push_new_note_with_guid_is_added_once():
         assert col.db.scalar("select count() from revlog where id = 1790000000000") == 1
         pulled = call(col, "pull_notes", {})
         assert any(n["guid"] == "osrTESTguid" for n in pulled["notes"])
+
+
+def test_push_conflicts_use_latest_review_and_keep_card_edits():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        col.set_config("fsrs", True)
+        last_pull = int(time.time()) - 600
+        cids = col.find_cards(f"did:{did}")
+        a, b = col.get_card(cids[0]), col.get_card(cids[1])
+        other = col.decks.id("Biology::Moved")
+        now_ms = int(time.time() * 1000)
+
+        # Both reviewed in Anki after the app's pull.
+        B.handle(col, "answer_card", {"card_id": a.id, "grade": 3}, sync=lambda: "")
+        B.handle(col, "answer_card", {"card_id": b.id, "grade": 3}, sync=lambda: "")
+        b_due = col.get_card(b.id).due
+        anki_a_rev = col.db.scalar("select max(id) from revlog where cid = ?", a.id)
+
+        out = call(col, "push", {
+            "lastPull": last_pull,
+            "cards": [
+                # a: the app reviewed it before AND after Anki did: its newest review is the
+                # latest, so the app's schedule stands
+                {"id": a.id, "anki": a.id, "reviews": [
+                    {"id": anki_a_rev - 60_000, "ease": 3, "ivl": -600, "lastIvl": 0, "time": 4000, "type": 0},
+                    {"id": now_ms + 5_000, "ease": 3, "ivl": 9, "lastIvl": -600, "time": 4000, "type": 1}],
+                 "state": {"type": 2, "queue": 2, "dueDays": 9, "ivl": 9, "reps": 3, "lapses": 0, "stepsLeft": 0,
+                           "s": 9.0, "d": 5.0}},
+                # b: the app's only review is older than Anki's: Anki's schedule stays, but the
+                # app's flag and deck move still come over
+                {"id": b.id, "anki": b.id, "flags": 3, "did": other, "reviews": [
+                    {"id": now_ms - 120_000, "ease": 1, "ivl": -60, "lastIvl": 0, "time": 4000, "type": 0}],
+                 "state": {"type": 1, "queue": 1, "dueSecs": int(time.time()) + 60, "reps": 1, "stepsLeft": 2}},
+            ],
+        })
+        assert out["conflicts"] == [{"card": b.id, "kept": "anki"}]
+        a = col.get_card(a.id)
+        assert a.ivl == 9 and a.due == col.sched.today + 9
+        b = col.get_card(b.id)
+        assert b.due == b_due and b.flags == 3 and b.did == other

@@ -23,8 +23,10 @@ Exit codes: 0 done, 1 failed (nothing for the app), 2 bad setup,
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -81,19 +83,64 @@ def download(col: Collection, auth, out) -> None:
     col.reopen(after_full_sync=True)
 
 
-def serve_bridge(col: Collection, pushed_media: list[str]):
+MAX_BRIDGE_BODY = 64 * 1024 * 1024  # one push from the app, pasted images included
+
+
+def serve_bridge(col: Collection, pushed_media: list[str], token: str):
+    """The add-on's bridge on the local copy, for the headless app only. Every request
+    must carry the run's one-time token (X-OSR-Token) and name 127.0.0.1 as its host,
+    so no other program or web page on this machine can read or change the collection."""
     lock = threading.Lock()
 
     class H(BaseHTTPRequestHandler):
-        # the headless app runs on another local port
+        def _cors(self):
+            # the headless app runs on another local port
+            origin = self.headers.get("Origin") or ""
+            if origin.startswith("http://127.0.0.1:"):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
+        def _deny(self, code: int, msg: str):
+            data = json.dumps({"error": msg}).encode()
+            self.send_response(code)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.send_header("connection", "close")
+            self._cors()
+            self.end_headers()
+            self.wfile.write(data)
+            self.close_connection = True
+
+        def _local_host(self) -> bool:
+            return (self.headers.get("Host") or "") == f"127.0.0.1:{self.server.server_address[1]}"
+
         def do_OPTIONS(self):
+            if not self._local_host():
+                return self._deny(421, "Unknown host name.")
             self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Headers", "content-type")
+            self._cors()
+            self.send_header("Access-Control-Allow-Headers", "content-type, x-osr-token")
+            self.send_header("Access-Control-Allow-Methods", "POST")
             self.end_headers()
 
         def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+            if not self._local_host():
+                return self._deny(421, "Unknown host name.")
+            given = self.headers.get("X-OSR-Token") or ""
+            if not token or not hmac.compare_digest(given.encode(), token.encode()):
+                return self._deny(401, "Not allowed.")
+            try:
+                length = int(self.headers.get("content-length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > MAX_BRIDGE_BODY:
+                return self._deny(413, "Request too large.")
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return self._deny(400, "Invalid JSON.")
+            if not isinstance(body, dict):
+                return self._deny(400, "Invalid JSON.")
             with lock:
                 out = B.handle(col, body.get("tool", ""), body.get("input") or {},
                                sync=lambda: "The cloud runner syncs with AnkiWeb after this.", onigiri=lambda: None)
@@ -102,7 +149,8 @@ def serve_bridge(col: Collection, pushed_media: list[str]):
             data = json.dumps(out).encode()
             self.send_response(200)
             self.send_header("content-type", "application/json")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("content-length", str(len(data)))
+            self._cors()
             self.end_headers()
             self.wfile.write(data)
 
@@ -143,14 +191,16 @@ def main() -> int:
         say(f"Collection: {col.note_count()} notes, {col.card_count()} cards.")
 
         pushed_media: list[str] = []
-        srv = serve_bridge(col, pushed_media)
+        bridge_token = secrets.token_urlsafe(32)
+        srv = serve_bridge(col, pushed_media, bridge_token)
         stage = tempfile.mkdtemp(prefix="inbox-")
         cmd = ["node", os.path.join(HERE, "run_app.js"), "--app", a.app, "--snapshot", a.snapshot,
                "--bridge", f"http://127.0.0.1:{srv.server_address[1]}/", "--out", stage, "--user", a.user]
         cmd += ["--inbox-limit", str(a.inbox_limit)]
         if a.push_only:
             cmd.append("--push-only")
-        run = subprocess.run(cmd, capture_output=True, text=True)
+        # the token goes to the app run through its environment, never its command line
+        run = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, OSR_CLOUD_BRIDGE_TOKEN=bridge_token))
         srv.shutdown()
         lines = [x for x in run.stdout.splitlines() if x.strip()]
         try:

@@ -506,7 +506,9 @@ def start_phone_server() -> None:
     if not config().get("phone_access", True) or mw.col is None:
         return
     try:
-        _phone = PhoneServer(PhoneBackend(phone_token(), mw.col.media.dir()), phone_port())
+        # Only this computer can reach it until phones are let in (phone_lan).
+        host = "0.0.0.0" if config().get("phone_lan", False) else "127.0.0.1"
+        _phone = PhoneServer(PhoneBackend(phone_token(), mw.col.media.dir()), phone_port(), host=host)
         _phone.start()
         _phone_error = ""
     except OSError as e:
@@ -524,7 +526,7 @@ def stop_phone_server() -> None:
 def show_phone_dialog() -> None:
     from .phone_dialog import PhoneDialog
 
-    PhoneDialog(mw, _phone_state, _new_phone_link).exec()
+    PhoneDialog(mw, _phone_state, _new_phone_link, _set_phone_lan).exec()
 
 
 def _phone_state() -> dict[str, Any]:
@@ -533,6 +535,7 @@ def _phone_state() -> dict[str, Any]:
     return {
         "enabled": bool(config().get("phone_access", True)),
         "running": _phone is not None,
+        "lan": bool(config().get("phone_lan", False)),
         "error": _phone_error,
         "links": links(phone_port(), phone_token()) if _phone is not None else [],
     }
@@ -540,6 +543,13 @@ def _phone_state() -> dict[str, Any]:
 
 def _new_phone_link() -> None:
     phone_token(new=True)
+    start_phone_server()
+
+
+def _set_phone_lan(on: bool) -> None:
+    cfg = config()
+    cfg["phone_lan"] = bool(on)
+    write_config(cfg)
     start_phone_server()
 
 

@@ -52,7 +52,7 @@ function serve(root) {
   const srv = await serve(path.resolve(args.app));
   const base = 'http://127.0.0.1:' + srv.address().port;
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript(({ snap, user, bridge }) => {
+  await ctx.addInitScript(({ snap, user, bridge, token }) => {
     if (window.top !== window) return;
     window.OSR_NO_AUTOSYNC = true;
     const docs = Object.assign({}, snap);
@@ -63,10 +63,10 @@ function serve(root) {
     window.claude = { use: async (n) => {
       if (n === 'db') return db;
       if (n === 'user') return { id: async () => user };
-      if (n === 'mcp') return { callTool: (s, tool, input) => fetch(bridge, { method: 'POST', body: JSON.stringify({ tool, input }) }).then((r) => r.json()).then((x) => ({ payload: x })) };
+      if (n === 'mcp') return { callTool: (s, tool, input) => fetch(bridge, { method: 'POST', headers: { 'X-OSR-Token': token }, body: JSON.stringify({ tool, input }) }).then((r) => r.json()).then((x) => ({ payload: x })) };
       return null;
     } };
-  }, { snap, user: args.user || 'runner', bridge: args.bridge });
+  }, { snap, user: args.user || 'runner', bridge: args.bridge, token: process.env.OSR_CLOUD_BRIDGE_TOKEN || '' });
   const p = await ctx.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(base + '/index.html');

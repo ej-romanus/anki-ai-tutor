@@ -29,6 +29,13 @@ public sealed class BridgeServer : IDisposable
     private const string UpdateRepo = "ej-romanus/anki-ai-tutor";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
+    // Same limits as socratic-bridge.mjs: request bodies, AI CLI runs at once, and how long one may take.
+    private const long MaxBodyBytes = 20L * 1024 * 1024;
+    private const int MaxConcurrentAsk = 4;
+    private static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(120);
+    private static readonly SemaphoreSlim AskSlots = new(MaxConcurrentAsk, MaxConcurrentAsk);
+    private const long MaxMediaBytes = 25L * 1024 * 1024;
+
     private static readonly HashSet<string> AllowedAnkiConnectActions = new(StringComparer.Ordinal)
     {
         // Same list as socratic-bridge.mjs. No "multi" (it would smuggle any action past this
@@ -192,11 +199,22 @@ public sealed class BridgeServer : IDisposable
             var rawPath = req.Url?.AbsolutePath ?? "/";
             var path = Uri.UnescapeDataString(rawPath);
 
-            // CORS for same-origin / localhost
+            // The Host header must name this machine (stops DNS-rebinding pages), as in socratic-bridge.mjs.
+            if (!IsLocalHost(req.Headers["Host"]))
+            {
+                await WriteJsonAsync(res, 421, new { error = "Unknown host name." });
+                return;
+            }
+
+            // CORS for same-origin / localhost only; any other site's page is refused outright.
             var origin = req.Headers["Origin"];
-            if (!string.IsNullOrEmpty(origin) &&
-                (origin.StartsWith($"http://127.0.0.1:{_port}", StringComparison.OrdinalIgnoreCase) ||
-                 origin.StartsWith($"http://localhost:{_port}", StringComparison.OrdinalIgnoreCase)))
+            var localOrigin = IsLocalOrigin(origin);
+            if (!string.IsNullOrEmpty(origin) && !localOrigin)
+            {
+                await WriteJsonAsync(res, 403, new { error = "Requests from other sites are not allowed." });
+                return;
+            }
+            if (localOrigin)
             {
                 res.Headers["Access-Control-Allow-Origin"] = origin;
                 res.Headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-OSR-Token";
@@ -212,6 +230,13 @@ public sealed class BridgeServer : IDisposable
 
             if (path.StartsWith("/api/", StringComparison.Ordinal))
             {
+                // JSON only: a plain HTML form can't send it, so no cross-site form posts.
+                if (req.HttpMethod == "POST" &&
+                    !(req.ContentType ?? "").TrimStart().StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
+                {
+                    await WriteJsonAsync(res, 415, new { error = "Send JSON (Content-Type: application/json)." });
+                    return;
+                }
                 if (!IsAuthorized(req))
                 {
                     await WriteJsonAsync(res, 401, new { ok = false, paired = false, error = "Pairing required." });
@@ -224,6 +249,10 @@ public sealed class BridgeServer : IDisposable
 
             await ServeStaticAsync(res, path);
         }
+        catch (HttpError ex)
+        {
+            try { await WriteJsonAsync(res, ex.Status, new { ok = false, error = ex.Message }); } catch { }
+        }
         catch (Exception ex)
         {
             try
@@ -233,6 +262,18 @@ public sealed class BridgeServer : IDisposable
             catch { }
         }
     }
+
+    private bool IsLocalHost(string? host)
+    {
+        var h = (host ?? "").Trim();
+        return string.Equals(h, $"127.0.0.1:{_port}", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(h, $"localhost:{_port}", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool IsLocalOrigin(string? origin) =>
+        !string.IsNullOrEmpty(origin) &&
+        (string.Equals(origin, $"http://127.0.0.1:{_port}", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(origin, $"http://localhost:{_port}", StringComparison.OrdinalIgnoreCase));
 
     // The page sends its token as X-OSR-Token (bridge_auth.js), as it does to every other
     // bridge; Authorization: Bearer is accepted too.
@@ -331,8 +372,22 @@ public sealed class BridgeServer : IDisposable
             var provider = root.TryGetProperty("provider", out var pv) ? (pv.GetString() ?? "claude") : "claude";
             var model = root.TryGetProperty("model", out var mv) ? (mv.GetString() ?? "") : "";
             var prompt = BuildPrompt(root);
-            var (answer, usedModel, usedProvider) = await RunCliAskAsync(provider, model, prompt);
-            await WriteJsonAsync(res, 200, new { ok = true, answer, text = answer, model = usedModel, provider = usedProvider });
+            if (string.IsNullOrWhiteSpace(prompt))
+            {
+                await WriteJsonAsync(res, 400, new { ok = false, error = "Empty prompt." });
+                return;
+            }
+            if (!await AskSlots.WaitAsync(0))
+            {
+                await WriteJsonAsync(res, 429, new { ok = false, error = "Too many concurrent AI requests. Please try again in a moment." });
+                return;
+            }
+            try
+            {
+                var (answer, usedModel, usedProvider) = await RunCliAskAsync(provider, model, prompt);
+                await WriteJsonAsync(res, 200, new { ok = true, answer, text = answer, model = usedModel, provider = usedProvider });
+            }
+            finally { AskSlots.Release(); }
             return;
         }
 
@@ -436,7 +491,8 @@ public sealed class BridgeServer : IDisposable
 
         if (path == "/api/app/update/install" && req.HttpMethod == "POST")
         {
-            var targetUrl = _latestDownloadUrl ?? $"https://github.com/{UpdateRepo}/releases/latest";
+            // Only ever open this app's own GitHub release page or asset, over https.
+            var targetUrl = IsReleaseUrl(_latestDownloadUrl) ? _latestDownloadUrl! : $"https://github.com/{UpdateRepo}/releases/latest";
             try { Process.Start(new ProcessStartInfo(targetUrl) { UseShellExecute = true }); } catch { }
             await WriteJsonAsync(res, 200, new { ok = true, message = "Opened latest Windows release download in your browser." });
             return;
@@ -541,6 +597,13 @@ public sealed class BridgeServer : IDisposable
         error = _updateError
     };
 
+    internal static bool IsReleaseUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) &&
+        u.Scheme == Uri.UriSchemeHttps &&
+        string.Equals(u.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
+        u.IsDefaultPort && string.IsNullOrEmpty(u.UserInfo) &&
+        u.AbsolutePath.StartsWith($"/{UpdateRepo}/releases/", StringComparison.Ordinal);
+
     private async Task CheckForUpdateAsync()
     {
         _updateError = null;
@@ -559,7 +622,8 @@ public sealed class BridgeServer : IDisposable
                     var name = a.TryGetProperty("name", out var nv) ? nv.GetString() : "";
                     if (string.Equals(name, "Socrates-Windows.zip", StringComparison.OrdinalIgnoreCase))
                     {
-                        _latestDownloadUrl = a.TryGetProperty("browser_download_url", out var dv) ? dv.GetString() : null;
+                        var dl = a.TryGetProperty("browser_download_url", out var dv) ? dv.GetString() : null;
+                        _latestDownloadUrl = IsReleaseUrl(dl) ? dl : null;
                         if (a.TryGetProperty("updated_at", out var uv) &&
                             DateTime.TryParse(uv.GetString(), out var remoteUpdated) &&
                             DateTime.TryParse(_buildTime, out var localBuilt))
@@ -652,24 +716,39 @@ public sealed class BridgeServer : IDisposable
         };
 
         var exe = tools[bin];
-        var args = bin switch
+        var safeModel = "";
+        if (!string.IsNullOrWhiteSpace(model))
+        {
+            safeModel = SanitizeModel(model);
+            if (safeModel.Length == 0) throw new HttpError(400, "Invalid model name.");
+        }
+        var args = new List<string>();
+        switch (bin)
         {
             // The tutor only needs text back: no tools, no project settings or MCP servers,
             // and Codex sandboxed read-only (same flags as socratic-bridge.mjs).
-            "claude" => "-p --tools \"\" --setting-sources \"\" --strict-mcp-config" + (string.IsNullOrWhiteSpace(model) ? "" : $" --model \"{SanitizeModel(model)}\""),
-            "gemini" => string.IsNullOrWhiteSpace(model) ? "" : $"-m \"{SanitizeModel(model)}\"",
-            "codex" => "exec --skip-git-repo-check --ephemeral -s read-only" + (string.IsNullOrWhiteSpace(model) ? "" : $" -m \"{SanitizeModel(model)}\"") + " -",
-            _ => "chat"
-        };
+            case "claude":
+                args.AddRange(new[] { "-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config" });
+                if (safeModel.Length > 0) args.AddRange(new[] { "--model", safeModel });
+                break;
+            case "gemini":
+                if (safeModel.Length > 0) args.AddRange(new[] { "-m", safeModel });
+                break;
+            case "codex":
+                args.AddRange(new[] { "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only" });
+                if (safeModel.Length > 0) args.AddRange(new[] { "-m", safeModel });
+                args.Add("-");
+                break;
+            default:
+                args.Add("chat");
+                break;
+        }
 
+        // A scratch folder of its own, so the CLI never reads a project's files or settings.
+        var workDir = Directory.CreateTempSubdirectory("osr-ai-").FullName;
         var psi = new ProcessStartInfo
         {
-            FileName = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
-                ? "cmd.exe"
-                : exe,
-            Arguments = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
-                ? $"/c \"\"{exe}\" {args}\""
-                : args,
+            WorkingDirectory = workDir,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -678,41 +757,121 @@ public sealed class BridgeServer : IDisposable
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
+        var shim = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+        var (node, script) = shim ? ResolveNodeShim(exe) : (null, null);
+        if (node != null && script != null)
+        {
+            // npm's .cmd shim just runs node on a script: run that directly, with no cmd.exe parsing.
+            psi.FileName = node;
+            psi.ArgumentList.Add(script);
+            foreach (var a in args) psi.ArgumentList.Add(a);
+        }
+        else if (shim)
+        {
+            // An unknown shim: cmd.exe is the only way to run it. Every argument is a fixed flag
+            // or a model id limited to letters, digits and . _ : - (no cmd.exe metacharacters).
+            psi.FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            psi.Arguments = $"/d /s /c \"\"{exe}\" {string.Join(" ", args.Select(a => a.Length == 0 ? "\"\"" : a))}\"";
+        }
+        else
+        {
+            psi.FileName = exe;
+            foreach (var a in args) psi.ArgumentList.Add(a);
+        }
         // Signed-in subscriptions only: never bill an API key that happens to be in the environment.
-        foreach (var k in new[] { "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY" })
+        foreach (var k in new[] { "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX" })
             psi.Environment.Remove(k);
 
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {bin}.");
-        await proc.StandardInput.WriteAsync(prompt);
-        proc.StandardInput.Close();
-
-        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
-        var stderrTask = proc.StandardError.ReadToEndAsync();
-        await proc.WaitForExitAsync();
-
-        var stdout = (await stdoutTask).Trim();
-        var stderr = (await stderrTask).Trim();
-        if (proc.ExitCode != 0 && string.IsNullOrEmpty(stdout))
+        try
         {
-            throw new InvalidOperationException(string.IsNullOrEmpty(stderr) ? $"{bin} exited with code {proc.ExitCode}" : stderr);
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {bin}.");
+            using var timeout = new CancellationTokenSource(AskTimeout);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            try
+            {
+                await proc.StandardInput.WriteAsync(prompt);
+                proc.StandardInput.Close();
+            }
+            catch (IOException) { } // it exited early; its error output says why
+            try
+            {
+                await proc.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                throw new HttpError(504, $"The AI took too long to answer ({(int)AskTimeout.TotalSeconds}s).");
+            }
+
+            var stdout = (await stdoutTask).Trim();
+            var stderr = (await stderrTask).Trim();
+            if (proc.ExitCode != 0 && string.IsNullOrEmpty(stdout))
+            {
+                throw new InvalidOperationException(string.IsNullOrEmpty(stderr) ? $"{bin} exited with code {proc.ExitCode}" : stderr);
+            }
+            return (stdout, string.IsNullOrWhiteSpace(model) ? bin : safeModel, bin == "codex" ? "chatgpt" : bin);
         }
-        return (stdout, string.IsNullOrWhiteSpace(model) ? bin : model, bin == "codex" ? "chatgpt" : bin);
+        finally
+        {
+            try { Directory.Delete(workDir, recursive: true); } catch { }
+        }
     }
 
-    private static string SanitizeModel(string model)
+    // npm's cmd-shim: `"%_prog%"  "%dp0%\node_modules\pkg\cli.js" %*`. Returns node.exe and
+    // the script, or (null, null) when the file isn't that shape.
+    internal static (string? Node, string? Script) ResolveNodeShim(string shimPath)
     {
-        var sb = new StringBuilder();
-        foreach (var ch in model)
+        try
         {
-            if (char.IsLetterOrDigit(ch) || ch is '-' or '.' or '_' or ':') sb.Append(ch);
+            var dir = Path.GetDirectoryName(Path.GetFullPath(shimPath))!;
+            var text = File.ReadAllText(shimPath);
+            var m = System.Text.RegularExpressions.Regex.Match(text,
+                @"""%~?dp0%?\\(?<rel>[^""%]+?\.(?:js|cjs|mjs))""",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!m.Success) return (null, null);
+            var script = Path.GetFullPath(Path.Combine(dir, m.Groups["rel"].Value));
+            var root = dir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!script.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(script)) return (null, null);
+            var node = Path.Combine(dir, "node.exe");
+            if (!File.Exists(node)) node = FindOnPath("node.exe") ?? "";
+            return node.Length > 0 ? (node, script) : (null, null);
         }
-        return sb.ToString();
+        catch
+        {
+            return (null, null);
+        }
+    }
+
+    private static string? FindOnPath(string file)
+    {
+        foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                var full = Path.Combine(d.Trim('"'), file);
+                if (Path.IsPathFullyQualified(full) && File.Exists(full)) return full;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    // A model id reaches the CLI's command line: ASCII letters, digits and . _ : - only, starting
+    // with a letter or digit so it can never read as a flag. Anything else gives "".
+    internal static string SanitizeModel(string model)
+    {
+        var m = (model ?? "").Trim();
+        if (m.Length is 0 or > 80 || !char.IsAsciiLetterOrDigit(m[0])) return "";
+        foreach (var ch in m)
+            if (!(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '.' or '_' or ':')) return "";
+        return m;
     }
 
     private static object? ReadLocalAnkiMedia(string rawName)
     {
         var name = (rawName ?? "").Trim();
-        if (string.IsNullOrEmpty(name) || name.Contains('/') || name.Contains('\\') || name.Contains("..")) return null;
+        if (string.IsNullOrEmpty(name) || name.Length > 255 || name.IndexOfAny(new[] { '/', '\\', ':', '\0' }) >= 0 || name.Contains("..")) return null;
         var ankiBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Anki2");
         if (!Directory.Exists(ankiBase)) return null;
         var dirs = new List<string> { Path.Combine(ankiBase, "User 1", "collection.media") };
@@ -725,6 +884,11 @@ public sealed class BridgeServer : IDisposable
         {
             var full = Path.Combine(dir, name);
             if (!File.Exists(full)) continue;
+            // Never follow a link out of collection.media, and never load a huge file into memory.
+            var info = new FileInfo(full);
+            if (info.LinkTarget != null || info.Length > MaxMediaBytes) continue;
+            var root = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!Path.GetFullPath(full).StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
             var bytes = File.ReadAllBytes(full);
             if (bytes.Length == 0) continue;
             var ext = Path.GetExtension(full);
@@ -815,8 +979,17 @@ public sealed class BridgeServer : IDisposable
 
     private static async Task<string> ReadBodyAsync(HttpListenerRequest req)
     {
-        using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-        return await reader.ReadToEndAsync();
+        // Refuse an oversized body from its declared length, before reading any of it.
+        if (req.ContentLength64 > MaxBodyBytes) throw new HttpError(413, "Request too large.");
+        var buf = new MemoryStream();
+        var chunk = new byte[81920];
+        int n;
+        while ((n = await req.InputStream.ReadAsync(chunk)) > 0)
+        {
+            if (buf.Length + n > MaxBodyBytes) throw new HttpError(413, "Request too large.");
+            buf.Write(chunk, 0, n);
+        }
+        return (req.ContentEncoding ?? Encoding.UTF8).GetString(buf.GetBuffer(), 0, (int)buf.Length);
     }
 
     private static async Task WriteJsonAsync(HttpListenerResponse res, int status, object payload)

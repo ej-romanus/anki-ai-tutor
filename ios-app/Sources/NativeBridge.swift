@@ -4,11 +4,11 @@
 //   two small pages that carry your saved data over from the server version).
 // - NativeBridge answers the page's window.webkit.messageHandlers.socratesNative calls
 //   (see anki-socratic/companion/build/src/native_app.js):
-//     http    a request to the AI providers' or AnkiMCP's own hosts, without CORS. With a
-//             provider key name it adds that API key from the Keychain; the page never sees it.
+//     http    a request to an AI provider's own host, without CORS. Swift adds that
+//             provider's API key from the Keychain; the page never sees it.
 //     keys    save / clear an API key, and which providers have one
-//     secret  keep the AnkiMCP sign-in in the Keychain
-//     oauth   the ankimcp.ai sign-in sheet (PKCE), handing back the code
+//     ankimcp AnkiMCP status / connect / disconnect / rpc (AnkiMcpAuth.swift). The sign-in
+//             sheet, the tokens and the Authorization header all stay in Swift.
 // - LegacyDataMigration copies the cards and settings the app saved while it opened the
 //   page from the server (the Tailscale VM) into the built-in page, once.
 
@@ -140,8 +140,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
     static let providerHosts = ["claude": "api.anthropic.com",
                                 "gemini": "generativelanguage.googleapis.com",
                                 "chatgpt": "api.openai.com"]
-    /// Hosts the page may reach without a key (AnkiMCP sign-in and tunnel).
-    static let openHosts: Set<String> = ["tunnel.ankimcp.ai", "auth.ankimcp.ai"]
+    /// AnkiMCP sign-in and tunnel calls; made on first use, on the main actor.
+    @MainActor private var mcpAuth: AnkiMcpAuth?
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
@@ -153,8 +153,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         switch op {
         case "http": http(body, reply)
         case "keys": keys(body, reply)
-        case "secret": secret(body, reply)
-        case "oauth": DispatchQueue.main.async { self.oauth(body, reply) }
+        case "ankimcp": Task { @MainActor in reply(await self.ankimcp(body)) }
         default: replyHandler(nil, "Unknown request")
         }
     }
@@ -165,30 +164,28 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         guard let s = b["url"] as? String, let url = URL(string: s), url.scheme == "https", let host = url.host else {
             return reply(["error": "Only https requests are allowed."])
         }
+        // Every request goes to an AI provider with that provider's key; AnkiMCP goes through
+        // the ankimcp op, so the page never handles a sign-in token.
+        guard let provider = b["key"] as? String, let allowed = Self.providerHosts[provider], host == allowed else {
+            return reply(["error": "This app doesn't send requests to \(host)."])
+        }
         var req = URLRequest(url: url)
         req.httpMethod = (b["method"] as? String) ?? "GET"
         req.timeoutInterval = TimeInterval((b["timeout"] as? NSNumber)?.doubleValue ?? 120)
         for (k, v) in (b["headers"] as? [String: Any]) ?? [:] {
             let lk = k.lowercased()
-            if ["x-api-key", "x-goog-api-key", "authorization"].contains(lk), b["key"] is String { continue }
+            if ["x-api-key", "x-goog-api-key", "authorization", "cookie", "host"].contains(lk) { continue }
             req.setValue("\(v)", forHTTPHeaderField: k)
         }
         if let body = b["body"] as? String { req.httpBody = Data(body.utf8) }
-        if let provider = b["key"] as? String {
-            guard let allowed = Self.providerHosts[provider], host == allowed else {
-                return reply(["error": "That address can't receive this key."])
-            }
-            guard let key = Keychain.get(service: Self.keyService, account: provider), !key.isEmpty else {
-                let name = Self.providerNames[provider] ?? provider
-                return reply(["error": "No \(name) API key saved on this iPad yet. Add one in Settings \u{203A} AI \u{203A} API keys."])
-            }
-            switch provider {
-            case "claude": req.setValue(key, forHTTPHeaderField: "x-api-key")
-            case "gemini": req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
-            default: req.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-            }
-        } else if !Self.openHosts.contains(host) {
-            return reply(["error": "This app doesn't send requests to \(host)."])
+        guard let key = Keychain.get(service: Self.keyService, account: provider), !key.isEmpty else {
+            let name = Self.providerNames[provider] ?? provider
+            return reply(["error": "No \(name) API key saved on this iPad yet. Add one in Settings \u{203A} AI \u{203A} API keys."])
+        }
+        switch provider {
+        case "claude": req.setValue(key, forHTTPHeaderField: "x-api-key")
+        case "gemini": req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        default: req.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         }
         URLSession.shared.dataTask(with: req) { data, resp, err in
             guard let http = resp as? HTTPURLResponse else {
@@ -216,12 +213,38 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         reply(Keychain.set(value, service: Self.keyService, account: p) ? ["ok": true] : ["error": "Couldn't save the key in the Keychain."])
     }
 
-    private func secret(_ b: [String: Any], _ reply: @escaping ([String: Any]) -> Void) {
-        guard let name = b["name"] as? String, name == "ankimcp" else { return reply(["error": "Unknown secret."]) }
-        if b["action"] as? String == "set" {
-            return reply(Keychain.set(b["value"] as? String, service: Self.secretService, account: name) ? ["ok": true] : ["error": "Couldn't save."])
+    // MARK: AnkiMCP (tokens never reach the page)
+
+    @MainActor
+    private func ankimcp(_ b: [String: Any]) async -> [String: Any] {
+        let auth = mcpAuth ?? AnkiMcpAuth()
+        mcpAuth = auth
+        do {
+            switch b["action"] as? String ?? "status" {
+            case "status":
+                return ["connected": auth.connected]
+            case "disconnect":
+                auth.disconnect()
+                return ["ok": true]
+            case "connect":
+                let ok = try await auth.connect(inApp: b["inApp"] as? Bool ?? false) { args in
+                    await withCheckedContinuation { (cont: CheckedContinuation<[String: Any], Never>) in
+                        self.oauth(args) { cont.resume(returning: $0) }
+                    }
+                }
+                return ok ? ["connected": true] : ["cancelled": true, "redirect": auth.redirectKind]
+            case "rpc":
+                guard let body = b["body"] as? String else { return ["error": "No request."] }
+                let timeout = (b["timeout"] as? NSNumber)?.doubleValue ?? 60
+                return try await auth.rpc(body: body, sessionId: b["session"] as? String, timeout: timeout)
+            default:
+                return ["error": "Unknown AnkiMCP request."]
+            }
+        } catch let e as AnkiMcpError {
+            return ["error": e.message, "needsLogin": e.needsLogin]
+        } catch {
+            return ["error": error.localizedDescription]
         }
-        reply(["value": Keychain.get(service: Self.secretService, account: name) ?? ""])
     }
 
     // MARK: oauth (PKCE)
@@ -235,6 +258,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         return Data(b)
     }
 
+    /// Shows the ankimcp.ai sign-in sheet (PKCE) and hands back the code and verifier to
+    /// AnkiMcpAuth on the main thread. Never answers the page directly.
     private func oauth(_ b: [String: Any], _ reply: @escaping ([String: Any]) -> Void) {
         guard let authorize = b["authorizeUrl"] as? String, var comps = URLComponents(string: authorize),
               comps.scheme == "https", comps.host == "auth.ankimcp.ai",

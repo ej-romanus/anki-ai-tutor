@@ -24,6 +24,7 @@ import os from "os";
 import zlib from "zlib";
 import crypto from "crypto";
 import { spawn, execFileSync, execFile } from "child_process";
+import { promisify } from "util";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -427,8 +428,9 @@ async function askProvider({ provider, model, effort, prompt }, signal) {
   const m = String(model || "auto").trim();
   const eff = String(effort || "medium").toLowerCase();
   const textPrompt = String(prompt || "");
-  // Model names reach the CLI's argv, and through cmd.exe on Windows for .cmd shims.
-  if (!/^[A-Za-z0-9._:\/-]{1,80}$/.test(m)) {
+  // Model names reach the CLI's argv, and through cmd.exe on Windows for .cmd shims. The first
+  // character must be a letter or digit, so a model name can never read as a flag ("--...").
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,79}$/.test(m)) {
     const err = new Error("Invalid model name.");
     err.statusCode = 400;
     throw err;
@@ -507,6 +509,7 @@ async function askProvider({ provider, model, effort, prompt }, signal) {
 }
 
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
+const MEDIA_MAX_BYTES = 25 * 1024 * 1024; // one file /api/media will read and send
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -768,7 +771,11 @@ const HEADLESS_ANKI_TOOLS = new Set([
 let cachedAnkiPy = undefined;
 let cachedAnkiPyAt = 0;
 
-function detectAnkiPython(forceRefresh = false) {
+const execFileAsync = promisify(execFile);
+
+// Finding Anki's Python runs a short check in each candidate; it runs off the event loop so a
+// slow Python never stalls other requests.
+async function detectAnkiPython(forceRefresh = false) {
   const now = Date.now();
   if (!forceRefresh && cachedAnkiPy !== undefined && now - cachedAnkiPyAt < 60000) {
     return cachedAnkiPy;
@@ -802,12 +809,13 @@ function detectAnkiPython(forceRefresh = false) {
       const checkCode = c.pyPath
         ? "import os,sys; sys.path[:0]=[p for p in os.environ.get('OSR_ANKI_PYTHONPATH','').split(os.pathsep) if p]; import anki.collection; print('ok')"
         : "import anki.collection; print('ok')";
-      const out = execFileSync(c.bin, ["-c", checkCode], {
+      const { stdout } = await execFileAsync(c.bin, ["-c", checkCode], {
         env,
         encoding: "utf8",
         timeout: 5000,
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
+        windowsHide: true,
+      });
+      const out = String(stdout || "").trim();
       if (out === "ok") {
         cachedAnkiPy = c;
         return c;
@@ -827,8 +835,8 @@ function readJsonQuiet(file) {
   }
 }
 
-function getFastHeadlessAnkiStatus(forceRefresh = false) {
-  const py = detectAnkiPython(forceRefresh);
+async function getFastHeadlessAnkiStatus(forceRefresh = false) {
+  const py = await detectAnkiPython(forceRefresh);
   const auth = readJsonQuiet(HEADLESS_ANKI_AUTH);
   const meta = readJsonQuiet(HEADLESS_ANKI_META);
   return {
@@ -875,9 +883,9 @@ function bumpAnkiWorkerIdle() {
   if (ankiWorkerIdleTimer.unref) ankiWorkerIdleTimer.unref();
 }
 
-function ensureAnkiWorker() {
+async function ensureAnkiWorker() {
   if (ankiWorker && ankiWorkerReady) return ankiWorkerReady;
-  const py = detectAnkiPython(true);
+  const py = await detectAnkiPython(true);
   if (!py) {
     const err = new Error(
       "Headless Anki is not installed on this bridge. Install Python's `anki` package (or run setup-cloud-vm.sh)."
@@ -1042,7 +1050,7 @@ function findLocalAddon(id) {
   return null;
 }
 
-function readLocalAnkimon(dir) {
+async function readLocalAnkimon(dir) {
   const dbPath = path.join(dir, "user_files", "ankimon.db");
   if (!fs.existsSync(dbPath)) {
     return { ok: true, id: "1908235722", name: "Ankimon", collection: [], teamIds: [] };
@@ -1072,7 +1080,7 @@ except Exception:
 con.close()
 print(json.dumps({"collection": col, "teamIds": team}))
 `;
-  const raw = execFileSync(py, ["-c", script, dbPath], { encoding: "utf8", timeout: 10000 });
+  const { stdout: raw } = await execFileAsync(py, ["-c", script, dbPath], { encoding: "utf8", timeout: 10000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
   const parsed = JSON.parse(raw);
   return { ok: true, id: "1908235722", name: "Ankimon", collection: parsed.collection || [], teamIds: parsed.teamIds || [] };
 }
@@ -1204,14 +1212,14 @@ const server = http.createServer(async (req, res) => {
         gemini: !!(clis.gemini || clis.agy),
         chatgpt: !!clis.codex,
       },
-      ankiHeadless: getFastHeadlessAnkiStatus(refresh),
+      ankiHeadless: await getFastHeadlessAnkiStatus(refresh),
     }));
     return;
   }
 
   if (url === "/api/anki/status" && req.method === "GET") {
     const refresh = parsedUrl.searchParams.get("refresh") === "1";
-    const fast = getFastHeadlessAnkiStatus(refresh);
+    const fast = await getFastHeadlessAnkiStatus(refresh);
     if (ankiWorker && fast.available) {
       try {
         const live = await callHeadlessAnki("status", {});
@@ -1236,7 +1244,7 @@ const server = http.createServer(async (req, res) => {
     const input = login ? { user: String((body && body.user) || "").slice(0, 320), pass: String((body && body.pass) || "").slice(0, 1024) } : {};
     try {
       const out = await callHeadlessAnki(login ? "login" : "logout", input);
-      getFastHeadlessAnkiStatus(true);
+      await getFastHeadlessAnkiStatus(true);
       sendJson(res, out && out.ok === false ? 400 : 200, out);
     } catch (err) {
       sendJson(res, (err && err.statusCode) || 500, { error: (err && err.message) || String(err) });
@@ -1273,7 +1281,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url === "/api/media" && req.method === "GET") {
     const rawName = (parsedUrl.searchParams.get("name") || "").trim();
-    if (!rawName || rawName.includes("/") || rawName.includes("\\") || rawName.includes("..")) {
+    if (!rawName || rawName.length > 255 || /[\/\\:\0]/.test(rawName) || rawName.includes("..")) {
       sendJson(res, 400, { ok: false, error: "Invalid media filename." });
       return;
     }
@@ -1297,8 +1305,18 @@ const server = http.createServer(async (req, res) => {
       } catch {}
       for (const dir of dirs) {
         const full = path.join(dir, rawName);
-        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-          const buf = fs.readFileSync(full);
+        let real, realDir, st;
+        try {
+          real = fs.realpathSync(full);
+          realDir = fs.realpathSync(dir);
+          st = fs.statSync(real);
+        } catch {
+          continue;
+        }
+        // The file itself, not a link out of collection.media, and not one too big to send.
+        if (!real.startsWith(realDir + path.sep) || !st.isFile() || st.size > MEDIA_MAX_BYTES) continue;
+        {
+          const buf = fs.readFileSync(real);
           if (buf.length > 0) {
             const ext = path.extname(full).toLowerCase();
             sendJson(res, 200, { ok: true, name: rawName, type: mimeMap[ext] || "application/octet-stream", data: buf.toString("base64") });
@@ -1339,7 +1357,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     try {
-      const out = id === "1908235722" ? readLocalAnkimon(found.dir) : readLocalKitchen(found.dir);
+      const out = id === "1908235722" ? await readLocalAnkimon(found.dir) : readLocalKitchen(found.dir);
       out.version = found.version;
       sendJson(res, 200, out);
     } catch (err) {
@@ -1529,7 +1547,7 @@ if (ARGV.has("--unpair-all")) {
 
 refreshTailscaleHttpsUrl();
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, async () => {
   const lanIp = getLanIp();
   const tsIp = getTailscaleIp();
   const tsHttps = getTailscaleHttpsUrl();
@@ -1544,7 +1562,7 @@ server.listen(PORT, HOST, () => {
   if (HOST !== "127.0.0.1") console.log(`  Wi-Fi LAN: http://${lanIp}:${PORT}/`);
   if (tsHttps) console.log(`  iPhone (Tailscale HTTPS anywhere): ${tsHttps}/`);
   else if (tsIp) console.log(`  iPhone (Tailscale anywhere): http://${tsIp}:${PORT}/`);
-  const ankiSt = getFastHeadlessAnkiStatus();
+  const ankiSt = await getFastHeadlessAnkiStatus();
   console.log(`  Ready providers (zero API): ${ready.join(", ") || "none"}`);
   console.log(`  Headless AnkiWeb sync: ${ankiSt.loggedIn ? `ready (${ankiSt.user})` : ankiSt.available ? "installed (run anki-headless.py login)" : "not installed"}`);
   if (HOST === "127.0.0.1") console.log("  (Localhost only. Start with --lan to use it from your phone.)");

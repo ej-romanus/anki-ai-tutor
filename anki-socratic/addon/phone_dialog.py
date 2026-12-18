@@ -49,10 +49,12 @@ ol { padding-left: 20px; margin: 0 0 10px; }
 
 
 class PhoneDialog(QDialog):
-    def __init__(self, parent: QWidget, state: Callable[[], dict[str, Any]], new_link: Callable[[], None]) -> None:
+    def __init__(self, parent: QWidget, state: Callable[[], dict[str, Any]], new_link: Callable[[], None],
+                 set_lan: Callable[[bool], None]) -> None:
         super().__init__(parent)
         self.state = state
         self.new_link = new_link
+        self.set_lan = set_lan
         self.setWindowTitle("Socratic Review on your phone")
         self.resize(720, 430)
         layout = QVBoxLayout(self)
@@ -61,6 +63,9 @@ class PhoneDialog(QDialog):
         row = QHBoxLayout()
         reset = QPushButton("New link (signs out phones)")
         reset.clicked.connect(self._reset)
+        self.lan = QPushButton()
+        self.lan.clicked.connect(self._toggle_lan)
+        row.addWidget(self.lan)
         close = QPushButton("Done")
         close.clicked.connect(self.accept)
         row.addWidget(reset)
@@ -72,6 +77,15 @@ class PhoneDialog(QDialog):
 
     def _render(self) -> None:
         st = self.state()
+        self.lan.setText("Only this %s" % COMPUTER if st.get("lan") else "Let phones connect")
+        self.lan.setEnabled(bool(st["enabled"]))
+        if st["enabled"] and st["running"] and not st.get("lan"):
+            body = ("<h2>Use Socratic Review on your phone</h2>"
+                    f"<p>For safety, the phone server only answers this {COMPUTER} until you let phones in.</p>"
+                    f"<p>Press <b>Let phones connect</b> to allow phones on the same Wi-Fi (or Tailscale) "
+                    f"that have the link. Anyone without the link still can't get in.</p>")
+            self.web.stdHtml(body, css=[], js=[], head=f"<style>{CSS}</style>", context=self)
+            return
         if not st["enabled"]:
             body = "<p>Phone access is off. Turn on <code>phone_access</code> in the add-on's config, then restart Anki.</p>"
             script = ""
@@ -88,6 +102,14 @@ class PhoneDialog(QDialog):
                       % json.dumps(st["links"][0]))
         self.web.stdHtml(body + (f"<script>{script}</script>" if script else ""), css=[], js=[],
                          head=f"<style>{CSS}</style>", context=self)
+
+    def _toggle_lan(self) -> None:
+        on = not self.state().get("lan")
+        if on and not askUser(f"Let phones on this network reach Socratic Review on this {COMPUTER}? "
+                              "They still need the link (it carries a secret).", parent=self):
+            return
+        self.set_lan(on)
+        self._render()
 
     def _reset(self) -> None:
         if askUser("Make a new link? Phones using the old one will need to scan the new code.", parent=self):

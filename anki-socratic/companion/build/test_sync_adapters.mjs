@@ -30,7 +30,7 @@ await esbuild.build({
   entryPoints: [path.join(HERE, "src/sync_adapters.js")],
   outfile: adaptersBundle, bundle: true, format: "esm", platform: "browser", target: ["es2020"], logLevel: "error",
 });
-const { OSRAnkiConnect, OSRAnkiMCP, unsentNote, fitFields, quotaError, ankiOfflineError } = await import(pathToFileURL(adaptersBundle).href);
+const { OSRAnkiConnect, OSRAnkiMCP, unsentNote, fitFields, quotaError, ankiOfflineError, ankiConnectToday, ankiConnectDue } = await import(pathToFileURL(adaptersBundle).href);
 
 // ---- a small AnkiConnect ----
 function mockAnki() {
@@ -490,6 +490,27 @@ async function main() {
     }
     const f = fitFields({ A: "x", B: "<br>&nbsp;" }, ["A"]);
     check(Object.keys(f.fields).join() === "A" && f.missing.length === 0, "a field Anki lacks that holds only markup counts as empty");
+  }
+
+  {
+    // AnkiConnect due dates: Anki's day numbers become the app's, found from a card due a known
+    // number of days away; with no such card, a known card keeps its date unless Anki changed it.
+    const ankiDays = { 501: 1200, 502: 1203 }; // Anki's today is 1200
+    const invoke = async (action, p) => {
+      if (action === "findCards") return p.query === "prop:due=3" ? [502] : [];
+      if (action === "cardsInfo") return p.cards.map((id) => ({ cardId: id, due: ankiDays[id] }));
+      return null;
+    };
+    const ankiToday = await ankiConnectToday(invoke);
+    check(ankiToday === 1200, "Anki's today is found from a card due in 3 days (" + ankiToday + ")");
+    const today = 20500;
+    check(ankiConnectDue({ type: 2, queue: 2, due: 1210, interval: 30 }, today, ankiToday, null) === today + 10, "a review card due in 10 days in Anki is due in 10 days here, not after its whole interval");
+    check(ankiConnectDue({ type: 2, queue: 2, due: 1195, interval: 30 }, today, ankiToday, null) === today - 5, "an overdue card stays overdue");
+    check(ankiConnectDue({ type: 1, queue: 1, due: 1766000000, interval: 0 }, today, ankiToday, null) === 1766000000, "intraday learning keeps its time in seconds");
+    check(ankiConnectDue({ type: 0, queue: 0, due: 42, interval: 0 }, today, ankiToday, null) === 42, "a new card keeps its position");
+    check(await ankiConnectToday(async () => []) === null, "no card due near today: Anki's today stays unknown");
+    check(ankiConnectDue({ type: 2, due: 1210, interval: 30 }, today, null, { type: 2, ivl: 30, due: today + 4 }) === today + 4, "unknown Anki today: an unchanged card keeps its date");
+    check(ankiConnectDue({ type: 2, due: 1210, interval: 30 }, today, null, { type: 2, ivl: 12, due: today + 4 }) === today + 15, "unknown Anki today: a rescheduled card gets the half-interval estimate");
   }
 
   console.log("\n" + passed + " checks passed");

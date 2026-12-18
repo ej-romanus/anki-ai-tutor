@@ -1,14 +1,14 @@
 // The Socrates iPad / iPhone app, with no server: the page ships inside the app
 // (socrates://app/) and the app's Swift side stands in for the Socratic Bridge.
 //
-// Swift handles four requests from the page, through
+// Swift handles three requests from the page, through
 // window.webkit.messageHandlers.socratesNative (each answers a Promise):
-//   http    fetch() without CORS, only to the AI providers' and AnkiMCP's own hosts.
-//           With key: "claude" | "gemini" | "chatgpt" the app adds that provider's API
-//           key from the iPad's Keychain, so the key never reaches the page.
+//   http    fetch() without CORS, only to an AI provider's own host, with
+//           key: "claude" | "gemini" | "chatgpt": the app adds that provider's API key
+//           from the iPad's Keychain, so the key never reaches the page.
 //   keys    save / clear an API key, and which providers have one
-//   secret  keep the AnkiMCP sign-in (tokens) in the Keychain
-//   oauth   show the system sign-in sheet and hand back the authorization code
+//   ankimcp AnkiMCP status / connect / disconnect / rpc: the sign-in sheet, the tokens
+//           and the Authorization header stay in Swift; the page never sees a token.
 //
 // This file then gives the page:
 //   - the tutor (OSRAI) calling Claude, Gemini or ChatGPT directly with your own key
@@ -253,185 +253,51 @@ export async function fetchModels(provider) {
 }
 
 // ---------------------------------------------------------------- AnkiMCP
+//
+// Sign-in, tokens and the Authorization header live in Swift (AnkiMcpAuth.swift): this page
+// asks for the status, a sign-in, a sign-out, or one JSON-RPC call to the tunnel, and never
+// sees a token, so no script in the page (a card's own JavaScript, say) can read one.
 
-const MCP_URL = "https://tunnel.ankimcp.ai/mcp";
-const ISSUER = "https://auth.ankimcp.ai/realms/ankimcp";
-const SCOPE = "openid profile email tunnel-mcp";
-const CLIENT_NAME = "Socrates iPad app";
-// The system sign-in sheet returns to the app through this address. If ankimcp.ai
-// refuses an app address, sign-in falls back to a sheet inside the app that stops at
-// the loopback address instead (nothing listens there; the app reads the code from it).
-const APP_REDIRECT = "com.socraticreview.ios:/ankimcp/callback";
-const LOOPBACK_REDIRECT = "http://127.0.0.1:53682/ankimcp/callback";
-
-let store = null; // { client_id, redirect_uri, access_token, refresh_token, expires_at }
-let oidc = null;
 let mcpSession = null;
 let rpcId = 1;
-
-async function loadStore() {
-  if (store) return store;
-  try {
-    const r = await native("secret", { action: "get", name: "ankimcp" });
-    store = (r && r.value && JSON.parse(r.value)) || {};
-  } catch {
-    store = {};
-  }
-  return store;
-}
-
-function saveStore() {
-  return native("secret", { action: "set", name: "ankimcp", value: JSON.stringify(store || {}) }).catch(() => {});
-}
-
-async function getOidc() {
-  if (oidc) return oidc;
-  const r = await nativeHttp(ISSUER + "/.well-known/openid-configuration", {}, { timeout: 15 });
-  if (!r.ok) throw new Error("AnkiMCP sign-in service unreachable (HTTP " + r.status + ")");
-  oidc = r.json();
-  return oidc;
-}
-
-async function register(redirectUri) {
-  const cfg = await getOidc();
-  if (!cfg.registration_endpoint) throw new Error("AnkiMCP sign-in service doesn't allow app registration.");
-  const r = await nativeHttp(cfg.registration_endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      client_name: CLIENT_NAME,
-      redirect_uris: [redirectUri],
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-      token_endpoint_auth_method: "none",
-      scope: SCOPE,
-    }),
-  }, { timeout: 15 });
-  const j = r.json();
-  if (!r.ok || !j.client_id) throw new Error("Couldn't register with AnkiMCP: " + (j.error_description || j.error || "HTTP " + r.status));
-  return j.client_id;
-}
-
-async function ensureClient() {
-  await loadStore();
-  if (store.client_id && store.redirect_uri) return;
-  let redirect = APP_REDIRECT;
-  let id;
-  try {
-    id = await register(redirect);
-  } catch (e) {
-    redirect = LOOPBACK_REDIRECT;
-    id = await register(redirect);
-  }
-  store = { client_id: id, redirect_uri: redirect };
-  await saveStore();
-}
-
-async function tokenRequest(params) {
-  const cfg = await getOidc();
-  const r = await nativeHttp(cfg.token_endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(params).toString(),
-  }, { timeout: 15 });
-  const j = r.json();
-  if (!r.ok || !j.access_token) {
-    const e = new Error("AnkiMCP sign-in failed: " + (j.error_description || j.error || "HTTP " + r.status));
-    e.oauthError = j.error;
-    throw e;
-  }
-  store.access_token = j.access_token;
-  if (j.refresh_token) store.refresh_token = j.refresh_token;
-  store.expires_at = Date.now() + (Number(j.expires_in) || 300) * 1000;
-  await saveStore();
-}
 
 function needsLogin(msg) {
   return Object.assign(new Error(msg), { needsLogin: true });
 }
 
-async function accessToken(forceRefresh) {
-  await loadStore();
-  if (!store.access_token && !store.refresh_token) throw needsLogin("AnkiMCP isn't connected yet. Tap Connect AnkiMCP in Settings to sign in.");
-  if (!forceRefresh && store.access_token && Date.now() < (store.expires_at || 0) - 30000) return store.access_token;
-  if (!store.refresh_token) throw needsLogin("AnkiMCP sign-in expired. Tap Connect AnkiMCP to sign in again.");
-  try {
-    await tokenRequest({ grant_type: "refresh_token", refresh_token: store.refresh_token, client_id: store.client_id });
-  } catch (err) {
-    if (err.oauthError === "invalid_grant") {
-      delete store.access_token;
-      delete store.refresh_token;
-      await saveStore();
-      throw needsLogin("AnkiMCP sign-in expired. Tap Connect AnkiMCP to sign in again.");
-    }
-    throw err;
-  }
-  return store.access_token;
+function mcpNative(args) {
+  const h = window.webkit.messageHandlers.socratesNative;
+  return Promise.resolve(h.postMessage(Object.assign({ op: "ankimcp" }, args))).then((r) => {
+    if (r && r.error) throw r.needsLogin ? needsLogin(r.error) : new Error(r.error);
+    return r || {};
+  });
 }
 
 // Signs in to ankimcp.ai in the system sheet. Resolves true when signed in.
-export async function connectAnkiMcp() {
-  await ensureClient();
-  const cfg = await getOidc();
-  let r;
-  try {
-    r = await native("oauth", {
-      authorizeUrl: cfg.authorization_endpoint,
-      clientId: store.client_id,
-      redirectUri: store.redirect_uri,
-      scope: SCOPE,
-      resource: MCP_URL,
-    });
-  } catch (e) {
-    // The app address was registered but the sign-in page then refused it: register
-    // the loopback address once and try again in the in-app sheet.
-    if (store.redirect_uri === APP_REDIRECT && /redirect/i.test((e && e.message) || "")) {
-      store = { client_id: await register(LOOPBACK_REDIRECT), redirect_uri: LOOPBACK_REDIRECT };
-      await saveStore();
-      return connectAnkiMcp();
-    }
-    throw e;
-  }
-  if (!r || r.cancelled) {
-    // ankimcp.ai shows its own error page when it won't send you back to an app address,
-    // and closing that page looks like a cancel: offer the in-app sign-in instead.
-    if (store.redirect_uri === APP_REDIRECT && !connectAnkiMcp.retried) {
-      let again = false;
-      try {
-        again = window.confirm("Sign-in closed. If the ankimcp.ai page showed an error (such as an invalid redirect), tap OK to sign in inside the app instead.");
-      } catch {}
-      if (again) {
-        store = { client_id: await register(LOOPBACK_REDIRECT), redirect_uri: LOOPBACK_REDIRECT };
-        await saveStore();
-        connectAnkiMcp.retried = true;
-        try { return await connectAnkiMcp(); } finally { connectAnkiMcp.retried = false; }
-      }
-    }
-    return false;
-  }
-  await tokenRequest({
-    grant_type: "authorization_code",
-    code: r.code,
-    redirect_uri: store.redirect_uri,
-    client_id: store.client_id,
-    code_verifier: r.verifier,
-  });
+export async function connectAnkiMcp(inApp) {
+  const r = await mcpNative({ action: "connect", inApp: !!inApp });
   mcpSession = null;
-  return true;
+  if (r.connected) return true;
+  // ankimcp.ai shows its own error page when it won't send you back to an app address, and
+  // closing that page looks like a cancel: offer the in-app sign-in instead.
+  if (!inApp && r.redirect !== "loopback") {
+    let again = false;
+    try {
+      again = window.confirm("Sign-in closed. If the ankimcp.ai page showed an error (such as an invalid redirect), tap OK to sign in inside the app instead.");
+    } catch {}
+    if (again) return connectAnkiMcp(true);
+  }
+  return false;
 }
 
 export async function disconnectAnkiMcp() {
-  await loadStore();
-  delete store.access_token;
-  delete store.refresh_token;
-  delete store.expires_at;
   mcpSession = null;
-  await saveStore();
+  await mcpNative({ action: "disconnect" });
 }
 
 export async function ankiMcpStatus() {
-  await loadStore();
-  return { connected: !!(store.access_token || store.refresh_token) };
+  const r = await mcpNative({ action: "status" });
+  return { connected: !!r.connected };
 }
 
 // Reads a Streamable HTTP reply (plain JSON or an SSE stream) and returns the JSON-RPC message for `id`.
@@ -456,40 +322,33 @@ export function readRpc(contentType, text, id) {
 async function rpc(method, params, opts) {
   const notify = !!(opts && opts.notify);
   const retried = !!(opts && opts.retried);
-  const token = await accessToken(false);
   const id = notify ? undefined : rpcId++;
-  const headers = {
-    "content-type": "application/json",
-    accept: "application/json, text/event-stream",
-    authorization: "Bearer " + token,
-    "mcp-protocol-version": "2025-06-18",
-  };
-  if (mcpSession) headers["mcp-session-id"] = mcpSession;
-  const res = await nativeHttp(MCP_URL, {
-    method: "POST",
-    headers,
+  const r = await mcpNative({
+    action: "rpc",
     body: JSON.stringify(notify ? { jsonrpc: "2.0", method, params } : { jsonrpc: "2.0", id, method, params }),
-  }, { timeout: 60 });
-  if (res.status === 401 && !retried) {
-    await accessToken(true);
-    return rpc(method, params, { notify, retried: true });
-  }
-  if (res.status === 404 && mcpSession && method !== "initialize" && !retried) {
+    session: mcpSession,
+    timeout: 60,
+  });
+  const status = r.status || 0;
+  const headers = r.headers || {};
+  const text = r.body || "";
+  if (status === 401) throw needsLogin("AnkiMCP sign-in expired. Tap Connect AnkiMCP to sign in again.");
+  if (status === 404 && mcpSession && method !== "initialize" && !retried) {
     mcpSession = null;
     await initSession();
     return rpc(method, params, { notify, retried: true });
   }
-  if (res.headers["mcp-session-id"]) mcpSession = res.headers["mcp-session-id"];
+  if (headers["mcp-session-id"]) mcpSession = headers["mcp-session-id"];
   if (notify) return null;
-  if (!res.ok) {
-    let msg = res.text;
+  if (status < 200 || status >= 300) {
+    let msg = text;
     try {
-      const j = JSON.parse(res.text);
-      msg = (j.error && (j.error.message || j.error)) || j.message || res.text;
+      const j = JSON.parse(text);
+      msg = (j.error && (j.error.message || j.error)) || j.message || text;
     } catch {}
-    throw new Error("AnkiMCP tunnel error (HTTP " + res.status + "): " + String(msg).slice(0, 300));
+    throw new Error("AnkiMCP tunnel error (HTTP " + status + "): " + String(msg).slice(0, 300));
   }
-  const reply = readRpc(res.headers["content-type"], res.text, id);
+  const reply = readRpc(headers["content-type"], text, id);
   if (!reply) throw new Error("AnkiMCP tunnel sent no reply.");
   if (reply.error) throw new Error("AnkiMCP: " + (reply.error.message || JSON.stringify(reply.error)));
   return reply.result;

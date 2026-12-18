@@ -585,31 +585,23 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
             out["missing"].append(cid)
             continue
         reviews = [r for r in (c.get("reviews") or []) if isinstance(r, dict)]
-        first_local = min((_int(r.get("id")) for r in reviews), default=0)
+        last_local = max((_int(r.get("id")) for r in reviews), default=0)
         last_anki = col.db.scalar("select max(id) from revlog where cid = ?", cid) or 0
         conflict = bool(since) and (card.mod > since or last_anki > since * 1000) and not c.get("new")
         for r in reviews:
             if _insert_revlog(col, cid, r):
                 out["reviews"] += 1
-        if conflict and reviews and last_anki > first_local:
-            out["conflicts"].append({"card": cid, "kept": "anki"})
-            continue
-        if conflict and not reviews:
-            # A flag, deck move, suspend or bury made here while Anki changed the card:
-            # Anki's schedule stays, the edit itself still comes over.
-            st = c.get("state")
+        # Whose schedule stands: with reviews on both sides, the side with the latest review
+        # (the app's newest review against Anki's newest, so an app review after Anki's keeps
+        # the app's schedule even if the app also reviewed earlier). With no app reviews,
+        # Anki's schedule stays. Flags, deck moves, suspends and buries are separate from the
+        # schedule and come over either way.
+        keep_anki = conflict and (not reviews or last_anki > last_local)
+        st = c.get("state")
+        if keep_anki:
             if isinstance(st, dict) and _int(st.get("queue")) < 0:
                 card.queue = _int(st.get("queue"))
-            if c.get("did") is not None:
-                card.did = deck_of(c["did"])
-            if "flags" in c:
-                card.flags = max(0, min(7, _int(c["flags"])))
-            col.update_card(card, skip_undo_entry=True)
-            out["cardsChanged"] += 1
-            out["conflicts"].append({"card": cid, "kept": "anki-schedule"})
-            continue
-        st = c.get("state")
-        if isinstance(st, dict):
+        elif isinstance(st, dict):
             _apply_state(col, card, st)
         if c.get("did") is not None:
             card.did = deck_of(c["did"])
@@ -617,6 +609,8 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
             card.flags = max(0, min(7, _int(c["flags"])))
         col.update_card(card, skip_undo_entry=True)
         out["cardsChanged"] += 1
+        if keep_anki:
+            out["conflicts"].append({"card": cid, "kept": "anki" if reviews else "anki-schedule"})
 
     # deletions
     gone = [_int(x) for x in (args.get("notesDelete") or [])[:MAX_PUSH] if _int(x)]

@@ -201,6 +201,13 @@ test("model names that could inject into a shell are refused", async () => {
   assert.equal(r.status, 400);
 });
 
+test("a model name can never read as a command-line flag", async () => {
+  for (const model of ["--dangerously-skip-permissions", "-p", ".hidden", "/etc"]) {
+    const r = await req("POST", "/api/ai/ask", { body: { provider: "claude", model, prompt: "hi" }, headers: { "X-OSR-Token": token } });
+    assert.equal(r.status, 400, model);
+  }
+});
+
 test("a code typed into the app pairs even when the prompt came from an endpoint URL", async () => {
   // bridgeFetch's 401 prompt hands pairBridge the URL that failed (e.g. .../api/ai/health);
   // pairing must still go to the bridge's own /api/pair.
