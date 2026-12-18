@@ -63,6 +63,9 @@ jobs:
           test -s "$r/Socratic Review.html"
           test -s "$r/web/index.html"
           test -s "$r/web/js/colpkg.wasm.js"
+          # Hosted page: small index.html, its scripts in web/assets/ under hashed names.
+          node anki-socratic/tools/check_web.mjs "$r/web"
+          node anki-socratic/tools/check_web.mjs "$r/bridge/web"
           test -s "$r/bridge/socratic-bridge.mjs"
           test -s "$r/bridge/ankimcp-proxy.mjs"
           grep -q 'window.OSR_VERSION = "${{ steps.v.outputs.version }}"' "$r/web/index.html"
@@ -70,6 +73,9 @@ jobs:
           # The games pack: its offline file, and the commit the app downloads it from.
           test -s "$r/Socrates-Games-Pack.osrpack"
           grep -q '"commit":"${{ github.sha }}"' "$r/web/index.html"
+          grep -q '"commit":"${{ github.sha }}"' "$r/Socratic Review.html"
+          # The single file stays self-contained: nothing loaded from assets/.
+          ! grep -q '<script src="assets/' "$r/Socratic Review.html"
           ! test -e "$r/web/oni/assets/games/nook.webp"
           node --check "$r/bridge/socratic-bridge.mjs"
           node --check "$r/bridge/ankimcp-proxy.mjs"
@@ -102,6 +108,8 @@ jobs:
         run: |
           APP=mac-app/build/Socrates.app
           cmp "$APP/Contents/Resources/web/index.html" "$RUNNER_TEMP/release/web/index.html"
+          diff -r "$APP/Contents/Resources/web/assets" "$RUNNER_TEMP/release/web/assets"
+          node anki-socratic/tools/check_web.mjs "$APP/Contents/Resources/web"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
           ditto -c -k --sequesterRsrc --keepParent "$APP" Socrates-Mac.zip
           ls -la Socrates-Mac.zip
@@ -167,6 +175,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :MinimumOSVersion" -c "Print :CFBundleShortVersionString" -c "Print :CFBundleExecutable" "$APP/Info.plist"
           cmp "$APP/web/index.html" "$RUNNER_TEMP/release/web/index.html"
           test -s "$APP/web/js/colpkg.wasm.js"
+          diff -r "$APP/web/assets" "$RUNNER_TEMP/release/web/assets"
           (cd stage && zip -qr -X ../Socrates.ipa Payload)
           ls -la Socrates.ipa Socrates-unsigned.ipa
       - uses: actions/upload-artifact@v4

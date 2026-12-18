@@ -78,7 +78,11 @@ jobs:
           node tests/tutor_images.browser.cjs "$html"
           node tests/phone_layout.browser.cjs "$html"
           node tests/phone_layout.browser.cjs companion/dist/web
+          node tools/check_web.mjs companion/dist/web
+          node tests/hosted_web.browser.cjs companion/dist/web
           node tests/games_pack.browser.cjs "$html"
+          node tests/screens.browser.cjs "$html"
+          node tests/screens.browser.cjs companion/dist/web
           CHECK=1 node tools/perf/measure.cjs "$html" 4
           CHECK=1 node tools/perf/measure.cjs companion/dist/web 4
 

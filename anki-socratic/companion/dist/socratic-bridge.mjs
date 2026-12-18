@@ -1107,6 +1107,27 @@ function getCachedHtml() {
   return htmlCache;
 }
 
+// web/assets/<name>.<hash>.<ext>: read and compressed once, then kept (the bytes never change under a name).
+const assetCache = new Map();
+function readAsset(url) {
+  const name = url.slice("/assets/".length);
+  if (!/^[\w.-]+$/.test(name) || name.startsWith(".")) return null;
+  const file = path.join(WEB, "assets", name);
+  let st;
+  try { st = fs.statSync(file); } catch { return null; }
+  if (!st.isFile()) return null;
+  const hit = assetCache.get(name);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit;
+  const raw = fs.readFileSync(file);
+  const type = MIME[path.extname(name).toLowerCase()] || "application/octet-stream";
+  const text = /^(text\/|application\/(javascript|json))/.test(type);
+  let br = null;
+  try { if (text) br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }); } catch {}
+  const entry = { mtimeMs: st.mtimeMs, size: st.size, type, raw, gzip: text ? zlib.gzipSync(raw, { level: 6 }) : null, br };
+  assetCache.set(name, entry);
+  return entry;
+}
+
 let inFlightAsk = 0;
 const MAX_CONCURRENT_ASK = 4;
 
@@ -1395,6 +1416,27 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(file)) {
       res.writeHead(200, { "Content-Type": MIME[".js"], "Cache-Control": "no-cache" });
       fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
+      return;
+    }
+  }
+
+  // Content-hashed page files (web/assets/app.<hash>.js, ...): a new build gives
+  // them new names, so browsers keep them for a year without asking again.
+  if (url.startsWith("/assets/") && (req.method === "GET" || req.method === "HEAD")) {
+    const asset = readAsset(url);
+    if (asset) {
+      const ae = String(req.headers["accept-encoding"] || "");
+      const headers = {
+        "Content-Type": asset.type,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        Vary: "Accept-Encoding",
+      };
+      let body = asset.raw;
+      if (asset.br && /\bbr\b/i.test(ae)) { headers["Content-Encoding"] = "br"; body = asset.br; }
+      else if (asset.gzip && /\bgzip\b/i.test(ae)) { headers["Content-Encoding"] = "gzip"; body = asset.gzip; }
+      headers["Content-Length"] = body.length;
+      res.writeHead(200, headers);
+      res.end(req.method === "HEAD" ? undefined : body);
       return;
     }
   }

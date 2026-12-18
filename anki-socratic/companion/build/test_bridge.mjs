@@ -234,3 +234,25 @@ test("the app page itself is still served without a token", async () => {
   assert.ok(r.status === 200 || r.status === 404); // 404 when Socratic Review.html isn't next to the bridge
   assert.equal(r.headers["x-content-type-options"], "nosniff");
 });
+
+test("hashed page files are cached for good, compressed, and confined to web/assets", async (t) => {
+  const web = path.join(path.dirname(BRIDGE), "web");
+  const page = path.join(web, "index.html");
+  if (!fs.existsSync(page) || !fs.existsSync(path.join(web, "assets"))) return t.skip("build the hosted page first (companion/build/build.mjs)");
+  const refs = [...fs.readFileSync(page, "utf8").matchAll(/<script src="(assets\/[\w.-]+\.js)"/g)].map((m) => m[1]);
+  assert.ok(refs.length >= 4, "index.html loads its scripts from assets/: " + refs);
+  for (const rel of refs) {
+    const r = await req("GET", "/" + rel, { headers: { "Accept-Encoding": "gzip" } });
+    assert.equal(r.status, 200, rel);
+    assert.match(r.headers["cache-control"], /immutable/);
+    assert.equal(r.headers["content-encoding"], "gzip");
+    assert.match(r.headers["content-type"], /javascript/);
+  }
+  const plain = await req("GET", "/" + refs[0]);
+  assert.equal(plain.text, fs.readFileSync(path.join(web, refs[0]), "utf8"));
+  for (const bad of ["/assets/../index.html", "/assets/%2e%2e%2fsw.js", "/assets/nope.js", "/assets/.hidden"]) {
+    assert.notEqual((await req("GET", bad)).headers["cache-control"], "public, max-age=31536000, immutable", bad);
+  }
+  const top = await req("GET", "/");
+  assert.match(top.headers["cache-control"], /no-cache/);
+});

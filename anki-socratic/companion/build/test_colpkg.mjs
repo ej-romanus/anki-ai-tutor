@@ -50,12 +50,12 @@ const syncEndRe = /\.OSRSync=\w+\}\)?\(window\);?/g;
 const syncEnds = [...bundleSrc.matchAll(syncEndRe)];
 if (syncEnds.length !== 1) throw new Error("Couldn't find the end of OSRSync in app.bundle.js (" + syncEnds.length + " matches)");
 let headSrc = bundleSrc.slice(0, syncEnds[0].index + syncEnds[0][0].length);
-// build.mjs switches uid() to Anki-style millisecond IDs; do it here too if this bundle wasn't.
-if (/\bmsIds:!1\b/.test(headSrc)) headSrc = headSrc.replace(/\bmsIds:!1\b/, "msIds:!0");
-else if (!/\bmsIds:!0\b/.test(headSrc)) throw new Error("Couldn't find uid()'s msIds switch in app.bundle.js");
+if (!headSrc.includes("OSR_MS_IDS")) throw new Error("Couldn't find uid()'s OSR_MS_IDS switch in app.bundle.js");
 
 globalThis.window = globalThis;
 globalThis.OSR_NO_AUTOSYNC = true;
+// build.mjs switches uid() to Anki-style millisecond IDs; do it here too if this bundle wasn't.
+globalThis.OSR_MS_IDS = true;
 // Stub minimal DOM/localStorage for OSRStore/OSRPages init
 globalThis.document = { documentElement: { dataset: {}, classList: { add() {}, remove() {} } }, addEventListener() {} };
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };

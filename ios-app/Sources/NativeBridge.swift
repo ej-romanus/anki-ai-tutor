@@ -65,8 +65,9 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         } else if path == "/js/colpkg.wasm.js" {
             data = Bundle.main.url(forResource: "colpkg.wasm", withExtension: "js", subdirectory: "web/js").flatMap { try? Data(contentsOf: $0) }
             mime = "application/javascript"
-        } else if path.hasPrefix("/oni/") {
-            // Onigiri art, add-on scripts and game files the page loads from web/oni.
+        } else if path.hasPrefix("/oni/") || path.hasPrefix("/assets/") {
+            // The page's content-hashed scripts (web/assets) and the Onigiri art,
+            // add-on scripts and game files it loads from web/oni.
             let rel = String(path.dropFirst())
             let parts = rel.split(separator: "/")
             if !parts.contains(where: { $0 == ".." || $0 == "." || $0.hasPrefix(".") }),

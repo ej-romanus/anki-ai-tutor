@@ -803,6 +803,9 @@ public sealed class BridgeServer : IDisposable
 
         var ext = Path.GetExtension(full);
         res.ContentType = MimeTypes.TryGetValue(ext, out var mime) ? mime : "application/octet-stream";
+        // web/assets/ names carry a hash of their bytes (a new build gives new names): keep them for good.
+        res.Headers["Cache-Control"] = rel.StartsWith("assets/", StringComparison.Ordinal) && rel.IndexOf('/', 7) < 0
+            ? "public, max-age=31536000, immutable" : "no-cache";
         res.StatusCode = 200;
         var bytes = await File.ReadAllBytesAsync(full);
         res.ContentLength64 = bytes.Length;

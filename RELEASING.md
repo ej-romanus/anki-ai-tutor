@@ -34,7 +34,8 @@ Local builds are `<VERSION>-dev`. Bump `VERSION` for a bigger release.
   `./deploy-to-cloud-vm.sh --update user@host`. The AnkiMCP shim is built into every page
   (`companion/build/src/ankimcp_bridge_shim.js`), so nothing needs injecting by hand any more.
   To keep the VM's current bridge and only change the page, copy just `Socratic Review.html`
-  (and `web/`) into `~/socratic-bridge/`.
+  into `~/socratic-bridge/`. Copy `web/` only with a bridge from Dec 18 2026 or later: the hosted
+  page loads its scripts from `web/assets/`, which older bridges don't serve.
 
 ## Building locally
 

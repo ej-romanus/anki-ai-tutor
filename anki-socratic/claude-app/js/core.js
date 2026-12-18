@@ -8,7 +8,9 @@
   var DAY = 86400;
 
   // ---------------------------------------------------------------- time
-  var C = { rollover: 4, msIds: false, now: function () { return Date.now(); } };
+  // msIds: the companion build sets window.OSR_MS_IDS (first lines of
+  // js/app.bundle.js) for Anki's plain millisecond ids; see uid() below.
+  var C = { rollover: 4, msIds: G.OSR_MS_IDS === true, now: function () { return Date.now(); } };
   // The time-zone offset for each hour, kept: making a Date for every review
   // was most of the cost of the stats and the home screen.
   var tzCache = {}, tzN = 0, tzLastH = NaN, tzLastO = 0;
