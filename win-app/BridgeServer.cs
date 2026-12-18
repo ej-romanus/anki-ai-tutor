@@ -784,8 +784,8 @@ public sealed class BridgeServer : IDisposable
             }
             catch { }
         }
-        var name = id == "1908235722" ? "Ankimon" : "Onigiri Kitchen";
-        return new { ok = true, id, name, source = "local-anki-windows", collection, teamIds = Array.Empty<string>(), files };
+        var addonName = id == "1908235722" ? "Ankimon" : "Onigiri Kitchen";
+        return new { ok = true, id, name = addonName, source = "local-anki-windows", collection, teamIds = Array.Empty<string>(), files };
     }
 
     private async Task ServeStaticAsync(HttpListenerResponse res, string urlPath)
