@@ -1145,9 +1145,6 @@
         if (voice.url) URL.revokeObjectURL(voice.url);
         voice.url = voice.chunks.length ? URL.createObjectURL(new Blob(voice.chunks, { type: rec.mimeType || "audio/webm" })) : null;
         app.toast(voice.url ? "Recorded. Press V to hear it." : "Nothing was recorded.");
-        if (app.studyLab && app.studyLab.checkMonthlyOptimize) app.studyLab.checkMonthlyOptimize(app.col);
-      if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.start(app);
-      app.changed();
       };
       rec.start();
       return "recording";

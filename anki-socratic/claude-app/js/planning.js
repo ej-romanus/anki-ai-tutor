@@ -597,7 +597,11 @@
           state.assisted = true;
           state.revealed = true;
           state.closure = true;
-          out.message = "The reference answer is: " + cleanText(cardAnswer).slice(0, 600).replace(/\?/g, ".") + ". How would you explain it in your own words?";
+          var key = cleanText(cardAnswer);
+          // an image card with no text labels: point at the picture instead of quoting nothing
+          out.message = key && !/^\(see the picture/i.test(key)
+            ? "The reference answer is: " + key.slice(0, 600).replace(/\?/g, ".") + ". How would you explain it in your own words?"
+            : (out.message ? out.message + " " : "") + "Reveal the masks on the picture and check the labels. How would you explain them in your own words?";
           out.done = false;
           out.grade = null;
           return out;
@@ -628,7 +632,8 @@
     var total = log.length, assisted = 0, compared = 0, higher = 0, same = 0, lower = 0, sumT = 0, sumS = 0;
     var depth = [0, 0, 0, 0], kindRote = 0;
     log.forEach(function (e) {
-      if (e.assisted || e.g === 1) assisted++;
+      // help is what the guard recorded: an Again the student earned alone isn't help
+      if (e.assisted) assisted++;
       if (e.dp >= 1 && e.dp <= 3) { depth[e.dp]++; if (e.dp === 1 && e.self >= 3) kindRote++; }
       if (e.g >= 1 && e.g <= 4 && e.self >= 1 && e.self <= 4) {
         compared++;

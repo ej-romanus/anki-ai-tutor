@@ -18,6 +18,9 @@ from typing import Any
 
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2026-10-21"
+# Used once if the API rejects API_VERSION (an older proxy or gateway).
+STABLE_API_VERSION = "2023-06-01"
+DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 RETRY_STATUSES = {408, 409, 429, 500, 502, 503, 504, 529}
@@ -82,6 +85,16 @@ class ClaudeClient:
                 if status in RETRY_STATUSES and attempt < self.max_retries:
                     attempt += 1
                     time.sleep(_retry_delay(e.headers.get("retry-after"), attempt))
+                    continue
+                low = str(detail).lower()
+                if status == 400 and "anthropic-version" in low and headers["anthropic-version"] != STABLE_API_VERSION:
+                    headers["anthropic-version"] = STABLE_API_VERSION
+                    continue
+                if status == 404 and "model" in low and body.get("model") != DEFAULT_MODEL:
+                    body = dict(body, model=DEFAULT_MODEL)
+                    if not supports_server_fallbacks(DEFAULT_MODEL):
+                        body.pop("fallbacks", None)
+                    data = json.dumps(body).encode("utf-8")
                     continue
                 if status == 401:
                     raise ClaudeError(

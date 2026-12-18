@@ -145,8 +145,11 @@
   function writePaper(opt, onStep) {
     var L = LENGTHS[opt.len], n = L.q, mcqTotal = opt.mcq ? Math.round(n / 4) : 0;
     var picked = pick(opt.dids && opt.dids.length ? opt.dids : opt.did, Math.min(150, n * 7), opt.sub !== false).map(function (c) { return { c: c, t: cardEvidence(c) }; }).filter(function (x) { return x.t && (x.t.q || x.t.a || (x.t.extraFields && x.t.extraFields.length) || x.t.hasMediaOnly); });
-    var textUsable = picked.filter(function (x) { return !x.t.hasMediaOnly; });
-    if (picked.length < 3 || textUsable.length < 1) return Promise.reject({ message: picked.length ? "That deck has too few text-backed cards to write an exam from. Pick a bigger deck or include subdecks." : "That deck has no eligible cards the exam can use (hidden and filtered cards are left out)." });
+    if (O.offline && O.offline()) return Promise.reject({ message: "You're offline. Writing a paper needs the tutor: reconnect and try again." });
+    // A picture-only card gives the writer nothing to read: leave it out.
+    var mediaOnly = picked.length; picked = picked.filter(function (x) { return !x.t.hasMediaOnly; }); mediaOnly -= picked.length;
+    var textUsable = picked;
+    if (picked.length < 3 || textUsable.length < 1) return Promise.reject({ message: picked.length || mediaOnly ? "That deck has too few text-backed cards to write an exam from. Pick a bigger deck or include subdecks." : "That deck has no eligible cards the exam can use (hidden and filtered cards are left out)." });
     var cardBatches = buildBatches(picked, Math.max(1, Math.ceil(n / 5)));
     if (cardBatches.length > n) cardBatches = cardBatches.slice(0, n);
     var batches = cardBatches.length, jobs = [], left = n, mcqLeft = mcqTotal, done = 0, subject = "";
@@ -218,7 +221,9 @@
     if (!a) { run.res[i] = { marks: 0, hit: [], feedback: "No answer given.", model: "" }; return Promise.resolve(); }
     return O.ask(markPrompt(q, cut(a, 4000), run.subject), "default").then(function (r) {
       var m = Math.max(0, Math.min(q.marks, Math.round(+(r && r.marks)) || 0));
-      var hit = (Array.isArray(r && r.hit) ? r.hit : []).map(Number).filter(function (n) { return n >= 1 && n <= q.scheme.length; });
+      var hit = (Array.isArray(r && r.hit) ? r.hit : []).map(Number).filter(function (n, k, arr) { return n >= 1 && n <= q.scheme.length && arr.indexOf(n) === k; });
+      // Point-marked questions: the mark can't be more than the points hit.
+      if (!(q.levels && q.type === "extended") && Array.isArray(r && r.hit)) m = Math.min(m, hit.length);
       run.res[i] = { marks: m, hit: hit, feedback: cut(String((r && r.feedback) || ""), 600), model: cut(String((r && r.model) || ""), 1200), tip: r && r.tip ? cut(String(r.tip), 300) : "", insufficientEvidence: r && r.insufficientEvidence ? cut(String(r.insufficientEvidence), 300) : "" };
     }, function (e) { run.res[i] = { error: O.askError(e) }; });
   }
@@ -226,6 +231,7 @@
   function markAll(run, onStep) {
     run.res = run.res || {};
     var todo = run.qs.map(function (q, i) { return i; }).filter(function (i) { return !run.res[i] || run.res[i].error; });
+    if (todo.length && !run.marking && O.offline && O.offline()) return Promise.reject({ message: "You're offline. Your answers are saved: reconnect and press Try again to mark them." });
     todo.forEach(function (i) { delete run.res[i]; });
     if (run.marking) return run.marking;
     var n = 0;

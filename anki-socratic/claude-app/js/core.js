@@ -768,7 +768,11 @@
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, typed: opts.typed }, base));
     var css = "<style>" + cardCss(m.css) + "</style>";
     var plain = function (h) { return stripHtml(textOnly(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
-    var qt = plain(q), at = plain(a.replace(q, ""));
+    // The answer's own text: after <hr id=answer> when the template has one
+    // (a {{type:}} front renders differently on the back, so the front can't
+    // simply be cut out), else the back without the front.
+    var hr = /<hr[^>]*\bid\s*=\s*["']?answer\b[^>]*>/i.exec(a);
+    var qt = plain(q), at = plain(hr ? a.slice(hr.index + hr[0].length) : a.replace(q, ""));
     q = steps(q, false); a = steps(a, true);
     // cleaned when read: lists and sorting only want the text
     var out = { qText: qt, aText: at }, memo = {};

@@ -59,7 +59,7 @@
     br.q = add && br.q.trim() ? br.q.trim() + " " + v : v;
     if (q) q.value = br.q; run(body);
   }
-  function quoteTerm(k, v) { v = String(v); return /[\s"()]/.test(v) ? '"' + k + ":" + v.replace(/"/g, '\\"') + '"' : k + ":" + v; }
+  function quoteTerm(k, v) { v = String(v).replace(/[\\*_]/g, "\\$&"); return /[\s"()]/.test(v) ? '"' + k + ":" + v.replace(/"/g, '\\"') + '"' : k + ":" + v; }
   // The sidebar: saved searches, today, card state, flags, decks, note types and tags.
   function sidebar(body) {
     var side = $('[data-x="side"]', body), C = col(), s = O.settings();

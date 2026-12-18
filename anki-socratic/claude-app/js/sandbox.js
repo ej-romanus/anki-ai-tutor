@@ -160,9 +160,37 @@
     return { refs, links: webLinks };
   }
 
+  // The chat survives a reload: a slim copy lives in localStorage.
+  const SPACE_KEY = "osr-tutor-space";
+  const SPACE_KEEP = ["phase", "open", "includeSubdecks", "style", "focus", "strict", "qNum", "currentPrompt", "currentTopic", "currentSpecPoint", "specDid", "specPointFilter", "sessionRatings", "askedQuestions", "draft"];
+  function loadSpace() {
+    try {
+      const x = JSON.parse(localStorage.getItem(SPACE_KEY) || "null");
+      if (!x || typeof x !== "object") return {};
+      const out = {};
+      SPACE_KEEP.forEach(k => { if (k in x) out[k] = x[k]; });
+      out.turns = Array.isArray(x.turns) ? x.turns : [];
+      out.decks = new Set(Array.isArray(x.decks) ? x.decks.map(Number) : []);
+      out.picked = new Set(Array.isArray(x.picked) ? x.picked : []);
+      if (!Array.isArray(out.sessionRatings)) out.sessionRatings = [];
+      if (!Array.isArray(out.askedQuestions)) out.askedQuestions = [];
+      return out;
+    } catch (e) { return {}; }
+  }
+  function saveSpace(st) {
+    try {
+      const x = {};
+      SPACE_KEEP.forEach(k => { x[k] = st[k]; });
+      x.turns = (st.turns || []).slice(-40);
+      x.askedQuestions = (st.askedQuestions || []).slice(-60);
+      x.decks = [...(st.decks || [])]; x.picked = [...(st.picked || [])];
+      localStorage.setItem(SPACE_KEY, JSON.stringify(x));
+    } catch (e) { /* storage full or blocked: the chat just isn't kept */ }
+  }
+
   T.sandbox = function (body, tools, args) {
     const C = O.col;
-    const state = C._tutorSpace ||= {
+    const state = C._tutorSpace ||= Object.assign({
       phase: "setup",
       open: false,
       decks: new Set(),
@@ -185,7 +213,7 @@
       askedQuestions: [],
       draft: "",
       error: ""
-    };
+    }, loadSpace());
     const availableSources = new Set((C.d.sources || []).map(x => x.id));
     state.picked = new Set([...state.picked].filter(id => availableSources.has(id)));
     state.decks = new Set([...state.decks].filter(id => C.deck[id] && !C.deck[id].dyn));
@@ -442,6 +470,7 @@
     }
 
     function draw() {
+      saveSpace(state);
       if (!box.isConnected) return;
       if (state.phase === "session") drawSession();
       else drawSetup();

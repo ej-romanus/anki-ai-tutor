@@ -67,7 +67,7 @@
     for (var i = 0; i < v.length; i++) {
       var ch = v[i];
       if (ch === "\\" && i + 1 < v.length) { out += v[i + 1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); i++; }
-      else if (ch === "*") out += "[\\s\\S]*";
+      else if (ch === "*") { if (out.slice(-7) !== "[\\s\\S]*") out += "[\\s\\S]*"; }  // ** = *: repeats would backtrack badly
       else if (ch === "_") out += ".";
       else out += ch.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
     }

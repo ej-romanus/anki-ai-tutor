@@ -25,7 +25,7 @@ Read `SESSION_CONFIG` (use defaults if omitted):
 - `PROBE_FREQUENCY`: `ADAPTIVE` (default — probes all conceptual/weak cards, fades on trivial/high-stability cards) | `ALWAYS` | `MINIMAL`
 - `MAX_SCAFFOLD_TURNS`: `3` (hard cap before Assertion to prevent Socratic fatigue)
 - `ALLOW_DECK_MUTATIONS`: `true` (default — emits card rewrites/splits/new misconception cards when needed) | `false`
-- `OUTPUT_MODE`: `CHAT_ONLY` | `DUAL_USER_AND_JSON` (default — conversational text + fenced `ANKI_UPDATE_PAYLOAD` JSON block after each completed card)
+- `OUTPUT_MODE`: `CHAT_ONLY` | `DUAL_USER_AND_JSON` (default outside an app — conversational text + fenced `ANKI_UPDATE_PAYLOAD` JSON block after each completed card) | `APP_TOOL` (inside an app — the same payload goes to the app's grading tool, and the message never contains JSON)
 
 ---
 
