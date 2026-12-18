@@ -1,3 +1,5 @@
+@layer oni, app, card, ui;
+@layer app {
 /* Shared controls inherit Things and the user's light/dark overrides. */
 :root {
   --osr-gap: 12px;
@@ -73,12 +75,12 @@
   :root .osr-browse.editing { grid-template-columns: minmax(0,1fr); }
   :root .osr-browse > .osr-grip.right { display: none; }
   :root .osr-browse.editing .osr-editor { position: fixed; inset: 0; z-index: 300; height: 100dvh; border-radius: 0; padding: max(16px,env(safe-area-inset-top)) 16px max(30px,env(safe-area-inset-bottom)); }
-  :root main[data-tab="browse"]:has(.editing) { animation: none !important; transform: none !important; }
+  :root main[data-tab="browse"]:has(.editing) { animation: none; transform: none; }
   .osr-ed-head { position: sticky; top: -16px; z-index: 2; background: var(--rf-panel); padding: 12px 0; }
 }
 @media(max-width:700px) {
   :root { --osr-row-height: 48px; --osr-gap: 9px; }
-  :root body.ba-with-side .ba-side-hero { padding-top: 10px !important; }
+  :root body.ba-with-side .ba-side-hero { padding-top: 10px; }
   :root .osr-todaycard { padding: 10px 12px; gap: 6px 10px; margin-bottom: 10px; }
   :root .osr-today-txt { flex-basis: calc(100% - 78px); }
   :root .osr-continue { max-width: 100%; width: 100%; }
@@ -90,7 +92,7 @@
   :root .osr-tab-tools .osr-search { width: 100%; min-width: 0; }
 }
 @media(max-width:700px) {
-  :root .osr-cards th[data-k] { width: auto !important; }
+  :root .osr-cards th[data-k] { width: auto; }
   :root .osr-cards.osr-cards-mobile tr[data-id] { height: 76px; }
   :root .osr-cards.osr-cards-mobile td.q { padding: 8px 12px 8px 6px; }
   :root .osr-cards.osr-cards-mobile td.q small { display: block; color: var(--osr-subtle); font: 400 12px/1.35 var(--rf-sans); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
@@ -101,10 +103,10 @@
   :root .osr-tab :is(.osr-btn,.osr-seg button,.osr-link), :root .osr-dialog button { min-height: 42px; }
 }
 @media(prefers-reduced-motion:reduce) {
-  :root :is(.osr-tab,.ba-home,.ba-side,.ba-rv-head,.ba-rv-ease,.osr-dialog) * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  :root :is(.osr-tab,.ba-home,.ba-side,.ba-rv-head,.ba-rv-ease,.osr-dialog) * { animation: none; transition: none; scroll-behavior: auto; }
 }
 
-.osr-tab [hidden] { display: none !important; }
+.osr-tab [hidden] { display: none; }
 .osr-settings-nav { display: grid; gap: 12px; }
 .osr-settings-nav > div, .osr-theme-search { display: flex; gap: 6px; flex-wrap: wrap; }
 .osr-settings-nav input.osr-search { width: 100%; max-width: none; }
@@ -119,7 +121,7 @@
 .osr-theme-item .osr-preset { width: 100%; overflow-wrap: anywhere; }
 .osr-theme-item .osr-link { font-size: 20px; padding: 4px 8px; }
 :root .osr-wall-pic { background-position: var(--osr-wall-pos); background-size: var(--osr-wall-size); }
-.osr-focus .ba-rv-counts, .osr-focus .ba-rv-icon-btn:not(:last-child), .osr-focus .ba-rv-deck { display: none !important; }
+.osr-focus .ba-rv-counts, .osr-focus .ba-rv-icon-btn:not(:last-child), .osr-focus .ba-rv-deck { display: none; }
 .osr-zoom { overflow: auto; max-height: 72dvh; margin-top: 12px; text-align: center; }
 .osr-zoom img { max-width: 100%; cursor: zoom-in; }
 .osr-zoom img.full { max-width: none; min-width: 150%; cursor: zoom-out; }
@@ -138,27 +140,27 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
   :root .ba-side .ba-side-cmdk { margin-block: 10px; }
 }
 @media(max-width:700px) {
-  :root body.ba-with-side .ba-side .osr-prof { padding: 5px 9px; margin-block: 8px 0 !important; }
-  :root body.ba-with-side .ba-side-hero { display: flex; align-items: center; gap: 10px; padding-block: 4px !important; }
+  :root body.ba-with-side .ba-side .osr-prof { padding: 5px 9px; margin-block: 8px 0; }
+  :root body.ba-with-side .ba-side-hero { display: flex; align-items: center; gap: 10px; padding-block: 4px; }
   :root .ba-side-hero .ba-side-hero-n { font-size: 22px; }
   :root .ba-side-hero .ba-side-hero-num { margin: 0; }
-  :root body.ba-with-side .ba-side .ba-side-cmdk { margin-block: 4px 6px !important; min-height: 38px; }
+  :root body.ba-with-side .ba-side .ba-side-cmdk { margin-block: 4px 6px; min-height: 38px; }
   :root .osr-tab .osr-live { position: static; }
   :root .osr-sample strong { margin-inline: 4px; }
   :root .ad-list-row .ad-list-name { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
 
-.osr-rail, .osr-rail-toggle { display: none !important; }
+.osr-rail, .osr-rail-toggle { display: none; }
 @media(min-width:701px) and (max-width:1100px) {
-  :root .ba-side > .osr-rail-toggle { display: block !important; position: absolute; top: 16px; right: 4px; width: 36px; height: 44px; font-size: 24px; z-index: 2; }
+  :root .ba-side > .osr-rail-toggle { display: block; position: absolute; top: 16px; right: 4px; width: 36px; height: 44px; font-size: 24px; z-index: 2; }
   :root .ba-side .osr-prof { padding-right: 28px; }
   :root body.osr-rail-on.ba-with-side { --rf-side-w: 66px; }
-  :root .osr-rail-on .ba-side > :not(.osr-rail,.osr-rail-toggle) { display: none !important; }
+  :root .osr-rail-on .ba-side > :not(.osr-rail,.osr-rail-toggle) { display: none; }
   :root .osr-rail-on .ba-side .osr-rail-toggle { right: 13px; }
-  :root .osr-rail-on .ba-side .osr-rail { display: grid !important; margin-top: 52px; gap: 8px; }
+  :root .osr-rail-on .ba-side .osr-rail { display: grid; margin-top: 52px; gap: 8px; }
   .osr-rail button { width: 42px; height: 44px; }
 }
-.osr-theme-search { margin-block: 12px !important; }
+.osr-theme-search { margin-block: 12px; }
 .osr-live .osr-link:disabled { opacity: .5; }
 @media(max-width:700px) {
   :root .osr-settings-nav button.osr-btn { font-size: 13px; padding-inline: 10px; }
@@ -176,7 +178,7 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 /* Sticky inside the sidebar's own scroll: it follows a right-hand sidebar and keeps the wallpaper glass. */
 @media(min-width:701px) {
   :root body.ba-with-side .ba-side .ba-side-foot {
-    position:sticky !important; bottom:-16px; margin:auto -18px -16px; padding:6px 16px 10px !important;
+    position:sticky; bottom:-16px; margin:auto -18px -16px; padding:6px 16px 10px;
     background:inherit; -webkit-backdrop-filter:inherit; backdrop-filter:inherit;
     border-top:1px solid var(--rf-line); z-index:4; box-sizing:border-box;
   }
@@ -184,7 +186,7 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 :root .ba-home .osr-plan-card { width:100%; max-width:var(--rf-measure,100%); box-sizing:border-box; order:-1; }
 .osw-socrates-bundle details > summary, .osr-space summary {cursor:pointer; font-weight:600; padding:6px 0}
 @media(max-width:380px) {
-  :root .ba-rv-head .ba-rv-hide, :root .ba-rv-head button[aria-label="Edit card"] {display:none!important}
+  :root .ba-rv-head .ba-rv-hide, :root .ba-rv-head button[aria-label="Edit card"] {display:none}
 }
 .osr-paper-stack {display:grid; gap:16px;min-width:0}
 .osr-space {display:grid; grid-template-columns:minmax(220px,30%) minmax(0,1fr); gap:16px;align-items:start}
@@ -206,11 +208,11 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
   .osr-space [data-log] {min-height:90px}
   .osr-space button {min-height:44px}
 }
-:root .osr-cards tbody tr:active {transform:none!important;scale:1!important}
+:root .osr-cards tbody tr:active {transform:none;scale:1}
 :root .osr-cards :is(td,th).ck {width:40px;padding:0;text-align:center}
 :root .osr-cards .ck input {width:18px;height:18px;vertical-align:middle;cursor:pointer;pointer-events:auto}
 
-@media(min-width:381px) { .osr-narrow-action {display:none!important} }
+@media(min-width:381px) { .osr-narrow-action {display:none} }
 .osr-space .space-fold > summary {font-size:16px;color:var(--rf-ink-strong)}
 .osr-space [data-library] > div {display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px;border-bottom:1px solid var(--rf-line)}
 .osr-space [data-library] label {grid-column:1/-1}
@@ -241,7 +243,7 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 .osr-sb-srcrow:last-child { border-bottom: 0; }
 .osr-sb-srcrow .osr-sb-tick { flex: 1; min-width: 0; }
 .osr-sb-badge {
-  flex: none !important; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+  flex: none; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
   background: var(--osr-tint); color: var(--rf-accent);
 }
 .osr-sb-drop {
@@ -294,3 +296,4 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 .sr-spec-topic > summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .sr-spec-list { display: grid; gap: 8px; margin-top: 10px; }
 .osr-dtick { display: grid; gap: 8px; width: 100%; min-width: 0; }
+}

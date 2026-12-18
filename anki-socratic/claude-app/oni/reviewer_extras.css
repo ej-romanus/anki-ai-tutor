@@ -1,3 +1,5 @@
+@layer oni, app, card, ui;
+@layer oni {
 /* Onigiri Reviewer Immersion Modes & Custom Bar Styling */
 :root[data-oni-mode="zen"] .ba-rv-head {
   opacity: 0.14;
@@ -18,4 +20,5 @@
 :root[data-oni-bar-colored="1"] .ba-rv-actions {
   background: var(--oni-rv-bar-bg);
   color: var(--oni-rv-bar-fg);
+}
 }
