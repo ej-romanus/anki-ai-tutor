@@ -172,7 +172,10 @@
       if (!meta) { packFlag(""); throw new Error("The games pack isn't downloaded on this device yet."); }
       packMeta = meta;
       var urls = {};
-      Object.keys(all).forEach(function (rel) { urls[rel] = G.URL.createObjectURL(all[rel]); });
+      Object.keys(all).forEach(function (rel) {
+        var v = all[rel], blob = v instanceof Blob ? v : new Blob([v.b], { type: v.t || packMime(rel) });
+        urls[rel] = G.URL.createObjectURL(blob);
+      });
       packUrls = urls;
     }) : Promise.resolve();
     packLoading = stored.then(function () { return loadModule("oni/games_core.js"); }).then(function () {
@@ -224,8 +227,13 @@
       return Promise.all(pool).then(function () { return out; });
     });
   }
+  // Stored as bytes, not Blobs: WebKit can't keep Blobs in IndexedDB in
+  // some contexts (private windows, some web views).
   function packStore(files, hash) {
-    return packDb().then(function (db) { return packWriteAll(db, files, { hash: hash || "", at: Date.now() }); }).then(function () {
+    var rels = Object.keys(files), plain = {};
+    return Promise.all(rels.map(function (rel) {
+      return (files[rel].arrayBuffer ? files[rel].arrayBuffer() : new G.Response(files[rel]).arrayBuffer()).then(function (b) { plain[rel] = { t: files[rel].type || packMime(rel), b: b }; });
+    })).then(packDb).then(function (db) { return packWriteAll(db, plain, { hash: hash || "", at: Date.now() }); }).then(function () {
       var first = !packUrls && !packLoading;
       packFlag("on");
       // A pack already running keeps going; the new copy is used next launch.

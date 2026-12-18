@@ -58,7 +58,10 @@ server.listen(0, "127.0.0.1", async () => {
     for (const id of ["nook_level", "onigimon", "hexagon_land", "bento_games", "addons"]) assert.ok(!nav.includes(id), id + " page is hidden while the pack is off");
     assert.ok(nav.includes("focus_dango") && nav.includes("pomodoro"), "kept tools stay in Settings");
     await page.evaluate(() => [...OSR.win.document.querySelectorAll(".osw-games-pack button")].find(b => /Download/.test(b.textContent)).click());
-    await page.waitForFunction(() => OSROnigiri.pack.on() && OSROnigiri.nook && OSROnigiri._games);
+    // Done, or the card shows why not (its buttons come back).
+    const got = await (await page.waitForFunction(() => (OSROnigiri.pack.on() && OSROnigiri.nook && OSROnigiri._games) ? "ok" :
+      (() => { const c = OSR.win.document.querySelector(".osw-games-pack"); return c && c.querySelector("button:not(:disabled)") && !/Downloading/.test(c.textContent) && !/^Off\. Nook/.test(c.querySelector(".osw-row-desc").textContent) ? c.querySelector(".osw-row-desc").textContent : ""; })())).jsonValue();
+    assert.equal(got, "ok", "download and turn on");
     assert.equal(packHits, pack.files ? Object.keys(pack.files).length : 0, "every pack file downloaded once");
     await page.waitForFunction(() => OSR.page === "settings" && OSR.win.document.querySelector('[data-osw-page="nook_level"]'));
 
