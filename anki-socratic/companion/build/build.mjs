@@ -37,22 +37,19 @@ for (const [name, data] of Object.entries(entries)) {
   fs.writeFileSync(full, data);
 }
 
-// 2. Patch OSRCore.uid() in js/app.bundle.js to Anki-style millisecond IDs!
+// 2. Anki-style millisecond IDs: core.js reads window.OSR_MS_IDS when it
+// loads, so set it on the line after window.OSRBundles (which stays first:
+// step 4c reads it there). No edits inside the minified code.
 const appBundlePath = path.join(APP_DIR, "js/app.bundle.js");
 let appBundle = fs.readFileSync(appBundlePath, "utf8");
-// The minifier's short names change whenever any app script changes, so the
-// patches below match the code's shape ([\w$]+ for each name: esbuild names can use $), not its names,
-// and each must match exactly once.
-function patchOnce(src, re, to, what) {
-  const n = (src.match(new RegExp(re.source, "g")) || []).length;
-  if (n !== 1) throw new Error("Could not locate " + what + " in js/app.bundle.js (" + n + " matches)");
-  return src.replace(re, to);
+{
+  const nl = appBundle.indexOf("\n");
+  if (!appBundle.startsWith("window.OSRBundles=") || nl < 0) throw new Error("js/app.bundle.js does not start with window.OSRBundles");
+  if (!appBundle.includes("OSR_MS_IDS")) throw new Error("js/app.bundle.js has no OSR_MS_IDS switch (js/core.js)");
+  appBundle = appBundle.slice(0, nl + 1) + "window.OSR_MS_IDS=true;\n" + appBundle.slice(nl + 1);
 }
-// core.js's clock carries msIds: false; uid() then gives Anki's plain
-// millisecond ids (still kept above every id the collection holds).
-appBundle = patchOnce(appBundle, /\bmsIds:!1\b/, "msIds:!0", "OSRCore.uid()'s msIds switch");
 fs.writeFileSync(appBundlePath, appBundle);
-console.log("Patched OSRCore.uid() to Anki-style ms IDs.");
+console.log("Switched OSRCore.uid() to Anki-style ms IDs (window.OSR_MS_IDS).");
 
 // 3. Build js/colpkg.bundle.js with esbuild. sqlite3.wasm and zstd.wasm go
 // into js/colpkg.wasm.js as base64, which colpkg.js fetches the first time
@@ -552,34 +549,17 @@ for (const [rel, u8] of Object.entries(allFiles)) {
   }
 }
 
-// Inline b/*.js and rewrite icon SVG URLs to data URLs!
-let faTotal = 0, dkTotal = 0;
+// Inline b/*.js. The icon URL builders (oni/sidebar.js, oni/decklist.js)
+// look in window.__OSR_SVGS__ themselves, which the single file fills in below.
 for (const rel of Object.keys(allFiles).filter((f) => /^b\/.*\.js$/.test(f))) {
-  let code = fs.readFileSync(path.join(APP_DIR, rel), "utf8");
-  // Replace dynamic fa-icon URL builder (backtick template literal, any minified var names)
-  const faRe = /`" style="--ba-side-icon-url:url\('`\+([\w$]+)\+"\/fa-"\+([\w$]+)\+`\.svg'\)"/g;
-  const faHits = (code.match(faRe) || []).length;
-  code = code.replace(
-    faRe,
-    '`" style="--ba-side-icon-url:url(\'`+(window.__OSR_SVGS__&&window.__OSR_SVGS__["oni/icons/fa-"+$2+".svg"]||($1+"/fa-"+$2+".svg"))+`\')"'
-  );
-  // Replace dynamic deck-icon URL builder (any minified var names)
-  const dkRe = /(window\.__baDeckIconBase\|\|"",([\w$]+)=[^;]+;([\w$]+)=)([\w$]+)\+"\/"\+\2/g;
-  const dkHits = (code.match(dkRe) || []).length;
-  code = code.replace(
-    dkRe,
-    '$1(window.__OSR_SVGS__&&window.__OSR_SVGS__["oni/deck-icons/"+$2])||($4+"/"+$2)'
-  );
-  faTotal += faHits;
-  dkTotal += dkHits;
-  assetJs[rel] = code;
+  assetJs[rel] = fs.readFileSync(path.join(APP_DIR, rel), "utf8");
 }
-// Each icon URL builder lives in at least one page script; if neither regex
-// matched anywhere the single-file HTML would show broken icons, so stop here.
-if (!faTotal || !dkTotal) {
-  throw new Error("Could not locate the icon URL builders in b/*.js (fa-icon matches: " + faTotal + ", deck-icon matches: " + dkTotal + ")");
+{
+  const all = Object.values(assetJs).join("\n");
+  if (!all.includes("oni/icons/fa-") || !all.includes("oni/deck-icons/")) {
+    throw new Error("b/*.js lost the __OSR_SVGS__ icon lookups (oni/sidebar.js, oni/decklist.js): the single file would show broken icons");
+  }
 }
-console.log("Inlined SVG icon URLs: fa-icon builders", faTotal, "deck-icon builders", dkTotal);
 
 // view.js loads the embedded scripts and styles directly in standalone mode.
 const singleAppBundle = appBundle;

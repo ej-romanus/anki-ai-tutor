@@ -265,7 +265,9 @@
       var filename = node.filtered
         ? 'filtered-deck.svg'
         : (node.isParent ? 'folder.svg' : (node.depth ? 'subdeck.svg' : 'deck.svg'));
-      url = base + '/' + filename;
+      // the single-file build carries deck icons as data: URLs
+      var svgs = window.__OSR_SVGS__;
+      url = (svgs && svgs['oni/deck-icons/' + filename]) || (base + '/' + filename);
     }
 
     var light = safeIconColor(icon.colorLight);

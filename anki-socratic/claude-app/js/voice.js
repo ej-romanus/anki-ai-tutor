@@ -5,7 +5,7 @@
    works (Home Screen apps on iOS block it, and native web views lack it), the
    mic button points to the keyboard's own dictation key, which works
    everywhere. Replies are read with the device's voices (speechSynthesis).
-   Shared by both tutors (tabs.js and the continuous tutor) through
+   Shared by both tutors (tabs-review.js and the continuous tutor) through
    OSR.voice.attach(). Runs in the host page. */
 (function (G) {
   "use strict";
