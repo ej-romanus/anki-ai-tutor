@@ -1,0 +1,219 @@
+/* Socratic Review — the Settings screen.
+   Split out of tabs.js, which loads first and shares its helpers as T._ (H);
+   pages.js loads this on the home and tab pages. */
+(function (W) {
+  "use strict";
+  var T = W.OSRTabs, H = T && T._; if (!H || !H.O) return;
+  var O = H.O, K = O.K, esc = K.esc, D = W.document, col = H.col;
+  var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, save = H.save, modal = H.modal, ask = H.ask, download = H.download, TABS = H.TABS;
+
+  // ------------------------------------------------------------ Settings
+  // Voice answers (js/voice.js): the tutor reads aloud and listens.
+  function voiceSettings(s) {
+    var V = O.voice; if (!V || !(V.canSpeak() || V.canListen())) return "";
+    return '<section class="osr-card-panel"><h3>Voice</h3><p class="dim small">Answer the tutor out loud and hear its replies. ' +
+      (V.canListen() ? "Press the microphone in the tutor to speak; it sends when you stop talking." : "This browser can’t listen by itself: use the keyboard’s microphone key (on a Mac, press the Globe or Fn key twice).") + " The speaker button in the tutor turns voice on and off.</p>" +
+      '<label class="osr-check"><input type="checkbox" data-x="voiceMode"' + (s.voiceMode ? " checked" : "") + "> Voice on: the tutor reads its replies aloud</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="voiceHandsFree"' + (s.voiceHandsFree !== false ? " checked" : "") + (V.canListen() ? "" : " disabled") + "> Listen again after the tutor has spoken (hands-free)</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="voiceAutoSend"' + (s.voiceAutoSend !== false ? " checked" : "") + (V.canListen() ? "" : " disabled") + "> Send my answer when I stop talking</label>" +
+      '<div class="osr-row"><label class="osr-field"><span>Tutor’s voice</span><select data-x="tutorVoice"><option value="">Automatic</option></select></label>' +
+      '<label class="osr-field narrow"><span>Language</span><input type="text" data-x="voiceLang" value="' + esc(s.voiceLang || "") + '" placeholder="' + esc(s.readLang || (navigator.language || "en-GB")) + '"></label>' +
+      '<label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="tutorRate" value="' + (+s.tutorRate || 1) + '"></label></div>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="voiceTest">Hear the voice</button></div></section>';
+  }
+  function fillVoices(root, s) {
+    var sel = $('[data-x="tutorVoice"]', root); if (!sel || !O.voice) return;
+    var vs = O.voice.voices();
+    sel.innerHTML = '<option value="">Automatic</option>' + vs.map(function (v) { return '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === s.tutorVoice ? " selected" : "") + ">" + esc(v.name + " (" + v.lang + ")") + "</option>"; }).join("");
+  }
+  function groupSettings(body) {
+    var labels = ["General", "Appearance", "Studying", "AI", "Audio", "Collection", "Sync", "Data", "Advanced"];
+    var sections = {};
+    function owner(key) { return $('[data-x="' + key + '"]', body).closest("section"); }
+    function create(name) {
+      var node = el('<section class="osr-card-panel"><h3>' + name + '</h3></section>');
+      body.appendChild(node); return node;
+    }
+    sections.Appearance = owner("theme"); sections.Studying = owner("dailyGoal");
+    sections.Studying.dataset.settingsPanel = "Studying";
+    sections.AI = owner("tutorMode"); sections.Sync = owner("sync"); sections.Data = owner("backup");
+    sections.Audio = $('[data-x="voiceMode"]', body) ? owner("voiceMode") : create("Audio");
+    sections.General = create("General"); sections.Collection = create("Collection");
+    sections.Advanced = $(".osr-credits", body);
+    function move(name, key, selector) {
+      sections[name].appendChild($('[data-x="' + key + '"]', body).closest(selector || "label"));
+    }
+    move("General", "dailyGoal", ".osr-row"); move("General", "rollover");
+    move("General", "profpage", ".osr-actions");
+    move("Collection", "nts", ".osr-actions");
+    move("Audio", "readAloud"); move("Audio", "readLang", ".osr-row");
+    move("Advanced", "cardScripts");
+    $("h3", sections.Advanced).textContent = "Advanced";
+    var build = (W.OSRHostWin || W.parent).OSR_BUILD;
+    if (build) sections.Advanced.appendChild(el('<p class="dim small">Build ' + esc(build) + '</p>'));
+    var controls = el('<div class="osr-settings-nav"><input type="search" class="osr-search" aria-label="Search settings" placeholder="Search settings"><div role="group" aria-label="Settings categories">' +
+      labels.map(function (name) { return '<button class="osr-btn" data-group="' + name + '">' + name + '</button>'; }).join("") +
+      '</div><p class="dim" role="status" hidden>No settings found. Try a shorter search.</p></div>');
+    body.prepend(controls);
+    var search = $("input", controls), buttons = $$("button", controls);
+    function filter() {
+      var q = search.value.trim().toLowerCase(), active = O.settingsGroup || "General", found = false;
+      buttons.forEach(function (button) {
+        var name = button.dataset.group, box = sections[name];
+        var match = q ? (name + " " + box.textContent).toLowerCase().includes(q) : active === name;
+        box.hidden = !match; found = found || match;
+        button.setAttribute("aria-pressed", String(!q && match));
+      });
+      $("p", controls).hidden = found;
+    }
+    buttons.forEach(function (button) {
+      button.onclick = function () { search.value = ""; O.settingsGroup = button.dataset.group; filter(); };
+    });
+    search.oninput = filter; body._filterSettings = filter; filter();
+  }
+  TABS.settings = function (body, args) {
+    args = args || {};
+    var C = col(), s = O.settings(), sy = O.sync || {};
+    var named = s.model && s.model.indexOf("claude-") === 0;
+    var oni = s.onigiri;
+    body.innerHTML =
+      '<section class="osr-card-panel"><h3>AI tutor</h3><p class="dim small">Which model the tutor and the card maker use. Automatic picks a fast model for quick replies and a stronger one for making cards.</p>' +
+      '<div class="osr-models" role="radiogroup" aria-label="Model">' + O.MODELS.map(function (m) {
+        return '<label class="osr-model' + (s.model === m.id ? " on" : "") + '"><input type="radio" name="model" value="' + m.id + '"' + (s.model === m.id ? " checked" : "") + "><b>" + esc(m.label) + "</b>" + (m.sub ? '<span class="dim small">' + esc(m.sub) + "</span>" : "") + "</label>";
+      }).join("") + "</div>" +
+      '<label class="osr-field' + (named ? "" : " off") + '" data-x="effortf"><span>Thinking effort</span><select data-x="effort">' + ["low", "medium", "high"].map(function (e) { return '<option value="' + e + '"' + (s.effort === e ? " selected" : "") + ">" + e.charAt(0).toUpperCase() + e.slice(1) + "</option>"; }).join("") + "</select></label>" +
+      '<p class="dim small" data-x="applied">' + (O.lastModel ? "Last answer came from " + esc(O.lastModel) + "." : "") + "</p>" +
+      '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and the tutor’s own knowledge + Wikimedia Commons images</option></select></label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card<span class='osr-kbd-hint'> (otherwise press T)</span></label></section>" +
+      voiceSettings(s) +
+
+      '<section class="osr-card-panel"><h3>Studying</h3>' +
+      '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
+      '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="buttonLabels"' + (s.buttonLabels !== false ? " checked" : "") + "> Show button labels: Show answer, and Again, Hard, Good and Easy over the intervals (phones always show them)</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts === true ? " checked" : "") + "> Let note types run their own code, as Anki does. A card template’s scripts then run inside this app, with your collection and tutor in reach: turn this off for a shared deck you don’t trust. When it’s off, cards keep their look but nothing in them runs.</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
+      '<div class="osr-row"><label class="osr-field"><span>Voice language</span><input type="text" data-x="readLang" value="' + esc(s.readLang || "") + '" placeholder="e.g. en-GB (empty: the device’s)"></label><label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="readRate" value="' + (s.readRate || 1) + '"></label></div>' +
+      '<p class="dim small">Answer timer, auto advance, audio and display order are per preset, in each deck’s options. While studying, Shift+A turns auto advance on.</p>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="nts">Note types…</button><button type="button" class="osr-btn" data-x="dyn">Create filtered deck…</button><button type="button" class="osr-btn" data-x="checkdb">Check database</button></div></section>' +
+      '<section class="osr-card-panel"><h3>Anki</h3><div class="osr-status" data-x="sync"></div>' +
+      '<p class="dim small">The app works on its own. When Anki is connected, Sync sends everything you did here to Anki (your reviews at the times you did them, new and edited cards, deck changes) and brings Anki’s changes back. If you also studied a card in Anki, Anki’s schedule wins for that card, and both sets of reviews are kept.</p>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="syncnow">Sync now</button><button type="button" class="osr-btn" data-x="connect">Check the link</button></div>' +
+      '<label class="osr-check"><input type="checkbox" data-x="autoSync"' + (s.autoSync !== false ? " checked" : "") + "> Sync when the app opens, if Anki is reachable</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="ankiweb"' + (s.ankiweb ? " checked" : "") + "> After syncing, have Anki sync to AnkiWeb too</label>" +
+      '<div data-x="decks"></div></section>' +
+
+      '<section class="osr-card-panel"><h3>Appearance</h3><div class="osr-row"><label class="osr-field"><span>Theme</span><select data-x="theme">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { var tm = O.themeMode ? O.themeMode() : (s.theme || "system"); return '<option value="' + o[0] + '"' + (tm === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label></div>" +
+      '<div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="lookpage">Colours, wallpaper and fonts…</button><button type="button" class="osr-btn" data-x="profpage">Profile…</button></div>' +
+      '<label class="osr-check"><input type="checkbox" data-x="useOnigiri"' + (s.useOnigiri !== false ? " checked" : "") + (oni ? "" : " disabled") + "> Use my Onigiri colours and layout from Anki" + (oni ? "" : " (comes with the first sync)") + "</label>" +
+      '<label class="osr-field"><span>Card text</span><select data-x="cardStyle">' + [["", "Automatic (as your Anki shows it)"], ["native", "Each note type’s own style, as on AnkiMobile"], ["onigiri", "Onigiri’s style: serif, centred"]].map(function (o) { return '<option value="' + o[0] + '"' + ((s.cardStyle || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
+      '<label class="osr-field"><span>New day starts at</span><select data-x="rollover">' + Array.apply(null, Array(24)).map(function (_, h) { return '<option value="' + h + '"' + ((C.d.conf.rollover == null ? 4 : C.d.conf.rollover) === h ? " selected" : "") + ">" + (h < 10 ? "0" : "") + h + ":00</option>"; }).join("") + "</select></label></section>" +
+
+      '<section class="osr-card-panel"><h3>Your data</h3><p><span id="osr-store-note"></span>. ' + plural(C.d.notes.length, "note") + ", " + plural(C.d.cards.length, "card") + ", " + plural(C.d.revlog.length, "review") + ".</p>" +
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="apkg">Export for Anki (.apkg)…</button><button type="button" class="osr-btn" data-x="backup">Download a backup</button><button type="button" class="osr-btn" data-x="restore">Restore a backup…</button><button type="button" class="osr-btn danger" data-x="reset">Start over…</button></div></section>' +
+      '<section class="osr-card-panel osr-credits"><h3>About</h3><p class="dim small">The deck list, sidebar, reviewer and congratulations screens are Onigiri’s “Things” theme by Noah Lloyd Robson (MIT licence), running here as it does in Anki. Type is Poppins (SIL Open Font Licence); sidebar icons are Font Awesome Free (CC BY 4.0). Scheduling is FSRS-6, matching Anki’s.</p></section>';
+    $$('input[name="model"]', body).forEach(function (r) {
+      r.onchange = function () {
+        s.model = r.value; C.touch(); save();
+        $$(".osr-model", body).forEach(function (l) { l.classList.toggle("on", l.querySelector("input").checked); });
+        $('[data-x="effortf"]', body).classList.toggle("off", r.value.indexOf("claude-") !== 0);
+      };
+    });
+    function bind(k, fn) { var e = $('[data-x="' + k + '"]', body); e.onchange = function () { fn(e.type === "checkbox" ? e.checked : e.value); C.touch(); save(); }; }
+    bind("effort", function (v) { s.effort = v; });
+    bind("passFail", function (v) { s.passFail = v; });
+    bind("buttonLabels", function (v) { s.buttonLabels = v; });
+    bind("cardScripts", function (v) { s.cardScripts = v; });
+    bind("readAloud", function (v) { s.readAloud = v; });
+    bind("readLang", function (v) { s.readLang = v.trim(); });
+    bind("readRate", function (v) { s.readRate = Math.max(0.5, Math.min(2, +v || 1)); });
+    $('[data-x="nts"]', body).onclick = function () { O.go("notetypes", {}); };
+    $('[data-x="lookpage"]', body).onclick = function () { O.go("appearance", {}); };
+    $('[data-x="profpage"]', body).onclick = function () { O.go("profile", {}); };
+    $('[data-x="dyn"]', body).onclick = function () { if (T.filteredDialog) T.filteredDialog(null); };
+    $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
+    bind("tutorMode", function (v) { s.tutorMode = v; });
+    bind("tutorAuto", function (v) { s.tutorAuto = v; });
+    if ($('[data-x="voiceMode"]', body)) {
+      bind("voiceMode", function (v) { s.voiceMode = v; if (O.voice) { if (v) O.voice.unlock(); else O.voice.hush(); } });
+      bind("voiceHandsFree", function (v) { s.voiceHandsFree = v; });
+      bind("voiceAutoSend", function (v) { s.voiceAutoSend = v; });
+      bind("tutorVoice", function (v) { if (v) s.tutorVoice = v; else delete s.tutorVoice; });
+      bind("tutorRate", function (v) { s.tutorRate = Math.max(0.5, Math.min(2, +v || 1)); });
+      bind("voiceLang", function (v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; fillVoices(body, s); });
+      $('[data-x="voiceTest"]', body).onclick = function () { O.voice.unlock(); O.voice.say("Here's how I'll sound. What does the mitochondrion do, and why does a muscle cell need so many?"); };
+      fillVoices(body, s);
+      var HW = W.OSRHostWin || W.parent; if (HW.speechSynthesis && !fillVoices._w) { fillVoices._w = 1; try { HW.speechSynthesis.addEventListener("voiceschanged", function () { fillVoices(D, O.settings()); }); } catch (e) {} }
+    }
+    bind("dailyGoal", function (v) { s.dailyGoal = Math.max(1, Math.min(2000, Math.round(+v) || 50)); });
+    bind("autoSync", function (v) { s.autoSync = v; });
+    bind("ankiweb", function (v) { s.ankiweb = v; });
+    bind("theme", function (v) { if (O.setThemeMode) O.setThemeMode(v); else s.theme = v; });
+    bind("useOnigiri", function (v) { s.useOnigiri = v; O.go("settings", {}); });
+    bind("cardStyle", function (v) { if (v) s.cardStyle = v; else delete s.cardStyle; });
+    bind("rollover", function (v) { C.d.conf.rollover = +v; K.clock.rollover = +v; });
+    $('[data-x="syncnow"]', body).onclick = function () { O.runSync({ ankiweb: s.ankiweb }); };
+    $('[data-x="connect"]', body).onclick = function () { if (O.sync) O.sync.connect().then(function () { T.refreshSettings(); }); };
+    $('[data-x="backup"]', body).onclick = function () {
+      O.save(true);
+      var data = { kind: "osr-backup", ver: 1, at: Date.now(), col: C.d };
+      function local() { return JSON.stringify(data); }
+      function deliver(json) { download("socratic-review-" + new Date().toISOString().slice(0, 10) + ".json", json); }
+      if (O.jobs && C.d.notes.length > 1500) O.jobs.task("json", data, local).then(deliver);
+      else deliver(local());
+    };
+    $('[data-x="restore"]', body).onclick = function () { O.go("import", {}); };
+    $('[data-x="apkg"]', body).onclick = function () { T.exportDeck(null); };
+    $('[data-x="reset"]', body).onclick = function () {
+      ask("Start over?", "Type DELETE to remove every deck, card and review in this app. Anki keeps its own copy.", "", "Delete everything", function (v) { if (v.trim() === "DELETE") O.restore(null); else T.toast("Nothing was deleted."); });
+    };
+    var Oni = (W.OSRHostWin || W.parent).OSROnigiri;
+    if (Oni && typeof Oni.openSettingsUI === "function") {
+      var grpMap = { AI: "ai_tutor", Audio: "ai_tutor", Studying: "studying_fsrs", Collection: "studying_fsrs", Sync: "sync", Appearance: "appearance", Data: "data_backup", Advanced: "app_updates", General: "profile" };
+      var lastPage = Oni.getConfig().activeTab;
+      // Settings itself opens on one of its own pages, not on Profile or Appearance.
+      if (lastPage === "profile" || lastPage === "appearance") lastPage = null;
+      var targetPage = args.onigiriPage || T._pendingOnigiriPage || grpMap[args.group || T._pendingSettingsGroup || O.settingsGroup || ""] || lastPage || "studying_fsrs";
+      T._pendingOnigiriPage = null; T._pendingSettingsGroup = null;
+      function ownerSec(k) { var x = $('[data-x="' + k + '"]', body); return x ? x.closest("section") : null; }
+      ownerSec("dailyGoal").dataset.settingsPanel = "Studying";
+      var bundles = {
+        ai_tutor: [ownerSec("tutorMode"), ownerSec("voiceMode")].filter(Boolean),
+        studying_fsrs: [ownerSec("dailyGoal"), ownerSec("theme")].filter(Boolean),
+        sync: [ownerSec("sync")].filter(Boolean),
+        data_backup: [ownerSec("backup")].filter(Boolean),
+        app_updates: [$(".osr-credits", body)].filter(Boolean)
+      };
+      var credits = $(".osr-credits", body);
+      var build = (W.OSRHostWin || W.parent).OSR_BUILD;
+      if (credits && build) credits.appendChild(el('<p class="dim small">Build ' + esc(build) + '</p>'));
+      var P = (W.OSRHostWin || W.parent).Promise || Promise;
+      P.resolve().then(function () {
+        // Profile and Appearance carry their own controls in their own tabs.
+        return Oni.openSettingsUI(body, { initialPage: targetPage, subtab: args.onigiriSubtab, legacyBundles: bundles,
+          openPage: function (page) { if (page !== "profile" && page !== "appearance") return false; O.go(page, {}); } });
+      });
+    } else {
+      groupSettings(body);
+    }
+    T.refreshSettings();
+  };
+  T.refreshSettings = function () {
+    var box = $('main.osr-tab [data-x="sync"]'); if (!box) return;
+    var sy = O.sync, C = col(), s = O.settings();
+    var st = !sy ? "Starting…" : sy.state === "on" ? "Linked to Anki" + (sy.meta && sy.meta.cardCount != null ? " · " + plural(sy.meta.cardCount, "card") + " there" : "") : sy.state === "unreachable" ? "Anki isn't reachable right now" : "Not linked";
+    var last = C.d.sync.lastAt ? "Last synced " + new Date(C.d.sync.lastAt).toLocaleString() : "Never synced";
+    var pend = sy && sy.pendingCount ? sy.pendingCount() : 0;
+    box.innerHTML = '<span class="osr-dot ' + (sy && sy.state === "on" ? "ok" : "") + '"></span><b>' + esc(st) + '</b><span class="dim small">' + esc(last) + (pend ? " · " + plural(pend, "change") + " waiting" : "") + "</span>" + (sy && sy.note && sy.state !== "on" ? '<p class="dim small">' + esc(sy.note) + "</p>" : "");
+    var conf = (C.d.sync.conflicts || []).length;
+    if (conf) box.innerHTML += '<p class="small">' + plural(conf, "card") + " kept Anki’s schedule at the last sync because you had studied them in Anki too.</p>";
+    var dbox = $('main.osr-tab [data-x="decks"]');
+    if (dbox && sy && sy.meta && sy.meta.decks) {
+      var chosen = s.syncDecks || [];
+      var tops = sy.meta.decks.filter(function (d) { return d.name.indexOf("::") < 0; });
+      dbox.innerHTML = '<h4>Decks to keep offline</h4><p class="dim small">Untick decks you don’t need here, to keep the app light. None ticked means all.</p><div class="osr-deckpick">' +
+        tops.map(function (d) { return '<label class="osr-check"><input type="checkbox" value="' + esc(d.name) + '"' + (chosen.indexOf(d.name) >= 0 ? " checked" : "") + "> " + esc(d.name) + "</label>"; }).join("") + "</div>";
+      $$("input", dbox).forEach(function (i) { i.onchange = function () { s.syncDecks = $$("input:checked", dbox).map(function (x) { return x.value; }); C.touch(); save(); }; });
+    }
+  };
+})(window);

@@ -83,6 +83,13 @@
     ready_today: "calendar-check",
     ready_cool_down: "moon"
   };
+  // The single-file build carries the icons as data: URLs in
+  // window.__OSR_SVGS__ (keyed by their path in the app); elsewhere they load
+  // from the icon folder.
+  function inlineIcon(rel, url) {
+    var svgs = window.__OSR_SVGS__;
+    return (svgs && svgs[rel]) || url;
+  }
   function iconSVG(name, extraClass) {
     var fontAwesome = FONT_AWESOME_ICONS[name];
     if (fontAwesome) {
@@ -90,7 +97,7 @@
         || "/_addons/1011095603/things_theme/web/icons";
       var iconCls = "ba-side-icon ba-side-icon--fa" + (extraClass ? " " + extraClass : "");
       return '<i class="' + iconCls + '" style="--ba-side-icon-url:url(\''
-        + assetBase + '/fa-' + fontAwesome + '.svg\')" aria-hidden="true"></i>';
+        + inlineIcon('oni/icons/fa-' + fontAwesome + '.svg', assetBase + '/fa-' + fontAwesome + '.svg') + '\')" aria-hidden="true"></i>';
     }
     var body = ICONS[name];
     if (!body) return "";
