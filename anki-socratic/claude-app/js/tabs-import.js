@@ -55,7 +55,7 @@
       O.go("home", {});
     }).catch(function (err) {
       var msg = (err && err.message) || String(err || "Import failed.");
-      if (stEl) stEl.innerHTML = '<span style="color:var(--osr-danger,#c0392b);">Couldn’t import ' + esc(file.name) + ': ' + esc(msg) + '</span>';
+      if (stEl) stEl.innerHTML = '<span style="color:var(--rf-danger,#c0392b);">Couldn’t import ' + esc(file.name) + ': ' + esc(msg) + '</span>';
       T.toast(msg, "error");
     });
   }

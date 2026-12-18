@@ -9,7 +9,7 @@
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var O = "oni/";
   // Icon folders as full URLs: the sidebar and deck list put them in a CSS
-  // custom property (--ba-side-icon-url), and browsers disagree on whether a
+  // custom property (--rf-side-icon-url), and browsers disagree on whether a
   // relative url() there is read from the page or from the stylesheet that
   // uses it (oni/sidebar.css), so "icons" worked in Chrome only by accident.
   function assetUrl(dir) { try { return new URL(O + dir, G.document.baseURI).href; } catch (e) { return dir; } }
@@ -167,10 +167,10 @@
     });
     var sf = c.surfaces || {}, wall = sf.wall || {};
     function pct(key, fallback) { return Math.min(100, Math.max(0, wall[key] == null ? fallback : +wall[key] || 0)) + "%"; }
-    decl.push("--osr-wall-pos:" + pct("x", 50) + " " + pct("y", 50) + ";");
-    decl.push("--osr-wall-size:" + (+wall.zoom > 100 ? Math.min(220, +wall.zoom) + "% auto" : "cover") + ";");
-    if (c.density === "compact") decl.push("--osr-row-height:36px!important;--osr-gap:8px!important;");
-    if (c.density === "roomy") decl.push("--osr-row-height:52px!important;--osr-gap:18px!important;");
+    decl.push("--rf-wall-pos:" + pct("x", 50) + " " + pct("y", 50) + ";");
+    decl.push("--rf-wall-size:" + (+wall.zoom > 100 ? Math.min(220, +wall.zoom) + "% auto" : "cover") + ";");
+    if (c.density === "compact") decl.push("--rf-row-height:36px!important;--rf-gap:8px!important;");
+    if (c.density === "roomy") decl.push("--rf-row-height:52px!important;--rf-gap:18px!important;");
     ["sidebar", "decks", "widgets"].forEach(function (s) {
       var o = sf[s] || {}, op = c.image && o.opacity != null ? Math.max(0, Math.min(100, +o.opacity)) : 100, bl = c.image && o.blur != null ? Math.max(0, Math.min(40, +o.blur)) : 0;
       decl.push("--rf-" + s + "-filter:" + (bl > 0 ? "blur(" + bl + "px)" : "none") + ";");
@@ -203,15 +203,15 @@
     var eDark = ez("dark"), eLight = ez("light"), extra = "";
     if (eDark) extra += ':root,:root[data-rf-theme="dark"],:root.night-mode{' + eDark + "}" + '@media (prefers-color-scheme:dark){:root:not([data-rf-theme="light"]){' + eDark + "}}";
     if (eLight) extra += ':root[data-rf-theme="light"]{' + eLight + "}" + '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + eLight + "}}";
-    if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important;--osr-ui-font:" + FONTS[c.font] + "}";
+    if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important;--rf-ui-font:" + FONTS[c.font] + "}";
     if (c.radius != null) {
-      decl.push("--osr-radius:" + c.radius + "px;--rf-radius:" + c.radius + "px;");
+      decl.push("--rf-radius:" + c.radius + "px;");
       // html-prefixed: this sheet can come before the app's own (adopted sheets go last)
       extra += "html .osr-card-panel,html .osr-dialog,html .osr-modal>div,html .osr-btn{border-radius:" + c.radius + "px}";
     }
     if (c.glass != null && c.glass > 0) {
       var gb = Math.round(c.glass * 0.24), go = Math.round(100 - c.glass * 0.35);
-      decl.push("--osr-glass-blur:" + gb + "px;--osr-glass-opacity:" + go + "%;");
+      decl.push("--rf-glass-blur:" + gb + "px;--rf-glass-opacity:" + go + "%;");
       extra += "html .osr-card-panel{backdrop-filter:blur(" + gb + "px);-webkit-backdrop-filter:blur(" + gb + "px);background-color:color-mix(in srgb,var(--canvas-inset,var(--rf-paper,#fff)) " + go + "%,transparent)!important}";
     }
     // The accent and the ink on it follow the theme actually showing. In System mode

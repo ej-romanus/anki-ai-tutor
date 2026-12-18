@@ -424,7 +424,7 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   font-size: calc(14px * var(--rf-chrome-scale, 1));
   line-height: 1;
   letter-spacing: 0;
-  color: var(--ba-key, var(--rf-ink-faint));
+  color: var(--rf-key, var(--rf-ink-faint));
   background: transparent;
   border-radius: 10px;
   opacity: 0.8;
@@ -436,14 +436,14 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
 .ba-rv-ease-key:hover {
   /* Significant: a real surface appears so the user sees the click area.
      We don't touch font/weight/transform, so the text doesn't move. */
-  background: color-mix(in oklab, var(--ba-key, var(--rf-ink-faint)) 12%, transparent);
+  background: color-mix(in oklab, var(--rf-key, var(--rf-ink-faint)) 12%, transparent);
   opacity: 1;
 }
 }
-.ba-rv-ease-1 { --ba-key: var(--rf-again); }
-.ba-rv-ease-2 { --ba-key: var(--rf-hard); }
-.ba-rv-ease-3 { --ba-key: var(--rf-good); }
-.ba-rv-ease-4 { --ba-key: var(--rf-easy); }
+.ba-rv-ease-1 { --rf-key: var(--rf-again); }
+.ba-rv-ease-2 { --rf-key: var(--rf-hard); }
+.ba-rv-ease-3 { --rf-key: var(--rf-good); }
+.ba-rv-ease-4 { --rf-key: var(--rf-easy); }
 .ba-rv-ease-key[data-default] { font-weight: 700; opacity: 1; }
 
 /* Press-feedback FX — fires when the user grades a card (keyboard 1–4 or
@@ -470,8 +470,8 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   opacity: 0;
   background: radial-gradient(
     circle,
-    color-mix(in oklab, var(--ba-key, var(--rf-good)) 42%, transparent) 0%,
-    color-mix(in oklab, var(--ba-key, var(--rf-good)) 14%, transparent) 45%,
+    color-mix(in oklab, var(--rf-key, var(--rf-good)) 42%, transparent) 0%,
+    color-mix(in oklab, var(--rf-key, var(--rf-good)) 14%, transparent) 45%,
     transparent 75%
   );
   animation: ba-ease-bloom 560ms cubic-bezier(.2, .6, .2, 1) forwards;
@@ -486,14 +486,14 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   font-weight: 600;
   font-size: calc(14px * var(--rf-chrome-scale, 1));
   letter-spacing: 0;
-  color: var(--ba-key, var(--rf-good));
+  color: var(--rf-key, var(--rf-good));
   opacity: 0;
   animation: ba-ease-ghost 520ms cubic-bezier(.2, .6, .2, 1) forwards;
 }
-.ba-ease-bloom-1, .ba-ease-ghost-1 { --ba-key: var(--rf-again); }
-.ba-ease-bloom-2, .ba-ease-ghost-2 { --ba-key: var(--rf-hard); }
-.ba-ease-bloom-3, .ba-ease-ghost-3 { --ba-key: var(--rf-good); }
-.ba-ease-bloom-4, .ba-ease-ghost-4 { --ba-key: var(--rf-easy); }
+.ba-ease-bloom-1, .ba-ease-ghost-1 { --rf-key: var(--rf-again); }
+.ba-ease-bloom-2, .ba-ease-ghost-2 { --rf-key: var(--rf-hard); }
+.ba-ease-bloom-3, .ba-ease-ghost-3 { --rf-key: var(--rf-good); }
+.ba-ease-bloom-4, .ba-ease-ghost-4 { --rf-key: var(--rf-easy); }
 /* Bloom: smaller and softer than before. The ghost stays put — pure fade,
    no upward drift (movement reads as "look at me" and distracts from the
    incoming card). Single transform interpolation on the bloom, so the

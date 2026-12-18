@@ -62,29 +62,17 @@ body.ba-with-side.ba-side-right {
   padding-right: var(--rf-side-w, 264px);
 }
 
-/* Local accuracy-color tokens. Kept here so theme.css doesn't grow. */
+/* Grade bars use the app's --rf-again/hard/good/easy; only the streak gold is local. */
 .ba-cg {
-  --c-again: #c95a4b;
-  --c-hard:  #c69142;
-  --c-good:  #4a8f6b;
-  --c-easy:  #3f7fb2;
-  --c-gold:  #c69142;
+  --rf-gold:  #c69142;
 }
 :root[data-rf-theme="dark"] .ba-cg,
 :root.night-mode .ba-cg {
-  --c-again: #e07466;
-  --c-hard:  #d4a35d;
-  --c-good:  #79b69b;
-  --c-easy:  #6fa9d8;
-  --c-gold:  #d4a35d;
+  --rf-gold:  #d4a35d;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-rf-theme="light"]) .ba-cg {
-    --c-again: #e07466;
-    --c-hard:  #d4a35d;
-    --c-good:  #79b69b;
-    --c-easy:  #6fa9d8;
-    --c-gold:  #d4a35d;
+    --rf-gold:  #d4a35d;
   }
 }
 
@@ -209,10 +197,10 @@ body.ba-with-side.ba-side-right {
   display: block;
   height: 100%;
 }
-.ba-cg-seg.again { background: var(--c-again); }
-.ba-cg-seg.hard  { background: var(--c-hard); }
-.ba-cg-seg.good  { background: var(--c-good); }
-.ba-cg-seg.easy  { background: var(--c-easy); }
+.ba-cg-seg.again { background: var(--rf-again); }
+.ba-cg-seg.hard  { background: var(--rf-hard); }
+.ba-cg-seg.good  { background: var(--rf-good); }
+.ba-cg-seg.easy  { background: var(--rf-easy); }
 
 .ba-cg-keys {
   display: grid;
@@ -240,10 +228,10 @@ body.ba-with-side.ba-side-right {
   letter-spacing: 0.16em;
   color: var(--c, var(--rf-ink-dim));
 }
-.ba-cg-key.again  { --c: var(--c-again); }
-.ba-cg-key.hard   { --c: var(--c-hard); }
-.ba-cg-key.good   { --c: var(--c-good); }
-.ba-cg-key.easy   { --c: var(--c-easy); }
+.ba-cg-key.again  { --c: var(--rf-again); }
+.ba-cg-key.hard   { --c: var(--rf-hard); }
+.ba-cg-key.good   { --c: var(--rf-good); }
+.ba-cg-key.easy   { --c: var(--rf-easy); }
 .ba-cg-key.is-zero .ba-cg-key-l { color: var(--rf-ink-faint); }
 .ba-cg-key.is-zero .ba-cg-key-n { color: var(--rf-ink-faint); }
 

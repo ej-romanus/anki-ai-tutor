@@ -17,16 +17,16 @@
   text-align: left;
   /* Learning and Due need room for full translated labels, not just two-digit
      counts. Share the count tracks so the header and all deck rows stay aligned. */
-  --ad-count-cols: 48px 88px 80px;
-  --ad-cols: 28px minmax(0, 1fr) 112px var(--ad-count-cols) 32px;
-  --ad-row-cols: minmax(0, 1fr) 112px var(--ad-count-cols) 32px;
+  --rf-deck-count-cols: 48px 88px 80px;
+  --rf-deck-cols: 28px minmax(0, 1fr) 112px var(--rf-deck-count-cols) 32px;
+  --rf-deck-row-cols: minmax(0, 1fr) 112px var(--rf-deck-count-cols) 32px;
 }
 
 /* Column-label row — DECK / PROGRESS / NEW / LEARN / DUE, small caps, same grid as
    the rows below it so every label sits directly above its column. */
 .ad-list-header {
   display: grid;
-  grid-template-columns: var(--ad-cols);
+  grid-template-columns: var(--rf-deck-cols);
   align-items: center;
   gap: 4px;
   padding: 0 6px 8px;
@@ -78,7 +78,7 @@
    parts (name gets stronger, chevron gets full ink, gear fades in). */
 .ad-list-row {
   display: grid;
-  grid-template-columns: var(--ad-row-cols);
+  grid-template-columns: var(--rf-deck-row-cols);
   align-items: center;
   gap: 4px;
   padding: 6px 6px;
@@ -97,7 +97,7 @@
   grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   min-width: 0;
-  padding-left: var(--ad-indent, 0px);
+  padding-left: var(--rf-deck-indent, 0px);
 }
 
 /* With a wallpaper, the deck list becomes one configurable glass surface.
@@ -161,7 +161,7 @@
   white-space: nowrap;
 }
 @media (max-width: 700px) {
-  .ad-list-tree { padding-left: min(calc(var(--ad-depth, 0) * 12px), 24px); }
+  .ad-list-tree { padding-left: min(calc(var(--rf-deck-depth, 0) * 12px), 24px); }
   .ad-list-row { height: auto; min-height: 46px; }
   .ad-list-name { white-space: normal; }
   .ad-list-name-text {
@@ -224,13 +224,13 @@
   padding: 1px;
   margin: 0;
   border-radius: 5px;
-  color: var(--ad-icon-light, var(--rf-ink-faint));
+  color: var(--rf-deck-icon-light, var(--rf-ink-faint));
   text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
 .ad-list .ad-list-deck-icon:hover {
   background: color-mix(in oklab, var(--rf-accent, #0077c8) 12%, transparent);
-  color: var(--ad-icon-light, var(--rf-accent, #0077c8));
+  color: var(--rf-deck-icon-light, var(--rf-accent, #0077c8));
 }
 }
 .ad-list .ad-list-deck-icon:focus-visible {
@@ -245,8 +245,8 @@
 }
 .ad-list-deck-icon-mask {
   background-color: currentColor;
-  -webkit-mask-image: var(--ad-icon-image);
-  mask-image: var(--ad-icon-image);
+  -webkit-mask-image: var(--rf-deck-icon-image);
+  mask-image: var(--rf-deck-icon-image);
   -webkit-mask-position: center;
   mask-position: center;
   -webkit-mask-repeat: no-repeat;
@@ -259,31 +259,31 @@
   font: 15px/1 "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
 }
 :root[data-rf-theme="dark"] .ad-list .ad-list-deck-icon {
-  color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-ink-faint)));
+  color: var(--rf-deck-icon-dark, var(--rf-deck-icon-light, var(--rf-ink-faint)));
 }
 @media (hover: hover) and (pointer: fine) {
 :root[data-rf-theme="dark"] .ad-list .ad-list-deck-icon:hover {
-  color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-accent, #0077c8)));
+  color: var(--rf-deck-icon-dark, var(--rf-deck-icon-light, var(--rf-accent, #0077c8)));
 }
 }
 :root:not([data-rf-theme="light"]).night-mode .ad-list .ad-list-deck-icon,
 :root:not([data-rf-theme="light"]).nightMode .ad-list .ad-list-deck-icon,
 :root:not([data-rf-theme="light"]) body.night-mode .ad-list .ad-list-deck-icon,
 :root:not([data-rf-theme="light"]) body.nightMode .ad-list .ad-list-deck-icon {
-  color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-ink-faint)));
+  color: var(--rf-deck-icon-dark, var(--rf-deck-icon-light, var(--rf-ink-faint)));
 }
 @media (hover: hover) and (pointer: fine) {
 :root:not([data-rf-theme="light"]).night-mode .ad-list .ad-list-deck-icon:hover, :root:not([data-rf-theme="light"]).nightMode .ad-list .ad-list-deck-icon:hover, :root:not([data-rf-theme="light"]) body.night-mode .ad-list .ad-list-deck-icon:hover, :root:not([data-rf-theme="light"]) body.nightMode .ad-list .ad-list-deck-icon:hover {
-  color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-accent, #0077c8)));
+  color: var(--rf-deck-icon-dark, var(--rf-deck-icon-light, var(--rf-accent, #0077c8)));
 }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-rf-theme="light"]) .ad-list .ad-list-deck-icon {
-    color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-ink-faint)));
+    color: var(--rf-deck-icon-dark, var(--rf-deck-icon-light, var(--rf-ink-faint)));
   }
   @media (hover: hover) and (pointer: fine) {
 :root:not([data-rf-theme="light"]) .ad-list .ad-list-deck-icon:hover {
-    color: var(--ad-icon-dark, var(--ad-icon-light, var(--rf-accent, #0077c8)));
+    color: var(--rf-deck-icon-dark, var(--rf-deck-icon-light, var(--rf-accent, #0077c8)));
   }
 }
 }

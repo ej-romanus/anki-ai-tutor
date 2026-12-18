@@ -11,7 +11,12 @@
      • @media (prefers-color-scheme: light) flips the palette
      • :root[data-rf-theme="light|dark"] (settings override) wins
 
-   --rf-accent is injected from config in the page <head>. */
+   --rf-accent is injected from config in the page <head>.
+
+   Naming: --canvas/--fg/--border/... are Anki's (and Onigiri themes') input
+   names and must keep them. Every token the app itself defines is --rf-*
+   (--rf-settings-* for the Settings window, --rf-deck-* for deck rows,
+   --rf-menu-* for the More menu, --rf-notify-* for notifications). */
 
 /* All variables live on :root only — declaring them on `body` too would let
    body's own value win over an attribute override on :root in light mode. */

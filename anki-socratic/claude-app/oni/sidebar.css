@@ -137,11 +137,6 @@ body.ba-with-side.ba-side-right {
 /* ---------------------------- ACTIVE CARDS LEGEND ---------------------------- */
 .ba-side-donut-block {
   padding: 4px 2px 18px;
-  --ba-donut-new: var(--rf-active-new, #55a8ee);
-  --ba-donut-learning: var(--rf-active-learning, #ffd33d);
-  --ba-donut-relearning: var(--rf-active-relearning, #eb3f70);
-  --ba-donut-young: var(--rf-active-young, #6fc66f);
-  --ba-donut-mature: var(--rf-active-mature, #78b8b4);
 }
 .ba-side-section-title {
   display: flex;
@@ -187,11 +182,11 @@ body.ba-with-side.ba-side-right {
   stroke-dasharray: 0 100;
   transition: stroke-dasharray 260ms ease, stroke-dashoffset 260ms ease;
 }
-.ba-side-donut-segment--new        { stroke: var(--ba-donut-new); }
-.ba-side-donut-segment--learning   { stroke: var(--ba-donut-learning); }
-.ba-side-donut-segment--relearning { stroke: var(--ba-donut-relearning); }
-.ba-side-donut-segment--young      { stroke: var(--ba-donut-young); }
-.ba-side-donut-segment--mature     { stroke: var(--ba-donut-mature); }
+.ba-side-donut-segment--new        { stroke: var(--rf-active-new); }
+.ba-side-donut-segment--learning   { stroke: var(--rf-active-learning); }
+.ba-side-donut-segment--relearning { stroke: var(--rf-active-relearning); }
+.ba-side-donut-segment--young      { stroke: var(--rf-active-young); }
+.ba-side-donut-segment--mature     { stroke: var(--rf-active-mature); }
 .ba-side-donut-core {
   position: relative;
   z-index: 1;
@@ -253,11 +248,11 @@ body.ba-with-side.ba-side-right {
   height: 8px;
   border-radius: 2px;
 }
-.ba-side-donut-item--new        .ba-side-donut-dot { background: var(--ba-donut-new); }
-.ba-side-donut-item--learning   .ba-side-donut-dot { background: var(--ba-donut-learning); }
-.ba-side-donut-item--relearning .ba-side-donut-dot { background: var(--ba-donut-relearning); }
-.ba-side-donut-item--young      .ba-side-donut-dot { background: var(--ba-donut-young); }
-.ba-side-donut-item--mature     .ba-side-donut-dot { background: var(--ba-donut-mature); }
+.ba-side-donut-item--new        .ba-side-donut-dot { background: var(--rf-active-new); }
+.ba-side-donut-item--learning   .ba-side-donut-dot { background: var(--rf-active-learning); }
+.ba-side-donut-item--relearning .ba-side-donut-dot { background: var(--rf-active-relearning); }
+.ba-side-donut-item--young      .ba-side-donut-dot { background: var(--rf-active-young); }
+.ba-side-donut-item--mature     .ba-side-donut-dot { background: var(--rf-active-mature); }
 .ba-side-donut-l {
   flex: 1;
   overflow: hidden;
@@ -705,8 +700,8 @@ body.ba-with-side.ba-side-right {
   width: 16px;
   height: 16px;
   background-color: currentColor;
-  -webkit-mask: var(--ba-side-icon-url) no-repeat center / contain;
-  mask: var(--ba-side-icon-url) no-repeat center / contain;
+  -webkit-mask: var(--rf-side-icon-url) no-repeat center / contain;
+  mask: var(--rf-side-icon-url) no-repeat center / contain;
 }
 
 /* ---------------------------- READY TO GO ----------------------------- */
