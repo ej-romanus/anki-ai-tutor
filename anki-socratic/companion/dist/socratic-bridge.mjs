@@ -883,8 +883,17 @@ function bumpAnkiWorkerIdle() {
   if (ankiWorkerIdleTimer.unref) ankiWorkerIdleTimer.unref();
 }
 
-async function ensureAnkiWorker() {
+// Requests that arrive together share one start, so only one worker ever opens the collection.
+let ankiWorkerStarting = null;
+function ensureAnkiWorker() {
   if (ankiWorker && ankiWorkerReady) return ankiWorkerReady;
+  if (!ankiWorkerStarting) {
+    ankiWorkerStarting = startAnkiWorker().finally(() => { ankiWorkerStarting = null; });
+  }
+  return ankiWorkerStarting;
+}
+
+async function startAnkiWorker() {
   const py = await detectAnkiPython(true);
   if (!py) {
     const err = new Error(

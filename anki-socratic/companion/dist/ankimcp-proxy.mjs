@@ -61,9 +61,10 @@ function b64url(buf) {
 
 // The address the sign-in page sends the browser back to. X-Forwarded-Host/-Proto are only
 // believed from a proxy on this machine (tailscale serve) or when OSR_TRUST_PROXY=1, and the
-// host, wherever it comes from, must name this machine (loopback, Tailscale, LAN), so a
+// host, wherever it comes from, must name this machine (loopback, Tailscale, LAN, a bare
+// MagicDNS or LAN name, a private IPv6 address), so a
 // forged header can't point the sign-in at someone else's site.
-const PUBLIC_HOST_RE = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net|[a-z0-9-]+\.local)(:\d{1,5})?$/i;
+const PUBLIC_HOST_RE = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net|[a-z0-9-]+\.local|[a-z0-9-]+|\[(::1|f[cd][0-9a-f]{0,2}:[0-9a-f:.]*|fe80:[0-9a-f:.%]*)\])(:\d{1,5})?$/i;
 
 function fromLoopback(req) {
   const a = String((req.socket && req.socket.remoteAddress) || "");

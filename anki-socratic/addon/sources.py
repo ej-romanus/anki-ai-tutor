@@ -210,9 +210,19 @@ class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
         return self.do_open(_PublicHTTPSConnection, req, context=self._context)
 
 
+class _HttpOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow redirects to http(s) only: urllib would also follow ftp://, which
+    never passes the address check."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        if not re.match(r"https?://", newurl, re.I):
+            raise SourceError("That link redirects somewhere that can't be added as a source.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _opener(ctx: Any) -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), _PublicHTTPHandler(),
-                                       _PublicHTTPSHandler(context=ctx))
+                                       _PublicHTTPSHandler(context=ctx), _HttpOnlyRedirects())
 
 
 def fetch_url(url: str, timeout: float = 20.0) -> tuple[str, str]:

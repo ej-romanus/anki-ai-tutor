@@ -120,8 +120,10 @@ class Handler(BaseHTTPRequestHandler):
         """A POST from another web page (CSRF) is refused: browsers send Origin on
         every cross-site POST, and it must name this server as the Host header does."""
         origin = self.headers.get("Origin")
-        if origin is None:
-            return True  # not from a web page (mcp_bridge.py, curl)
+        if origin is None or origin == "null":
+            # not from a web page (mcp_bridge.py, curl), or from this page itself: it is
+            # served with Referrer-Policy: no-referrer, so its own POSTs say "null"
+            return True
         host = (self.headers.get("Host") or "").lower()
         o = urlparse(origin)
         return o.scheme in ("http", "https") and bool(host) and o.netloc.lower() == host

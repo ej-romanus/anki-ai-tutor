@@ -171,6 +171,7 @@ def test_phone_server_refuses_cross_site_and_oversized_posts():
         js = {"Content-Type": "application/json"}
         assert post(b'{"session": "x"}', js)[0] == 410  # reaches the route
         assert post(b'{"session": "x"}', dict(js, Origin=f"http://127.0.0.1:{port}"))[0] == 410
+        assert post(b'{"session": "x"}', dict(js, Origin="null"))[0] == 410  # the page itself (no-referrer)
         assert post(b'{"session": "x"}', dict(js, Origin="https://evil.example"))[0] == 403
         assert post(b"session=x", {"Content-Type": "application/x-www-form-urlencoded"})[0] == 415
         # declared too large: refused at once, nothing read

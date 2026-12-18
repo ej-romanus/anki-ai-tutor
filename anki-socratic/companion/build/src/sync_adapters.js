@@ -102,7 +102,10 @@ export function ankiConnectDue(ci, today, ankiToday, prev) {
   const ivl = Number(ci.interval || 0);
   if (due >= 1e9) return due; // epoch seconds (queue 1)
   if (type === 0) return due; // new: its position
-  if (ankiToday != null) return today + (due - ankiToday);
+  // In a filtered deck Anki's due is a negative position and the real date is odue.
+  const odue = Number(ci.odue || 0);
+  const day = due < 0 ? (odue > 0 && odue < 1e9 ? odue : null) : due;
+  if (ankiToday != null && day != null) return today + (day - ankiToday);
   if (prev && prev.type === type && Number(prev.ivl || 0) === ivl && prev.due != null && prev.due < 1e9) return prev.due;
   return today + Math.max(1, Math.round(ivl / 2));
 }
@@ -2012,7 +2015,19 @@ export function installSyncAdapters() {
   // same changes alongside it.
   const runOne = proto.run;
   proto.run = function (opts) {
-    if (this._running) return this._running;
+    opts = opts || {};
+    if (this._running) {
+      // The running sync covers this one unless this asks for more (shown progress, or the
+      // AnkiWeb step): then one more sync with these options follows it.
+      const cur = this._runOpts || {};
+      if (opts.quiet || (!cur.quiet && (!opts.ankiweb || cur.ankiweb))) return this._running;
+      if (!this._next) {
+        const again = () => { this._next = null; return this.run(opts); };
+        this._next = this._running.then(again, again);
+      }
+      return this._next;
+    }
+    this._runOpts = opts;
     const p = Promise.resolve()
       .then(() => runOne.call(this, opts))
       .then(

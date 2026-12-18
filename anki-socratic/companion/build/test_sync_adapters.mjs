@@ -508,6 +508,8 @@ async function main() {
     check(ankiConnectDue({ type: 2, queue: 2, due: 1195, interval: 30 }, today, ankiToday, null) === today - 5, "an overdue card stays overdue");
     check(ankiConnectDue({ type: 1, queue: 1, due: 1766000000, interval: 0 }, today, ankiToday, null) === 1766000000, "intraday learning keeps its time in seconds");
     check(ankiConnectDue({ type: 0, queue: 0, due: 42, interval: 0 }, today, ankiToday, null) === 42, "a new card keeps its position");
+    check(ankiConnectDue({ type: 2, queue: 2, due: -99995, odue: 1204, interval: 30 }, today, ankiToday, null) === today + 4, "a card in a filtered deck uses its original due date");
+    check(ankiConnectDue({ type: 2, queue: 2, due: -99995, interval: 30 }, today, ankiToday, { type: 2, ivl: 30, due: today + 6 }) === today + 6, "a filtered card with no original date keeps the date it has");
     check(await ankiConnectToday(async () => []) === null, "no card due near today: Anki's today stays unknown");
     check(ankiConnectDue({ type: 2, due: 1210, interval: 30 }, today, null, { type: 2, ivl: 30, due: today + 4 }) === today + 4, "unknown Anki today: an unchanged card keeps its date");
     check(ankiConnectDue({ type: 2, due: 1210, interval: 30 }, today, null, { type: 2, ivl: 12, due: today + 4 }) === today + 15, "unknown Anki today: a rescheduled card gets the half-interval estimate");
