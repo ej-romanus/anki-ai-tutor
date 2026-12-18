@@ -161,7 +161,7 @@
               { id: "g_nook_profile_bar", type: "toggle", label: "Show profile bar on decks & study screens", path: "g_nook_profile_bar" },
               { id: "g_nook_profile_page", type: "toggle", label: "Show sidebar profile level widget", path: "g_nook_profile_page" },
               { id: "open_profile_stats", type: "action", label: "Milestones & Study Life", desc: "View announcements, redeem codes, or preview Birthday mail.", buttonText: "Open Comms", action: "open:communications" },
-              { id: "open_bday_preview", type: "action", label: "Birthday Celebration Preview", desc: "Preview the interactive birthday celebration confetti card.", buttonText: "Preview Birthday", action: "open:birthday" },
+              { id: "open_bday_preview", needsPack: true, type: "action", label: "Birthday Celebration Preview", desc: "Preview the interactive birthday celebration confetti card.", buttonText: "Preview Birthday", action: "open:birthday" },
               { id: "open_guide_btn", type: "action", label: "Onigiri Guide & Feature Tour", desc: "Interactive 4-step walkthrough of every game and study tool.", buttonText: "Open Guide", action: "open:guide" }
             ]
           }
@@ -443,10 +443,16 @@
         ],
         sections: [
           {
+            id: "games_pack_sec", subtab: "select_games", title: "Games pack",
+            fields: [
+              { id: "games_pack", type: "games_pack" }
+            ]
+          },
+          {
             id: "games_gallery_sec", subtab: "select_games", title: "Games & Store",
             fields: [
               { id: "games_launcher", type: "games_launcher" },
-              { id: "open_store_row", type: "action", label: "Mr. Taiyaki's Store", desc: "Spend Taiyaki Coins on characters, badges, and Onigiri-san items.", buttonText: "Open Store", action: "open:store" },
+              { id: "open_store_row", needsPack: true, type: "action", label: "Mr. Taiyaki's Store", desc: "Spend Taiyaki Coins on characters, badges, and Onigiri-san items.", buttonText: "Open Store", action: "open:store" },
               { id: "open_comms_row", type: "action", label: "Communications & Reward Codes", desc: "Read Onigiri mail, Birthday greetings, and redeem gift codes.", buttonText: "Open Mail", action: "open:communications" }
             ]
           },
@@ -469,7 +475,7 @@
         ]
       },
       {
-        id: "nook_level", group: "games", navGroup: "Games", title: "Nook Level", icon: "sparkles",
+        needsPack: true, id: "nook_level", group: "games", navGroup: "Games", title: "Nook Level", icon: "sparkles",
         desc: "Onigiri-san's XP progression, Taiyaki Coins, Daily Special goal, and Mr. Taiyaki's Store.",
         sections: [
           {
@@ -505,7 +511,7 @@
         ]
       },
       {
-        id: "onigimon", group: "games", navGroup: "Games", title: "Onigimon", icon: "paw",
+        needsPack: true, id: "onigimon", group: "games", navGroup: "Games", title: "Onigimon", icon: "paw",
         desc: "Raise your Ankimon companion while you study. Requires the Ankimon add-on (1908235722).",
         sections: [
           {
@@ -539,7 +545,7 @@
         ]
       },
       {
-        id: "hexagon_land", group: "games", navGroup: "Games", title: "Hexagon Land", icon: "hexagon",
+        needsPack: true, id: "hexagon_land", group: "games", navGroup: "Games", title: "Hexagon Land", icon: "hexagon",
         desc: "Turn reviews into Hexagon Coins and craft a modular SVG island tile by tile.",
         sections: [
           {
@@ -559,7 +565,7 @@
         ]
       },
       {
-        id: "bento_games", group: "games", navGroup: "Games", title: "Bento Games", icon: "grid",
+        needsPack: true, id: "bento_games", group: "games", navGroup: "Games", title: "Bento Games", icon: "grid",
         desc: "Partner & add-on powered mini-games. Install any supported add-on right inside Socrates.",
         sections: [
           {
@@ -635,7 +641,7 @@
         ]
       },
       {
-        id: "addons", group: "socrates", navGroup: "Socrates", title: "Add-ons & Extensions", icon: "plug",
+        needsPack: true, id: "addons", group: "socrates", navGroup: "Socrates", title: "Add-ons & Extensions", icon: "plug",
         desc: "Install real Anki add-ons (Ankimon, Onigiri Kitchen, Focumon, Lofi Town, Senchado) directly into Socrates.",
         sections: [
           {

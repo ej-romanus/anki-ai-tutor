@@ -195,7 +195,7 @@
     var cfg = Oni ? Oni.getConfig() : {};
     var profStripHtml = "";
     // The Nook strip only when the Nook game is on (it said "Lv 0" with the game off).
-    if (Oni && (cfg.showCongratsProfileBar || cfg.showOverviewProfileBar) && cfg.restaurant_level && cfg.restaurant_level.enabled) {
+    if (Oni && (cfg.showCongratsProfileBar || cfg.showOverviewProfileBar) && cfg.restaurant_level && cfg.restaurant_level.enabled && Oni.nook && Oni.pack && Oni.pack.on()) {
       var np = Oni.nook.getProgress();
       var who = (OSR && OSR.settings && ((OSR.settings().profile || {}).name)) || cfg.userName || "You";
       profStripHtml = '<div class="ba-cg-prof-strip"><span><b>' + escapeHTML(who) + '</b> · ' + escapeHTML(np.name || "Nook") + ' level ' + np.level + '</span><span>' + np.taiyaki_coins + ' coins · ' + np.pct + '% to next level</span></div>';

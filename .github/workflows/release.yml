@@ -67,6 +67,10 @@ jobs:
           test -s "$r/bridge/ankimcp-proxy.mjs"
           grep -q 'window.OSR_VERSION = "${{ steps.v.outputs.version }}"' "$r/web/index.html"
           grep -q 'id="osr-ankimcp-bridge"' "$r/web/index.html"
+          # The games pack: its offline file, and the commit the app downloads it from.
+          test -s "$r/Socrates-Games-Pack.osrpack"
+          grep -q '"commit":"${{ github.sha }}"' "$r/web/index.html"
+          ! test -e "$r/web/oni/assets/games/nook.webp"
           node --check "$r/bridge/socratic-bridge.mjs"
           node --check "$r/bridge/ankimcp-proxy.mjs"
       - name: Bridge tests
@@ -260,6 +264,7 @@ jobs:
         run: |
           mkdir out
           cp "art/page/Socratic Review.html" out/Socratic-Review.html
+          cp art/page/Socrates-Games-Pack.osrpack out/
           (cd art/page/web && zip -qr -X ../../../out/Socratic-Review-Web.zip .)
           (cd art/page && mv bridge Socratic-Bridge && zip -qr -X ../../out/Socratic-Bridge.zip Socratic-Bridge)
           cp art/Socrates-Mac/Socrates-Mac.zip art/Socrates-Windows/Socrates-Windows.zip \
@@ -280,6 +285,7 @@ jobs:
           - **Windows**: Socrates-Windows.zip. Extract and run Socrates.exe; it tells you when a newer one is here.
           - **Cloud VM (Tailscale)**: Socratic-Bridge.zip, then \`./deploy-to-cloud-vm.sh --update user@host\` from inside it. Socratic-Review.html alone is the same page.
           - **Web folder**: Socratic-Review-Web.zip.
+          - **Games pack** (optional): Settings > Games downloads it for you. Socrates-Games-Pack.osrpack is the same pack to import by hand on a device that is offline.
 
           Settings shows "Build $VERSION" on every device running this release.
           EOF

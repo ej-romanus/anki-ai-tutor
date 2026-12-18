@@ -487,6 +487,34 @@ function walkDir(dir, base = dir) {
   return out;
 }
 const allFiles = walkDir(APP_DIR);
+// The optional games pack (oni/onigiri_core.js has the same list as PACK_RE):
+// left out of every build, downloaded by the app when Settings > Games turns
+// it on (from raw.githubusercontent.com at this commit), or imported from
+// Socrates-Games-Pack.osrpack on the release page.
+const PACK_RE = /^oni\/(?:assets\/(?:games\/(?!dango\.webp$|mochi_messenger\.webp$|nook_folder\/restaurants\/(?:focus_dango|motivated_mochi)\.jpg$)|kitchen\/|ankimon\/|pokesprite\/|emojis\/|peace_logos\/|games_catalog\.json$)|modules\/(?:onigimon|onigiri_kitchen|bento_mini|nook_level|hexagon_land|taiyaki_store|birthday)\.js$|addons\.js$|games_core\.js$|onigimon_hud\.(?:js|css)$)/;
+{
+  const coreSrc = fs.readFileSync(path.join(BUILD_DIR, "../../claude-app/oni/onigiri_core.js"), "utf8");
+  if (!coreSrc.includes("var PACK_RE = " + PACK_RE.source.replace(/^/, "/") + "/;")) throw new Error("build.mjs PACK_RE differs from oni/onigiri_core.js PACK_RE");
+}
+const packFiles = {};
+for (const rel of Object.keys(allFiles)) if (PACK_RE.test(rel)) { packFiles[rel] = allFiles[rel]; delete allFiles[rel]; }
+if (!packFiles["oni/games_core.js"]) throw new Error("Games pack is missing oni/games_core.js");
+const packList = Object.keys(packFiles).sort();
+const packBytes = packList.reduce((n, k) => n + packFiles[k].length, 0);
+const packHash = (() => { const h = createHash("sha256"); for (const k of packList) h.update(k).update(packFiles[k]); return h.digest("hex").slice(0, 16); })();
+let packCommit = null;
+try {
+  if (!revision.endsWith("-dirty") && revision !== "local") packCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: BUILD_DIR, encoding: "utf8" }).trim();
+} catch {}
+const packManifest = { hash: packHash, repo: process.env.OSR_PACK_REPO || "ej-romanus/anki-ai-tutor", commit: packCommit, root: "anki-socratic/claude-app/", bytes: packBytes,
+  files: packList.map(k => [k, packFiles[k].length]) };
+{
+  const files = {};
+  for (const k of packList) files[k] = Buffer.from(packFiles[k]).toString("base64");
+  const packOut = fflate.gzipSync(Buffer.from(JSON.stringify({ format: "socrates-games-pack", hash: packHash, commit: packCommit, files })), { level: 9 });
+  fs.writeFileSync(path.join(DIST_DIR, "Socrates-Games-Pack.osrpack"), packOut);
+  console.log("Games pack:", packList.length, "files,", (packBytes / 1048576).toFixed(2), "MB ->", "Socrates-Games-Pack.osrpack", (packOut.length / 1048576).toFixed(2), "MB; commit", packCommit || "(none: dirty or local build)");
+}
 const zipOut = fflate.zipSync(allFiles, { level: 6 });
 const outZipPath = path.join(DIST_DIR, "Socratic Review.zip");
 fs.writeFileSync(outZipPath, zipOut);
@@ -574,7 +602,6 @@ const SINGLE_FILE_ONI_KEEP = new Set([
   "oni/modules/focus_dango_modal.js",
   "oni/modules/guide.js",
   "oni/modules/communications.js",
-  "oni/modules/birthday.js",
 ]);
 const oniLazyBlocks = [];
 for (const rel of Object.keys(allFiles).sort()) {
@@ -657,6 +684,7 @@ ${safeScript(fs.readFileSync(path.join(BUILD_DIR, "src/ankimcp_bridge_shim.js"),
 window.OSR_INLINE = true;
 window.OSR_VERSION = "${appVersion}";
 window.OSR_BUILD = "${stamp}";
+window.OSR_GAMES_PACK = ${safeScript(JSON.stringify(packManifest))};
 window.OSRTrace = [];
 window.osrTrace = function (m) { if (OSRTrace.length < 300) OSRTrace.push([Math.round(performance.now()), String(m).slice(0, 400)]); };
 addEventListener("error", function (e) { var t = e.target; osrTrace(t && t !== window && (t.src || t.href) ? "could not load " + (t.src || t.href) : "error: " + e.message); }, true);
@@ -713,14 +741,11 @@ fs.writeFileSync(path.join(web, "index.html"), hosted);
 fs.writeFileSync(path.join(web, "js/colpkg.wasm.js"), fileEngine);
 fs.writeFileSync(path.join(web, "sw.js"), worker);
 // Copy lazy Onigiri assets, modules, and deferred scripts into dist/web/oni/ so hosted/Bridge/Socrates.app load them on demand
+fs.rmSync(path.join(web, "oni"), { recursive: true, force: true });
 for (const sub of ["assets", "modules"]) {
   const srcSub = path.join(APP_DIR, "oni", sub);
   const dstSub = path.join(web, "oni", sub);
   fs.rmSync(dstSub, { recursive: true, force: true });
-  if (fs.existsSync(srcSub)) fs.cpSync(srcSub, dstSub, { recursive: true });
-}
-for (const lazyJs of ["addons.js", "particles.js", "eye_tracker.js", "magnetic_select.js"]) {
-  const srcJs = path.join(APP_DIR, "oni", lazyJs);
-  if (fs.existsSync(srcJs)) fs.copyFileSync(srcJs, path.join(web, "oni", lazyJs));
+  if (fs.existsSync(srcSub)) fs.cpSync(srcSub, dstSub, { recursive: true, filter: (f) => !PACK_RE.test(path.relative(APP_DIR, f).split(path.sep).join("/")) });
 }
 console.log("Static web app:", web, "(" + (hosted.length / 1024).toFixed(0) + " KB initial HTML)");

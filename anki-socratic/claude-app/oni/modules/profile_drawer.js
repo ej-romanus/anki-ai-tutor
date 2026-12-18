@@ -82,9 +82,11 @@
         ? "linear-gradient(90deg," + ringCol + ",#a855f7)"
         : ringCol;
 
-    var nookP = O.nook.getProgress();
-    var hexS = O.hexagon.getState();
-    var mon = O.onigimon.activeCompanion();
+    // Game levels only with the optional games pack on.
+    var games = !!(O.pack && O.pack.on() && O.nook);
+    var nookP = games ? O.nook.getProgress() : null;
+    var hexS = games ? O.hexagon.getState() : null;
+    var mon = games ? O.onigimon.activeCompanion() : null;
     var musicLink = safeUrl(cfg.studyMusicUrl);
 
     var headInner = doc.createElement("div");
@@ -94,8 +96,8 @@
       '<div style="flex:1;min-width:180px;">' +
         '<div style="font-weight:700;line-height:1.2;' + nameFont + nameSize + '">' + esc(cfg.userName || "USER") + '</div>' +
         (cfg.profile_bio ? '<div style="font-size:13px;opacity:.8;margin-top:3px;">' + esc(cfg.profile_bio) + '</div>' : '') +
-        '<div style="margin-top:6px;opacity:.82;' + lvlSize + '">Level ' + nookP.level + ' · ' + esc(nookP.name || "Nook") + ' (' + nookP.pct + '%)</div>' +
-        (cfg.g_nook_profile_bar !== false ? '<div style="height:6px;max-width:260px;border-radius:999px;background:rgba(127,127,127,.22);margin-top:5px;overflow:hidden;"><i style="display:block;height:100%;width:' + nookP.pct + '%;background:' + barColor + ';"></i></div>' : '') +
+        (!nookP ? '' : '<div style="margin-top:6px;opacity:.82;' + lvlSize + '">Level ' + nookP.level + ' · ' + esc(nookP.name || "Nook") + ' (' + nookP.pct + '%)</div>') +
+        (nookP && cfg.g_nook_profile_bar !== false ? '<div style="height:6px;max-width:260px;border-radius:999px;background:rgba(127,127,127,.22);margin-top:5px;overflow:hidden;"><i style="display:block;height:100%;width:' + nookP.pct + '%;background:' + barColor + ';"></i></div>' : '') +
         (musicLink ? '<div style="margin-top:8px;"><a href="' + esc(musicLink) + '" target="_blank" rel="noopener" class="oni-m-btn is-ghost" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;text-decoration:none;">🎵 Study Music</a></div>' : '') +
       '</div>' +
       '<div class="oni-prof-mascot" style="position:relative;width:72px;height:72px;flex:0 0 72px;display:grid;place-items:center;" title="Onigiri-san watches your cursor"></div>' +
@@ -175,7 +177,7 @@
       grid.appendChild(c3);
     }
 
-    if (panel.show_nook_level !== false) {
+    if (nookP && panel.show_nook_level !== false) {
       var c4 = doc.createElement("div");
       c4.className = "oni-m-card";
       c4.style.cursor = "pointer";
@@ -186,7 +188,7 @@
       grid.appendChild(c4);
     }
 
-    if (panel.show_hexagon_land !== false) {
+    if (hexS && panel.show_hexagon_land !== false) {
       var c5 = doc.createElement("div");
       c5.className = "oni-m-card";
       c5.style.cursor = "pointer";

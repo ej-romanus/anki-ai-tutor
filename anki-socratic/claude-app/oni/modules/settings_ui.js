@@ -161,6 +161,7 @@
       O.mochi.triggerMessage(false);
       return;
     }
+    if ((parts[0] === "hex" || parts[0] === "nook") && !O.nook) { if (O.pack) O.pack.offer(); return; }
     if (parts[0] === "hex" && parts[1] === "keys") {
       var hx = O.hexagon.getState();
       if (hx.keys_of_the_island) {
@@ -214,7 +215,12 @@
     if (!O || !S) return null;
 
     var cfg = O.getConfig();
-    var pages = S.buildPages();
+    // Game pages only once the optional games pack is on.
+    var packOn = !!(O.pack && O.pack.on());
+    var pages = S.buildPages().filter(function (p) { return !p.needsPack || packOn; });
+    pages.forEach(function (p) {
+      (p.sections || []).forEach(function (sec) { if (sec.fields) sec.fields = sec.fields.filter(function (f) { return !f.needsPack || packOn; }); });
+    });
     var pageMap = {};
     pages.forEach(function (p) { pageMap[p.id] = p; });
 
@@ -417,6 +423,70 @@
         flashSaved();
       };
       return btn;
+    }
+
+    // Settings > Games: download, turn on/off or remove the optional games pack.
+    function gamesPackCard(doc) {
+      var P = O.pack;
+      var wrap = el(doc, "div", "osw-fields osw-games-pack");
+      if (!P) return wrap;
+      var mb = Math.max(1, Math.round((P.size() || 0) / 1048576));
+      var row = el(doc, "div", "osw-row");
+      var txt = el(doc, "div", "osw-row-text");
+      txt.appendChild(el(doc, "div", "osw-row-label", "Games pack"));
+      var status = P.on() ? (P.stale() ? "On. A newer version is available." : "On. Downloaded to this device.")
+        : P.installed() ? "Off. Still downloaded to this device."
+        : "Off. Nook Level, Hexagon Land, Onigimon, Onigiri Kitchen, Bento games and the Taiyaki store are a separate " + (P.size() ? "download of about " + mb + " MB" : "download") + ", so Socrates opens quickly without them.";
+      var desc = el(doc, "div", "osw-row-desc", status);
+      desc.setAttribute("role", "status");
+      txt.appendChild(desc);
+      var bar = el(doc, "div", "osw-pack-bar");
+      bar.hidden = true;
+      var fill = el(doc, "i");
+      bar.appendChild(fill);
+      txt.appendChild(bar);
+      row.appendChild(txt);
+      var btns = el(doc, "div", "osw-pack-btns");
+      row.appendChild(btns);
+      wrap.appendChild(row);
+      function reopen() { O.openSettingsPage("gamification", "select_games"); }
+      function busy(on) { [].slice.call(btns.querySelectorAll("button")).forEach(function (b) { b.disabled = on; }); }
+      function run(work, doneMsg) {
+        busy(true);
+        bar.hidden = false; fill.style.width = "4%";
+        desc.textContent = "Downloading the games pack…";
+        work(function (f) { fill.style.width = Math.round(Math.max(.04, f) * 100) + "%"; }).then(function () {
+          O.notify({ title: doneMsg, body: "", emoji: "🎮", badge: "Games" });
+          reopen();
+        }, function (err) {
+          busy(false);
+          bar.hidden = true;
+          desc.textContent = (err && err.message) || "The games pack couldn't be downloaded.";
+        });
+      }
+      function btn(label, cls, fn) {
+        var b = el(doc, "button", "osw-action-btn " + (cls || "is-neutral"), label);
+        b.type = "button";
+        b.onclick = fn;
+        btns.appendChild(b);
+        return b;
+      }
+      if (!P.on()) btn(P.installed() ? "Turn on" : "Download and turn on", "is-primary", function () { run(P.enable, "Games are on"); });
+      else {
+        if (P.stale()) btn("Update", "is-neutral", function () { run(P.download, "Games pack updated"); });
+        btn("Turn off", "is-neutral", function () { P.disable(); reopen(); });
+      }
+      if (P.installed()) btn("Remove from this device", "is-danger", function () { busy(true); P.remove().then(reopen); });
+      // Offline route: the .osrpack file from the release page.
+      var file = el(doc, "input");
+      file.type = "file"; file.accept = ".osrpack"; file.hidden = true;
+      file.onchange = function () {
+        var f = file.files && file.files[0];
+        if (f) run(function () { return P.importFile(f); }, "Games are on");
+      };
+      wrap.appendChild(file);
+      if (!P.on()) btn("Import pack file…", "is-neutral", function () { file.click(); });
+      return wrap;
     }
 
     function renderField(field, pageId) {
@@ -704,7 +774,7 @@
           ppWrap.appendChild(top);
 
           var stage = el(doc, "div", "osw-pcard-stage" + (previewDark ? " is-dark" : " is-light"));
-          var nookP = O.nook.getProgress();
+          var nookP = O.nook && O.pack && O.pack.on() ? O.nook.getProgress() : { level: 1, pct: 0 };
           var sty = cfg.profileStyle || "ring";
           var pm = cfg.profilePictureMode || "image";
           var ct = cfg.profilePictureContentType || "image";
@@ -724,7 +794,7 @@
           }
           var meta = el(doc, "div", "osw-pcard-meta");
           meta.appendChild(el(doc, "div", "osw-pcard-name", (cfg.userName && cfg.userName !== "USER" ? cfg.userName : "Your profile")));
-          meta.appendChild(el(doc, "div", "osw-pcard-sub", (doc.querySelector(".osr-prof-t span") || {}).textContent || ("Nook level " + nookP.level)));
+          meta.appendChild(el(doc, "div", "osw-pcard-sub", (doc.querySelector(".osr-prof-t span") || {}).textContent || ("Level " + nookP.level)));
           if (sty === "bar") {
             var bar = el(doc, "div", "osw-pcard-bar");
             var fillB = el(doc, "i"); fillB.style.width = Math.max(12, nookP.pct) + "%"; fillB.style.background = ringCol;
@@ -981,13 +1051,14 @@
       if (field.type === "games_launcher") {
         var gg = el(doc, "div", "osw-gamegrid");
         var cards = [
-          { page: "nook_level", title: "Nook Level", desc: "Earn XP & Taiyaki Coins per review, complete Daily Specials, and shop at Mr. Taiyaki's Store.", thumb: "oni/assets/games/nook_folder/sushi/onigiri_stand.jpg", on: !!cfg.restaurant_level.enabled, wide: true },
-          { page: "onigimon", title: "Onigimon", desc: "Care for your Ankimon companion with berries, scenarios & live Reviewer HUD.", thumb: "oni/assets/pokesprite/items/ball-poke.png", on: !!cfg.onigimon.enabled },
-          { page: "hexagon_land", title: "Hexagon Land", desc: "Build and decorate an interactive hexagonal SVG island tile by tile.", thumb: "oni/assets/games/hexagon_land/onigiri_san.svg", on: !!cfg.hexagon_land.enabled },
-          { page: "bento_games", title: "Bento Games", desc: "Onigiri Kitchen, Focumon, Lofi Town, and Senchado add-on integrations.", thumb: "oni/assets/profile_default/onigiri-san.png", on: !!(A && A.isInstalled("427107295")) },
+          { needsPack: true, page: "nook_level", title: "Nook Level", desc: "Earn XP & Taiyaki Coins per review, complete Daily Specials, and shop at Mr. Taiyaki's Store.", thumb: "oni/assets/games/nook_folder/sushi/onigiri_stand.jpg", on: !!cfg.restaurant_level.enabled, wide: true },
+          { needsPack: true, page: "onigimon", title: "Onigimon", desc: "Care for your Ankimon companion with berries, scenarios & live Reviewer HUD.", thumb: "oni/assets/pokesprite/items/ball-poke.png", on: !!cfg.onigimon.enabled },
+          { needsPack: true, page: "hexagon_land", title: "Hexagon Land", desc: "Build and decorate an interactive hexagonal SVG island tile by tile.", thumb: "oni/assets/games/hexagon_land/onigiri_san.svg", on: !!cfg.hexagon_land.enabled },
+          { needsPack: true, page: "bento_games", title: "Bento Games", desc: "Onigiri Kitchen, Focumon, Lofi Town, and Senchado add-on integrations.", thumb: "oni/assets/profile_default/onigiri-san.png", on: !!(A && A.isInstalled("427107295")) },
           { page: "focus_dango", title: "Focus Dango", desc: "Motivation & strict PIN shield before backing out of unfinished review sessions.", thumb: "oni/assets/games/nook_folder/restaurants/focus_dango.jpg", on: !!cfg.focus_dango.enabled },
           { page: "mochi_messages", title: "Mochi Messages", desc: "Friendly study affirmations triggered every N reviews.", thumb: "oni/assets/games/nook_folder/restaurants/motivated_mochi.jpg", on: !!cfg.mochi_messages.enabled }
         ];
+        if (!(O.pack && O.pack.on())) cards = cards.filter(function (c) { return !c.needsPack; });
         cards.forEach(function (c) {
           var b = el(doc, "button", "osw-gamecard" + (c.wide ? " is-wide" : "") + (c.on ? " is-on" : ""));
           b.type = "button";
@@ -1048,6 +1119,10 @@
         np.appendChild(bodyNp);
         return np;
       }
+      if (field.type === "profile_level_picker" && !O.nook) {
+        return el(doc, "div", "osw-row-desc", "Your level comes from your study streak. Turn on the games pack above to show a game's level instead.");
+      }
+      if (field.type === "games_pack") return gamesPackCard(doc, field);
       if (field.type === "profile_level_picker") {
         var pw = el(doc, "div", "osw-fields");
         var chipPlate = el(doc, "div", "osw-chipstage-plate");
