@@ -49,22 +49,22 @@
    override `:hover` and `:active` explicitly so the deck-name button
    never paints a halo behind the text. */
 .ad-list button, .ad-list button:active, .ad-list button:focus {
-  --canvas: transparent !important;
-  background: transparent !important;
-  background-image: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
+  --canvas: transparent;
+  background: transparent;
+  background-image: none;
+  border: 0;
+  box-shadow: none;
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) {
 .ad-list button:hover {
-  --canvas: transparent !important;
-  background: transparent !important;
-  background-image: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
+  --canvas: transparent;
+  background: transparent;
+  background-image: none;
+  border: 0;
+  box-shadow: none;
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -116,7 +116,7 @@
 }
 
 /* Hidden (collapsed under a parent). */
-.ad-list-row-hidden { display: none !important; }
+.ad-list-row-hidden { display: none; }
 
 /* Deck name button — borderless, reads as plain text, full-width clickable. */
 .ad-list-name {
@@ -162,7 +162,7 @@
 }
 @media (max-width: 700px) {
   .ad-list-tree { padding-left: min(calc(var(--ad-depth, 0) * 12px), 24px); }
-  .ad-list-row { height: auto !important; min-height: 46px; }
+  .ad-list-row { height: auto; min-height: 46px; }
   .ad-list-name { white-space: normal; }
   .ad-list-name-text {
     white-space: normal;
@@ -215,26 +215,26 @@
 /* Deck icon — every icon is a button into Classic's shared chooser. SVGs
    remain tintable per appearance; uploaded/emoji images keep their colour. */
 .ad-list .ad-list-deck-icon {
-  display: inline-flex !important;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 20px;
   width: 20px;
   height: 20px;
-  padding: 1px !important;
+  padding: 1px;
   margin: 0;
-  border-radius: 5px !important;
+  border-radius: 5px;
   color: var(--ad-icon-light, var(--rf-ink-faint));
-  text-decoration: none !important;
+  text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
 .ad-list .ad-list-deck-icon:hover {
-  background: color-mix(in oklab, var(--rf-accent, #0077c8) 12%, transparent) !important;
+  background: color-mix(in oklab, var(--rf-accent, #0077c8) 12%, transparent);
   color: var(--ad-icon-light, var(--rf-accent, #0077c8));
 }
 }
 .ad-list .ad-list-deck-icon:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent) !important;
+  outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent);
   outline-offset: 2px;
 }
 .ad-list-deck-icon-mask,
@@ -366,7 +366,7 @@
   border-radius: 7px;
   color: var(--rf-ink-faint);
   cursor: pointer;
-  text-decoration: none !important;
+  text-decoration: none;
   -webkit-user-select: none;
   user-select: none;
   transition: color 110ms ease, background-color 110ms ease, box-shadow 110ms ease,
@@ -380,9 +380,9 @@
 }
 @media (hover: hover) and (pointer: fine) {
 .ad-list .ad-list-chev:hover {
-  color: var(--rf-ink-strong, var(--rf-ink)) !important;
-  background: color-mix(in oklab, var(--rf-ink, #888888) 12%, transparent) !important;
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-ink, #888888) 10%, transparent) !important;
+  color: var(--rf-ink-strong, var(--rf-ink));
+  background: color-mix(in oklab, var(--rf-ink, #888888) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-ink, #888888) 10%, transparent);
 }
 }
 .ad-list-chev:focus { outline: none; }
@@ -433,9 +433,9 @@
 @media (hover: hover) and (pointer: fine) {
 .ad-list .ad-list-gear:hover {
   opacity: 1;
-  color: var(--rf-ink-strong, var(--rf-ink)) !important;
-  background: color-mix(in oklab, var(--rf-ink, #888888) 12%, transparent) !important;
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-ink, #888888) 10%, transparent) !important;
+  color: var(--rf-ink-strong, var(--rf-ink));
+  background: color-mix(in oklab, var(--rf-ink, #888888) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-ink, #888888) 10%, transparent);
 }
 }
 .ad-list-gear:focus { outline: none; }
@@ -451,11 +451,11 @@
 .ad-list--dragging .ad-list-row * { cursor: grabbing; }
 .ad-list-row--dragging { opacity: 0.35; }
 .ad-list--dragging .ad-list-row:not(.ad-list-row--dragging) .ad-list-name {
-  text-decoration: none !important;
+  text-decoration: none;
 }
 .ad-list-row--drop {
   border-radius: 8px;
-  background: color-mix(in oklab, var(--rf-accent, #0077c8) 12%, transparent) !important;
+  background: color-mix(in oklab, var(--rf-accent, #0077c8) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-accent, #0077c8) 45%, transparent);
 }
 .ad-list-row--drop .ad-list-name { color: var(--rf-ink-strong); }

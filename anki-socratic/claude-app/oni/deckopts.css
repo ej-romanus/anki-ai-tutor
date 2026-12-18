@@ -132,22 +132,22 @@
   display: inline-block;
   max-width: 100%;
   vertical-align: middle;
-  color: var(--rf-ink) !important;
-  font: 500 16px/1.25 var(--rf-serif) !important;
+  color: var(--rf-ink);
+  font: 500 16px/1.25 var(--rf-serif);
   letter-spacing: -0.005em;
-  background: transparent !important;
-  border: 0 !important;
-  outline: 0 !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  border-radius: 0;
+  margin: 0;
+  padding: 0;
   -webkit-appearance: none;
   appearance: none;
   caret-color: var(--rf-ink-strong, var(--rf-ink));
 }
 .ba-home input.ad-deck-rename.filtered {
-  color: var(--rf-accent, #0077c8) !important;
+  color: var(--rf-accent, #0077c8);
   font-style: italic;
 }
 .ba-home input.ad-deck-rename:disabled {
@@ -159,12 +159,12 @@
    16px metrics that inherit from `.ba-home a.deck`. */
 .ba-home input.ad-deck-rename--hero,
 .ba-home input.ad-deck-rename--hero:focus {
-  font: 500 42px/1 var(--rf-serif) !important;
+  font: 500 42px/1 var(--rf-serif);
   letter-spacing: -0.025em;
-  color: var(--rf-ink) !important;
+  color: var(--rf-ink);
 }
 @media (max-width: 480px) {
-  .ba-home input.ad-deck-rename--hero { font-size: 17px !important; }
+  .ba-home input.ad-deck-rename--hero { font-size: 17px; }
 }
 
 /* ---- Move-to picker (deckopts.js → openMovePicker) ----------------------
@@ -196,17 +196,17 @@
   padding: 7px 10px;
   font: 500 13px/1.2 var(--rf-sans, sans-serif);
   color: var(--rf-ink, #1a1a1a);
-  background: var(--rf-row-hover, rgba(0, 0, 0, 0.04)) !important;
-  border: 1px solid var(--rf-line, #e3decf) !important;
-  border-radius: 7px !important;
-  outline: 0 !important;
-  box-shadow: none !important;
+  background: var(--rf-row-hover, rgba(0, 0, 0, 0.04));
+  border: 1px solid var(--rf-line, #e3decf);
+  border-radius: 7px;
+  outline: 0;
+  box-shadow: none;
   -webkit-appearance: none;
   appearance: none;
   caret-color: var(--rf-accent, #0077c8);
 }
 .ad-menu input.ad-menu-picker-q:focus {
-  border-color: var(--rf-line-2, #cfc8b6) !important;
+  border-color: var(--rf-line-2, #cfc8b6);
 }
 .ad-menu input.ad-menu-picker-q::placeholder {
   color: var(--rf-ink-faint, #8b8576);
@@ -246,16 +246,16 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 4px 4px !important;
-  margin: 0 !important;
-  color: var(--rf-ink) !important;
-  font: 500 16px/1.25 var(--rf-serif) !important;
+  padding: 4px 4px;
+  margin: 0;
+  color: var(--rf-ink);
+  font: 500 16px/1.25 var(--rf-serif);
   letter-spacing: -0.005em;
-  background: transparent !important;
-  border: 0 !important;
-  outline: 0 !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  border-radius: 0;
   -webkit-appearance: none;
   appearance: none;
   caret-color: var(--rf-ink-strong, var(--rf-ink));
@@ -263,8 +263,8 @@
 .ad-list-row[data-depth="1"] input.ad-deck-rename,
 .ad-list-row[data-depth="2"] input.ad-deck-rename,
 .ad-list-row[data-depth="3"] input.ad-deck-rename {
-  font-weight: 400 !important;
-  font-size: 15px !important;
+  font-weight: 400;
+  font-size: 15px;
 }
 /* Slim, paper-toned scrollbar inside the picker list (the default gutter
    paints a white column against the panel). */

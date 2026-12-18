@@ -1188,7 +1188,7 @@
           '</div>' +
           '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;" aria-disabled="true">' +
             ai.PROVIDERS.map(function (p) {
-              return '<button type="button" class="osr-btn" style="flex:1 1 90px;white-space:normal;" disabled>' + esc(p.label) + ' <span class="dim small">(Not set up)</span></button>';
+              return '<button type="button" class="osr-btn" style="flex:1 1 140px;white-space:normal;line-height:1.3;padding-block:6px;" disabled>' + esc(p.label) + ' <span class="dim small">(Not set up)</span></button>';
             }).join("") +
           '</div>';
 

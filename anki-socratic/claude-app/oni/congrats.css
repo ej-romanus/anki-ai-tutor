@@ -8,7 +8,7 @@
 /* Hide Anki's stock Svelte congrats panel — we replace it with our own. */
 .congrats,
 svelte-css-wrapper:has(> div.container > svelte-css-wrapper > div.col > div.congrats) {
-  display: none !important;
+  display: none;
 }
 
 /* Anki's Svelte webview CSS adds night-mode body classes that knock down
@@ -18,48 +18,48 @@ svelte-css-wrapper:has(> div.container > svelte-css-wrapper > div.col > div.cong
 .ba-side button,
 .ad-list button,
 button.ba-side-item {
-  --canvas: transparent !important;
-  background-color: transparent !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
+  --canvas: transparent;
+  background-color: transparent;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 .ba-side .ba-side-item {
-  color: var(--rf-ink-dim) !important;
-  opacity: 1 !important;
+  color: var(--rf-ink-dim);
+  opacity: 1;
 }
 .ba-side .ba-side-item[data-active="true"] {
-  color: var(--rf-ink) !important;
-  background-color: var(--rf-row-current) !important;
+  color: var(--rf-ink);
+  background-color: var(--rf-row-current);
 }
 @media (hover: hover) and (pointer: fine) {
 .ba-side .ba-side-item:hover {
-  background-color: var(--rf-row-hover) !important;
+  background-color: var(--rf-row-hover);
 }
 }
 .ba-side .ba-side-icon {
-  color: var(--rf-ink-faint) !important;
-  opacity: 1 !important;
+  color: var(--rf-ink-faint);
+  opacity: 1;
 }
 .ba-side .ba-side-item[data-active="true"] .ba-side-icon {
-  color: var(--rf-ink) !important;
+  color: var(--rf-ink);
 }
 
 html, body {
-  background: var(--rf-paper) !important;
-  color: var(--rf-ink) !important;
-  margin: 0 !important;
-  padding-top: 0 !important;
-  padding-right: 0 !important;
-  padding-bottom: 0 !important;
-  font-family: var(--rf-sans) !important;
+  background: var(--rf-paper);
+  color: var(--rf-ink);
+  margin: 0;
+  padding-top: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+  font-family: var(--rf-sans);
 }
 body.ba-with-side:not(.ba-side-right) {
-  padding-left: var(--rf-side-w, 264px) !important;
+  padding-left: var(--rf-side-w, 264px);
 }
 body.ba-with-side.ba-side-right {
-  padding-left: 0 !important;
-  padding-right: var(--rf-side-w, 264px) !important;
+  padding-left: 0;
+  padding-right: var(--rf-side-w, 264px);
 }
 
 /* Local accuracy-color tokens. Kept here so theme.css doesn't grow. */

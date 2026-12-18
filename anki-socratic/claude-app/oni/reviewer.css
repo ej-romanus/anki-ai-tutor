@@ -39,7 +39,7 @@
 }
 
 html, body {
-  margin: 0 !important;
+  margin: 0;
   padding: 0 !important;
 }
 /* Page paper + ink. Gated on Settings → Reviewer → "Style card content":
@@ -48,13 +48,13 @@ html, body {
    the chrome strips (header, ease keys) keep the paper tone. */
 html:not([data-rf-cardstyle="native"]),
 html:not([data-rf-cardstyle="native"]) body {
-  background: var(--rf-paper) !important;
-  background-image: none !important;
-  background-position: 0 0 !important;
-  background-attachment: scroll !important;
-  background-size: auto !important;
-  background-repeat: no-repeat !important;
-  color: var(--rf-ink) !important;
+  background: var(--rf-paper);
+  background-image: none;
+  background-position: 0 0;
+  background-attachment: scroll;
+  background-size: auto;
+  background-repeat: no-repeat;
+  color: var(--rf-ink);
 }
 html[data-rf-cardstyle="native"] { background: var(--rf-paper); }
 html[data-rf-cardstyle="native"] .ba-rv-head,
@@ -79,13 +79,13 @@ body {
      "can't find the 10 min / 1 dag / 3 dage / 7 dage" feedback was driven
      by exactly this — long IO/Cloze answers pushing the keys out of view. */
   height: 100vh !important;
-  min-height: 100vh !important;
-  max-height: 100vh !important;
-  display: grid !important;
-  grid-template-rows: auto minmax(0, 1fr) auto !important;
+  min-height: 100vh;
+  max-height: 100vh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   background-position: 0 0 !important;
-  background-attachment: scroll !important;
-  background-size: auto !important;
+  background-attachment: scroll;
+  background-size: auto;
   background-repeat: no-repeat !important;
   box-sizing: border-box;
   overflow: hidden;
@@ -93,8 +93,8 @@ body {
 /* Body typography — ours by default, the note type's when card styling
    is off. --rf-card-font-size carries the Settings → Reviewer font size. */
 html:not([data-rf-cardstyle="native"]) body {
-  font-family: var(--rf-serif) !important;
-  color: var(--rf-ink) !important;
+  font-family: var(--rf-serif);
+  color: var(--rf-ink);
   text-align: center;
   line-height: 1.5;
   font-size: var(--rf-card-font-size, 28px);
@@ -121,7 +121,7 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
    it; the layout speaks for itself. */
 .ba-rv-head {
   grid-row: 1;
-  display: flex !important;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -172,7 +172,7 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.ba-rv-type[hidden] { display: none !important; }
+.ba-rv-type[hidden] { display: none; }
 /* Back affordance: just the chevron. All sizing is locked with both
    width/height AND min/max so no hover state, focus, or active state
    can stretch the box. transform stays at none too — no scale pulses. */
@@ -339,7 +339,7 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   height: var(--rf-icon-btn-size);
 }
 }
-.ba-rv-icon-btn[hidden] { display: none !important; }
+.ba-rv-icon-btn[hidden] { display: none; }
 
 /* Ease key colours — used by the ease selector below the answer. */
 /* Light shades are deep enough for the interval text to read on the
@@ -382,7 +382,7 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   box-sizing: border-box;
   font-variant-numeric: tabular-nums;
 }
-.ba-rv-ease[hidden] { display: none !important; }
+.ba-rv-ease[hidden] { display: none; }
 
 /* Each ease key has a generous padding that becomes the click hit area,
    and on hover a soft background paints that area in. The text inside is
@@ -390,26 +390,26 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
    default (data-default) stays heavier; that's the only thing that
    distinguishes it idle. */
 .ba-rv-ease-key, .ba-rv-ease-key:focus, .ba-rv-ease-key:focus-visible, .ba-rv-ease-key:active {
-  appearance: none !important;
-  -webkit-appearance: none !important;
-  border: 0 !important;
-  outline: none !important;
-  box-shadow: none !important;
-  text-decoration: none !important;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
 .ba-rv-ease-key:hover {
-  appearance: none !important;
-  -webkit-appearance: none !important;
-  border: 0 !important;
-  outline: none !important;
-  box-shadow: none !important;
-  text-decoration: none !important;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  text-decoration: none;
 }
 }
 /* ...except a keyboard focus ring, so Tab shows which key is focused. */
 .ba-rv-ease-key.ba-rv-ease-key:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent) !important;
+  outline: 2px solid color-mix(in oklab, var(--rf-accent, #0077c8) 58%, transparent);
   outline-offset: 2px;
 }
 .ba-rv-ease-key {
@@ -580,8 +580,8 @@ html:not([data-rf-cardstyle="native"]) #qa {
    we promote the inherited size so default note-types feel substantial. */
 #qa > * { max-width: 100%; }
 html:not([data-rf-cardstyle="native"]) .card {
-  color: var(--rf-ink) !important;
-  background: transparent !important;
+  color: var(--rf-ink);
+  background: transparent;
   /* Override note-type's 20px default with the user's chosen size from
      Settings (reviewer_font_size). */
   font-size: var(--rf-card-font-size, 28px) !important;
@@ -594,7 +594,7 @@ html:not([data-rf-cardstyle="native"]) hr#answer {
   all: unset;
   display: block;
   height: 1px;
-  background: var(--rf-line-2) !important;
+  background: var(--rf-line-2);
   margin: 32px auto 28px;
   width: 100%;
   max-width: 320px;
@@ -602,10 +602,10 @@ html:not([data-rf-cardstyle="native"]) hr#answer {
 /* Any other `<hr>` inside the card should respect our hairline, not the
    default 1em-margin #737373 slab from Anki's reviewer.css. */
 html:not([data-rf-cardstyle="native"]) #qa hr {
-  background: var(--rf-line) !important;
-  height: 1px !important;
-  border: 0 !important;
-  margin: 18px auto !important;
+  background: var(--rf-line);
+  height: 1px;
+  border: 0;
+  margin: 18px auto;
 }
 
 /* The answer reveal — a soft pure fade, no movement. The question above
@@ -643,16 +643,16 @@ html:not([data-rf-cardstyle="native"]) #qa hr {
   width: 0%;
   background: var(--rf-accent);
 }
-#reforge-progress-label { display: none !important; }
+#reforge-progress-label { display: none; }
 
 /* Legacy back button (still used on non-injected views as a fallback).
    In the new layout the header carries the back link. */
 .ba-back {
-  position: fixed !important;
-  top: 12px !important;
-  left: 16px !important;
-  z-index: 200 !important;
-  display: none !important;  /* superseded by .ba-rv-back in the header */
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  z-index: 200;
+  display: none;  /* superseded by .ba-rv-back in the header */
 }
 
 /* ---------------------------------------------------------------------- *
@@ -679,7 +679,7 @@ html:not([data-rf-cardstyle="native"]) #qa hr {
 }
 
 /* While editing, ease selector + click-to-reveal go away. */
-body.ba-editing .ba-rv-ease { display: none !important; }
+body.ba-editing .ba-rv-ease { display: none; }
 body.ba-editing #qa { cursor: text; }
 
 /* Editing affordance: the text stays exactly where it sat in idle render

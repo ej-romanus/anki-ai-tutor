@@ -201,11 +201,11 @@
 
 /* ============================== BASE ============================== */
 html, body:not(.card) {
-  background: var(--rf-paper) !important;
+  background: var(--rf-paper);
   color: var(--rf-ink);
 }
 body {
-  margin: 0 !important;
+  margin: 0;
   font-family: var(--rf-sans);
   -webkit-font-smoothing: antialiased;
   -webkit-user-select: none;
@@ -257,25 +257,25 @@ body::before {
    and only activate when a picture is selected, preserving the plain theme's
    established appearance. */
 :root[data-rf-background="image"] {
-  background-color: var(--rf-paper) !important;
-  background-image: var(--rf-background-image) !important;
-  background-position: var(--osr-wall-pos, center) !important;
-  background-repeat: no-repeat !important;
-  background-size: var(--osr-wall-size, cover) !important;
-  background-attachment: fixed !important;
+  background-color: var(--rf-paper);
+  background-image: var(--rf-background-image);
+  background-position: var(--osr-wall-pos, center);
+  background-repeat: no-repeat;
+  background-size: var(--osr-wall-size, cover);
+  background-attachment: fixed;
 }
 :root[data-rf-background="image"] body {
   /* Paint the same fixed wallpaper on the body layer as well as the canvas.
      Chromium can then sample it reliably for fixed-element backdrop filters
      such as the Things sidebar. */
   background-color: transparent !important;
-  background-image: var(--rf-background-image) !important;
-  background-position: var(--osr-wall-pos, center) !important;
-  background-repeat: no-repeat !important;
-  background-size: var(--osr-wall-size, cover) !important;
-  background-attachment: fixed !important;
+  background-image: var(--rf-background-image);
+  background-position: var(--osr-wall-pos, center);
+  background-repeat: no-repeat;
+  background-size: var(--osr-wall-size, cover);
+  background-attachment: fixed;
 }
-.descfont { color: var(--rf-ink-dim) !important; }
+.descfont { color: var(--rf-ink-dim); }
 
 /* a single utility for ledger figures: clean sans tabular, NOT serif */
 .ba-num {
@@ -321,7 +321,7 @@ body::before {
 .ba-home.ba-single > .ad-list-wrap .ad-list--home { margin: 0 auto; }
 .ba-home > br { display: none; }
 .ba-home > :not(table):not(.ad-list--home):not(.ad-list-wrap):not(.ad-hidden-decks):not(.ba-practice):not(.osr-todaycard):not(.osr-home-extra):not(.ba-as-card):not(script):not(style):not(link) {
-  display: none !important;
+  display: none;
 }
 .ba-home > * {
   width: 100%;
@@ -357,25 +357,25 @@ body::before {
 .ba-home > table { order: 1; }
 .ba-home .ba-practice { order: 2; }
 /* Legacy classes the addon no longer renders — safety net for stale state. */
-.ba-mast, .ba-mast-row, .ba-stand, .ba-actions { display: none !important; }
+.ba-mast, .ba-mast-row, .ba-stand, .ba-actions { display: none; }
 
 /* --------------------------- DECK LIST ---------------------------- */
 /* Anki ships a 5-column table. We drop the column-header row entirely and
    render counts as a compact inline group on the right of each row, so it
    reads as a clean list — not a spreadsheet. */
 .ba-home > table {
-  border-collapse: collapse !important;
-  border-spacing: 0 !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding: 0 !important;
+  border-collapse: collapse;
+  border-spacing: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
   table-layout: auto;
 }
 /* The "Deck NEW LEARN DUE" header row — gone. */
 .ba-home > table > tbody > tr:first-child,
 .ba-home > table > thead > tr {
-  display: none !important;
+  display: none;
 }
 /* Force the deck table to fit its container width regardless of intrinsic
    min-content. Without this, Anki's `.decktd { min-width: 15em }` + `.count
@@ -383,13 +383,13 @@ body::before {
    area at narrow widths, and `align-items: center` on .ba-home lets it
    spill both sides (the left side ends up under the sidebar). */
 .ba-home > table {
-  width: 100% !important;
+  width: 100%;
   max-width: var(--rf-measure);
   table-layout: fixed;
 }
 .ba-home .decktd {
-  min-width: 0 !important;
-  max-width: none !important;
+  min-width: 0;
+  max-width: none;
   overflow: hidden;
 }
 .ba-home th.optscol { width: 32px; }
@@ -406,50 +406,50 @@ body::before {
 /* Rows have no inter-row hairline — separation comes from the row-hover
    wash like the congrats "Keep going" list. Same compact density too. */
 .ba-home tr.deck td {
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  padding: 8px 10px !important;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 10px;
   vertical-align: middle;
   transition: background 110ms ease;
 }
-.ba-home tr.deck td.decktd { padding-left: 4px !important; }
-.ba-home tr.deck td[align="end"] { padding: 8px 6px !important; }
-.ba-home tr.deck td.opts { padding: 6px 4px !important; }
+.ba-home tr.deck td.decktd { padding-left: 4px; }
+.ba-home tr.deck td[align="end"] { padding: 8px 6px; }
+.ba-home tr.deck td.opts { padding: 6px 4px; }
 @media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td {
-  background: var(--rf-row-hover) !important;
+  background: var(--rf-row-hover);
 }
 }
 @media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td:first-child {
-  border-top-left-radius: 8px !important;
-  border-bottom-left-radius: 8px !important;
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
 }
 }
 @media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover:not(.top-level-drag-row) td:last-child {
-  border-top-right-radius: 8px !important;
-  border-bottom-right-radius: 8px !important;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
 }
 }
 .ba-home tr.deck.current td,
 .ba-home .current td {
-  background: var(--rf-row-current) !important;
+  background: var(--rf-row-current);
 }
 .ba-home tr.deck.current td:first-child {
-  border-top-left-radius: 8px !important;
-  border-bottom-left-radius: 8px !important;
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
   box-shadow: inset 2px 0 0 var(--rf-accent, #0077c8);
 }
 .ba-home tr.deck.current td:last-child {
-  border-top-right-radius: 8px !important;
-  border-bottom-right-radius: 8px !important;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
 }
-.ba-home tr.deck.current a.deck { color: var(--rf-ink-strong) !important; }
+.ba-home tr.deck.current a.deck { color: var(--rf-ink-strong); }
 .ba-home tr.top-level-drag-row td {
-  padding: 0 !important; height: 6px; border: 0 !important;
-  background: transparent !important;
+  padding: 0; height: 6px; border: 0;
+  background: transparent;
 }
 
 .ba-home a.deck,
@@ -460,16 +460,16 @@ body::before {
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: middle;
-  color: var(--rf-ink) !important;
-  font: 500 16px/1.25 var(--rf-serif) !important;
+  color: var(--rf-ink);
+  font: 500 16px/1.25 var(--rf-serif);
   letter-spacing: -0.005em;
-  text-decoration: none !important;
+  text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
-.ba-home a.deck:hover { color: var(--rf-ink-strong) !important; text-decoration: none !important; }
+.ba-home a.deck:hover { color: var(--rf-ink-strong); text-decoration: none; }
 }
 .ba-home a.deck.filtered {
-  color: var(--rf-accent, #0077c8) !important;
+  color: var(--rf-accent, #0077c8);
   font-style: italic;
 }
 
@@ -479,15 +479,15 @@ body::before {
 .ba-home tr.deck[data-level="1"] a.deck,
 .ba-home tr.deck[data-level="2"] a.deck,
 .ba-home tr.deck[data-level="3"] a.deck {
-  font-weight: 400 !important;
-  color: var(--rf-ink-dim) !important;
-  font-size: 15px !important;
+  font-weight: 400;
+  color: var(--rf-ink-dim);
+  font-size: 15px;
 }
 /* Hide Anki's untouched `<a class="collapse">-` toggles before decktree.js
    replaces them with our shared chevron/spacer. Once swapped in, they live
    under `.ad-list-chev` and inherit visuals from decklist.css. */
 .ba-home a.collapse:not(.ad-list-chev),
-.ba-home span.collapse:not(.ad-list-chev) { display: none !important; }
+.ba-home span.collapse:not(.ad-list-chev) { display: none; }
 
 /* Chevron sits in a table cell next to the deck-name anchor. The text
    sits on its baseline; the chevron uses `vertical-align: middle` (the
@@ -509,7 +509,7 @@ body::before {
    Visually they read as a single small cluster, not three table columns. */
 .ba-home td[align="end"] {
   text-align: right;
-  font: 500 13.5px/1 var(--rf-sans) !important;
+  font: 500 13.5px/1 var(--rf-sans);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "lnum" 1;
   letter-spacing: -0.005em;
@@ -521,18 +521,18 @@ body::before {
   min-width: 22px;
   text-align: right;
 }
-.ba-home .new-count    { color: var(--rf-new)   !important; }
-.ba-home .learn-count  { color: var(--rf-learn) !important; }
-.ba-home .review-count { color: var(--rf-due)   !important; }
-.ba-home .zero-count   { color: var(--rf-ink-faint) !important; font-weight: 400; }
+.ba-home .new-count    { color: var(--rf-new); }
+.ba-home .learn-count  { color: var(--rf-learn); }
+.ba-home .review-count { color: var(--rf-due); }
+.ba-home .zero-count   { color: var(--rf-ink-faint); font-weight: 400; }
 
 /* Gear cell — decktree.js wraps the per-row gear in `.ad-list-gear`, so
    the visuals come from decklist.css. The cell hugs the counts (no extra
    right padding) and aligns the gear LEFT so it reads as adjacent to the
    count cluster, not as a separate column at the end of the table. */
 .ba-home td.opts {
-  text-align: left !important;
-  padding: 6px 0 6px 4px !important;
+  text-align: left;
+  padding: 6px 0 6px 4px;
 }
 @media (hover: hover) and (pointer: fine) {
 .ba-home tr.deck:hover td.opts .ad-list-gear { opacity: 0.85; }
@@ -542,13 +542,13 @@ body::before {
    __adDeckList.render() output (homedeck.js). The styles above are kept
    as a safety net for the brief moment between page paint and the JS
    running; the rules below hide the table once the component takes over. */
-.ba-home > table { display: none !important; }
+.ba-home > table { display: none; }
 .ba-home > .ad-list--home {
   width: 100%;
   max-width: var(--rf-measure);
   margin: 0 auto;
 }
-.ba-home #studiedToday { display: none !important; }
+.ba-home #studiedToday { display: none; }
 
 /* ---------------- PRACTICE — pulse strip + heatmap below the decks --------- */
 .ba-practice {
@@ -644,14 +644,14 @@ body::before {
 }
 /* Heatmap inside its analytics card. */
 .ba-home .ba-practice .rf-heatmap {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  margin: 0 !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
 }
 .ba-home .rf-hm-head {
-  display: flex !important;
+  display: flex;
   min-height: 22px;
   margin-bottom: 10px;
 }
@@ -1003,8 +1003,8 @@ body::before {
 
 /* Pulse and heatmap stack with breathing space — no hairline. */
 .ba-home .ba-practice .ba-pulse + .rf-heatmap {
-  padding-top: 16px !important;
-  margin-top: 0 !important;
+  padding-top: 16px;
+  margin-top: 0;
 }
 
 /* Match the practice section's staggered entrance. */
@@ -1025,13 +1025,13 @@ body::before {
 }
 
 /* Anki's "Studied N cards today" caption — hide; superfluous next to deck list. */
-.ba-home #studiedToday { display: none !important; }
+.ba-home #studiedToday { display: none; }
 
 /* ============================ SINGLE-DECK HERO ============================ */
 /* Composition: a quiet deck title ABOVE a focused click-anywhere card.
    The card has the three big numbers + a slide-in "Study →" cue on hover. */
 .ba-home.ba-single > table,
-.ba-home.ba-single > table * { display: none !important; }
+.ba-home.ba-single > table * { display: none; }
 
 /* Deck title — big editorial heading, sits tight against the card. */
 .ba-deck-head {
@@ -1205,67 +1205,67 @@ body::before {
 .ba-over > *:not(table) {
   width: 100%;
   max-width: 560px;
-  margin: 0 auto !important;
+  margin: 0 auto;
 }
 .ba-over h3 {
-  font: 500 36px/1.05 var(--rf-serif) !important;
+  font: 500 36px/1.05 var(--rf-serif);
   letter-spacing: -0.015em;
-  color: var(--rf-ink) !important;
-  margin: 0 0 14px !important;
+  color: var(--rf-ink);
+  margin: 0 0 14px;
 }
 .ba-over .smallLink {
   display: inline-block;
-  color: var(--rf-ink-faint) !important;
-  font: 600 10px/1 var(--rf-sans) !important;
+  color: var(--rf-ink-faint);
+  font: 600 10px/1 var(--rf-sans);
   text-transform: uppercase;
   letter-spacing: 0.16em;
-  margin: 0 0 26px !important;
-  text-decoration: none !important;
+  margin: 0 0 26px;
+  text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
-.ba-over .smallLink:hover { color: var(--rf-accent, #0077c8) !important; }
+.ba-over .smallLink:hover { color: var(--rf-accent, #0077c8); }
 }
 .ba-over .descfont,
 .ba-over .description {
-  color: var(--rf-ink-dim) !important;
-  font: italic 400 15px/1.6 var(--rf-serif) !important;
-  margin: 0 auto 36px !important;
+  color: var(--rf-ink-dim);
+  font: italic 400 15px/1.6 var(--rf-serif);
+  margin: 0 auto 36px;
   max-width: 480px;
 }
 
 /* Flatten the nested table layout to a clean column */
 .ba-over > table {
-  width: 100% !important;
-  max-width: 600px !important;
-  margin: 0 auto !important;
-  border-collapse: collapse !important;
-  background: transparent !important;
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+  border-collapse: collapse;
+  background: transparent;
   display: block;
 }
 .ba-over > table,
 .ba-over > table tbody,
 .ba-over > table tr,
 .ba-over > table td {
-  background: transparent !important;
-  border: 0 !important;
-  padding: 0 !important;
+  background: transparent;
+  border: 0;
+  padding: 0;
   vertical-align: top;
 }
 .ba-over > table > tbody { display: block; }
 .ba-over > table > tbody > tr {
-  display: flex !important;
+  display: flex;
   flex-direction: column;
   align-items: center;
   gap: 30px;
 }
 .ba-over > table > tbody > tr > td {
-  display: block !important;
+  display: block;
 }
 /* The inner counts table — 3-up horizontal stat row */
 .ba-over > table > tbody > tr > td > table {
   display: block;
   margin: 0 auto;
-  background: transparent !important;
+  background: transparent;
 }
 .ba-over > table > tbody > tr > td > table tbody {
   display: flex;
@@ -1278,48 +1278,48 @@ body::before {
   gap: 6px;
 }
 .ba-over > table > tbody > tr > td > table td {
-  font: 600 10px/1 var(--rf-sans) !important;
+  font: 600 10px/1 var(--rf-sans);
   text-transform: uppercase;
   letter-spacing: 0.16em;
-  color: var(--rf-ink-dim) !important;
+  color: var(--rf-ink-dim);
 }
 .ba-over > table > tbody > tr > td > table td b {
   font-weight: 500;
 }
 .ba-over > table > tbody > tr > td > table td b span {
-  font: 500 36px/1 var(--rf-sans) !important;
+  font: 500 36px/1 var(--rf-sans);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "lnum" 1;
   letter-spacing: -0.01em;
   text-transform: none;
 }
-.ba-over .new-count    { color: var(--rf-new)   !important; }
-.ba-over .learn-count  { color: var(--rf-learn) !important; }
-.ba-over .review-count { color: var(--rf-due)   !important; }
+.ba-over .new-count    { color: var(--rf-new); }
+.ba-over .learn-count  { color: var(--rf-learn); }
+.ba-over .review-count { color: var(--rf-due); }
 .ba-over .bury-count {
-  display: block !important;
-  margin-left: 0 !important;
-  color: var(--rf-ink-faint) !important;
-  font: 500 11px/1 var(--rf-sans) !important;
+  display: block;
+  margin-left: 0;
+  color: var(--rf-ink-faint);
+  font: 500 11px/1 var(--rf-sans);
   margin-top: 4px;
 }
-.ba-over .bury-count:empty { display: none !important; }
+.ba-over .bury-count:empty { display: none; }
 
 /* "Study Now" — the page's primary CTA */
 .ba-over #study,
 .ba-over button#study {
-  -webkit-appearance: none !important;
-  appearance: none !important;
+  -webkit-appearance: none;
+  appearance: none;
   min-width: 220px;
-  padding: 16px 30px !important;
-  font: 600 14px/1 var(--rf-sans) !important;
+  padding: 16px 30px;
+  font: 600 14px/1 var(--rf-sans);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--rf-on-accent, #fff) !important;
-  background: var(--rf-accent, #0077c8) !important;
-  border: 0 !important;
-  border-radius: 12px !important;
-  box-shadow: 0 6px 20px rgba(108, 140, 255, 0.18) !important;
+  color: var(--rf-on-accent, #fff);
+  background: var(--rf-accent, #0077c8);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(108, 140, 255, 0.18);
   cursor: pointer;
   transition: filter 120ms ease, transform 90ms ease;
 }
@@ -1334,11 +1334,11 @@ body::before {
 :root[data-oni-hide-counts="1"] .ad-list-due,
 :root[data-oni-hide-counts="1"] .ad-list-header-cell--new,
 :root[data-oni-hide-counts="1"] .ad-list-header-cell--learn,
-:root[data-oni-hide-counts="1"] .ad-list-header-cell--due { visibility: hidden !important; }
-:root[data-oni-hide-progress="1"] .ba-rv-progress { display: none !important; }
-:root[data-oni-hide-welcome="1"] .ba-welcome { display: none !important; }
+:root[data-oni-hide-counts="1"] .ad-list-header-cell--due { visibility: hidden; }
+:root[data-oni-hide-progress="1"] .ba-rv-progress { display: none; }
+:root[data-oni-hide-welcome="1"] .ba-welcome { display: none; }
 :root[data-oni-hide-today="1"] .ba-side-today,
-:root[data-oni-hide-streak="1"] .ba-side-streak { display: none !important; }
+:root[data-oni-hide-streak="1"] .ba-side-streak { display: none; }
 :root[data-oni-seamless="1"] .ba-side { padding-top: 34px; }
 :root[data-oni-full="1"] .ba-rv-head { opacity: 0.08; transition: opacity 160ms; }
 :root[data-oni-full="1"] .ba-rv-head:hover { opacity: 1; }

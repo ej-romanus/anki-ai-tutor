@@ -222,7 +222,7 @@
 .osw-host .osw-shell.is-collapsed .osw-complexity { display: none; }
 
 .osw-host[data-settings-complexity="simple"] [data-advanced-setting="true"] {
-  display: none !important;
+  display: none;
 }
 
 .osw-host .osw-nav {
@@ -423,7 +423,7 @@
   display: flex;
   flex-direction: column;
 }
-.osw-host .osw-section.is-hidden { display: none !important; }
+.osw-host .osw-section.is-hidden { display: none; }
 
 .osw-host .osw-section-title {
   margin: 0 0 9px;
@@ -942,7 +942,7 @@
 .osw-host .osw-search-result-trail { font-size: 10.5px; color: var(--osw-fg-faint); margin-bottom: 3px; }
 .osw-host .osw-search-result-title { font-size: 13px; font-weight: 600; }
 
-.osw-legacy-stash { display: none !important; }
+.osw-legacy-stash { display: none; }
 
 @media (max-width: 700px) {
   .osw-host { height: auto; min-height: 0; border-radius: 18px; }
