@@ -1,17 +1,27 @@
 import "./colpkg.js";
 import { unzipSync, strFromU8, gunzipSync } from "fflate";
 let pdfReader;
-function pdfModule(name) {
-  const data = atob(document.getElementById("osr-" + name).textContent.trim());
-  const js = gunzipSync(Uint8Array.from(data, ch => ch.charCodeAt(0)));
+// The single file carries PDF.js gzip-packed in inert blocks; the hosted
+// build lists its own content-hashed files in window.OSR_ASSETS instead.
+async function pdfModule(name) {
+  const file = window.OSR_ASSETS && window.OSR_ASSETS[name];
+  let js;
+  if (file) {
+    const res = await fetch(new URL(file, location.href));
+    if (!res.ok) throw Error("Could not load the PDF reader. Open Socrates online once, then try again.");
+    js = await res.arrayBuffer();
+  } else {
+    const data = atob(document.getElementById("osr-" + name).textContent.trim());
+    js = gunzipSync(Uint8Array.from(data, ch => ch.charCodeAt(0)));
+  }
   return URL.createObjectURL(new Blob([js], { type:"text/javascript" }));
 }
 window.OSRPdfText = async file => {
   if (!pdfReader) {
-    const url = pdfModule("pdf");
+    const url = await pdfModule("pdf");
     try {
       pdfReader = await import(url);
-      pdfReader.GlobalWorkerOptions.workerSrc = pdfModule("pdf.worker");
+      pdfReader.GlobalWorkerOptions.workerSrc = await pdfModule("pdf.worker");
     } finally { URL.revokeObjectURL(url); }
   }
   const task = pdfReader.getDocument({data:new Uint8Array(await file.arrayBuffer()), isEvalSupported:false, useWorkerFetch:false});

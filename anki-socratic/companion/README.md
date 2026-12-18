@@ -31,7 +31,7 @@ OSR_SRC_ZIP="/tmp/Socratic Review.zip" node companion/build/build.mjs
 The results land in `companion/dist/` (ignored by git).
 
 - Open `Socratic Review.html` directly for a portable file with the .colpkg engines embedded.
-- For static hosting, serve the entire `web/` directory over HTTPS or localhost. Its `index.html` loads the .colpkg engines on demand. After the first online visit the page can reopen offline. Offline .colpkg use needs one online import or export first. Close existing tabs to pick up an updated service worker.
+- For static hosting, serve the entire `web/` directory over HTTPS or localhost. Its `index.html` is small (about 17 KB) and loads its scripts from `web/assets/`, whose names carry a hash of their bytes: serve `index.html` with `Cache-Control: no-cache` and `assets/*` with `Cache-Control: public, max-age=31536000, immutable` (Socratic Bridge and the Mac and Windows apps already do), so a new build only downloads the files that changed. `node tools/check_web.mjs web` checks a build. It loads the .colpkg engines on demand. After the first online visit the page can reopen offline. Offline .colpkg use needs one online import or export first. Close existing tabs to pick up an updated service worker.
 - `Socratic Review.zip` contains the multi-file frame build.
 
 Start-up loads only what the first screen needs: the SQLite and zstd
