@@ -52,8 +52,12 @@ html, body {
   padding-bottom: 0 !important;
   font-family: var(--rf-sans) !important;
 }
-body.ba-with-side {
+body.ba-with-side:not(.ba-side-right) {
   padding-left: var(--rf-side-w, 264px) !important;
+}
+body.ba-with-side.ba-side-right {
+  padding-left: 0 !important;
+  padding-right: var(--rf-side-w, 264px) !important;
 }
 
 /* Local accuracy-color tokens. Kept here so theme.css doesn't grow. */
@@ -337,3 +341,6 @@ body.ba-with-side {
   border-bottom-color: currentColor;
 }
 }
+/* the page's one primary action */
+.ba-cg-cta { display: flex; justify-content: center; margin: 28px 0 8px; }
+.ba-cg-cta .osr-btn { min-height: 44px; padding: 0 22px; font-size: 14px; }

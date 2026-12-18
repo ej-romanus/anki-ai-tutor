@@ -68,6 +68,37 @@
     }
     return { cards, excluded, totalInScope };
   };
+  // What selectCards(...).cards.length gives for every deck at once, in one pass
+  // over the cards (calling it per deck was decks x cards on every keystroke).
+  let countsMemo = null;
+  S.deckCounts = function (col, includeSubdecks, onePerNote) {
+    const hid = col.hiddenDeckIds();
+    const key = col.gen + ":" + (col.viewGen || 0) + ":" + col.d.decks.length + ":" + (includeSubdecks ? 1 : 0) + ":" + (onePerNote ? 1 : 0) + ":" + K.today() + ":" + Object.keys(hid).join(",");
+    if (countsMemo && countsMemo.col === col && countsMemo.key === key) return countsMemo.out;
+    const today = K.today(), up = {}, out = {}, seen = {};
+    function chain(did) {
+      if (up[did]) return up[did];
+      const dk = col.deck[did], list = [did];
+      if (includeSubdecks && dk) {
+        const parts = dk.name.split("::");
+        for (let i = parts.length - 1; i > 0; i--) {
+          const a = col.deckByName[parts.slice(0, i).join("::").toLowerCase()];
+          if (a) list.push(a.id);
+        }
+      }
+      return (up[did] = list);
+    }
+    for (let i = 0; i < col.d.cards.length; i++) {
+      const c = col.d.cards[i], homeDid = c.odid || c.did;
+      if (hid[homeDid] || c.queue < 0 || K.isBuried(c, today) || c.odid) continue;
+      chain(homeDid).forEach(function (d) {
+        if (onePerNote) { const s = seen[d] || (seen[d] = {}); if (s[c.nid]) return; s[c.nid] = 1; }
+        out[d] = (out[d] || 0) + 1;
+      });
+    }
+    countsMemo = { col, key, out };
+    return out;
+  };
   S.selectCardsMulti = function (col, opts) {
     opts = opts || {};
     const dids = Array.isArray(opts.dids) ? opts.dids.map(Number).filter(Boolean) : [];
@@ -117,7 +148,7 @@
     const onePerNote = !!opts.onePerNote;
 
     function countFor(did) {
-      return S.selectCards(col, { did, includeSubdecks, onePerNote, includeFiltered: false }).cards.length;
+      return S.deckCounts(col, includeSubdecks, onePerNote)[did] || 0;
     }
     function notify() {
       if (opts.onChange) opts.onChange({ dids: Array.from(selected), includeSubdecks });

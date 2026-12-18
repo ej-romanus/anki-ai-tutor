@@ -102,7 +102,7 @@
     }).filter(Boolean);
 
     const prompt = [
-      "You are an expert curriculum and exam-specification specialist with internet access.",
+      "You are an expert curriculum and exam-specification specialist. You cannot browse the web: work from what you know of published specifications and say when you are unsure of an exact code or wording.",
       query
         ? "Find the exact official exam specification for: " + JSON.stringify(query) + "."
         : "Determine the exact official exam specification from the student's deck names and sample flashcards below.",
@@ -120,8 +120,16 @@
     return { title: String(res.title || query || "Exam specification"), topics: res.topics };
   };
 
+  // Content words, roughly stemmed, so "membranes" meets "membrane" and "permeability" meets "permeable".
+  const STOP = new Set("the and for with from that this which what when where their there into onto over under about between within without each other than then also such these those using used describe explain state outline including include includes role roles function functions structure structures example examples type types".split(" "));
+  function stem(w) { return w.replace(/(ations?|ities|ity|ing|ed|ies|es|s|al|ive|ion|ions)$/,"").slice(0, 8); }
+  function keywords(text) {
+    const out = new Set();
+    clean(text).split(" ").forEach(w => { if (w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w)) out.add(stem(w)); });
+    return out;
+  }
   S.coverage = function (col,cards,points) {
-    const matches = new Map(), byWord = new Map();
+    const matches = new Map(), byStem = new Map();
     cards.forEach(c => {
       const n = col.note[c.nid], m = col.d.models[n.mid];
       const spec = clean(K.stripHtml(n.f[m.fields.indexOf("Spec")] || ""));
@@ -129,20 +137,23 @@
         if (!matches.has(spec)) matches.set(spec,[]);
         matches.get(spec).push(c);
       }
-      const cue = clean(K.stripHtml(n.f[0] || ""));
-      new Set(cue.split(" ")).forEach(w => {
-        if (!byWord.has(w)) byWord.set(w,[]);
-        byWord.get(w).push({c,cue});
+      // the question and answer, not just a verbatim front
+      keywords(K.stripHtml((n.f[0] || "") + " " + (n.f[1] || ""))).forEach(w => {
+        if (!byStem.has(w)) byStem.set(w,new Set());
+        byStem.get(w).add(c);
       });
     });
     return points.map(point => {
       const key = clean(point);
       const found = new Set(matches.get(key) || []);
-      // Only match entire phrases when there isn't a structured Spec field.
-      const phrase = key.replace(/^(?:\d+ )+/,"");
-      if (phrase.length >= 4) (byWord.get(phrase.split(" ")[0]) || []).forEach(x => {
-        if ((" "+x.cue+" ").includes(" "+phrase+" ")) found.add(x.c);
-      });
+      // A card covers a point when it shares most of the point's content words
+      // (all of them for a point with one or two).
+      const kw = [...keywords(point.replace(/^\s*(?=[\d(])[\d.()a-z]{1,12}\s+(?=\S)/i,""))];
+      if (kw.length) {
+        const need = kw.length <= 2 ? kw.length : Math.ceil(kw.length * 0.6), hits = new Map();
+        kw.forEach(w => (byStem.get(w) || []).forEach(c => hits.set(c,(hits.get(c) || 0) + 1)));
+        hits.forEach((n,c) => { if (n >= need) found.add(c); });
+      }
       let sum = 0;
       found.forEach(c => { sum += S.prediction(col,c,(S.plan(col,c) || {}).days || 0); });
       return {point,count:found.size,recall:found.size ? Math.round(sum*100/found.size) : null};

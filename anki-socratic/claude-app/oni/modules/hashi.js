@@ -89,7 +89,11 @@
       doc.getElementById("oni-h-tab-notes").onclick = function () { view = "notes"; render(); };
       doc.getElementById("oni-h-tab-gal").onclick = function () { view = "gallery"; render(); };
       doc.getElementById("oni-h-tab-trash").onclick = function () { showTrash = !showTrash; activeId = null; render(); };
-      doc.getElementById("oni-h-search").oninput = function (e) { query = e.target.value; render(); };
+      doc.getElementById("oni-h-search").oninput = function (e) {
+        // render() rebuilds the box: keep typing in it
+        query = e.target.value; var pos = e.target.selectionStart; render();
+        var box = doc.getElementById("oni-h-search"); if (box) { box.focus(); try { box.setSelectionRange(pos, pos); } catch (er) {} }
+      };
       doc.getElementById("oni-h-new").onclick = function () {
         showTrash = false; view = "notes";
         var n = O.hashi.save({ title: "New Study Note", body: "", color: COLORS[0].hex, tags: [], cardFront: opts.cardFront || "", deck: opts.deck || "" });
@@ -207,7 +211,7 @@
     if (existing) { existing.remove(); return; }
     var d = doc.createElement("aside");
     d.id = "oni-hashi-drawer";
-    d.style.cssText = "position:fixed;top:56px;right:14px;bottom:84px;width:min(340px,90vw);z-index:90000;border-radius:18px;background:var(--rf-surface,var(--rf-bg,#fff));color:var(--rf-ink,#1d1d1f);border:1px solid var(--rf-line,rgba(0,0,0,.14));box-shadow:0 18px 46px rgba(0,0,0,.24);display:flex;flex-direction:column;padding:14px;gap:10px;font-family:var(--rf-font,'Poppins',sans-serif);";
+    d.style.cssText = "position:fixed;top:56px;right:14px;bottom:84px;width:min(340px,90vw);z-index:90000;border-radius:18px;background:var(--rf-surface,var(--rf-bg,#fff));color:var(--rf-ink,#1d1d1f);border:1px solid var(--rf-line,rgba(0,0,0,.14));box-shadow:0 18px 46px rgba(0,0,0,.24);display:flex;flex-direction:column;padding:14px;gap:10px;font-family:var(--rf-sans,'Poppins',sans-serif);";
     var card = G.OSR && G.OSR.review && G.OSR.review.card;
     var deckName = (card && G.OSR.col && G.OSR.col.deck[card.did] && G.OSR.col.deck[card.did].name) || "";
     var cur = (O.hashi.list({}) || [])[0] || O.hashi.save({ title: "Quick Scratchpad", body: "", deck: deckName, color: COLORS[0].hex });

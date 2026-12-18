@@ -76,7 +76,7 @@
         return Array.isArray(p) && p.length === (p[0] === "hide" || p[0] === "label" ? 4 : 5) &&
           ["box", "oval", "line", "arrow", "label", "hide"].includes(p[0]) &&
           (p.length === 5 || (typeof p[3] === "string" && p[3].length > 0 && p[3].length <= 80)) &&
-          p.slice(1, p.length === 4 ? 3 : 5).every(function (n) { return Number.isFinite(n) && n >= 0 && n <= 600; });
+          p.slice(1, p.length === 4 ? 3 : 5).every(function (n, i) { return Number.isFinite(n) && n >= 0 && n <= (i % 2 ? 320 : 600); });
       });
       if (draw.length && draw.length === v.draw.length) return Object.assign(state, { draw: draw });
     }
@@ -213,10 +213,17 @@
       var dlg = doc.createElement("dialog");
       dlg.className = "sr-dialog";
       dlg.style.width = "min(960px, 96vw)";
-      dlg.innerHTML = '<div class="sr-row"><h3>Image detail</h3><button type="button" class="osr-btn">Close</button></div><div class="osr-zoom"><img alt="Zoomed visual"></div>';
-      var zImg = dlg.querySelector("img");
-      zImg.src = src;
-      zImg.onclick = function () { zImg.classList.toggle("full"); };
+      dlg.innerHTML = '<div class="sr-row"><h3>Image detail</h3><button type="button" class="osr-btn">Close</button></div><div class="osr-zoom"></div>';
+      // the picture as it stands, masks and all: zooming must not give the answer away
+      var zFrame = frame.cloneNode(true);
+      zFrame.classList.remove("drawing");
+      zFrame.style.width = "100%"; zFrame.style.maxWidth = "none";
+      zFrame.querySelectorAll("canvas").forEach(function (c) { c.remove(); });
+      var zImg = zFrame.querySelector("img");
+      if (!zImg) { zImg = doc.createElement("img"); zFrame.insertBefore(zImg, zFrame.firstChild); }
+      zImg.alt = "Zoomed visual"; zImg.src = src; zImg.style.width = "100%";
+      dlg.querySelector(".osr-zoom").appendChild(zFrame);
+      zFrame.onclick = function () { zFrame.classList.toggle("full"); };
       dlg.querySelector("button").onclick = function () { dlg.close(); };
       dlg.onclose = function () { dlg.remove(); };
       doc.body.appendChild(dlg);

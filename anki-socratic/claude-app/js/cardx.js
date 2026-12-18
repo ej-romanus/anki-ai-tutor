@@ -131,8 +131,8 @@
         if (c === "mathrm" || c === "operatorname" || c === "mathsf" || c === "mathtt") return '<mi mathvariant="normal">' + esc(raw().replace(/\\,/g, " ").replace(/\\/g, "")) + "</mi>";
         if (c === "mathbf" || c === "boldsymbol" || c === "bm") return '<mrow style="font-weight:bold">' + group() + "</mrow>";
         if (c === "mathit") return group();
-        if (c === "mathbb") return '<mi mathvariant="normal">' + letters(raw(), 0x1D538, BB) + "</mi>";
-        if (c === "mathcal" || c === "mathscr") return '<mi mathvariant="normal">' + letters(raw(), 0x1D49C, CAL) + "</mi>";
+        if (c === "mathbb") return '<mi mathvariant="normal">' + esc(letters(raw(), 0x1D538, BB)) + "</mi>";
+        if (c === "mathcal" || c === "mathscr") return '<mi mathvariant="normal">' + esc(letters(raw(), 0x1D49C, CAL)) + "</mi>";
         if (c === "left") { var l = delim(), body = seq("R"); var rr = ""; if (s.startsWith("\\right", i)) { i += 6; rr = delim(); } return "<mrow>" + (l ? '<mo fence="true" stretchy="true">' + esc(l) + "</mo>" : "") + body.join("") + (rr ? '<mo fence="true" stretchy="true">' + esc(rr) + "</mo>" : "") + "</mrow>"; }
         if (c === "right") { delim(); return ""; }
         if (/^(big|Big|bigg|Bigg)[lrm]?$/.test(c)) { var dl = delim(); return dl ? '<mo stretchy="false" style="font-size:' + ({ big: 1.2, Big: 1.6, bigg: 2, Bigg: 2.4 }[c.replace(/[lrm]$/, "")]) + 'em">' + esc(dl) + "</mo>" : ""; }
@@ -207,7 +207,10 @@
   // Every \( \) and \[ \] in some card HTML, as MathML.
   function mathify(html) {
     if (html.indexOf("\\(") < 0 && html.indexOf("\\[") < 0) return html;
-    return html.replace(/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)/g, function (all, d, inl) {
+    // tags (with their attributes) and script/style bodies are skipped whole,
+    // so math is only ever made from text the card shows
+    return html.replace(/(<(script|style|textarea)\b[\s\S]*?<\/\2\s*>)|(<(?:[^>"']|"[^"]*"|'[^']*')*>)|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)/gi, function (all, skip, n, tag, d, inl) {
+      if (skip || tag) return all;
       var m = texToMathml(d != null ? d : inl, d != null);
       return m == null ? all : m;
     });
@@ -247,7 +250,10 @@
         if (d.shape === "rect") parts.push('<rect x="' + left + '" y="' + top + '" width="' + num(d.width) * sx + '" height="' + num(d.height) * sy + '"' + common + rot + "/>");
         else if (d.shape === "ellipse") { var rx = (d.rx != null ? num(d.rx) : num(d.width) / 2) * sx, ry = (d.ry != null ? num(d.ry) : num(d.height) / 2) * sy; parts.push('<ellipse cx="' + (left + rx) + '" cy="' + (top + ry) + '" rx="' + rx + '" ry="' + ry + '"' + common + rot + "/>"); }
         else if (d.shape === "polygon" && d.points) {
-          var pts = d.points.trim().split(/\s+/).map(function (p) { var xy = p.split(","); var x = num(xy[0]), y = num(xy[1]); return (frac ? x * W : x) + "," + (frac ? y * H : y); }).join(" ");
+          // the points say for themselves whether they're fractions of the image or pixels
+          var raw = d.points.trim().split(/\s+/).map(function (p) { var xy = p.split(","); return [num(xy[0]), num(xy[1])]; });
+          var pf = raw.every(function (q) { return q[0] <= 1 && q[1] <= 1; });
+          var pts = raw.map(function (q) { return (pf ? q[0] * W : q[0]) + "," + (pf ? q[1] * H : q[1]); }).join(" ");
           parts.push('<polygon points="' + pts + '"' + common + "/>");
         } else if (d.shape === "text") {
           var fs = (num(d.fs) || 0.04) * (frac ? H : 1) * (num(d.scale) || 1);

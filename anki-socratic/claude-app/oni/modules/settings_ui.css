@@ -39,7 +39,7 @@
   color: var(--osw-fg);
   border-radius: var(--osw-radius-panel);
   overflow: hidden;
-  font-family: var(--rf-font, 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-family: var(--rf-sans, 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -1114,4 +1114,10 @@
   }
   .osw-host .osw-subtabs::-webkit-scrollbar { display: none; }
   .osw-host .osw-subtab { flex: none; height: 34px; }
+}
+
+/* Keyboard focus is always visible (outline:none above hid it everywhere in Settings). */
+.osw-host :is(button, a, input, select, textarea, [tabindex], [role="tab"], [role="switch"]):focus-visible {
+  outline: 2px solid var(--osw-accent, var(--rf-accent, #0077c8));
+  outline-offset: 2px;
 }

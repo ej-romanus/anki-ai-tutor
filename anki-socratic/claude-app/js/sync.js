@@ -101,7 +101,7 @@
       var m = d.models[n.mid] || {};
       var cs = col.cardsOf[n.id] || [];
       if (!n.anki) {
-        notesNew.push({ id: n.id, guid: G.OSRApkg ? G.OSRApkg.guid(n) : null, kind: m.anki ? null : (K.NOTETYPES[n.mid] ? n.mid : null), modelKey: m.anki || K.NOTETYPES[n.mid] ? null : n.mid, ankiMid: m.anki || null, did: deckRef(cs[0] ? (cs[0].odid || cs[0].did) : 1), f: n.f, tags: n.tags,
+        notesNew.push({ id: n.id, guid: K.guid(n), kind: m.anki ? null : (K.NOTETYPES[n.mid] ? n.mid : null), modelKey: m.anki || K.NOTETYPES[n.mid] ? null : n.mid, ankiMid: m.anki || null, did: deckRef(cs[0] ? (cs[0].odid || cs[0].did) : 1), f: n.f, tags: n.tags,
           cards: cs.map(function (c) { return { id: c.id, ord: c.ord, did: deckRef(c.odid || c.did) }; }) });
       } else if (n.fdirty) notesEdit.push({ anki: n.anki, f: n.f, tags: n.tags, mod: n.mod });
       cs.forEach(function (c) {
@@ -264,13 +264,16 @@
       (col.cardsOf[note.id] || []).forEach(function (c) { var a = r.cards[String(c.id)]; if (a) c.anki = a; });
       col.dirty.notes[note.k || 0] = 1;
     });
-    b.notesEdit.forEach(function (e) { var note = col.d.notes.find(function (n) { return n.anki === e.anki; }); if (note) { delete note.fdirty; delete note.dirty; col.dirty.notes[note.k || 0] = 1; } });
+    // what Anki couldn't find stays waiting: it isn't marked as sent
+    var missing = {}; (out.missing || []).forEach(function (x) { missing[String(x)] = 1; });
+    b.notesEdit.forEach(function (e) { if (missing[String(e.anki)]) return; var note = col.d.notes.find(function (n) { return n.anki === e.anki; }); if (note) { delete note.fdirty; delete note.dirty; col.dirty.notes[note.k || 0] = 1; } });
     // Only what this batch carried is marked as sent: the reviews it listed
     // (not ones made while it was on its way), and a card's other changes
     // unless the sender could only send part of them (keepDirty).
     var sentRev = {};
     var newIds = out.cardIds || {};
     b.cards.forEach(function (c) {
+      if (missing[String(c.id)] || (c.anki && missing[String(c.anki)])) return;
       (c.reviews || []).forEach(function (r) { sentRev[r.id + ":" + c.id] = 1; });
       var card = col.card[c.id]; if (!card) return;
       if (!card.anki && newIds[String(c.id)]) card.anki = newIds[String(c.id)];

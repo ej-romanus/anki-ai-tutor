@@ -145,9 +145,12 @@
   }
   var lastStyle;
   function style(c, accentMode) {
-    var key = JSON.stringify(Object.assign({}, c, { image: undefined }));
-    if (!lastStyle || lastStyle.key !== key || lastStyle.image !== c.image || lastStyle.mode !== accentMode)
-      lastStyle = { key: key, image: c.image, mode: accentMode, css: renderStyle(c, accentMode) };
+    // The images are big data: URLs, and ext is the whole Onigiri settings tree (gallery
+    // images included) that renderStyle never reads. Compare those by reference, not by
+    // stringifying them on every review.
+    var key = JSON.stringify(Object.assign({}, c, { image: undefined, sidebarImage: undefined, reviewerImage: undefined, ext: undefined }));
+    if (!lastStyle || lastStyle.key !== key || lastStyle.image !== c.image || lastStyle.side !== c.sidebarImage || lastStyle.rev !== c.reviewerImage || lastStyle.mode !== accentMode)
+      lastStyle = { key: key, image: c.image, side: c.sidebarImage, rev: c.reviewerImage, mode: accentMode, css: renderStyle(c, accentMode) };
     return lastStyle.css;
   }
   function renderStyle(c, accentMode) {
@@ -178,13 +181,14 @@
     if (c.reviewerImage) decl.push("--rf-reviewer-bg-image:url(\"" + c.reviewerImage + "\");");
     ["light", "dark"].forEach(function (m) { if (c.side && c.side[m]) decl.push("--rf-sidebar-" + m + "-bg:" + c.side[m] + ";"); });
     var dark = accentMode === "dark";
-    var accent = color((dark ? c.dark : c.light)["--accent-color"], "#0077c8");
+    var accentLight = color(c.light["--accent-color"], "#0077c8"), accentDark = color(c.dark["--accent-color"], "#0077c8");
+    var accent = dark ? accentDark : accentLight;
     var lightInk = color(c.light["--fg"], DEF.light.fg);
     var darkInk = color(c.dark["--fg"], DEF.dark.fg);
     var onAccentLight = pickOnColor(color(c.light["--accent-color"], DEF.light.accent), lightInk, "#ffffff");
     var onAccentDark = pickOnColor(color(c.dark["--accent-color"], DEF.dark.accent), lightInk, "#ffffff");
     var onAccent = dark ? onAccentDark : onAccentLight;
-    decl.push("--rf-light-on-accent:" + onAccentLight + ";--rf-dark-on-accent:" + onAccentDark + ";--rf-on-accent:" + onAccent + ";");
+    decl.push("--rf-light-on-accent:" + onAccentLight + ";--rf-dark-on-accent:" + onAccentDark + ";"); void onAccent;
     var widths = { narrow: "640px", medium: "780px", wide: "920px", full: "100%" };
     var sizes = { small: "22px", medium: "28px", large: "34px", "x-large": "40px" };
     var scale = { small: "0.85", medium: "1", large: "1.25", "x-large": "1.5" };
@@ -202,18 +206,27 @@
     if (c.font) extra += ":root{--rf-sans:" + FONTS[c.font] + "!important;--rf-serif:" + FONTS[c.font] + "!important;--osr-ui-font:" + FONTS[c.font] + "}";
     if (c.radius != null) {
       decl.push("--osr-radius:" + c.radius + "px;--rf-radius:" + c.radius + "px;");
-      extra += ".osr-card-panel,.osr-dialog,.osr-modal>div,.osr-btn{border-radius:" + c.radius + "px}";
+      // html-prefixed: this sheet can come before the app's own (adopted sheets go last)
+      extra += "html .osr-card-panel,html .osr-dialog,html .osr-modal>div,html .osr-btn{border-radius:" + c.radius + "px}";
     }
     if (c.glass != null && c.glass > 0) {
       var gb = Math.round(c.glass * 0.24), go = Math.round(100 - c.glass * 0.35);
       decl.push("--osr-glass-blur:" + gb + "px;--osr-glass-opacity:" + go + "%;");
-      extra += ".osr-card-panel{backdrop-filter:blur(" + gb + "px);-webkit-backdrop-filter:blur(" + gb + "px);background-color:color-mix(in srgb,var(--canvas-inset,var(--rf-inset,#fff)) " + go + "%,transparent)!important}";
+      extra += "html .osr-card-panel{backdrop-filter:blur(" + gb + "px);-webkit-backdrop-filter:blur(" + gb + "px);background-color:color-mix(in srgb,var(--canvas-inset,var(--rf-paper,#fff)) " + go + "%,transparent)!important}";
     }
+    // The accent and the ink on it follow the theme actually showing. In System mode
+    // (accentMode null) that's the media query's, so it mustn't be pinned on body.
+    var pick = function (m) { return "--rf-accent:" + (m === "dark" ? accentDark : accentLight) + ";--rf-on-accent:" + (m === "dark" ? onAccentDark : onAccentLight) + ";"; };
+    var fixed = accentMode === "dark" || accentMode === "light";
     return "html:not(.osr-ready) body{opacity:0}" + extra +
-      ":root,.night-mode,body{--rf-accent:" + accent + ";--rf-on-accent:" + onAccent + ";" + decl.join("") + "}" +
-      ':root,:root[data-rf-theme="dark"]{' + lv(d) + "--rf-on-accent:" + onAccentDark + ";}" +
-      ':root[data-rf-theme="light"]{' + lv(l) + "--rf-on-accent:" + onAccentLight + ";}" +
-      '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + lv(l) + "--rf-on-accent:" + onAccentLight + ";}}";
+      ":root,.night-mode,body{" + decl.join("") + "}" +
+      (fixed ? ":root,.night-mode,body{" + pick(accentMode) + "}" :
+        ':root,:root[data-rf-theme="dark"],.night-mode,:root[data-rf-theme="dark"] body{' + pick("dark") + "}" +
+        ':root[data-rf-theme="light"],:root[data-rf-theme="light"] body{' + pick("light") + "}" +
+        '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]),:root:not([data-rf-theme="dark"]) body{' + pick("light") + "}}") +
+      ':root,:root[data-rf-theme="dark"]{' + lv(d) + "}" +
+      ':root[data-rf-theme="light"]{' + lv(l) + "}" +
+      '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + lv(l) + "}}";
   }
 
   // ------------------------------------------------------------ payloads

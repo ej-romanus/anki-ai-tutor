@@ -1235,6 +1235,8 @@ final class CompanionServer:@unchecked Sendable {
         if !key.isEmpty { out["key"] = key }
         return try JSONSerialization.data(withJSONObject:out)
     }
+    /// One session for every AnkiConnect call (a new one per call was never invalidated, so each leaked).
+    private static let ankiSession = URLSession(configuration:.ephemeral)
     private func ankiConnect(_ body:Data) async -> HTTPResponse {
         let vetted:Data
         do { vetted = try Self.vetAnki(body,key:config.ankiConnectKey) }
@@ -1244,7 +1246,7 @@ final class CompanionServer:@unchecked Sendable {
         r.httpMethod = "POST"; r.httpBody = vetted
         r.setValue("application/json",forHTTPHeaderField:"Content-Type")
         do {
-            let (data,response) = try await URLSession(configuration:.ephemeral).data(for:r)
+            let (data,response) = try await Self.ankiSession.data(for:r)
             return HTTPResponse(status:(response as? HTTPURLResponse)?.statusCode ?? 502,headers:[("Content-Type","application/json")],body:data)
         } catch {
             return .json(502,["result":NSNull(),"error":"AnkiConnect unreachable: "+error.localizedDescription])

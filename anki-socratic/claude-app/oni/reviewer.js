@@ -138,7 +138,7 @@
       while (t && t !== qa) {
         var tag = (t.tagName || "").toLowerCase();
         if (tag === "a" || tag === "button" || tag === "input" || tag === "summary" || tag === "details"
-            || tag === "textarea" || tag === window.onigiriText("select") || tag === "audio"
+            || tag === "textarea" || tag === "select" || tag === "audio"
             || tag === "video" || t.isContentEditable) {
           return;  // let the user actually interact with that thing
         }
@@ -316,7 +316,7 @@
       return;
     }
     if (meta && (e.key === "Enter" || e.key === "Return"
-                 || e.key === window.onigiriText("s") || e.key === window.onigiriText("S"))) {
+                 || e.key === "s" || e.key === "S")) {
       e.preventDefault();
       exitEdit(true);
       return;

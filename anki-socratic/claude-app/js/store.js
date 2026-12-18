@@ -101,6 +101,7 @@
                   if (g.change === "note") { deltaCount++; notes[g.note.id] = g.note; patches[g.note.k || 0] = 1; }
                   if (g.change === "card") cards[g.card.id] = g.card;
                   if (g.change === "review") { data.revlog.push(g.rev); months[month(g.rev.id)] = 1; deltaCount++; }
+                  if (g.change === "meta" && /^(tutorLog|dayCounts)$/.test(g.key)) { data[g.key] = g.value; }
                   return;
                 }
                 notes[g.note.id] = g.note;
@@ -157,7 +158,7 @@
     var d = col.d, out = {};
     if (!only || only.meta) {
       out.meta = { v: 1, crt: d.crt, conf: d.conf, decks: d.decks, dconf: d.dconf, models: d.models, tasks: d.tasks,
-        sync: d.sync, dayCounts: d.dayCounts, settings: d.settings || {}, tutorLog: d.tutorLog || [], exams: d.exams || null, sources: (d.sources || []).map(function (s) { return { id: s.id, did: s.did, name: s.name, len: (s.text || "").length }; }) };
+        sync: d.sync, dayCounts: d.dayCounts, settings: d.settings || {}, tutorLog: d.tutorLog || [], exams: d.exams || null, readings: d.readings || [], sources: (d.sources || []).map(function (s) { return { id: s.id, did: s.did, name: s.name, len: (s.text || "").length }; }) };
     }
     var chunks = {};
     if (!only || only.notes) {
@@ -188,7 +189,7 @@
   function assemble(map) {
     var meta = map.meta; if (!meta) return null;
     var d = K.emptyCol();
-    ["crt", "conf", "decks", "dconf", "models", "tasks", "sync", "dayCounts", "settings", "tutorLog", "exams"].forEach(function (k) { if (meta[k] != null) d[k] = meta[k]; });
+    ["crt", "conf", "decks", "dconf", "models", "tasks", "sync", "dayCounts", "settings", "tutorLog", "exams", "readings"].forEach(function (k) { if (meta[k] != null) d[k] = meta[k]; });
     d.notes = []; d.cards = []; d.revlog = []; d.sources = [];
     Object.keys(map).forEach(function (key) {
       var v = map[key];
@@ -365,7 +366,7 @@
     patches[note.k || 0] = 1; deltaCount++;
     persist(out, false, false);
     delete col.dirty.notes[note.k || 0];
-    col.dirty.meta = false;
+    col.dirty.meta = false; // editNote only takes this path when nothing else was waiting
     return true;
   }
   function save(col, now, grade) {
@@ -378,6 +379,9 @@
       col.cardsOf[note.id].forEach(function (c) { out["delta-card-" + c.id] = { change: "card", card: c }; });
       deltaCount++;
       patches[note.k || 0] = months[month(grade.id)] = 1;
+      // what a grade changes in meta (the tutor's log of this answer, day counts) rides
+      // along as one record per key, replaced each grade, so it isn't lost on reload
+      ["tutorLog", "dayCounts"].forEach(function (k) { if (col.d[k] != null) out["delta-meta-" + k] = { change: "meta", key: k, value: col.d[k] }; });
       persist(out, false, false);
       col.dirty = { notes: {}, meta: false, revlog: false };
       return;
@@ -394,7 +398,8 @@
     var dirty = col.dirty;
     if (!dirty.meta && !Object.keys(dirty.notes).length && !dirty.revlog && !dirty.sources) return;
     var compact = mirror && Object.keys(patches).length && (dirty.revlog || Object.keys(dirty.notes).length);
-    if (compact) Object.assign(dirty.notes, patches);
+    // compaction drops the delta records, the meta ones too: meta must be written with it
+    if (compact) { Object.assign(dirty.notes, patches); dirty.meta = true; }
     if (Object.keys(dirty.notes).length || col.d.conf.fillChunk == null) rechunk(col);
     var only = { meta: dirty.meta, notes: Object.keys(dirty.notes).length ? dirty.notes : null, revlog: dirty.revlog, months: null, sources: dirty.sources || null };
     if (dirty.revlog) {
@@ -417,7 +422,10 @@
       S.oldMirror = false;
       if (replace || compact) { deltaCount = 0; patches = {}; months = {}; }
       baseline = col.d;
-      persist(replace && !full ? docs(col) : out, replace, compact);
+      var local = replace && !full ? docs(col) : out;
+      // meta written whole supersedes the per-grade meta records
+      if (local.meta && !replace) local = Object.assign({ "delta-meta-tutorLog": null, "delta-meta-dayCounts": null }, local);
+      persist(local, replace, compact);
     } else S.localOk = lsIndex() || full ? lsWrite(out, full) : lsWrite(docs(col), true);
     if (S.mode !== "db" || !S.db) { S.onStatus(); return; }
     Object.keys(out).forEach(function (k) {

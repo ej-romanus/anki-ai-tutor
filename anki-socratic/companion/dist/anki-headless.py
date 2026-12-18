@@ -403,7 +403,8 @@ class HeadlessAnkiEngine:
                 # If a card image hasn't been downloaded to this VM yet, pull media once from AnkiWeb and retry.
                 if (
                     isinstance(out, dict)
-                    and out.get("error")
+                    # addon/sync.py media() answers {"missing": True} for a file not on disk
+                    and (out.get("missing") or out.get("error"))
                     and not self._media_synced_once
                     and _load_auth_record().get("hkey")
                     and args.get("fetchIfMissing", True)

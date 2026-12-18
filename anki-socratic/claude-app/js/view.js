@@ -54,6 +54,17 @@
   function styleEl(D, text, id) { var st = D.createElement("style"); st.textContent = text; if (id) st.id = id; return st; }
   function linkEl(D, href) { var l = D.createElement("link"); l.rel = "stylesheet"; l.href = href; return l; }
 
+  // A screen listening on the host window (which outlives the screen): the
+  // listener goes when the screen is cleared, or when its frame is gone.
+  W.osrHostListen = function (host, type, fn) {
+    var framed = !!W.frameElement;
+    var h = function (e) { if (framed && !W.frameElement) { off(); return; } return fn.call(this, e); };
+    var off = function () { try { host.removeEventListener(type, h); } catch (e) {} };
+    host.addEventListener(type, h);
+    if (W.osrDispose) W.osrDispose(off);
+    return off;
+  };
+
   // ------------------------------------------------------------ in the host's page
   if (W.OSR) {
     var live = null, first = null, seq = 0;
@@ -112,7 +123,7 @@
     }
     var sheets = Object.create(null);
     function styles(D, spec) {
-      var head = [styleEl(D, spec.style, "osr-look")], adopted = [];
+      var look = styleEl(D, spec.style, "osr-look"), head = [], adopted = [];
       spec.css.forEach(function (href) {
         var text = W.__OSR_CSS__ && W.__OSR_CSS__[href];
         if (text == null) { head.push(linkEl(D, href)); return; }
@@ -125,6 +136,7 @@
         } else head.push(styleEl(D, text));
       });
       if (adopted.length) D.adoptedStyleSheets = adopted;
+      head.push(look); // after the linked ones; its own rules are specific enough to beat adopted sheets
       return head;
     }
     W.OSRView = {
@@ -192,8 +204,9 @@
   } else build(host.spec(W));
 
   function build(spec) {
-    D.head.appendChild(styleEl(D, spec.style, "osr-look"));
+    // the user's look after the stylesheets, so it wins ties
     spec.css.forEach(function (href) { D.head.appendChild(linkEl(D, href)); });
+    D.head.appendChild(styleEl(D, spec.style, "osr-look"));
     function start() { fill(W, host, spec, scriptsFor(host, spec)); }
     if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", start);
     else start();

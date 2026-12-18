@@ -15,7 +15,7 @@
   box-shadow: 0 12px 30px rgba(0, 0, 0, .16);
   backdrop-filter: var(--rf-widgets-filter, none);
   -webkit-backdrop-filter: var(--rf-widgets-filter, none);
-  font-family: var(--rf-font, 'Poppins', system-ui, sans-serif);
+  font-family: var(--rf-sans, 'Poppins', system-ui, sans-serif);
   cursor: pointer;
   user-select: none;
 }
@@ -32,7 +32,7 @@
 }
 :root[data-rf-theme="light"] .onigimon-hud-host .oh-act.is-primary {
   background: var(--rf-accent, #0077c8);
-  color: #fff;
+  color: var(--rf-on-accent, #fff);
   border-color: transparent;
 }
 :root[data-rf-theme="dark"] .onigimon-hud-host {

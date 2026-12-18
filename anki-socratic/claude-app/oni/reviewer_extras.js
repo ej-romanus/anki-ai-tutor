@@ -78,7 +78,7 @@
     }
   }
 
-  host.addEventListener("osr-onigiri-save", applyReviewerExtras);
+  (window.osrHostListen ? window.osrHostListen(host, "osr-onigiri-save", applyReviewerExtras) : host.addEventListener("osr-onigiri-save", applyReviewerExtras));
   if (Oni.pomodoro && Oni.pomodoro.onChange) Oni.pomodoro.onChange(applyReviewerExtras);
   if (W.document.readyState !== "loading") setTimeout(applyReviewerExtras, 20);
   else W.document.addEventListener("DOMContentLoaded", function () { setTimeout(applyReviewerExtras, 20); });

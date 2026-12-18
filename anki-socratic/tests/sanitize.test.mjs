@@ -129,6 +129,32 @@ if (!card.math) fail('MathJax markers were not turned into math');
 if (!card.sound) fail('[sound:] marker lost');
 if (card.img !== '<img src="x">') fail('field image: ' + card.img);
 
+// v2.7 audit bypasses: a note type's CSS closing its <style>, \mathcal letters
+// unescaped into MathML, and math made inside attributes/scripts
+const audit = await page.evaluate(async () => {
+  const K = window.OSRCore, X = window.OSRCardX, host = document.getElementById('host'), out = {};
+  const col = new K.Col(K.emptyCol());
+  const mid = Object.keys(col.d.models)[0], m = col.d.models[mid];
+  m.css = '.card{}</style><img src=x onerror="window.__pwn3=1"><style>';
+  const note = col.addNote(mid, ['Q', 'A'], col.d.decks[0].id, []);
+  const card = col.cardsOf[note.id][0];
+  const r = col.renderCard(card, {});
+  host.innerHTML = r.q + r.a;
+  out.cssImg = !!host.querySelector('img');
+  host.innerHTML = '<div>x</div>';
+  host.firstChild.innerHTML = 'see \\(\\mathcal{&lt;img src=x onerror=window.__pwn3=1&gt;}\\)';
+  X.enhance(host.firstChild, { side: 'q', focus: false });
+  out.mathImg = !!host.querySelector('img');
+  out.attr = X.mathify('<span data-cloze="\\(x\\)">\\(y\\)</span><script>var s="\\(z\\)"</script>');
+  await new Promise((res) => setTimeout(res, 300));
+  out.pwn = !!window.__pwn3;
+  return out;
+});
+if (audit.cssImg) fail('note type CSS closed its <style> and added markup');
+if (audit.mathImg) fail('\\mathcal text became markup');
+if (!/data-cloze="\\\(x\\\)"/.test(audit.attr) || !/var s="\\\(z\\\)"/.test(audit.attr) || !/<math/.test(audit.attr)) fail('mathify touched attributes/scripts or skipped text: ' + audit.attr);
+if (audit.pwn) fail('an audit payload ran');
+
 if (errors.length) fail('page errors: ' + errors.join(' | '));
 await browser.close();
 console.log(fails ? `${fails} failed` : `ok: ${BAD.length} bypasses blocked, ${GOOD.length} cards unchanged, render checks passed`);

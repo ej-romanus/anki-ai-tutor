@@ -1,6 +1,12 @@
 /* Mr. Taiyaki's Store Modal (1:1 Onigiri port using games_catalog.json) */
 (function (G) {
   "use strict";
+  // what buyItem charges: the listed price times the Nook difficulty multiplier
+  function priceOf(item) {
+    var O = (window.OSRHostWin || window.parent || window).OSROnigiri || window.OSROnigiri;
+    var m = O && O.nook && O.nook.multiplier ? O.nook.multiplier() : 1;
+    return Math.max(0, Math.round(Number(item.price || 0) * m));
+  }
   G.OSROnigiriUI = G.OSROnigiriUI || {};
 
   G.OSROnigiriUI.openStore = function () {
@@ -74,7 +80,7 @@
               '<img src="' + O.assetUrl(item.image) + '" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover;background:rgba(127,127,127,.1);">' +
               '<div style="min-width:0;flex:1;">' +
                 '<div style="font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + name + '</div>' +
-                '<div style="font-size:11.5px;opacity:.7;">' + (Number(item.price || 0) === 0 ? "Free Starter" : "🥐 " + item.price + " Coins") + '</div>' +
+                '<div style="font-size:11.5px;opacity:.7;">' + (Number(item.price || 0) === 0 ? "Free Starter" : "🥐 " + priceOf(item) + " Coins") + '</div>' +
               '</div>' +
             '</div>' +
             (desc ? '<div style="font-size:11.5px;opacity:.75;line-height:1.4;flex:1;">' + desc + '</div>' : '<div style="flex:1"></div>');
@@ -93,11 +99,11 @@
               render();
             };
           } else {
-            actBtn.textContent = "Buy · 🥐 " + item.price;
+            actBtn.textContent = "Buy · 🥐 " + priceOf(item);
             actBtn.onclick = function () {
               var res = O.nook.buyItem(id, item.price);
               if (!res.ok) {
-                O.notify({ title: "Not enough Taiyaki Coins", body: "Need " + item.price + " coins to unlock " + name + ".", emoji: "🥐" });
+                O.notify({ title: "Not enough Taiyaki Coins", body: "Need " + priceOf(item) + " coins to unlock " + name + ".", emoji: "🥐" });
               } else {
                 O.nook.equipItem(id);
                 render();

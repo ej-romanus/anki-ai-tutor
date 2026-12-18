@@ -421,7 +421,10 @@
     return d.settings.onigiriExt;
   }
 
+  // Inside onReview every game's save collapses into one save and one chrome refresh.
+  var batch = null;
   function touchAndSave(immediate) {
+    if (batch) { batch.pending = true; batch.immediate = batch.immediate || !!immediate; return; }
     var col = G.OSR && G.OSR.col;
     if (col) {
       if (col.touchView) col.touchView(); else col.touch();
@@ -448,8 +451,14 @@
   function notify(payload) {
     var s = ensureStore();
     if (s.onigiri_reviewer_silent_notifications) return;
-    if (G.OnigiriNotifications && typeof G.OnigiriNotifications.show === "function") {
-      G.OnigiriNotifications.show(payload);
+    // callers use either {name, description} or {title, body}: the card reads the first
+    payload = Object.assign({}, payload || {});
+    if (!payload.name && payload.title) payload.name = payload.title;
+    if (!payload.description && payload.body) payload.description = payload.body;
+    // the notification code and its CSS live in the screen showing, not always in this page
+    var N = (G.OSR && G.OSR.win && G.OSR.win.OnigiriNotifications) || G.OnigiriNotifications;
+    if (N && typeof N.show === "function") {
+      N.show(payload);
     } else if (G.OSR && G.OSR.toast && payload && (payload.description || payload.name)) {
       G.OSR.toast((payload.name ? payload.name + ": " : "") + (payload.description || ""));
     }
@@ -1299,7 +1308,11 @@
     checkExit: function () {
       var fd = ensureStore().focus_dango;
       if (!fd.enabled) return { allow: true };
-      var hasDue = !!(G.OSR && G.OSR.review && G.OSR.review.queue && G.OSR.review.queue.length > 0);
+      // cards still to study in the session's deck (there is no review.queue)
+      var R = G.OSR && G.OSR.review, hasDue = false;
+      if (R && R.card) {
+        try { var ct = G.OSR.col.counts(R.did) || {}; hasDue = (ct.new || 0) + (ct.learn || 0) + (ct.review || 0) > 0 || !!R.custom; } catch (e) { hasDue = true; }
+      }
       if (!hasDue) return { allow: true };
       focusExitAttempts++;
       if (!fd.self_sabotage && focusExitAttempts >= 3) {
@@ -2137,6 +2150,14 @@
   }
 
   function onReview(card, grade, ms) {
+    var outer = !batch;
+    if (outer) batch = { pending: false, immediate: false };
+    try { reviewGames(card, grade, ms); }
+    finally {
+      if (outer) { var b = batch; batch = null; if (b.pending) touchAndSave(b.immediate); }
+    }
+  }
+  function reviewGames(card, grade, ms) {
     var s = ensureStore();
     if (s.restaurant_level && s.restaurant_level.enabled) nook.onReview(grade);
     if (s.hexagon_land && s.hexagon_land.enabled) hexagon.onReview(grade);
@@ -2168,8 +2189,8 @@
       var st = doc.createElement("style");
       st.id = "oni-modal-css";
       st.textContent =
-        ".oni-m-back{position:fixed;inset:0;z-index:99999;background:rgba(12,14,18,.52);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px;font-family:var(--rf-font,'Poppins',system-ui,sans-serif);}" +
-        ".oni-m-box{width:min(860px,96vw);max-height:90vh;display:flex;flex-direction:column;border-radius:22px;background:var(--rf-panel,var(--rf-bg,#fff));color:var(--rf-fg,#1d1d1f);border:1px solid var(--rf-border,rgba(0,0,0,.1));box-shadow:0 24px 60px rgba(0,0,0,.28);overflow:hidden;}" +
+        ".oni-m-back{position:fixed;inset:0;z-index:99999;background:rgba(12,14,18,.52);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px;font-family:var(--rf-sans,'Poppins',system-ui,sans-serif);}" +
+        ".oni-m-box{width:min(860px,96vw);max-height:90vh;display:flex;flex-direction:column;border-radius:22px;background:var(--rf-panel,var(--rf-bg,#fff));color:var(--rf-ink,#1d1d1f);border:1px solid var(--rf-border,rgba(0,0,0,.1));box-shadow:0 24px 60px rgba(0,0,0,.28);overflow:hidden;}" +
         ".oni-m-box.is-wide{width:min(1020px,97vw);}" +
         ":root[data-rf-theme='dark'] .oni-m-box{background:#1e1e23;color:#f2f2f7;border-color:rgba(255,255,255,.12);}" +
         ".oni-m-head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid rgba(127,127,127,.14);}" +

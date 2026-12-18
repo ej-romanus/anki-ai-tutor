@@ -1313,7 +1313,7 @@ body::before {
   font: 600 14px/1 var(--rf-sans) !important;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #fff !important;
+  color: var(--rf-on-accent, #fff) !important;
   background: var(--rf-accent, #0077c8) !important;
   border: 0 !important;
   border-radius: 12px !important;
@@ -1414,7 +1414,7 @@ body.card {
   box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
 }
 :root[data-rf-theme="light"] .oni-m-card {
-  background: var(--bg, #f6f7fa);
+  background: var(--rf-bg, #f6f7fa);
   border-color: var(--border, rgba(15, 23, 42, 0.12));
   color: var(--fg, #18181b);
 }

@@ -94,13 +94,15 @@
       return;
     }
     var d = gather(), hb = CH.habit(d.C), html = "";
-    if (!C.d.revlog.length) html += '<section class="osr-card-panel"><h3>Start tracking progress</h3><p class="dim">Your first review will fill in the calendar. Accuracy compares the last 30 days with the previous 30.</p><button class="osr-btn primary" data-start>' + (C.d.cards.length ? "Choose a deck" : "Add a card") + '</button></section>';
+    if (!C.d.revlog.length) html += '<section class="osr-card-panel osr-pg-start"><h3>Start tracking progress</h3><p class="dim">Your first review will fill in the calendar. Accuracy compares the last 30 days with the previous 30.</p><button class="osr-btn primary" data-start>' + (C.d.cards.length ? "Choose a deck" : "Add a card") + '</button></section>';
     else html += hero(d, hb);
     html += calendar(d, hb);
-    if (C.d.revlog.length || d.mistakes.length) html += mistakesPanel(d);
+    var hasFix = !!(C.d.revlog.length || d.mistakes.length);
+    if (hasFix) html += mistakesPanel(d);
     html += decksPanel(d);
     html += forecastPanel(d);
-    body.innerHTML = '<div class="osr-pg">' + html + "</div>";
+    // without the mistakes panel the calendar and forecast share the row, not leave half the page empty
+    body.innerHTML = '<div class="osr-pg' + (hasFix ? "" : " nofix") + '">' + html + "</div>";
     var start = $("[data-start]", body);
     if (start) start.onclick = function () { O.go(C.d.cards.length ? "home" : "add", {}); };
     CH.wireCharts(body);
@@ -219,7 +221,7 @@
       var lab = i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(today.getTime() + i * DAY).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
       return { v: v, label: lab, tip: lab + ": " + plural(v, "card") + (i === 0 && d.overdue ? " (" + d.overdue + " overdue)" : "") + " · about " + fmtMin(v * d.secs * 1000) };
     });
-    var sub = plural(wk, "review") + " in the next 7 days · about " + fmtMin(wk * d.secs * 1000);
+    var sub = plural(wk, "review") + " in the next 7 days" + (wk ? " · about " + fmtMin(wk * d.secs * 1000) : "");
     return CH.chartBox("Coming up", sub, CH.bars(items, "var(--rf-accent)", ["Today", "+1 week", "+2 weeks"])).replace('osr-chart"', 'osr-chart osr-pg-fc"') +
       "";
   }
@@ -236,7 +238,8 @@
     var s = D.createElement("style"); s.id = "osr-pg-css";
     s.textContent = [
       ".osr-pg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'hero hero' 'cal fix' 'fc fix' 'decks decks'; grid-template-rows: auto auto 1fr auto; gap: 16px; align-items: start; }",
-      ".osr-pg-hero { grid-area: hero; } .osr-pg-cal { grid-area: cal; } .osr-pg-fix { grid-area: fix; align-self: stretch; } .osr-pg-fc { grid-area: fc; } .osr-pg-decks { grid-area: decks; }",
+      ".osr-pg-hero { grid-area: hero; } .osr-pg-cal { grid-area: cal; } .osr-pg-fix { grid-area: fix; align-self: stretch; } .osr-pg-fc { grid-area: fc; } .osr-pg-decks { grid-area: decks; } .osr-pg-start { grid-area: hero; }",
+      ".osr-pg.nofix { grid-template-areas: 'hero hero' 'cal fc' 'decks decks'; grid-template-rows: auto auto auto; }",
       ".osr-pg-hero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }",
       ".osr-pg-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }",
       ".osr-pg-goal { flex-direction: row; align-items: center; gap: 12px; }",
@@ -290,7 +293,7 @@
       ".osr-pg-meter i.lo { opacity: .55; }",
       ".osr-pg-meta { display: flex; gap: 10px; align-items: baseline; font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; }",
       ".osr-btn.small { padding: 5px 10px; font-size: 12.5px; min-height: 30px; }",
-      "@media (max-width: 900px) { .osr-pg { grid-template-columns: 1fr; grid-template-areas: 'hero' 'fix' 'cal' 'decks' 'fc'; grid-template-rows: none; } .osr-pg-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; } }",
+      "@media (max-width: 900px) { .osr-pg { grid-template-columns: 1fr; grid-template-areas: 'hero' 'fix' 'cal' 'decks' 'fc'; grid-template-rows: none; } .osr-pg.nofix { grid-template-areas: 'hero' 'cal' 'decks' 'fc'; } .osr-pg-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; } }",
       "@media (max-width: 560px) {",
       "  .osr-pg-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'n x' 'b b' 'm m'; row-gap: 6px; }",
       "  .osr-pg-name { grid-area: n; } .osr-pg-act { grid-area: x; } .osr-pg-acc { grid-area: b; } .osr-pg-meta { grid-area: m; }",

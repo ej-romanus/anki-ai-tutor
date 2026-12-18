@@ -194,7 +194,6 @@ final class AppUpdater: @unchecked Sendable {
             "/opt/homebrew/bin/gh",
             "/usr/local/bin/gh",
             "\(home)/.local/bin/gh",
-            "\(home)/Downloads/Infuse/tools/bin/gh",
         ]
         for bin in ghCandidates {
             if let token = runSimple(bin, ["auth", "token"]) { return token }
@@ -331,8 +330,14 @@ final class AppUpdater: @unchecked Sendable {
         } else {
             target = try await check(interactive: true)
         }
-        guard let url = URL(string: target.assetURL) else {
+        // The GitHub token only ever goes to GitHub's API over https, and only a download
+        // whose SHA-256 GitHub vouches for is installed.
+        guard let url = URL(string: target.assetURL), url.scheme == "https", url.host == "api.github.com",
+              url.path.hasPrefix("/repos/\(repo)/releases/assets/") else {
             throw NSError(domain: "SocratesUpdater", code: 10, userInfo: [NSLocalizedDescriptionKey: "Invalid update download URL."])
+        }
+        guard target.digest.lowercased().hasPrefix("sha256:"), target.digest.count == 71 else {
+            throw NSError(domain: "SocratesUpdater", code: 10, userInfo: [NSLocalizedDescriptionKey: "This release has no SHA-256 checksum, so it can't be verified. Download it from GitHub by hand."])
         }
 
         let busy = locked { () -> Bool in
@@ -370,7 +375,7 @@ final class AppUpdater: @unchecked Sendable {
         guard zipBytes.count > 100_000 else {
             throw NSError(domain: "SocratesUpdater", code: 12, userInfo: [NSLocalizedDescriptionKey: "Downloaded update archive was unexpectedly small."])
         }
-        if target.digest.lowercased().hasPrefix("sha256:") {
+        do {
             let expected = String(target.digest.dropFirst(7)).lowercased()
             let actual = SHA256.hash(data: zipBytes).map { String(format: "%02x", $0) }.joined()
             guard actual == expected else {
@@ -399,6 +404,20 @@ final class AppUpdater: @unchecked Sendable {
         let stagedBin = stagedApp.appendingPathComponent("Contents/MacOS/Socrates")
         guard FileManager.default.isExecutableFile(atPath: stagedBin.path) else {
             throw NSError(domain: "SocratesUpdater", code: 15, userInfo: [NSLocalizedDescriptionKey: "Downloaded archive doesn't contain a valid Socrates.app."])
+        }
+
+        // The app's signature must be intact (every file as signed) before quarantine comes off.
+        let verify = Process()
+        verify.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        verify.arguments = ["--verify", "--deep", "--strict", stagedApp.path]
+        verify.standardOutput = FileHandle.nullDevice
+        verify.standardError = FileHandle.nullDevice
+        try verify.run()
+        verify.waitUntilExit()
+        guard verify.terminationStatus == 0 else {
+            let msg = "The downloaded Socrates.app's code signature didn't verify, so it wasn't installed."
+            locked { _lastError = msg }
+            throw NSError(domain: "SocratesUpdater", code: 16, userInfo: [NSLocalizedDescriptionKey: msg])
         }
 
         // Remove quarantine attribute so macOS relaunches smoothly.

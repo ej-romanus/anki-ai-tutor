@@ -17,6 +17,8 @@
   // Each icon is structured so the parts most worth animating on hover are
   // wrapped in groups with stable class hooks (see sidebar.css).
   var ICONS = {
+    reading:
+      '<path d="M3 5.5C5.5 4.3 8.5 4.3 12 6.5c3.5-2.2 6.5-2.2 9-1v13c-2.5-1.2-5.5-1.2-9 1-3.5-2.2-6.5-2.2-9-1z"/><path d="M12 6.5v13"/>',
     exam:
       '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5"/><path d="M9.5 2.5h5"/><path d="M12 2.5v3.5"/>',
     decks:
@@ -702,6 +704,9 @@
     // Socratic Review: exam practice, a full-width row under the grid
     // (phones reach it from More; the tab bar has no room).
     aside.appendChild(makeRow({ cmd: "exam", label: window.onigiriText("Exam practice"), cls: "ba-side-exam" }));
+    var readRow = makeRow({ cmd: "reading", label: window.onigiriText("Reading"), cls: "ba-side-exam" });
+    readRow.classList.add("ba-side-reading");
+    aside.appendChild(readRow);
 
     // Personal planning and study charts follow the navigation, mirroring
     // Things' information-dense but calm sidebar hierarchy.
@@ -972,11 +977,19 @@
     var host = window.OSRHostWin || window.parent;
     if (host && !aside._oniWired) {
       aside._oniWired = true;
-      host.addEventListener("osr-onigiri-save", function () { renderOnigiriHub(); });
-      host.addEventListener("osr-onigiri-review", function () { renderOnigiriHub(); });
-      if (host.OSROnigiri && host.OSROnigiri.pomodoro) {
-        host.OSROnigiri.pomodoro.onChange(function () { renderOnigiriHub(); });
-      }
+      // The host outlives this screen (and its frame): unhook when the sidebar is gone,
+      // or a dead frame keeps re-rendering on every save, review and tick.
+      var unPomo = null;
+      var off = function () {
+        host.removeEventListener("osr-onigiri-save", redraw);
+        host.removeEventListener("osr-onigiri-review", redraw);
+        if (unPomo) { unPomo(); unPomo = null; }
+      };
+      var redraw = function () { if (!aside.isConnected) { off(); return; } renderOnigiriHub(); };
+      host.addEventListener("osr-onigiri-save", redraw);
+      host.addEventListener("osr-onigiri-review", redraw);
+      if (host.OSROnigiri && host.OSROnigiri.pomodoro) unPomo = host.OSROnigiri.pomodoro.onChange(redraw);
+      if (window.osrDispose) window.osrDispose(off);
     }
   }
 

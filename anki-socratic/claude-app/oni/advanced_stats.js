@@ -241,7 +241,7 @@
   }
 
   W.__baRefreshAdvancedStats = render;
-  host.addEventListener("osr-onigiri-save", render);
+  (window.osrHostListen ? window.osrHostListen(host, "osr-onigiri-save", render) : host.addEventListener("osr-onigiri-save", render));
   if (W.document.readyState !== "loading") setTimeout(render, 60);
   else W.document.addEventListener("DOMContentLoaded", function () { setTimeout(render, 60); });
 })(window);

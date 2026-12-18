@@ -242,6 +242,12 @@ public sealed class HeadlessAnki : IDisposable
         _idle?.Dispose();
         Process? w; lock (_lock) w = _worker;
         Stop(w);
+        // The app is quitting: Stop's delayed kill would never run, so wait here for the
+        // worker to close the collection (and its SQLite lock), then make sure it's gone.
+        if (w != null)
+        {
+            try { if (!w.WaitForExit(1500)) w.Kill(true); } catch { }
+        }
     }
 }
 

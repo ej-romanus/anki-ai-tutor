@@ -48,6 +48,10 @@ CARD_FIELDS = {
     "difficulty_est": {"type": "integer"},
     "source_ref": {"type": "string"},
     "confidence_flag": {"type": "string", "enum": ["GROUNDED", "EXTERNAL_ENRICHMENT", "VERIFY"]},
+    # Socratic Card fields (cards.py fills Spec, Command and Steps from these); "" / [] when none.
+    "spec_point": {"type": "string"},
+    "command_word": {"type": "string"},
+    "mark_points": {"type": "array", "items": {"type": "string"}},
 }
 CARD_SCHEMA = {"type": "object", "properties": CARD_FIELDS, "required": list(CARD_FIELDS), "additionalProperties": False}
 

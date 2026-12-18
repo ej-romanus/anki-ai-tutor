@@ -292,7 +292,7 @@ test("Focus Dango, Mochi Messages, Communications, Pomodoro (7 tones), Hashi Not
   const Oni = win.OSROnigiri;
 
   // Focus Dango: gentle requires 3 attempts, strict requires matching PIN
-  win.OSR.review = { queue: [{ id: 101 }] };
+  win.OSR.review = { did: 1, card: { id: 101 }, custom: [101] }; // the reviewer's real shape (it has no queue)
   Oni.getConfig().focus_dango.enabled = true;
   Oni.focusDango.resetSession();
   assert.equal(Oni.focusDango.checkExit().allow, false);

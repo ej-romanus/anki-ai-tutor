@@ -308,7 +308,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-field { display: flex; align-items: flex-end; gap: 6px; background: var(--rf-panel); border: 1px solid var(--rf-line-2); border-radius: 22px; padding: 5px 5px 5px 14px; transition: border-color .15s, box-shadow .15s; }
 .osr-tt-field:focus-within { border-color: var(--rf-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rf-accent) 22%, transparent); }
 .osr-tt-field textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; color: var(--rf-ink); font: 16px/1.4 var(--rf-sans); padding: 7px 0; max-height: 160px; }
-.osr-tt-send { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--rf-accent); color: #fff; display: grid; place-items: center; cursor: pointer; transition: opacity .15s, transform .15s; }
+.osr-tt-send { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--rf-accent); color: var(--rf-on-accent, #fff); display: grid; place-items: center; cursor: pointer; transition: opacity .15s, transform .15s; }
 .osr-tt-send svg { width: 18px; height: 18px; }
 .osr-tt-send:disabled { opacity: .4; cursor: default; }
 .osr-tt-hints { display: flex; justify-content: flex-start; align-items: center; gap: 16px; flex-wrap: wrap; padding: 6px 6px 0; font-size: 12px; color: var(--rf-ink-dim); }
@@ -554,7 +554,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .cloze-inactive { font-weight: inherit; }
 #typeans.osr-typeans, input#typeans { font: inherit; font-size: 0.8em; width: min(100%, 520px); box-sizing: border-box; padding: 8px 12px; margin: 12px auto 0; display: block; border: 1px solid var(--rf-line-2); border-radius: 10px; background: var(--rf-panel, #fff); color: var(--rf-ink); text-align: center; }
 #typeans.osr-typeans:focus { outline: 2px solid var(--rf-accent, #1a73e8); outline-offset: 1px; }
-code#typeans { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8em; display: inline-block; padding: 6px 10px; border-radius: 8px; background: var(--rf-panel-2, rgba(0,0,0,.04)); word-break: break-word; }
+code#typeans { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8em; display: inline-block; padding: 6px 10px; border-radius: 8px; background: var(--rf-paper, rgba(0,0,0,.04)); word-break: break-word; }
 .typeGood { background: #d4f4d8; color: #12521f; }
 .typeBad { background: #fbd4d4; color: #7a1414; }
 .typeMissed { background: #e4e4e4; color: #444; }
@@ -1332,3 +1332,19 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 .osr-passage-chat { max-height: 32vh; }
 .osr-passage-chat p { margin: 5px 0 16px; }
 @media (pointer: coarse) { .osr-selection button { min-height: 44px; } }
+
+/* Keyboard focus stays visible in the floating menus. */
+:is(.osr-more, .osr-menu, .ad-menu) :is(button, a, [role="menuitem"], [tabindex]):focus-visible {
+  outline: 2px solid var(--rf-accent, #0077c8);
+  outline-offset: -2px;
+}
+/* Touch: actions that only appeared on hover are always there. */
+@media (hover: none) {
+  .ba-side-task-del { opacity: 1 !important; visibility: visible !important; }
+  .ad-list-gear { opacity: .7 !important; visibility: visible !important; }
+}
+/* Copying text works on the reading and study pages. */
+:is(.osr-exam, .osr-tab, .osr-reading, .osr-space) :is(p, li, td, blockquote, pre, h1, h2, h3, h4, small, span) { -webkit-user-select: text; user-select: text; }
+/* Delete Note always reads as destructive, not only on hover */
+.osr-more .om-danger, .osr-more .om-danger .om-lbl { color: var(--osr-danger, #c8435f); }
+.om-lbl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

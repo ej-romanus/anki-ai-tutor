@@ -569,7 +569,13 @@
       if (tutor.open && e.target.closest && e.target.closest("#osr-tutor")) { T.toggleTutor(false); e.preventDefault(); return; }
       if (typing(e)) { e.target.blur(); return; }
       if (T.page === "review" && tutor.open) { T.toggleTutor(false); e.preventDefault(); return; }
-      if (T.page !== "home") { O.go(T.args && T.args.back === "review" && O.review ? "home" : "home", {}); e.preventDefault(); }
+      if (T.page !== "home") {
+        // opened from the card being studied (Edit in Browse): Esc goes back to it, as the Back button does
+        var R = O.review, C0 = col();
+        if (T.args && T.args.back === "review" && R && C0.deck[R.did]) O.go("review", { name: C0.deck[R.did].name, counts: C0.counts(R.did) });
+        else O.go("home", {});
+        e.preventDefault();
+      }
       return;
     }
     if (typing(e) || $(".osr-modal") || D.body.classList.contains("ba-editing")) return;
@@ -1033,6 +1039,7 @@
     var was = tutor.open, keep = tutor.keep || O.settings().tutorAuto;
     if (tutor.vc) tutor.vc.next();
     tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false; tutor.grade = 0; tutor.depth = 0; tutor.missed = ""; tutor.summary = ""; tutor.shown = 0;
+    tutor.guard = null; // hints and reveals on the last card must not cap this one's grade
     var p = $("#osr-tutor");
     if (keep && was && p) {
       // the next question, without leaving the tutor
@@ -1284,7 +1291,11 @@
       }
       var now = Date.now();
       if (kind === "mistakes") { closeModal(); O.mistakesSession(did, { days: v }); return; }
-      if (kind === "forgot") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && c.d.revlog.some(function (r) { return r.cid === x.id && r.ease === 1 && now - r.id < v * 864e5; }); });
+      if (kind === "forgot") {
+        // one pass over the history, not one per card
+        var forgot = {}; c.d.revlog.forEach(function (r) { if (r.ease === 1 && now - r.id < v * 864e5) forgot[r.cid] = 1; });
+        list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && forgot[x.id]; });
+      }
       else if (kind === "ahead") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue === 2 && x.due > t && x.due <= t + v; }).sort(function (a, b) { return a.due - b.due; });
       else if (kind === "random") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0; }).sort(function () { return Math.random() - 0.5; }).slice(0, v);
       else { var tag = $('[data-x="tag"]', d).value.trim().toLowerCase(); list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && c.note[x.nid].tags.some(function (g) { return g.toLowerCase() === tag || g.toLowerCase().indexOf(tag + "::") === 0; }); }); }
@@ -1482,13 +1493,14 @@
     box.focus();
   }
   function sanitize(html, keepStyle) {
-    var t = D.createElement("div"); t.innerHTML = html;
-    $$("script,meta,link,iframe,object,embed" + (keepStyle ? "" : ",style"), t).forEach(function (x) { x.remove(); });
+    // an inert <template>: nothing pasted loads or fires (onerror) while it's cleaned
+    var tp = D.createElement("template"); tp.innerHTML = String(html == null ? "" : html); var t = tp.content;
+    $$("script,meta,link,iframe,object,embed,base,form" + (keepStyle ? "" : ",style"), t).forEach(function (x) { x.remove(); });
     $$("*", t).forEach(function (x) { Array.prototype.slice.call(x.attributes).forEach(function (a) {
       var ok = keepStyle ? !/^on/i.test(a.name) && !/^\s*javascript:/i.test(a.value) : /^(href|src|alt|colspan|rowspan)$/.test(a.name) || (a.name === "style" && /^(color|background-color|font-weight|font-style|text-decoration)[^;]*;?\s*$/i.test(a.value));
       if (!ok) x.removeAttribute(a.name);
     }); });
-    return t.innerHTML;
+    return tp.innerHTML;
   }
   function cloze(f, same) {
     if (!f || !f.classList || !f.classList.contains("osr-fld")) return;
@@ -2074,7 +2086,7 @@
         { label: "Forget (reset to new)…", key: "Ctrl+Alt+N", fn: function () { T.confirm("Reset " + plural(ids.length, "card") + " to new?", "Their review history stays, but they start again as new cards.", "Reset", function () { C.forget(ids); done("Reset to new."); }); } },
         { label: "Preview", key: "Ctrl+Shift+P", fn: function () { preview(br.active || rowIds[0]); } },
         { label: "Card info", key: "Ctrl+Shift+I", fn: function () { cardInfo(br.active || rowIds[0]); } }, "-",
-        { label: "Delete " + plural(nids.length, "note"), key: "Ctrl+Del", danger: true, fn: function () { T.confirm("Delete " + plural(nids.length, "note") + "?", "All their cards go too, and from Anki when you next sync.", "Delete", function () { nids.forEach(function (n) { C.deleteNote(n); }); br.sel = {}; br.active = null; done("Deleted."); }, true); } }
+        { label: "Delete " + plural(nids.length, "note"), key: "Ctrl+Del", danger: true, fn: function () { T.confirm("Delete " + plural(nids.length, "note") + "?", "All their cards go too, and from Anki when you next sync.", "Delete", function () { C.deleteNotes(nids); br.sel = {}; br.active = null; done("Deleted."); }, true); } }
       ]));
     };
   }
@@ -2887,7 +2899,7 @@
       '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
       '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="buttonLabels"' + (s.buttonLabels !== false ? " checked" : "") + "> Show button labels: Show answer, and Again, Hard, Good and Easy over the intervals (phones always show them)</label>" +
-      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts !== false ? " checked" : "") + "> Let note types run their own code, as Anki does. A card template’s scripts then run inside this app, with your collection and tutor in reach: turn this off for a shared deck you don’t trust. When it’s off, cards keep their look but nothing in them runs.</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts === true ? " checked" : "") + "> Let note types run their own code, as Anki does. A card template’s scripts then run inside this app, with your collection and tutor in reach: turn this off for a shared deck you don’t trust. When it’s off, cards keep their look but nothing in them runs.</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
       '<div class="osr-row"><label class="osr-field"><span>Voice language</span><input type="text" data-x="readLang" value="' + esc(s.readLang || "") + '" placeholder="e.g. en-GB (empty: the device’s)"></label><label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="readRate" value="' + (s.readRate || 1) + '"></label></div>' +
       '<p class="dim small">Answer timer, auto advance, audio and display order are per preset, in each deck’s options. While studying, Shift+A turns auto advance on.</p>' +

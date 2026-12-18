@@ -591,8 +591,22 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
         for r in reviews:
             if _insert_revlog(col, cid, r):
                 out["reviews"] += 1
-        if conflict and last_anki > first_local:
+        if conflict and reviews and last_anki > first_local:
             out["conflicts"].append({"card": cid, "kept": "anki"})
+            continue
+        if conflict and not reviews:
+            # A flag, deck move, suspend or bury made here while Anki changed the card:
+            # Anki's schedule stays, the edit itself still comes over.
+            st = c.get("state")
+            if isinstance(st, dict) and _int(st.get("queue")) < 0:
+                card.queue = _int(st.get("queue"))
+            if c.get("did") is not None:
+                card.did = deck_of(c["did"])
+            if "flags" in c:
+                card.flags = max(0, min(7, _int(c["flags"])))
+            col.update_card(card, skip_undo_entry=True)
+            out["cardsChanged"] += 1
+            out["conflicts"].append({"card": cid, "kept": "anki-schedule"})
             continue
         st = c.get("state")
         if isinstance(st, dict):
