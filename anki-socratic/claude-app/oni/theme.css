@@ -259,9 +259,9 @@ body::before {
 :root[data-rf-background="image"] {
   background-color: var(--rf-paper);
   background-image: var(--rf-background-image);
-  background-position: var(--osr-wall-pos, center);
+  background-position: var(--rf-wall-pos, center);
   background-repeat: no-repeat;
-  background-size: var(--osr-wall-size, cover);
+  background-size: var(--rf-wall-size, cover);
   background-attachment: fixed;
 }
 :root[data-rf-background="image"] body {
@@ -270,9 +270,9 @@ body::before {
      such as the Things sidebar. */
   background-color: transparent !important;
   background-image: var(--rf-background-image);
-  background-position: var(--osr-wall-pos, center);
+  background-position: var(--rf-wall-pos, center);
   background-repeat: no-repeat;
-  background-size: var(--osr-wall-size, cover);
+  background-size: var(--rf-wall-size, cover);
   background-attachment: fixed;
 }
 .descfont { color: var(--rf-ink-dim); }
@@ -1343,14 +1343,14 @@ body::before {
 :root[data-oni-full="1"] .ba-rv-head { opacity: 0.08; transition: opacity 160ms; }
 :root[data-oni-full="1"] .ba-rv-head:hover { opacity: 1; }
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-side {
-  opacity: var(--oni-side-op, 1);
-  backdrop-filter: blur(var(--oni-side-blur, 0px));
+  opacity: var(--rf-side-op, 1);
+  backdrop-filter: blur(var(--rf-side-blur, 0px));
 }
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-home .ad-list-wrap,
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-heatmap-card,
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-review-chart,
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-as-card {
-  backdrop-filter: blur(var(--oni-deck-blur, 0px));
+  backdrop-filter: blur(var(--rf-deck-blur, 0px));
 }
 
 /* Gallery custom backgrounds for Sidebar & Reviewer */

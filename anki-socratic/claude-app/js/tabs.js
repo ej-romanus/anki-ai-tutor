@@ -934,11 +934,11 @@
     for (var i = 1; i <= 7; i++) {
       var cf = customFlags[i] || {};
       var fLabel = (cf.label && String(cf.label).trim()) || FLAG_NAMES[i];
-      var fStyle = cf.color ? "--f:" + esc(cf.color) : "--f:var(--om-flag" + i + ")";
+      var fStyle = cf.color ? "--f:" + esc(cf.color) : "--f:var(--rf-menu-flag" + i + ")";
       flags += '<button type="button" class="om-flag' + (c.flags === i ? " on" : "") + '" data-flag="' + i + '" style="' + fStyle + '" title="' + esc(fLabel) + " flag (" + esc(keyLabel("Ctrl+" + i)) + ')" aria-pressed="' + (c.flags === i) + '">' + ic("flag") + "</button>";
     }
     var p = el('<div class="osr-more" role="dialog" aria-label="More">' +
-      '<section class="om-box om-flags"><div class="om-head"><span class="om-dot" style="--f:' + (c.flags ? "var(--om-flag" + c.flags + ")" : "var(--om-dim)") + '"></span><span>Flag Card</span><kbd data-x="fkey">' + esc(keyLabel("Ctrl+" + (c.flags || 1))) + "</kbd></div>" +
+      '<section class="om-box om-flags"><div class="om-head"><span class="om-dot" style="--f:' + (c.flags ? "var(--rf-menu-flag" + c.flags + ")" : "var(--rf-menu-dim)") + '"></span><span>Flag Card</span><kbd data-x="fkey">' + esc(keyLabel("Ctrl+" + (c.flags || 1))) + "</kbd></div>" +
       '<div class="om-flagrow">' + flags + "</div></section>" +
       '<div class="om-grid">' +
       '<button type="button" class="om-tile' + (marked ? " on" : "") + '" data-a="mark">' + ic("star") + "<span>" + (marked ? "Marked" : "Mark Note") + "</span>" + kb("*") + "</button>" +
@@ -984,7 +984,7 @@
       b.onclick = function () {
         flagCard(f);
         $$(".om-flag", p).forEach(function (x) { var on = +x.dataset.flag === c.flags; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
-        $(".om-dot", p).style.setProperty("--f", c.flags ? "var(--om-flag" + c.flags + ")" : "var(--om-dim)");
+        $(".om-dot", p).style.setProperty("--f", c.flags ? "var(--rf-menu-flag" + c.flags + ")" : "var(--rf-menu-dim)");
       };
     });
     D.body.appendChild(p);
@@ -2609,7 +2609,7 @@
       O.go("home", {});
     }).catch(function (err) {
       var msg = (err && err.message) || String(err || "Import failed.");
-      if (stEl) stEl.innerHTML = '<span style="color:var(--osr-danger,#c0392b);">Couldn’t import ' + esc(file.name) + ': ' + esc(msg) + '</span>';
+      if (stEl) stEl.innerHTML = '<span style="color:var(--rf-danger,#c0392b);">Couldn’t import ' + esc(file.name) + ': ' + esc(msg) + '</span>';
       T.toast(msg, "error");
     });
   }

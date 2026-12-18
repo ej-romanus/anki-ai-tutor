@@ -1415,9 +1415,9 @@
       var dkBl = se.deck && se.deck.blur != null ? Number(se.deck.blur) : 0;
       if (sbOp < 100 || sbBl > 0 || dkBl > 0) {
         root.setAttribute("data-oni-kome-surface", "1");
-        root.style.setProperty("--oni-side-op", String(Math.max(0.2, sbOp / 100)));
-        root.style.setProperty("--oni-side-blur", sbBl + "px");
-        root.style.setProperty("--oni-deck-blur", dkBl + "px");
+        root.style.setProperty("--rf-side-op", String(Math.max(0.2, sbOp / 100)));
+        root.style.setProperty("--rf-side-blur", sbBl + "px");
+        root.style.setProperty("--rf-deck-blur", dkBl + "px");
       } else {
         root.removeAttribute("data-oni-kome-surface");
       }

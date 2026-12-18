@@ -10,15 +10,15 @@
 
 /* Optional Onigiri Reviewer card width / text scale / custom bar colors */
 :root[data-oni-prog-colored="1"] .ba-rv-progress {
-  background: var(--oni-prog-bg, var(--rf-line, rgba(127, 127, 127, .16)));
+  background: var(--rf-prog-bg, var(--rf-line, rgba(127, 127, 127, .16)));
 }
 :root[data-oni-prog-colored="1"] .ba-rv-progress-fill,
 :root[data-oni-prog-colored="1"] .ba-rv-progress > span {
-  background: var(--oni-prog-fg, var(--rf-accent, #2386d8));
+  background: var(--rf-prog-fg, var(--rf-accent, #2386d8));
 }
 :root[data-oni-bar-colored="1"] .ba-rv-foot,
 :root[data-oni-bar-colored="1"] .ba-rv-actions {
-  background: var(--oni-rv-bar-bg);
-  color: var(--oni-rv-bar-fg);
+  background: var(--rf-rv-bar-bg);
+  color: var(--rf-rv-bar-fg);
 }
 }

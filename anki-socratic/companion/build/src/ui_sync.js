@@ -49,7 +49,7 @@
       return '<div style="display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid rgba(127,127,127,.15);">' +
         '<div style="display:flex;align-items:center;gap:8px;font-size:13.5px;"><b>' + esc(p.label) + '</b>' +
           (has
-            ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;">\u25CF Key saved</span>' +
+            ? '<span style="color:var(--rf-g3, #237a4b);font-size:11.5px;font-weight:600;">\u25CF Key saved</span>' +
               '<button type="button" class="osr-btn" data-key-clear="' + esc(p.id) + '" style="margin-left:auto;padding:2px 10px;font-size:12px;">Remove</button>'
             : '<span class="dim" style="font-size:11.5px;">No key</span>') +
         '</div>' +
@@ -452,7 +452,7 @@
           if (d && d.loggedIn) {
             var lastTxt = d.lastSyncAt ? " \xB7 last synced " + new Date(d.lastSyncAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
             baStatus.innerHTML =
-              '<span style="color:var(--osr-g3,#237a4b);font-weight:600;">\u25CF Signed in as ' + esc(d.user || "AnkiWeb") + "</span>" +
+              '<span style="color:var(--rf-g3,#237a4b);font-weight:600;">\u25CF Signed in as ' + esc(d.user || "AnkiWeb") + "</span>" +
               (d.cards ? ' <span class="dim">(' + Number(d.notes || 0).toLocaleString() + " notes, " + Number(d.cards || 0).toLocaleString() + " cards" + esc(lastTxt) + ")</span>" : "");
             if (sel.value === "auto" && baPanel) baPanel.hidden = false;
             baStatus.insertAdjacentHTML("beforeend", ' <button type="button" class="osr-btn" data-x="baOut" style="margin-left:6px;padding:2px 10px;font-size:12px;">Sign out</button>');
@@ -568,7 +568,7 @@
       if (!mcpNative || !nat) return;
       nat.ankiMcpStatus().then(function (stt) {
         mcpNative.innerHTML = stt.connected
-          ? '<span style="color:var(--osr-g3, #237a4b);font-weight:600;">\u25CF Signed in to AnkiMCP on this iPad</span> <button type="button" class="osr-btn" data-x="mcpOut" style="margin-left:6px;">Sign out</button>'
+          ? '<span style="color:var(--rf-g3, #237a4b);font-weight:600;">\u25CF Signed in to AnkiMCP on this iPad</span> <button type="button" class="osr-btn" data-x="mcpOut" style="margin-left:6px;">Sign out</button>'
           : '<span class="dim">Not signed in to AnkiMCP on this iPad.</span> <button type="button" class="osr-btn primary" data-x="mcpIn" style="margin-left:6px;">Connect AnkiMCP</button>';
         var bin = $('[data-x="mcpIn"]', mcpNative), bout = $('[data-x="mcpOut"]', mcpNative);
         if (bin) bin.onclick = function () {
@@ -933,7 +933,7 @@
           var detected = bridgeHealth && bridgeHealth.providers && bridgeHealth.providers[p.id];
           var badge = bridgeHealth
             ? (detected
-                ? '<span style="color:var(--osr-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF ' + (nat ? "Key saved" : "Ready on bridge") + '</span>'
+                ? '<span style="color:var(--rf-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF ' + (nat ? "Key saved" : "Ready on bridge") + '</span>'
                 : '<span class="dim" style="font-size:11.5px;margin-left:6px;">' + (nat ? "Needs an API key" : "Not detected on bridge") + '</span>')
             : "";
           return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;font-size:14px;line-height:20px;">' +
@@ -964,7 +964,7 @@
           function (h) {
             bridgeHealth = h;
             var ready = ai.PROVIDERS.filter(function (p) { return h.providers && h.providers[p.id]; }).map(function (p) { return p.label; });
-            statEl.innerHTML = '<span style="color:var(--osr-g3, #237a4b);font-weight:600;">\u25CF Connected</span> \xB7 ' +
+            statEl.innerHTML = '<span style="color:var(--rf-g3, #237a4b);font-weight:600;">\u25CF Connected</span> \xB7 ' +
               esc(ready.length ? ready.join(", ") + " detected" : "bridge running (sign into a CLI)") +
               (h.lanUrl ? '<div class="dim small">iPhone Wi-Fi URL: <code>' + esc(h.lanUrl) + '</code></div>' : '');
             renderProviders();
@@ -1172,7 +1172,7 @@
                 return '<label style="display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid var(--rf-line-2, rgba(127,127,127,.3));border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">' +
                   '<input type="checkbox" data-setup-p="' + esc(p.id) + '"' + (draftSel[p.id] ? " checked" : "") + '>' +
                   esc(p.label) +
-                  '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';color:var(--osr-g3, #237a4b);font-size:10px;">\u25CF</span>' +
+                  '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';color:var(--rf-g3, #237a4b);font-size:10px;">\u25CF</span>' +
                 '</label>';
               }).join("") +
             '</div>' +
@@ -1229,7 +1229,7 @@
           var isEnabled = ai.isInClaudeHost() ? (p.id === "claude" || enabled.indexOf(p.id) >= 0) : enabled.indexOf(p.id) >= 0;
           var on = isEnabled && p.id === sel.provider;
           var detected = isEnabled && bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[p.id];
-          var readyDot = '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';width:6px;height:6px;border-radius:99px;background:var(--osr-g3, #237a4b);margin-right:6px;vertical-align:middle;"></span>';
+          var readyDot = '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';width:6px;height:6px;border-radius:99px;background:var(--rf-g3, #237a4b);margin-right:6px;vertical-align:middle;"></span>';
           if (!isEnabled) {
             return '<button type="button" role="tab" aria-selected="false" aria-disabled="true" data-prov-disabled="' + esc(p.id) + '" class="osr-btn" style="flex:1 1 88px;opacity:.38;filter:grayscale(1);" title="' + esc(p.label) + ' is not set up \u2014 click to set it up">' + esc(p.label) + '</button>';
           }
@@ -1477,10 +1477,10 @@
         var statusLine = d.installing
           ? "<b>" + esc(d.progress || "Installing update…") + "</b>"
           : d.available && d.latest
-            ? '<b style="color:var(--osr-g3,#237a4b);">Update available: ' + esc(d.latest.title || d.latest.tag) + "</b>" +
+            ? '<b style="color:var(--rf-g3,#237a4b);">Update available: ' + esc(d.latest.title || d.latest.tag) + "</b>" +
               (d.latest.assetSize ? ' <span class="dim small">(' + (d.latest.assetSize / 1048576).toFixed(1) + " MB)</span>" : "")
             : d.error
-              ? '<span style="color:var(--osr-danger,#c0392b);">' + esc(d.error) + "</span>"
+              ? '<span style="color:var(--rf-danger,#c0392b);">' + esc(d.error) + "</span>"
               : '<span class="dim">Up to date (' + esc(ver) + "). " + esc(lastStr) + "</span>";
         sec.innerHTML =
           '<h3>App updates</h3>' +

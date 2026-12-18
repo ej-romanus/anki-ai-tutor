@@ -61,7 +61,7 @@
     }
 
     function positionCssFor(pos) {
-        const topOffset = "calc(var(--onigiri-reviewer-header-offset, 0px) + 12px)";
+        const topOffset = "calc(var(--rf-reviewer-header-offset, 0px) + 12px)";
         let rules = "top: auto; bottom: auto; left: auto; right: auto; transform: none; ";
         if (pos === "top-left") {
             rules += "top: " + topOffset + "; left: 20px; align-items: flex-start; flex-direction: column;";
@@ -115,11 +115,11 @@
     function shadowCssText() {
         return `
             :host {
-                --onigiri-notification-max-width: min(360px, calc(100vw - 32px));
-                --onigiri-notification-bg-light: #ffffff;
-                --onigiri-notification-bg-dark: #2c2c2c;
-                --onigiri-notification-text-light: #2c2c2c;
-                --onigiri-notification-text-dark: #ffffff;
+                --rf-notify-max-width: min(360px, calc(100vw - 32px));
+                --rf-notify-bg-light: #ffffff;
+                --rf-notify-bg-dark: #2c2c2c;
+                --rf-notify-text-light: #2c2c2c;
+                --rf-notify-text-dark: #ffffff;
                 all: initial;
                 position: fixed !important;
                 inset: 0 !important;
@@ -189,7 +189,7 @@
         const night = isNightMode();
         stack.classList.toggle("night-mode", night);
         stack.classList.toggle("nightMode", night);
-        stack.style.setProperty("--onigiri-reviewer-header-offset", reviewerHeaderOffset() + "px");
+        stack.style.setProperty("--rf-reviewer-header-offset", reviewerHeaderOffset() + "px");
     }
 
     function removeReviewerHostIfEmpty() {
@@ -335,9 +335,9 @@
         if (mode === "mini") {
             const card = document.createElement("div");
             card.className = "onigiri-mini-notification";
-            if (data.textColorLight) card.style.setProperty("--onigiri-notification-text-light", data.textColorLight);
-            if (data.textColorDark) card.style.setProperty("--onigiri-notification-text-dark", data.textColorDark);
-            if (data.fontFamily) card.style.setProperty("--notification-font", data.fontFamily);
+            if (data.textColorLight) card.style.setProperty("--rf-notify-text-light", data.textColorLight);
+            if (data.textColorDark) card.style.setProperty("--rf-notify-text-dark", data.textColorDark);
+            if (data.fontFamily) card.style.setProperty("--rf-notify-custom-font", data.fontFamily);
             if (!data.hideIcon) card.appendChild(createNotificationIcon(data, "onigiri-mini-notification-icon", variant));
             const content = document.createElement("div");
             content.className = "onigiri-mini-notification-content";
@@ -353,9 +353,9 @@
         if (data.hideIcon) card.classList.add("has-no-icon");
         if (data.hideTitle) card.classList.add("has-no-title");
         if (data.centered) card.classList.add("is-centered");
-        if (data.textColorLight) card.style.setProperty("--notification-text-light", data.textColorLight);
-        if (data.textColorDark) card.style.setProperty("--notification-text-dark", data.textColorDark);
-        if (data.fontFamily) card.style.setProperty("--notification-font", data.fontFamily);
+        if (data.textColorLight) card.style.setProperty("--rf-notify-custom-text-light", data.textColorLight);
+        if (data.textColorDark) card.style.setProperty("--rf-notify-custom-text-dark", data.textColorDark);
+        if (data.fontFamily) card.style.setProperty("--rf-notify-custom-font", data.fontFamily);
 
         if (!data.hideIcon) card.appendChild(createNotificationIcon(data, "onigiri-notification-icon", variant));
 

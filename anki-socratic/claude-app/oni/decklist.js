@@ -271,8 +271,8 @@
     var light = safeIconColor(icon.colorLight);
     var dark = safeIconColor(icon.colorDark || light);
     var style = '';
-    if (light) style += '--ad-icon-light:' + light + ';';
-    if (dark) style += '--ad-icon-dark:' + dark + ';';
+    if (light) style += '--rf-deck-icon-light:' + light + ';';
+    if (dark) style += '--rf-deck-icon-dark:' + dark + ';';
 
     var visual;
     if (kind === 'emoji') {
@@ -282,7 +282,7 @@
       visual = '<img class="ad-list-deck-icon-image" src="'
         + escapeHTML(url) + '" alt="" aria-hidden="true">';
     } else {
-      style += '--ad-icon-image:url(&quot;' + escapeHTML(url) + '&quot;);';
+      style += '--rf-deck-icon-image:url(&quot;' + escapeHTML(url) + '&quot;);';
       visual = '<span class="ad-list-deck-icon-mask" aria-hidden="true"></span>';
     }
     return '<button class="ad-list-deck-icon" type="button" data-did="'
@@ -334,7 +334,7 @@
       ? chevronHTML(did, collapsed)
       : spacerHTML();
     var attrs = ' data-did="' + did + '" data-depth="' + depth + '"'
-      + ' style="--ad-indent:' + (depth * 24) + 'px;--ad-depth:' + depth + '"';
+      + ' style="--rf-deck-indent:' + (depth * 24) + 'px;--rf-deck-depth:' + depth + '"';
     if (node.parentDid != null) attrs += ' data-parent-did="' + node.parentDid + '"';
     if (node.isParent) attrs += ' data-has-children="true" data-collapsed="'
       + (collapsed ? 'true' : 'false') + '"';
@@ -500,7 +500,7 @@
     function paint() {
       raf = 0;
       if (container.closest("[hidden]")) return;
-      var height = parseFloat(getComputedStyle(container).getPropertyValue("--osr-row-height")) || 40;
+      var height = parseFloat(getComputedStyle(container).getPropertyValue("--rf-row-height")) || 40;
       var start = flat.length > 90 ? Math.min(flat.length - 1, Math.max(0, Math.floor(-top.getBoundingClientRect().top / height) - 10)) : 0;
       var end = flat.length > 90 ? Math.min(flat.length, start + Math.ceil(innerHeight / height) + 24) : flat.length;
       var key = start + "/" + end + "/" + height;

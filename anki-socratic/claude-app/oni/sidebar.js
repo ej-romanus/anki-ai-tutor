@@ -89,7 +89,7 @@
       var assetBase = (window.__baOpts && window.__baOpts.assetBase)
         || "/_addons/1011095603/things_theme/web/icons";
       var iconCls = "ba-side-icon ba-side-icon--fa" + (extraClass ? " " + extraClass : "");
-      return '<i class="' + iconCls + '" style="--ba-side-icon-url:url(\''
+      return '<i class="' + iconCls + '" style="--rf-side-icon-url:url(\''
         + assetBase + '/fa-' + fontAwesome + '.svg\')" aria-hidden="true"></i>';
     }
     var body = ICONS[name];

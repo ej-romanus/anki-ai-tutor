@@ -779,7 +779,7 @@
           var pm = cfg.profilePictureMode || "image";
           var ct = cfg.profilePictureContentType || "image";
           var picData = previewDark ? (cfg.profilePictureDataDark || cfg.profilePictureDataLight) : (cfg.profilePictureDataLight || cfg.profilePictureDataDark);
-          var picBg = pm === "accent" ? "var(--osw-accent,#0ea5e9)" : pm === "color" ? (previewDark ? (cfg.profilePictureColorDark || "#475569") : (cfg.profilePictureColorLight || "#cbd5e1")) : (picData ? "transparent" : "#9ca3af");
+          var picBg = pm === "accent" ? "var(--rf-settings-accent,#0ea5e9)" : pm === "color" ? (previewDark ? (cfg.profilePictureColorDark || "#475569") : (cfg.profilePictureColorLight || "#cbd5e1")) : (picData ? "transparent" : "#9ca3af");
           var ringCol = previewDark ? (cfg.profileRingColorDark || "#38bdf8") : (cfg.profileRingColorLight || "#0077c8");
           var av = el(doc, "div", "osw-pcard-av" + (sty === "ring" ? " has-ring" : ""));
           av.style.background = picBg;
