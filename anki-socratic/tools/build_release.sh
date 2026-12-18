@@ -36,6 +36,8 @@ OSR_SRC_ZIP="$work/app.zip" OSR_APP_DIR="$work/build-app" OSR_DIST_DIR="$work/di
 rm -rf "$out/web" "$out/bridge"
 cp "$work/dist/Socratic Review.html" "$out/Socratic Review.html"
 cp -R "$work/dist/web" "$out/web"
+# The optional games pack: the app downloads it itself; this file is the offline copy.
+cp "$work/dist/Socrates-Games-Pack.osrpack" "$out/Socrates-Games-Pack.osrpack"
 
 # Cloud VM bridge folder: what deploy-to-cloud-vm.sh uploads to ~/socratic-bridge.
 mkdir -p "$out/bridge/anki_addon"

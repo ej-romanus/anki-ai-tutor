@@ -90,6 +90,11 @@ function createWindowHarness() {
 function loadScriptInto(win, relPath) {
   const code = fs.readFileSync(path.join(CLAUDE_APP, relPath), "utf8");
   vm.runInNewContext(code, win, { filename: relPath });
+  // The games are the optional games pack: these tests run with it turned on.
+  if (relPath === "oni/onigiri_core.js") {
+    win.localStorage.setItem("osr-games-pack", "on");
+    loadScriptInto(win, "oni/games_core.js");
+  }
 }
 
 function crc32(buf) {

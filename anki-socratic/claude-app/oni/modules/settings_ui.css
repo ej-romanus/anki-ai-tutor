@@ -1121,3 +1121,12 @@
   outline: 2px solid var(--osw-accent, var(--rf-accent, #0077c8));
   outline-offset: 2px;
 }
+
+/* ── Games pack (Settings > Games) ──────────────────────────── */
+.osw-host .osw-games-pack .osw-row { flex-wrap: wrap; gap: 12px; }
+.osw-host .osw-games-pack .osw-row-text { flex: 1 1 260px; min-width: 0; }
+.osw-host .osw-pack-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.osw-host .osw-pack-bar { height: 4px; margin-top: 8px; border-radius: 999px; background: var(--osw-inset); overflow: hidden; }
+.osw-host .osw-pack-bar[hidden] { display: none; }
+.osw-host .osw-pack-bar i { display: block; height: 100%; width: 0; background: var(--osw-accent); transition: width 160ms ease; }
+@media (max-width: 700px) { .osw-host .osw-pack-btns { justify-content: flex-start; } }

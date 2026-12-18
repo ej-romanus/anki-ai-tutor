@@ -6,6 +6,13 @@
   var Oni = host && host.OSROnigiri;
   if (!O || !Oni) return;
 
+  // The Onigimon battle HUD comes with the optional games pack.
+  var oc = Oni.getConfig().onigimon;
+  if (Oni.pack && Oni.pack.on() && oc && oc.enabled && oc.show_reviewer_hud !== false) {
+    Oni.pack.ready().then(function () { return host.OSRAddons && host.OSRAddons.ensureLoaded && host.OSRAddons.ensureLoaded(); })
+      .then(function () { return Oni.pack.injectScreen(W, ["oni/onigimon_hud.css", "oni/onigimon_hud.js"]); }).catch(function () {});
+  }
+
   function applyReviewerExtras() {
     var doc = W.document;
     if (!doc) return;
