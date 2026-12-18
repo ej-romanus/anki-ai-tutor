@@ -242,8 +242,8 @@
     b.classList.toggle("on", T.page === "profile");
     if (host && !side._osrProfWired) {
       side._osrProfWired = true;
-      host.addEventListener("osr-onigiri-save", function () { chip(); });
-      host.addEventListener("osr-onigiri-review", function () { chip(); });
+      (window.osrHostListen ? window.osrHostListen(host, "osr-onigiri-save", chip) : host.addEventListener("osr-onigiri-save", chip));
+      (window.osrHostListen ? window.osrHostListen(host, "osr-onigiri-review", chip) : host.addEventListener("osr-onigiri-review", chip));
     }
   }
 

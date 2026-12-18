@@ -452,6 +452,22 @@
     if (!quiet) { this.reindex(); this.touch(); }
   };
 
+  // Many notes at once: one pass over notes and cards, one reindex.
+  P.deleteNotes = function (nids) {
+    var self = this, gone = {}, cids = {};
+    nids.forEach(function (nid) {
+      var note = self.note[nid]; if (!note || gone[nid]) return;
+      gone[nid] = 1;
+      if (note.anki) self.d.sync.deletedNotes.push(note.anki);
+      (self.cardsOf[nid] || []).forEach(function (c) { cids[c.id] = 1; });
+      self.dirty.notes[note.k || 0] = 1;
+    });
+    if (!Object.keys(gone).length) return;
+    this.d.notes = this.d.notes.filter(function (n) { return !gone[n.id]; });
+    this.d.cards = this.d.cards.filter(function (c) { return !cids[c.id]; });
+    this.reindex(); this.touch();
+  };
+
   // ------------------------------------------------------------ templates
   function stripHtml(s) { return String(s).replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'"); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }

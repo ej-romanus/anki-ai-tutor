@@ -529,11 +529,11 @@ body.ba-with-side.ba-side-right {
 }
 @media (hover: hover) and (pointer: fine) {
 .ba-side-task-del:hover {
-  color: var(--rf-bad, #e0663f);
+  color: var(--rf-again, #e0663f);
 }
 }
 .ba-side .ba-side-task-del:focus-visible {
-  color: var(--rf-bad, #e0663f);
+  color: var(--rf-again, #e0663f);
   outline: 2px solid var(--rf-accent) !important;
   outline-offset: 2px;
 }
@@ -564,7 +564,7 @@ body.ba-with-side.ba-side-right {
   /* !important: the congrats page is a Svelte page whose own button-reset
      CSS lands in <head> AFTER ours and would wipe the input look. The
      decks page has no such reset so it's untouched. */
-  background: var(--rf-paper-inset, rgba(255, 255, 255, 0.03)) !important;
+  background: var(--rf-paper, rgba(255, 255, 255, 0.03)) !important;
   border: 1px solid var(--rf-line) !important;
   border-radius: 8px !important;
   color: var(--rf-ink-faint);
@@ -1242,11 +1242,11 @@ body.ba-with-side.ba-side-right {
 
 /* ---- Reveal: error ---- */
 .ba-side-item[data-cmd="sync"][data-sync-result="error"] .ba-side-icon {
-  color: var(--rf-bad, #ff453a);
+  color: var(--rf-again, #ff453a);
   animation: ba-sync-shake 380ms ease-in-out forwards;
 }
 .ba-side-item[data-cmd="sync"][data-sync-result="error"] .ba-side-l-text {
-  color: var(--rf-bad, #ff453a);
+  color: var(--rf-again, #ff453a);
 }
 @keyframes ba-sync-shake {
   0%, 100% { transform: translateX(0); }
@@ -1408,4 +1408,9 @@ body.ba-with-side .ba-cog { display: none; }
   .ba-side > .ba-side-pager { margin-bottom: 6px; padding-bottom: 6px; }
   .ba-side > .ba-side-exam { margin-top: 0; margin-bottom: 16px; position: relative; }
   .ba-side > .ba-side-exam::after { content: ""; position: absolute; left: 0; right: 0; bottom: -8px; border-bottom: 1px solid var(--rf-line); }
+}
+/* Reading sits under Exam practice: one divider, after the pair */
+@media (min-width: 701px) {
+  .ba-side > .ba-side-exam:has(+ .ba-side-reading) { margin-bottom: 2px; }
+  .ba-side > .ba-side-exam:has(+ .ba-side-reading)::after { display: none; }
 }

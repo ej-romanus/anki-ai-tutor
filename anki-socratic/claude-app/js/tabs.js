@@ -569,7 +569,13 @@
       if (tutor.open && e.target.closest && e.target.closest("#osr-tutor")) { T.toggleTutor(false); e.preventDefault(); return; }
       if (typing(e)) { e.target.blur(); return; }
       if (T.page === "review" && tutor.open) { T.toggleTutor(false); e.preventDefault(); return; }
-      if (T.page !== "home") { O.go(T.args && T.args.back === "review" && O.review ? "home" : "home", {}); e.preventDefault(); }
+      if (T.page !== "home") {
+        // opened from the card being studied (Edit in Browse): Esc goes back to it, as the Back button does
+        var R = O.review, C0 = col();
+        if (T.args && T.args.back === "review" && R && C0.deck[R.did]) O.go("review", { name: C0.deck[R.did].name, counts: C0.counts(R.did) });
+        else O.go("home", {});
+        e.preventDefault();
+      }
       return;
     }
     if (typing(e) || $(".osr-modal") || D.body.classList.contains("ba-editing")) return;
@@ -1285,7 +1291,11 @@
       }
       var now = Date.now();
       if (kind === "mistakes") { closeModal(); O.mistakesSession(did, { days: v }); return; }
-      if (kind === "forgot") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && c.d.revlog.some(function (r) { return r.cid === x.id && r.ease === 1 && now - r.id < v * 864e5; }); });
+      if (kind === "forgot") {
+        // one pass over the history, not one per card
+        var forgot = {}; c.d.revlog.forEach(function (r) { if (r.ease === 1 && now - r.id < v * 864e5) forgot[r.cid] = 1; });
+        list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && forgot[x.id]; });
+      }
       else if (kind === "ahead") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue === 2 && x.due > t && x.due <= t + v; }).sort(function (a, b) { return a.due - b.due; });
       else if (kind === "random") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0; }).sort(function () { return Math.random() - 0.5; }).slice(0, v);
       else { var tag = $('[data-x="tag"]', d).value.trim().toLowerCase(); list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && c.note[x.nid].tags.some(function (g) { return g.toLowerCase() === tag || g.toLowerCase().indexOf(tag + "::") === 0; }); }); }
@@ -2076,7 +2086,7 @@
         { label: "Forget (reset to new)…", key: "Ctrl+Alt+N", fn: function () { T.confirm("Reset " + plural(ids.length, "card") + " to new?", "Their review history stays, but they start again as new cards.", "Reset", function () { C.forget(ids); done("Reset to new."); }); } },
         { label: "Preview", key: "Ctrl+Shift+P", fn: function () { preview(br.active || rowIds[0]); } },
         { label: "Card info", key: "Ctrl+Shift+I", fn: function () { cardInfo(br.active || rowIds[0]); } }, "-",
-        { label: "Delete " + plural(nids.length, "note"), key: "Ctrl+Del", danger: true, fn: function () { T.confirm("Delete " + plural(nids.length, "note") + "?", "All their cards go too, and from Anki when you next sync.", "Delete", function () { nids.forEach(function (n) { C.deleteNote(n); }); br.sel = {}; br.active = null; done("Deleted."); }, true); } }
+        { label: "Delete " + plural(nids.length, "note"), key: "Ctrl+Del", danger: true, fn: function () { T.confirm("Delete " + plural(nids.length, "note") + "?", "All their cards go too, and from Anki when you next sync.", "Delete", function () { C.deleteNotes(nids); br.sel = {}; br.active = null; done("Deleted."); }, true); } }
       ]));
     };
   }

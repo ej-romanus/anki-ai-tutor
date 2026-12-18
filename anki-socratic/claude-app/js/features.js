@@ -33,7 +33,7 @@
   function showWelcomeGuide() {
     var step = 0;
     var steps = [
-      { title: "Study with FSRS-6", body: "Socrates schedules every card with FSRS-6 spaced repetition. Rate each card Honestly (Again, Hard, Good, Easy), use Daily plan when short on time, or set an Exam date to peak on exam day." },
+      { title: "Study with FSRS-6", body: "Socrates schedules every card with FSRS-6 spaced repetition. Rate each card honestly (Again, Hard, Good, Easy), use Daily plan when short on time, or set an Exam date to peak on exam day." },
       { title: "Think with the Socratic Tutor", body: "Press T during any review to talk through an answer. Ask for a hint or click Go deeper to test your understanding from a new angle. Offline hints work even without AI configured." },
       { title: "Read, scan and practise exams", body: "Use Reading to work through long articles paragraph by paragraph, import lecture captions (.srt/.vtt) or scan textbook photos, and sit timed practice papers in Exam." },
       { title: "Start your library", body: "Import an Anki deck, sync via AnkiConnect or AnkiMCP, or add five starter Socratic cards right now to try the reviewer and tutor." }

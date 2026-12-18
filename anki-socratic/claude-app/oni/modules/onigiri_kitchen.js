@@ -940,7 +940,8 @@
               openStats: openStatsModal,
               close: function (goStudy) {
                 m.close();
-                if (goStudy && G.OSR && G.OSR.go) G.OSR.go("review");
+                // start studying the current deck (the reviewer can't open without one)
+                if (goStudy && G.OSR && G.OSR.study && G.OSR.col) G.OSR.study(G.OSR.col.d.conf.curDeck || 1);
               }
             });
             try { iframe.contentWindow.postMessage({ __ok_reply: 1, id: d.id, result: result }, "*"); } catch (e) {}

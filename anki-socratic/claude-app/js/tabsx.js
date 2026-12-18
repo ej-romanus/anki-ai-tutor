@@ -50,8 +50,12 @@
     }
     function draw() {
       if (!st.url) { if (st.image) stage.innerHTML = '<p class="dim osr-pad">' + esc(st.image) + " isn’t in this browser yet. Sync with Anki once to bring the media over.</p>"; return; }
-      stage.innerHTML = '<div class="osr-ioed-wrap"><img src="' + esc(st.url) + '" alt="" draggable="false"></div>';
+      // keep the image while shapes move: rebuilding it decoded the whole picture on every pointer move
       var wrap = $(".osr-ioed-wrap", stage);
+      if (!wrap || wrap.dataset.url !== st.url) {
+        stage.innerHTML = '<div class="osr-ioed-wrap"><img src="' + esc(st.url) + '" alt="" draggable="false"></div>';
+        wrap = $(".osr-ioed-wrap", stage); wrap.dataset.url = st.url;
+      } else $$(".osr-ioed-shape", wrap).forEach(function (x) { x.remove(); });
       st.shapes.forEach(function (s, i) {
         if (s.raw) return;
         var d = el('<div class="osr-ioed-shape ' + s.type + (st.sel[i] ? " sel" : "") + '" data-i="' + i + '"><b>' + s.ord + '</b>' + (s.label ? '<span class="osr-ioed-lab">' + esc(s.label) + "</span>" : "") + '<i class="osr-ioed-h" data-h="1"></i></div>');

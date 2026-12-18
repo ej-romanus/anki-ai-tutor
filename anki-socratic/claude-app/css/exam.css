@@ -61,7 +61,7 @@ button.osr-exam-opt:active { transform: scale(.99); }
 .osr-exam-opt:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
 .osr-exam-letter { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1.5px solid var(--rf-ink-dim); border-radius: 4px; font-weight: 700; font-size: 13px; }
 .osr-exam-opt.on { border-color: var(--rf-accent); background: color-mix(in srgb, var(--rf-accent) 9%, var(--rf-panel)); }
-.osr-exam-opt.on .osr-exam-letter { background: var(--rf-accent); border-color: var(--rf-accent); color: #fff; }
+.osr-exam-opt.on .osr-exam-letter { background: var(--rf-accent); border-color: var(--rf-accent); color: var(--rf-on-accent, #fff); }
 .osr-exam-opts.static .osr-exam-opt { cursor: default; }
 .osr-exam-opt.right { border-color: color-mix(in srgb, var(--rf-good, #2a6646) 60%, transparent); }
 .osr-exam-opt.right .osr-exam-letter { background: var(--rf-good, #2a6646); border-color: var(--rf-good, #2a6646); color: #fff; }

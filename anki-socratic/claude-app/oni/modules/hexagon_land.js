@@ -163,7 +163,8 @@
         if (r.ok) { O.notify({ title: "Keys of the Island Unlocked!", body: "Rate boosted + island rename unlocked!", emoji: "🔑" }); render(); }
         else O.notify({ title: "Need 5,000 Hexagon Coins", body: "Currently have " + (hx.hex_coins || 0) + ".", emoji: "⬡" });
       };
-      doc.getElementById("oni-hex-toggle").onclick = function () { hx.enabled = !hx.enabled; O.save(); render(); };
+      // getState() is a copy: switch the stored setting itself
+      doc.getElementById("oni-hex-toggle").onclick = function () { var real = O.getConfig().hexagon_land; real.enabled = !real.enabled; O.save(); render(); };
 
       // Category Tabs
       var catTabs = doc.createElement("div");

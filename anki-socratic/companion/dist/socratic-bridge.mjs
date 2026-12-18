@@ -995,8 +995,18 @@ function callHeadlessAnki(tool, input = {}) {
   return next;
 }
 
-process.on("SIGTERM", () => { stopAnkiWorker(); process.exit(0); });
-process.on("SIGINT", () => { stopAnkiWorker(); process.exit(0); });
+// Let the Anki worker close the collection (and its SQLite lock) before we go:
+// its own 1.5 s kill timer can't fire once this process has exited.
+function exitAfterWorker() {
+  const w = ankiWorker;
+  stopAnkiWorker();
+  if (!w || w.exitCode !== null) process.exit(0);
+  const done = () => process.exit(0);
+  w.once("exit", done);
+  setTimeout(() => { try { w.kill("SIGKILL"); } catch {} done(); }, 1500);
+}
+process.on("SIGTERM", exitAfterWorker);
+process.on("SIGINT", exitAfterWorker);
 
 // ---------------------------------------------------------------------------
 // Local Anki add-ons inspection & safe import (Ankimon 1908235722 / Kitchen 427107295)

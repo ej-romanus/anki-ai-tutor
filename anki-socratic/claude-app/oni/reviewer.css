@@ -13,8 +13,6 @@
   --rf-line-2: color-mix(in srgb, var(--rf-light-fg, #212121) 18%, transparent);
   --rf-row-hover: color-mix(in srgb, var(--rf-light-fg, #212121) 4%, transparent);
   --rf-accent: var(--accent, #0077c8);
-  --rf-sans: ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif;
-  --rf-serif: ui-serif, "New York", "Hoefler Text", "Iowan Old Style", Charter, Georgia, serif;
 }
 :root[data-rf-theme="dark"],
 :root.night-mode {

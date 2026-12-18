@@ -173,11 +173,11 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 :root .osr-card-panel .osr-extra-settings { background: none; border: 0; border-top: 1px solid var(--rf-line); border-radius: 0; padding: 16px 0 0; margin-top: 14px; }
 :root .osr-home-extra, :root .osr-tab > .osr-card-panel { margin-top: var(--osr-gap); }
 /* Keep the fixed controls outside the scrolling widgets. */
+/* Sticky inside the sidebar's own scroll: it follows a right-hand sidebar and keeps the wallpaper glass. */
 @media(min-width:701px) {
-  body.ba-with-side .ba-side { padding-bottom:104px; }
   :root body.ba-with-side .ba-side .ba-side-foot {
-    position:fixed !important; bottom:0; left:0; width:var(--rf-side-w,264px);
-    background:var(--rf-sidebar-bg,var(--rf-paper)); padding:6px 16px 10px !important;
+    position:sticky !important; bottom:-16px; margin:auto -18px -16px; padding:6px 16px 10px !important;
+    background:inherit; -webkit-backdrop-filter:inherit; backdrop-filter:inherit;
     border-top:1px solid var(--rf-line); z-index:4; box-sizing:border-box;
   }
 }

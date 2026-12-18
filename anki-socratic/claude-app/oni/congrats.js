@@ -194,9 +194,11 @@
     var OSR = host && host.OSR;
     var cfg = Oni ? Oni.getConfig() : {};
     var profStripHtml = "";
-    if (Oni && (cfg.showCongratsProfileBar || cfg.showOverviewProfileBar)) {
+    // The Nook strip only when the Nook game is on (it said "Lv 0" with the game off).
+    if (Oni && (cfg.showCongratsProfileBar || cfg.showOverviewProfileBar) && cfg.restaurant_level && cfg.restaurant_level.enabled) {
       var np = Oni.nook.getProgress();
-      profStripHtml = '<div class="ba-cg-prof-strip"><span>🍙 <b>' + escapeHTML(cfg.userName || "USER") + '</b> · Lv ' + np.level + ' ' + escapeHTML(np.name || "Nook") + '</span><span>' + np.taiyaki_coins + ' 🥐 · ' + np.pct + '% to next level</span></div>';
+      var who = (OSR && OSR.settings && ((OSR.settings().profile || {}).name)) || cfg.userName || "You";
+      profStripHtml = '<div class="ba-cg-prof-strip"><span><b>' + escapeHTML(who) + '</b> · ' + escapeHTML(np.name || "Nook") + ' level ' + np.level + '</span><span>' + np.taiyaki_coins + ' coins · ' + np.pct + '% to next level</span></div>';
     }
     var learnNoticeHtml = "";
     if (OSR && OSR.col && (cfg.showNextLearningCardNoticeOnCongrats || cfg.showNextLearningCardNoticeOnOverview)) {
@@ -215,7 +217,10 @@
       + accuracyHTML(d)
       + asideHTML(d)
       + decksBlockHTML(d.otherDecks)
-      + (hasOthers ? footHTML() : '');
+      + (hasOthers ? footHTML() : '')
+      + '<div class="ba-cg-cta"><button type="button" class="osr-btn primary" data-cg-home>' + escapeHTML(window.onigiriText('Back to decks')) + '</button></div>';
+    var homeBtn = wrap.querySelector('[data-cg-home]');
+    if (homeBtn) homeBtn.addEventListener('click', function () { send('decks'); });
 
     // Render the deck list via the shared component so this view uses the
     // EXACT same code path as the home page. Click handlers (chevron, gear,

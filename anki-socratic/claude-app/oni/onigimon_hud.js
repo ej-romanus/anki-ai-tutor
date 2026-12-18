@@ -257,9 +257,9 @@
     };
   }
 
-  host.addEventListener("osr-onigiri-review", render);
-  host.addEventListener("osr-onigiri-save", render);
-  host.addEventListener("osr-addons-changed", render);
+  (window.osrHostListen ? window.osrHostListen(host, "osr-onigiri-review", render) : host.addEventListener("osr-onigiri-review", render));
+  (window.osrHostListen ? window.osrHostListen(host, "osr-onigiri-save", render) : host.addEventListener("osr-onigiri-save", render));
+  (window.osrHostListen ? window.osrHostListen(host, "osr-addons-changed", render) : host.addEventListener("osr-addons-changed", render));
   if (W.document.readyState !== "loading") setTimeout(render, 40);
   else W.document.addEventListener("DOMContentLoaded", function () { setTimeout(render, 40); });
 })(window);

@@ -104,7 +104,12 @@
       s.profile.name = String(val || "").slice(0, 40);
     }
     O.save();
-    O.applyChrome && O.applyChrome(G);
+    // the screen showing (a view frame, or this page when screens share one)
+    if (O.applyChrome) {
+      O.applyChrome(G);
+      var vw = G.OSR && G.OSR.win;
+      if (vw && vw !== G) { try { O.applyChrome(vw); } catch (e) {} }
+    }
     if (field.path === "language" && O.ensureTranslations) {
       O.ensureTranslations().then(function () { O.applyTranslations && O.applyTranslations(G.document); });
     }

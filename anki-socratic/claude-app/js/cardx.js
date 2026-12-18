@@ -250,7 +250,10 @@
         if (d.shape === "rect") parts.push('<rect x="' + left + '" y="' + top + '" width="' + num(d.width) * sx + '" height="' + num(d.height) * sy + '"' + common + rot + "/>");
         else if (d.shape === "ellipse") { var rx = (d.rx != null ? num(d.rx) : num(d.width) / 2) * sx, ry = (d.ry != null ? num(d.ry) : num(d.height) / 2) * sy; parts.push('<ellipse cx="' + (left + rx) + '" cy="' + (top + ry) + '" rx="' + rx + '" ry="' + ry + '"' + common + rot + "/>"); }
         else if (d.shape === "polygon" && d.points) {
-          var pts = d.points.trim().split(/\s+/).map(function (p) { var xy = p.split(","); var x = num(xy[0]), y = num(xy[1]); return (frac ? x * W : x) + "," + (frac ? y * H : y); }).join(" ");
+          // the points say for themselves whether they're fractions of the image or pixels
+          var raw = d.points.trim().split(/\s+/).map(function (p) { var xy = p.split(","); return [num(xy[0]), num(xy[1])]; });
+          var pf = raw.every(function (q) { return q[0] <= 1 && q[1] <= 1; });
+          var pts = raw.map(function (q) { return (pf ? q[0] * W : q[0]) + "," + (pf ? q[1] * H : q[1]); }).join(" ");
           parts.push('<polygon points="' + pts + '"' + common + "/>");
         } else if (d.shape === "text") {
           var fs = (num(d.fs) || 0.04) * (frac ? H : 1) * (num(d.scale) || 1);
