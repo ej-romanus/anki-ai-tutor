@@ -131,8 +131,8 @@
         if (c === "mathrm" || c === "operatorname" || c === "mathsf" || c === "mathtt") return '<mi mathvariant="normal">' + esc(raw().replace(/\\,/g, " ").replace(/\\/g, "")) + "</mi>";
         if (c === "mathbf" || c === "boldsymbol" || c === "bm") return '<mrow style="font-weight:bold">' + group() + "</mrow>";
         if (c === "mathit") return group();
-        if (c === "mathbb") return '<mi mathvariant="normal">' + letters(raw(), 0x1D538, BB) + "</mi>";
-        if (c === "mathcal" || c === "mathscr") return '<mi mathvariant="normal">' + letters(raw(), 0x1D49C, CAL) + "</mi>";
+        if (c === "mathbb") return '<mi mathvariant="normal">' + esc(letters(raw(), 0x1D538, BB)) + "</mi>";
+        if (c === "mathcal" || c === "mathscr") return '<mi mathvariant="normal">' + esc(letters(raw(), 0x1D49C, CAL)) + "</mi>";
         if (c === "left") { var l = delim(), body = seq("R"); var rr = ""; if (s.startsWith("\\right", i)) { i += 6; rr = delim(); } return "<mrow>" + (l ? '<mo fence="true" stretchy="true">' + esc(l) + "</mo>" : "") + body.join("") + (rr ? '<mo fence="true" stretchy="true">' + esc(rr) + "</mo>" : "") + "</mrow>"; }
         if (c === "right") { delim(); return ""; }
         if (/^(big|Big|bigg|Bigg)[lrm]?$/.test(c)) { var dl = delim(); return dl ? '<mo stretchy="false" style="font-size:' + ({ big: 1.2, Big: 1.6, bigg: 2, Bigg: 2.4 }[c.replace(/[lrm]$/, "")]) + 'em">' + esc(dl) + "</mo>" : ""; }
@@ -207,7 +207,10 @@
   // Every \( \) and \[ \] in some card HTML, as MathML.
   function mathify(html) {
     if (html.indexOf("\\(") < 0 && html.indexOf("\\[") < 0) return html;
-    return html.replace(/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)/g, function (all, d, inl) {
+    // tags (with their attributes) and script/style bodies are skipped whole,
+    // so math is only ever made from text the card shows
+    return html.replace(/(<(script|style|textarea)\b[\s\S]*?<\/\2\s*>)|(<(?:[^>"']|"[^"]*"|'[^']*')*>)|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)/gi, function (all, skip, n, tag, d, inl) {
+      if (skip || tag) return all;
       var m = texToMathml(d != null ? d : inl, d != null);
       return m == null ? all : m;
     });

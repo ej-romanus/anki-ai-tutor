@@ -670,7 +670,8 @@
     if (!K.fsrsOptimize || !col.trainingSet) return Promise.resolve(null);
     var cf = col.d.dconf[0];
     if (!cf) return Promise.resolve(null);
-    var dids = col.d.decks.filter(function (d) { return !d.dyn && d.conf === cf.id; }).map(function (d) { return d.id; });
+    // trainingSet wants a map of deck id -> true, not a list
+    var dids = {}; col.d.decks.forEach(function (d) { if (!d.dyn && d.conf === cf.id) dids[d.id] = true; });
     var set = col.trainingSet(dids);
     st.lastOptCheck = now;
     if (!set || set.items < 50) return Promise.resolve(null);

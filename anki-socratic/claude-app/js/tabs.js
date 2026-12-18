@@ -1033,6 +1033,7 @@
     var was = tutor.open, keep = tutor.keep || O.settings().tutorAuto;
     if (tutor.vc) tutor.vc.next();
     tutor.turns = []; tutor.cid = c.id; tutor.busy = false; tutor.err = null; tutor.done = false; tutor.grade = 0; tutor.depth = 0; tutor.missed = ""; tutor.summary = ""; tutor.shown = 0;
+    tutor.guard = null; // hints and reveals on the last card must not cap this one's grade
     var p = $("#osr-tutor");
     if (keep && was && p) {
       // the next question, without leaving the tutor
@@ -1482,13 +1483,14 @@
     box.focus();
   }
   function sanitize(html, keepStyle) {
-    var t = D.createElement("div"); t.innerHTML = html;
-    $$("script,meta,link,iframe,object,embed" + (keepStyle ? "" : ",style"), t).forEach(function (x) { x.remove(); });
+    // an inert <template>: nothing pasted loads or fires (onerror) while it's cleaned
+    var tp = D.createElement("template"); tp.innerHTML = String(html == null ? "" : html); var t = tp.content;
+    $$("script,meta,link,iframe,object,embed,base,form" + (keepStyle ? "" : ",style"), t).forEach(function (x) { x.remove(); });
     $$("*", t).forEach(function (x) { Array.prototype.slice.call(x.attributes).forEach(function (a) {
       var ok = keepStyle ? !/^on/i.test(a.name) && !/^\s*javascript:/i.test(a.value) : /^(href|src|alt|colspan|rowspan)$/.test(a.name) || (a.name === "style" && /^(color|background-color|font-weight|font-style|text-decoration)[^;]*;?\s*$/i.test(a.value));
       if (!ok) x.removeAttribute(a.name);
     }); });
-    return t.innerHTML;
+    return tp.innerHTML;
   }
   function cloze(f, same) {
     if (!f || !f.classList || !f.classList.contains("osr-fld")) return;
@@ -2887,7 +2889,7 @@
       '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
       '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="buttonLabels"' + (s.buttonLabels !== false ? " checked" : "") + "> Show button labels: Show answer, and Again, Hard, Good and Easy over the intervals (phones always show them)</label>" +
-      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts !== false ? " checked" : "") + "> Let note types run their own code, as Anki does. A card template’s scripts then run inside this app, with your collection and tutor in reach: turn this off for a shared deck you don’t trust. When it’s off, cards keep their look but nothing in them runs.</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts === true ? " checked" : "") + "> Let note types run their own code, as Anki does. A card template’s scripts then run inside this app, with your collection and tutor in reach: turn this off for a shared deck you don’t trust. When it’s off, cards keep their look but nothing in them runs.</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
       '<div class="osr-row"><label class="osr-field"><span>Voice language</span><input type="text" data-x="readLang" value="' + esc(s.readLang || "") + '" placeholder="e.g. en-GB (empty: the device’s)"></label><label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="readRate" value="' + (s.readRate || 1) + '"></label></div>' +
       '<p class="dim small">Answer timer, auto advance, audio and display order are per preset, in each deck’s options. While studying, Shift+A turns auto advance on.</p>' +

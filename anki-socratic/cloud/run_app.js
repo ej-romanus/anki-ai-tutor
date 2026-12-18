@@ -41,7 +41,9 @@ function serve(root) {
 
 (async () => {
   const snap = readSnapshot(args.snapshot);
-  const inboxLeft = Object.keys(snap).filter((k) => k.startsWith('x-'));
+  // Inbox documents are x-<id>-<part> with an inbox field; x-wallpaper / x-avatar
+  // (store.js extras) share the prefix but are not inbox and never go away.
+  const inboxLeft = Object.keys(snap).filter((k) => k.startsWith('x-') && snap[k] && snap[k].inbox);
   if (inboxLeft.length) {
     // The app hasn't opened since the last run: its changes aren't in the account yet.
     console.log(JSON.stringify({ ok: false, reason: 'inbox_pending', docs: inboxLeft }));

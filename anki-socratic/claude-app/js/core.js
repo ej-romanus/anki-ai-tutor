@@ -720,6 +720,17 @@
     if (keep) return String(html);
     return sanitize(html);
   }
+  // A note type's CSS goes inside a <style>: it must never be able to close it.
+  function safeCss(css) { return String(css || "").replace(/<\/?(style|script)\b/gi, "").replace(/<!--|-->/g, ""); }
+  // A note's id across Anki: Anki's own when known, else one made from the
+  // app's id. Here (not only in apkg.js) so sync's worker has it too.
+  var GUID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&()*+,-./:;<=>?@[]^_`{|}~";
+  function guid(n) {
+    if (n.guid) return n.guid;
+    var x = BigInt(Math.floor(n.id)), s = "";
+    do { s = GUID_CHARS[Number(x % 91n)] + s; x /= 91n; } while (x > 0n);
+    return "osr" + s;
+  }
   // HTML as text only: what's read aloud or shown in a list
   function textOnly(h) { return String(h).replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ""); }
   P.tmplFor = function (c, note) { var m = this.d.models[(note || this.note[c.nid]).mid]; return m.cloze ? m.tmpls[0] : (m.tmpls[c.ord] || m.tmpls[0]); };
@@ -730,7 +741,7 @@
     var deck = (this.deck[c.odid || c.did] || {}).name || "", base = { deck: deck, flag: c.flags, ord: c.ord };
     var q = render(m, t.q, note, c.ord, Object.assign({ answer: false }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, typed: opts.typed }, base));
-    var css = "<style>" + BASE_CSS + (m.css || "") + "</style>";
+    var css = "<style>" + BASE_CSS + safeCss(m.css) + "</style>";
     var plain = function (h) { return stripHtml(textOnly(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
     var qt = plain(q), at = plain(a.replace(q, ""));
     q = steps(q, false); a = steps(a, true);
@@ -750,7 +761,7 @@
     var q = m.cloze ? render(m, t.q, note, c.ord, Object.assign({ answer: false }, base)) : render(m, t.q, note, c.ord, Object.assign({ answer: false, wrap: true }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, wrap: !m.cloze, typed: opts.typed }, base));
     if (m.cloze && !m.io) a = a.replace(/(<br>\s*)([\s\S]*)$/, function (all, br, rest) { return br + (rest.trim() ? rest : ""); });
-    return "<style>" + BASE_CSS + (m.css || "") + "</style>" + clean(steps(a, true), opts.scripts);
+    return "<style>" + BASE_CSS + safeCss(m.css) + "</style>" + clean(steps(a, true), opts.scripts);
   };
 
   // ------------------------------------------------------------ counting
@@ -848,11 +859,15 @@
     });
     return out;
   };
+  // The queue a card goes back to when unburied or unsuspended. A learning card
+  // due later today keeps a timestamp (queue 1); one due on a later day keeps a
+  // day number (queue 3), and must not be read as seconds.
+  function restoreQueue(c) { return c.type === 1 || c.type === 3 ? (c.due > 1e9 ? 1 : 3) : c.type; }
   function isBuried(c, t) { return (c.queue === -2 || c.queue === -3) && c.buriedDay === t; }
   P.unburyOld = function () {
     var t = today();
     this.d.cards.forEach(function (c) {
-      if ((c.queue === -2 || c.queue === -3) && c.buriedDay !== t) { c.queue = c.type === 3 ? 1 : c.type; c.dirty = 1; }
+      if ((c.queue === -2 || c.queue === -3) && c.buriedDay !== t) { c.queue = restoreQueue(c); c.dirty = 1; }
     });
   };
   // Build the study queue for a deck (root) — the order Anki's v3 scheduler
@@ -1099,7 +1114,8 @@
       var m = mem(g), st;
       if (c.type === 0 || c.type === 1 || c.type === 3) {
         var learning = c.type !== 3, S = learning ? cf.learnSteps : cf.relearnSteps;
-        var idx = c.type === 0 ? 0 : (c.left || 0);
+        // steps may have been shortened since the card was last seen
+        var idx = c.type === 0 ? 0 : Math.max(0, Math.min(c.left || 0, S.length - 1));
         if (!S.length) { st = grad(m, g); }
         else if (g === 1) st = stepState(c.type === 0 ? 1 : c.type, 0, m, S[0] * 60);
         else if (g === 2) {
@@ -1263,7 +1279,7 @@
   // ------------------------------------------------------------ card ops
   P.suspend = function (cids, on) {
     var self = this;
-    cids.forEach(function (id) { var c = self.card[id]; if (!c) return; c.queue = on ? -1 : (c.type === 3 ? 1 : c.type); c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); });
+    cids.forEach(function (id) { var c = self.card[id]; if (!c) return; c.queue = on ? -1 : restoreQueue(c); c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); });
   };
   P.bury = function (cids) {
     var self = this, t = today();
@@ -1286,7 +1302,7 @@
     var self = this, n = 0;
     cids.forEach(function (id) {
       var c = self.card[id]; if (!c || c.queue >= 0) return;
-      c.queue = c.type === 3 ? 1 : c.type; delete c.buriedDay; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); n++;
+      c.queue = restoreQueue(c); delete c.buriedDay; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); n++;
     });
     return n;
   };
@@ -1410,5 +1426,5 @@
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,
-    typeCompare: typeCompare, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, seeUid: seeUid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
+    typeCompare: typeCompare, guid: guid, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, seeUid: seeUid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
 })(typeof window !== "undefined" ? window : globalThis);

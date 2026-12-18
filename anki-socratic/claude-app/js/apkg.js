@@ -217,16 +217,8 @@
     revlog: "CREATE TABLE revlog (id integer primary key, cid integer not null, usn integer not null, ease integer not null, ivl integer not null, lastIvl integer not null, factor integer not null, time integer not null, type integer not null)",
     graves: "CREATE TABLE graves (usn integer not null, oid integer not null, type integer not null)"
   };
-  var GUID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&()*+,-./:;<=>?@[]^_`{|}~";
-  // A note's id across Anki: Anki's own when known, else one made from the
-  // app's id, so the same note is never added twice (by a package, the
-  // Mac link or the cloud sync).
-  function guid(n) {
-    if (n.guid) return n.guid;
-    var x = BigInt(Math.floor(n.id)), s = "";
-    do { s = GUID_CHARS[Number(x % 91n)] + s; x /= 91n; } while (x > 0n);
-    return "osr" + s;
-  }
+  // A note's id across Anki (core.js has the one definition).
+  function guid(n) { return G.OSRCore.guid(n); }
   function stripHtml(s) {
     return String(s || "").replace(/<img[^>]*src=["']?([^"' >]+)[^>]*>/gi, " $1 ").replace(/<[^>]+>/g, "")
       .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").trim();

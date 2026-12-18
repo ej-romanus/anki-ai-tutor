@@ -886,7 +886,8 @@
     var t = w.document.documentElement.dataset.rfTheme;
     return t === "dark" || (t !== "light" && !!w.matchMedia && w.matchMedia("(prefers-color-scheme: dark)").matches);
   }
-  function scriptsOn() { return app.settings().cardScripts !== false; }
+  // off unless turned on: a shared deck's template must not run code beside your tokens
+  function scriptsOn() { return app.settings().cardScripts === true; }
   // A note type's own scripts, run as Anki's reviewer runs them: in order,
   // after the card is on the page, then the hooks they registered.
   function runScripts(root, w) {

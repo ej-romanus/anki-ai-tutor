@@ -65,6 +65,18 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         } else if path == "/js/colpkg.wasm.js" {
             data = Bundle.main.url(forResource: "colpkg.wasm", withExtension: "js", subdirectory: "web/js").flatMap { try? Data(contentsOf: $0) }
             mime = "application/javascript"
+        } else if path.hasPrefix("/oni/") {
+            // Onigiri art, add-on scripts and game files the page loads from web/oni.
+            let rel = String(path.dropFirst())
+            let parts = rel.split(separator: "/")
+            if !parts.contains(where: { $0 == ".." || $0 == "." || $0.hasPrefix(".") }),
+               let root = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true) {
+                let file = root.appendingPathComponent(rel)
+                if file.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path + "/") {
+                    data = try? Data(contentsOf: file)
+                    mime = Self.mime(for: file.pathExtension)
+                }
+            }
         } else if path == "/__migrate.html" {
             data = Data(LegacyDataMigration.restorePage.utf8)
         } else if path.hasPrefix("/__migrate/"), path.hasSuffix(".json") {
@@ -81,7 +93,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
             return task.didFinish()
         }
         let r = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-                                headerFields: ["Content-Type": mime + "; charset=utf-8",
+                                headerFields: ["Content-Type": mime.hasPrefix("text/") || mime.hasSuffix("javascript") || mime.hasSuffix("json") ? mime + "; charset=utf-8" : mime,
                                                "Content-Length": String(body.count),
                                                "Cache-Control": "no-store"])!
         task.didReceive(r)
@@ -90,6 +102,27 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+
+    static func mime(for ext: String) -> String {
+        switch ext.lowercased() {
+        case "js", "mjs": return "application/javascript"
+        case "css": return "text/css"
+        case "json": return "application/json"
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "svg": return "image/svg+xml"
+        case "mp3": return "audio/mpeg"
+        case "wav": return "audio/wav"
+        case "ogg": return "audio/ogg"
+        case "woff2": return "font/woff2"
+        case "woff": return "font/woff"
+        case "ttf": return "font/ttf"
+        case "html", "htm": return "text/html"
+        default: return "application/octet-stream"
+        }
+    }
 }
 
 // MARK: - The page's requests

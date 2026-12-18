@@ -31,14 +31,47 @@ public sealed class BridgeServer : IDisposable
 
     private static readonly HashSet<string> AllowedAnkiConnectActions = new(StringComparer.Ordinal)
     {
+        // Same list as socratic-bridge.mjs. No "multi" (it would smuggle any action past this
+        // list) and no "retrieveMediaFile" / media "path" / "url" (local file read, SSRF).
         "version", "deckNames", "deckNamesAndIds", "modelNames", "modelNamesAndIds",
         "modelFieldNames", "modelTemplates", "modelStyling", "findNotes", "notesInfo",
-        "findCards", "cardsInfo", "cardsToNotes", "getReviewsOfCards", "insertReviews",
-        "addNote", "addNotes", "updateNoteFields", "updateNoteTags", "deleteNotes",
-        "changeDeck", "createDeck", "suspend", "unsuspend", "areSuspended",
-        "setDueDate", "setSpecificValueOfCard", "storeMediaFile", "retrieveMediaFile",
-        "getMediaFilesNames", "sync", "requestPermission", "multi", "guiDeckBrowser"
+        "findCards", "cardsInfo", "createDeck", "createModel", "addNote", "updateNoteFields",
+        "updateNoteTags", "addTags", "suspend", "unsuspend", "deleteNotes",
+        "getReviewsOfCards", "insertReviews", "forgetCards", "setDueDate",
+        "setSpecificValueOfCard", "changeDeck", "deleteDecks", "setDeckConfigId",
+        "storeMediaFile", "sync"
     };
+
+    // Per-action checks on the params, mirroring vetAnkiRequest in socratic-bridge.mjs.
+    private static string? VetAnkiConnect(JsonElement root, string action)
+    {
+        if (!AllowedAnkiConnectActions.Contains(action)) return $"AnkiConnect action '{action}' is not allowed.";
+        var p = root.TryGetProperty("params", out var pv) && pv.ValueKind == JsonValueKind.Object ? pv : default;
+        bool Has(string k) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(k, out _);
+        switch (action)
+        {
+            case "addNote":
+            case "updateNoteFields":
+                if (!Has("note") || p.GetProperty("note").ValueKind != JsonValueKind.Object) return "A note is needed.";
+                foreach (var k in new[] { "picture", "audio", "video" })
+                    if (p.GetProperty("note").TryGetProperty(k, out _)) return "Notes can't fetch media through the bridge.";
+                break;
+            case "storeMediaFile":
+                if (Has("path") || Has("url")) return "Media must be sent as data.";
+                if (!Has("filename") || p.GetProperty("filename").ValueKind != JsonValueKind.String) return "A file name is needed.";
+                var fn = p.GetProperty("filename").GetString() ?? "";
+                if (fn.Length is 0 or > 120 || fn.IndexOfAny(new[] { '\\', '/', ':', '*', '?', '"', '<', '>', '|' }) >= 0 || fn.Trim('.').Length == 0)
+                    return "That media file name isn't allowed.";
+                if (!Has("data") || p.GetProperty("data").ValueKind != JsonValueKind.String) return "Media data is needed.";
+                break;
+            case "setSpecificValueOfCard":
+                if (!Has("keys") || p.GetProperty("keys").ValueKind != JsonValueKind.Array) return "Keys are needed.";
+                foreach (var k in p.GetProperty("keys").EnumerateArray())
+                    if (k.ValueKind != JsonValueKind.String || k.GetString() is not ("flags" or "ivl" or "reps" or "lapses")) return "Only flags, ivl, reps and lapses can be set.";
+                break;
+        }
+        return null;
+    }
 
     private static readonly Dictionary<string, string> MimeTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -166,7 +199,7 @@ public sealed class BridgeServer : IDisposable
                  origin.StartsWith($"http://localhost:{_port}", StringComparison.OrdinalIgnoreCase)))
             {
                 res.Headers["Access-Control-Allow-Origin"] = origin;
-                res.Headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
+                res.Headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-OSR-Token";
                 res.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
             }
 
@@ -201,11 +234,18 @@ public sealed class BridgeServer : IDisposable
         }
     }
 
+    // The page sends its token as X-OSR-Token (bridge_auth.js), as it does to every other
+    // bridge; Authorization: Bearer is accepted too.
     private bool IsAuthorized(HttpListenerRequest req)
     {
-        var auth = req.Headers["Authorization"] ?? "";
-        if (!auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return false;
-        var provided = auth["Bearer ".Length..].Trim();
+        var provided = (req.Headers["X-OSR-Token"] ?? "").Trim();
+        if (provided.Length == 0)
+        {
+            var auth = req.Headers["Authorization"] ?? "";
+            if (!auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return false;
+            provided = auth["Bearer ".Length..].Trim();
+        }
+        if (provided.Length == 0) return false;
         return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(provided),
             Encoding.UTF8.GetBytes(LocalAppToken));
@@ -331,9 +371,10 @@ public sealed class BridgeServer : IDisposable
             var body = await ReadBodyAsync(req);
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
             var action = doc.RootElement.TryGetProperty("action", out var av) ? (av.GetString() ?? "") : "";
-            if (!AllowedAnkiConnectActions.Contains(action))
+            var refusal = VetAnkiConnect(doc.RootElement, action);
+            if (refusal != null)
             {
-                await WriteJsonAsync(res, 403, new { error = $"AnkiConnect action '{action}' is not allowed." });
+                await WriteJsonAsync(res, 403, new { error = refusal });
                 return;
             }
             using var content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -490,8 +531,10 @@ public sealed class BridgeServer : IDisposable
         autoCheck = _autoCheckUpdate,
         checking = false,
         installing = false,
-        progress = 0,
+        progress = "",
         available = _updateAvailable,
+        // the page's Settings › App updates reads latest.title/tag (ui_sync.js)
+        latest = _latestTag == null ? null : new { tag = _latestTag, title = "Socrates " + _latestTag },
         latestTag = _latestTag,
         downloadUrl = _latestDownloadUrl,
         lastChecked = _lastUpdateCheckMs,
@@ -611,9 +654,11 @@ public sealed class BridgeServer : IDisposable
         var exe = tools[bin];
         var args = bin switch
         {
-            "claude" => string.IsNullOrWhiteSpace(model) ? "-p" : $"-p --model \"{SanitizeModel(model)}\"",
+            // The tutor only needs text back: no tools, no project settings or MCP servers,
+            // and Codex sandboxed read-only (same flags as socratic-bridge.mjs).
+            "claude" => "-p --tools \"\" --setting-sources \"\" --strict-mcp-config" + (string.IsNullOrWhiteSpace(model) ? "" : $" --model \"{SanitizeModel(model)}\""),
             "gemini" => string.IsNullOrWhiteSpace(model) ? "" : $"-m \"{SanitizeModel(model)}\"",
-            "codex" => "exec -",
+            "codex" => "exec --skip-git-repo-check --ephemeral -s read-only" + (string.IsNullOrWhiteSpace(model) ? "" : $" -m \"{SanitizeModel(model)}\"") + " -",
             _ => "chat"
         };
 
@@ -633,6 +678,9 @@ public sealed class BridgeServer : IDisposable
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
+        // Signed-in subscriptions only: never bill an API key that happens to be in the environment.
+        foreach (var k in new[] { "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY" })
+            psi.Environment.Remove(k);
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {bin}.");
         await proc.StandardInput.WriteAsync(prompt);
@@ -724,7 +772,20 @@ public sealed class BridgeServer : IDisposable
                 }
             }
         }
-        return new { ok = true, id, source = "local-anki-windows", files };
+        // The page reads the same shape socratic-bridge.mjs sends: collection + teamIds for Ankimon.
+        var collection = new List<JsonElement>();
+        if (files.TryGetValue("mypokemon.json", out var mine))
+        {
+            try
+            {
+                using var d = JsonDocument.Parse(mine);
+                if (d.RootElement.ValueKind == JsonValueKind.Array)
+                    foreach (var e in d.RootElement.EnumerateArray()) collection.Add(e.Clone());
+            }
+            catch { }
+        }
+        var name = id == "1908235722" ? "Ankimon" : "Onigiri Kitchen";
+        return new { ok = true, id, name, source = "local-anki-windows", collection, teamIds = Array.Empty<string>(), files };
     }
 
     private async Task ServeStaticAsync(HttpListenerResponse res, string urlPath)
@@ -732,7 +793,8 @@ public sealed class BridgeServer : IDisposable
         var rel = urlPath.TrimStart('/');
         if (string.IsNullOrEmpty(rel)) rel = "index.html";
         var full = Path.GetFullPath(Path.Combine(_webDir, rel.Replace('/', Path.DirectorySeparatorChar)));
-        if (!full.StartsWith(_webDir, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+        var webRoot = Path.GetFullPath(_webDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(webRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
         {
             res.StatusCode = 404;
             res.Close();

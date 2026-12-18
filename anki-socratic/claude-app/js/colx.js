@@ -192,7 +192,8 @@
         var dp = splitKeyComma(v), dmid = dp[0], dtext = normDupe(unesc(dp[1]));
         return function (c, note) { var m = self.d.models[note.mid]; return (String(note.mid) === dmid || (m && String(m.anki) === dmid)) && normDupe(note.f[0]) === dtext; };
       case "re":
-        var rx; try { rx = new RegExp(unesc(v).replace(/^\(\?i\)/, ""), "i"); } catch (e) { throw new Error("That regular expression has a mistake: " + e.message); }
+        // a regex keeps its backslashes (re:\d{3}); only the search's own quoting is undone
+        var rx; try { rx = new RegExp(String(v).replace(/\\([":])/g, "$1").replace(/^\(\?i\)/, ""), "i"); } catch (e) { throw new Error("That regular expression has a mistake: " + e.message); }
         return function (c, note) { return note.f.some(function (f) { return rx.test(stripHtml(f)) || rx.test(f); }); };
       case "nc":
         var gnc = globRe(noComb(v), false);
@@ -772,7 +773,8 @@
         while (it < steps && Date.now() - t0 < 120) {
           var data = batch(), f0 = obj(u, data), g = [];
           for (var i = 0; i < u.length; i++) {
-            var h = 1e-4, uu = u.slice(); uu[i] += h;
+            // step inwards at the upper bound, or the clamp gives a zero slope and it stalls there
+            var h = u[i] + 1e-4 > 1 ? -1e-4 : 1e-4, uu = u.slice(); uu[i] += h;
             g.push((obj(uu, data) - f0) / h);
           }
           it++;

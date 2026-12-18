@@ -305,6 +305,8 @@
         '<div class="osr-actions"><span class="dim small" data-x="sum"></span><button type="button" class="osr-btn primary" data-x="go">Write my paper</button></div>' +
         '<div class="osr-exam-gen" data-x="gen" hidden></div>' +
       "</section>" + past(X) + weak(X);
+    // a past paper opens its marked results
+    $$(".osr-exam-pastrow[data-id]", body).forEach(function (b) { b.onclick = function () { again({ result: b.dataset.id }); }; });
     var tickBox = $('[data-x="dtick"]', body);
     var go = $('[data-x="go"]', body), gen = $('[data-x="gen"]', body), eligBox = $('[data-x="elig"]', body);
     var picker = null;
@@ -375,8 +377,9 @@
         var qs = paper.qs;
         O._examGen = null;
         var X2 = store(), secs = Math.round(qs.reduce(function (a, q) { return a + q.marks; }, 0) * SEC_PER_MARK * PACE[opt.pace].f);
-        var dk = opt.did && C.deck[opt.did];
-        X2.run = { id: uid(), at: Date.now(), did: opt.did, deckName: dk ? dk.name : "All decks", subject: paper.subject, len: opt.len, pace: opt.pace,
+        var names = opt.dids.map(function (id) { return C.deck[id] && C.deck[id].name; }).filter(Boolean);
+        var deckName = !names.length ? "All decks" : names.length === 1 ? names[0] : names[0].split("::").pop() + " + " + (names.length - 1) + " more";
+        X2.run = { id: uid(), at: Date.now(), did: opt.did, dids: opt.dids.slice(), deckName: deckName, subject: paper.subject, len: opt.len, pace: opt.pace,
           secs: secs, deadline: 0, started: 0, qs: qs, ans: {}, flags: {}, cur: 0, phase: "taking" };
         commit();
         if (live(gen)) again({}); else O.toast("Your practice paper is ready in Exam practice. The clock starts when you open it.");

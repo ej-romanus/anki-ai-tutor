@@ -96,7 +96,7 @@
     }
     next();
   };
-  S.extra = function (panel,row,cards,did,render) {
+  S.extra = function (panel,row,cards,did,render,selDids) {
     const doc = panel.ownerDocument;
     const previous = panel.querySelector(".sr-chart");
     if (previous) previous.remove();
@@ -110,6 +110,6 @@
       return '<div><span>'+b.level+'</span><span class="sr-track"><i style="width:'+pct+'%"></i></span><span>'+(b.n ? pct+'% · '+b.n : 'No ratings')+'</span></div>';
     }).join("");
     panel.appendChild(chart);
-    if (S.spec) S.spec(panel,row,cards,did,render);
+    if (S.spec) S.spec(panel,row,cards,did,render,selDids);
   };
 })(typeof window === "undefined" ? globalThis : window);
