@@ -490,7 +490,7 @@
         d.revlog.sort(function (a, b) { return a.id - b.id || a.cid - b.cid; }); col.dirty.revlog = true; col.dirty.allMonths = true;
         // Another device's reviews arrived: memory from the merged log (same
         // reviews, same state, in any order).
-        col.replayCards(Object.keys(grew));
+        if (col.replayCards) col.replayCards(Object.keys(grew));
       });
     }
 
