@@ -768,7 +768,11 @@
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, typed: opts.typed }, base));
     var css = "<style>" + cardCss(m.css) + "</style>";
     var plain = function (h) { return stripHtml(textOnly(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
-    var qt = plain(q), at = plain(a.replace(q, ""));
+    // The answer's own text: after <hr id=answer> when the template has one
+    // (a {{type:}} front renders differently on the back, so the front can't
+    // simply be cut out), else the back without the front.
+    var hr = /<hr[^>]*\bid\s*=\s*["']?answer\b[^>]*>/i.exec(a);
+    var qt = plain(q), at = plain(hr ? a.slice(hr.index + hr[0].length) : a.replace(q, ""));
     q = steps(q, false); a = steps(a, true);
     // cleaned when read: lists and sorting only want the text
     var out = { qText: qt, aText: at }, memo = {};
@@ -1447,9 +1451,74 @@
     return fsrs(this.cconf(c).w).R(elapsedDays(c), c.s);
   };
 
+  // A model's JSON reply, read the forgiving way: code fences and prose around it
+  // are dropped, the first balanced {...} (or [...]) is taken, and common slips
+  // (smart quotes, trailing commas, // comments) are repaired. null when it can't be read.
+  function parseReplyJSON(text) {
+    var t = String(text == null ? "" : text).replace(/^\uFEFF/, "").trim();
+    var fence = /```(?:json|JSON)?\s*([\s\S]*?)```/.exec(t);
+    var tries = [];
+    if (fence) tries.push(fence[1].trim());
+    tries.push(t);
+    for (var i = 0; i < tries.length; i++) {
+      var body = balanced(tries[i]);
+      if (!body) continue;
+      var v = attempt(body);
+      if (v !== undefined) return v;
+      v = attempt(repairJSON(body));
+      if (v !== undefined) return v;
+    }
+    return null;
+  }
+  function attempt(s) { try { var v = JSON.parse(s); return v && typeof v === "object" ? v : undefined; } catch (e) { return undefined; } }
+  // The first complete top-level object or array, ignoring braces inside strings.
+  function balanced(t) {
+    var start = -1, open = "", depth = 0, inStr = false, q = "", esc2 = false;
+    for (var i = 0; i < t.length; i++) {
+      var ch = t[i];
+      if (start < 0) { if (ch === "{" || ch === "[") { start = i; open = ch; depth = 1; } continue; }
+      if (inStr) {
+        if (esc2) esc2 = false; else if (ch === "\\") esc2 = true; else if (ch === q) inStr = false;
+        continue;
+      }
+      if (ch === '"') { inStr = true; q = ch; }
+      else if (ch === "{" || ch === "[") depth++;
+      else if (ch === "}" || ch === "]") { depth--; if (!depth) return t.slice(start, i + 1); }
+    }
+    // cut off mid-reply: hand back what there is and let the repair close it
+    return start >= 0 ? t.slice(start) : "";
+  }
+  function repairJSON(s) {
+    var out = String(s).replace(/[\u201C\u201D\u201E\u201F]/g, '"').replace(/[\u2018\u2019]/g, "'");
+    // drop // and /* */ comments outside strings, and trailing commas
+    var res = "", inStr = false, esc2 = false, stack = [];
+    for (var i = 0; i < out.length; i++) {
+      var ch = out[i];
+      if (inStr) {
+        if (esc2) esc2 = false;
+        else if (ch === "\\") esc2 = true;
+        else if (ch === '"') inStr = false;
+        else if (ch === "\n") { res += "\\n"; continue; }
+        else if (ch === "\r") continue;
+        else if (ch === "\t") { res += "\\t"; continue; }
+        res += ch; continue;
+      }
+      if (ch === "/" && out[i + 1] === "/") { while (i < out.length && out[i] !== "\n") i++; continue; }
+      if (ch === "/" && out[i + 1] === "*") { var e = out.indexOf("*/", i + 2); i = e < 0 ? out.length : e + 1; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === "{" || ch === "[") stack.push(ch === "{" ? "}" : "]");
+      else if (ch === "}" || ch === "]") stack.pop();
+      res += ch;
+    }
+    if (inStr) res += '"';
+    res = res.replace(/,\s*$/, "");
+    while (stack.length) res += stack.pop();
+    return res.replace(/,(\s*[}\]])/g, "$1");
+  }
+
   G.OSRCore = { summary: summary, install: installCore, idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, params: params, W6: W6, fuzz: fuzz,
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,
-    typeCompare: typeCompare, guid: guid, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, seeUid: seeUid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
+    typeCompare: typeCompare, parseReplyJSON: parseReplyJSON, guid: guid, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, seeUid: seeUid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
 })(typeof window !== "undefined" ? window : globalThis);

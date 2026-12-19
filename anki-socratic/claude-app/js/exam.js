@@ -27,7 +27,7 @@
   function commit() { col().touchView(); save(); }
   // older papers kept a spec reference in place of a topic
   function topicOf(q) { return q.topic || q.ref || "General"; }
-  function titleOf(h) { return h.subject || "Practice paper"; }
+  function titleOf(h) { return h.subject || (h.deckName ? String(h.deckName).split("::").pop() + " paper" : "Practice paper"); }
   function fmtClock(s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
   function fmtMins(s) { var m = Math.round(s / 60); return m < 1 ? "under a minute" : plural(m, "minute"); }
   function clean(s) { return K.stripHtml(String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<\/(div|p|li)>/gi, " ")).replace(/\[sound:[^\]]*\]/g, "").replace(/\s+/g, " ").trim(); }
@@ -145,8 +145,11 @@
   function writePaper(opt, onStep) {
     var L = LENGTHS[opt.len], n = L.q, mcqTotal = opt.mcq ? Math.round(n / 4) : 0;
     var picked = pick(opt.dids && opt.dids.length ? opt.dids : opt.did, Math.min(150, n * 7), opt.sub !== false).map(function (c) { return { c: c, t: cardEvidence(c) }; }).filter(function (x) { return x.t && (x.t.q || x.t.a || (x.t.extraFields && x.t.extraFields.length) || x.t.hasMediaOnly); });
-    var textUsable = picked.filter(function (x) { return !x.t.hasMediaOnly; });
-    if (picked.length < 3 || textUsable.length < 1) return Promise.reject({ message: picked.length ? "That deck has too few text-backed cards to write an exam from. Pick a bigger deck or include subdecks." : "That deck has no eligible cards the exam can use (hidden and filtered cards are left out)." });
+    if (O.offline && O.offline()) return Promise.reject({ message: "You're offline. Writing a paper needs the tutor: reconnect and try again." });
+    // A picture-only card gives the writer nothing to read: leave it out.
+    var mediaOnly = picked.length; picked = picked.filter(function (x) { return !x.t.hasMediaOnly; }); mediaOnly -= picked.length;
+    var textUsable = picked;
+    if (picked.length < 3 || textUsable.length < 1) return Promise.reject({ message: picked.length || mediaOnly ? "That deck has too few text-backed cards to write an exam from. Pick a bigger deck or include subdecks." : "That deck has no eligible cards the exam can use (hidden and filtered cards are left out)." });
     var cardBatches = buildBatches(picked, Math.max(1, Math.ceil(n / 5)));
     if (cardBatches.length > n) cardBatches = cardBatches.slice(0, n);
     var batches = cardBatches.length, jobs = [], left = n, mcqLeft = mcqTotal, done = 0, subject = "";
@@ -218,7 +221,9 @@
     if (!a) { run.res[i] = { marks: 0, hit: [], feedback: "No answer given.", model: "" }; return Promise.resolve(); }
     return O.ask(markPrompt(q, cut(a, 4000), run.subject), "default").then(function (r) {
       var m = Math.max(0, Math.min(q.marks, Math.round(+(r && r.marks)) || 0));
-      var hit = (Array.isArray(r && r.hit) ? r.hit : []).map(Number).filter(function (n) { return n >= 1 && n <= q.scheme.length; });
+      var hit = (Array.isArray(r && r.hit) ? r.hit : []).map(Number).filter(function (n, k, arr) { return n >= 1 && n <= q.scheme.length && arr.indexOf(n) === k; });
+      // Point-marked questions: the mark can't be more than the points hit.
+      if (!(q.levels && q.type === "extended") && Array.isArray(r && r.hit)) m = Math.min(m, hit.length);
       run.res[i] = { marks: m, hit: hit, feedback: cut(String((r && r.feedback) || ""), 600), model: cut(String((r && r.model) || ""), 1200), tip: r && r.tip ? cut(String(r.tip), 300) : "", insufficientEvidence: r && r.insufficientEvidence ? cut(String(r.insufficientEvidence), 300) : "" };
     }, function (e) { run.res[i] = { error: O.askError(e) }; });
   }
@@ -226,6 +231,7 @@
   function markAll(run, onStep) {
     run.res = run.res || {};
     var todo = run.qs.map(function (q, i) { return i; }).filter(function (i) { return !run.res[i] || run.res[i].error; });
+    if (todo.length && !run.marking && O.offline && O.offline()) return Promise.reject({ message: "You're offline. Your answers are saved: reconnect and press Try again to mark them." });
     todo.forEach(function (i) { delete run.res[i]; });
     if (run.marking) return run.marking;
     var n = 0;
@@ -458,6 +464,9 @@
       });
       var ta = $('[data-x="ans"]', qBox);
       if (ta) ta.oninput = function () { run.ans[run.cur] = ta.value; clearTimeout(saveT); saveT = setTimeout(commit, 1200); paintDots(); };
+      // speak an answer instead of typing it (Settings > Voice)
+      var mic = ta && O.voice && O.voice.micFor(ta, { toast: function (m) { O.toast(m); } });
+      if (mic) { var mw = D.createElement("div"); mw.className = "osr-exam-dictate"; mw.appendChild(mic); ta.parentNode.insertBefore(mw, ta.nextSibling); }
       $('[data-x="prev"]', body).disabled = run.cur === 0;
       $('[data-x="next"]', body).textContent = run.cur === run.qs.length - 1 ? "Review answers" : "Next";
       var fl = $('[data-x="flag"]', body); fl.setAttribute("aria-pressed", String(!!run.flags[run.cur])); fl.classList.toggle("on", !!run.flags[run.cur]);
@@ -527,14 +536,28 @@
 
     show(run.cur || 0);
   }
+  // Context text: plain paragraphs, and tables written as "a | b" or Markdown
+  // "| a | b |" rows. A table needs two or more rows; Markdown's |---| divider
+  // is dropped, and short rows are padded so every row has the header's cells.
+  var TABLE_DIV = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
   function ctxHtml(s) {
     var lines = String(s).split(/\n/), out = [], rows = [];
+    function cells(l) { return l.replace(/^\s*\||\|\s*$/g, "").split("|").map(function (c) { return c.trim(); }); }
     function flush() {
       if (!rows.length) return;
-      out.push('<div class="osr-scrollx"><table class="osr-exam-table">' + rows.map(function (r, i) { var tag = i === 0 ? "th" : "td"; return "<tr>" + r.map(function (c) { return "<" + tag + ">" + esc(c.trim()) + "</" + tag + ">"; }).join("") + "</tr>"; }).join("") + "</table></div>");
+      if (rows.length < 2) { out.push("<p>" + esc(rows[0].raw.trim()) + "</p>"); rows = []; return; }
+      var width = rows.reduce(function (m, r) { return Math.max(m, r.c.length); }, 0);
+      out.push('<div class="osr-scrollx"><table class="osr-exam-table">' + rows.map(function (r, i) {
+        var tag = i === 0 ? "th" : "td", c = r.c.slice(); while (c.length < width) c.push("");
+        return "<tr>" + c.map(function (x) { return "<" + tag + (tag === "th" ? ' scope="col"' : "") + ">" + esc(x) + "</" + tag + ">"; }).join("") + "</tr>";
+      }).join("") + "</table></div>");
       rows = [];
     }
-    lines.forEach(function (l) { if (l.indexOf(" | ") >= 0 || /^\s*\|.*\|\s*$/.test(l)) rows.push(l.replace(/^\s*\||\|\s*$/g, "").split("|")); else { flush(); if (l.trim()) out.push("<p>" + esc(l.trim()) + "</p>"); } });
+    lines.forEach(function (l) {
+      if (TABLE_DIV.test(l) && l.indexOf("-") >= 0 && (rows.length || l.indexOf("|") >= 0)) return;
+      if (l.indexOf(" | ") >= 0 || /^\s*\|.*\|\s*$/.test(l)) rows.push({ raw: l, c: cells(l) });
+      else { flush(); if (l.trim()) out.push("<p>" + esc(l.trim()) + "</p>"); }
+    });
     flush();
     return out.join("");
   }

@@ -539,6 +539,26 @@
   // "Load failed" in Safari, "NetworkError…" in Firefox). Say it once, plainly.
   var NET = /failed to fetch|load failed|networkerror|network connection was lost|internet connection appears to be offline|err_internet_disconnected|err_network_changed|err_name_not_resolved|could not connect to the server/i;
   app.offline = function () { return !!(G.navigator && G.navigator.onLine === false); };
+  // Read a file the user picked as text, refusing binaries: a PDF, Word file or
+  // image read with file.text() is noise, and must never reach a prompt.
+  var BINARY_EXT = /\.(pdf|docx?|pptx?|xlsx?|odt|ods|odp|rtf|pages|key|numbers|epub|zip|apkg|colpkg|gz|7z|rar|mp3|m4a|wav|mp4|mov|png|jpe?g|gif|webp|heic|bmp|tiff?)$/i;
+  app.binaryText = function (text) {
+    var t = String(text || "").slice(0, 8192), bad = 0;
+    if (t.indexOf("\u0000") >= 0) return true;
+    for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); if (c === 0xfffd || (c < 32 && c !== 9 && c !== 10 && c !== 13 && c !== 12)) bad++; }
+    return t.length > 0 && bad / t.length > 0.02;
+  };
+  app.readTextFile = function (file) {
+    var name = (file && file.name) || "file";
+    if (BINARY_EXT.test(name)) {
+      var kind = /\.pdf$/i.test(name) ? "PDF" : /\.docx?$/i.test(name) ? "Word" : "binary";
+      return Promise.reject(new Error("This page can't read " + kind + " files here. Copy the text out of " + name + " and paste it, or save it as .txt."));
+    }
+    return file.text().then(function (t) {
+      if (app.binaryText(t)) throw new Error(name + " isn't plain text. Copy its text and paste it, or save it as .txt.");
+      return t;
+    });
+  };
   app.isNetError = function (e) {
     var m = typeof e === "string" ? e : e && (e.message || e.code) || "";
     return NET.test(String(m)) || (app.offline() && !!e && (e.name === "TypeError" || e.name === "AbortError"));
@@ -1125,9 +1145,6 @@
         if (voice.url) URL.revokeObjectURL(voice.url);
         voice.url = voice.chunks.length ? URL.createObjectURL(new Blob(voice.chunks, { type: rec.mimeType || "audio/webm" })) : null;
         app.toast(voice.url ? "Recorded. Press V to hear it." : "Nothing was recorded.");
-        if (app.studyLab && app.studyLab.checkMonthlyOptimize) app.studyLab.checkMonthlyOptimize(app.col);
-      if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.start(app);
-      app.changed();
       };
       rec.start();
       return "recording";
@@ -1239,10 +1256,19 @@
     return sampleP.then(function (sample) {
       if (!sample) throw { code: "unavailable", message: "Asking Claude works when this page is open on claude.ai." };
       var o = app.modelOpts(tier); for (var k in extra) o[k] = extra[k];
-      return sample(prompt, o).then(function (r) {
+      function read(r) {
         if (r && r.modelApplied) app.lastModel = r.modelApplied;
-        var t = String((r && r.text) || "").trim(), j = t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1);
-        try { return JSON.parse(j); } catch (e) { throw { message: "The tutor’s reply couldn't be read. Try again." }; }
+        var v = app.K.parseReplyJSON((r && r.text) || "");
+        return v && !Array.isArray(v) ? v : null;
+      }
+      return sample(prompt, o).then(function (r) {
+        var v = read(r); if (v) return v;
+        // one repair round: the same request, asking for the JSON alone
+        var bad = String((r && r.text) || "").slice(0, 1500);
+        return sample(prompt + "\n\nYOUR LAST REPLY COULD NOT BE READ AS JSON:\n" + bad + "\n\nReply again with only the JSON object the instructions ask for: no code fences, no text before or after it.", o).then(function (r2) {
+          var v2 = read(r2); if (v2) return v2;
+          throw { message: "The tutor’s reply couldn't be read. Try again." };
+        });
       });
     });
   };

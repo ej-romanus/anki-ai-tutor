@@ -105,3 +105,17 @@ test("queue and progress buckets invalidate on grade, undo and rollover", () => 
   now += 86400000;
   assert.equal(col.summaryCached(), null);
 });
+
+test("escaped deck names match literally and repeated stars stay fast", () => {
+  const { col } = fixture();
+  const odd = col.deckId("My_Deck*1", true), other = col.deckId("MyXDeckZZ1", true);
+  col.addNote("basic", ["Lit", "A"], odd);
+  col.addNote("basic", ["Other", "A"], other);
+  // what the Browse sidebar builds for "My_Deck*1": _ and * escaped
+  assert.equal(col.search('"deck:My\\_Deck\\*1"').length, 1);
+  assert.equal(col.search("deck:My_Deck*1").length, 2);
+  col.addNote("basic", ["a" + "x".repeat(4000) + "c", "A"], odd);
+  const t = Date.now();
+  col.search("a*********************b");
+  assert.ok(Date.now() - t < 1000);
+});

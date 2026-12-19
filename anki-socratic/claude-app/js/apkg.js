@@ -228,8 +228,9 @@
     return base + ((h >>> 0) % 99999999);
   }
   function mediaRefs(html) {
-    var out = [], re = /<img[^>]*?src=["']?([^"' >]+)|\[sound:([^\]]+)\]/gi, m;
-    while ((m = re.exec(html || ""))) { var nm = m[1] || m[2]; if (nm && !/^(https?:|data:|blob:)/.test(nm)) out.push(nm); }
+    // A quoted src may hold spaces ("my picture.jpg"); only an unquoted one ends at a space.
+    var out = [], re = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^"'\s>]+))|\[sound:([^\]]+)\]/gi, m;
+    while ((m = re.exec(html || ""))) { var nm = m[1] || m[2] || m[3] || m[4]; if (nm && nm.indexOf("&") >= 0) nm = nm.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'"); if (nm && !/^(https?:|data:|blob:)/.test(nm)) out.push(nm); }
     return out;
   }
 

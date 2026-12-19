@@ -17,6 +17,7 @@ Qt-free and Anki-free, so it can be tested headless.
 from __future__ import annotations
 
 import difflib
+import gzip
 import functools
 import hashlib
 import os
@@ -434,14 +435,24 @@ _english: Optional[frozenset[str]] = None
 
 
 def english_words() -> frozenset[str]:
-    """The system word list (macOS has one), so real words are left alone."""
+    """Real English words, so correction leaves them alone: the bundled list
+    (SCOWL, transcribe/english-words.txt.gz) plus the system's word list where
+    there is one (macOS, Linux). Windows has none, which is why the list ships."""
     global _english
     if _english is None:
+        words: set[str] = set()
+        bundled = os.path.join(os.path.dirname(os.path.abspath(__file__)), "transcribe", "english-words.txt.gz")
+        try:
+            with gzip.open(bundled, "rt", encoding="utf-8") as f:
+                words.update(w.strip() for w in f if w.strip())
+        except OSError:
+            pass
         try:
             with open("/usr/share/dict/words", encoding="utf-8", errors="ignore") as f:
-                _english = frozenset(w.strip().lower() for w in f if w.strip())
+                words.update(w.strip().lower() for w in f if w.strip())
         except OSError:
-            _english = frozenset()
+            pass
+        _english = frozenset(words)
     return _english
 
 
@@ -464,7 +475,8 @@ def correct(text: str, terms: Iterable[str], english: Optional[frozenset[str]] =
     """Replace words that sound nearly like a term, and aren't words already."""
     english = english_words() if english is None else english
     known = {t.lower(): t for t in terms if len(t) >= MIN_LEN}
-    if not known:
+    # without a word list every ordinary word looks like a misheard term
+    if not known or not english:
         return text
     buckets: dict[str, list[tuple[str, str]]] = {}
     for low, term in known.items():

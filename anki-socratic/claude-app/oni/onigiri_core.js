@@ -670,6 +670,7 @@
     payload = Object.assign({}, payload || {});
     if (!payload.name && payload.title) payload.name = payload.title;
     if (!payload.description && payload.body) payload.description = payload.body;
+    if (!payload.icon && payload.emoji) payload.icon = payload.emoji;
     // the notification code and its CSS live in the screen showing, not always in this page
     var N = (G.OSR && G.OSR.win && G.OSR.win.OnigiriNotifications) || G.OnigiriNotifications;
     if (N && typeof N.show === "function") {
@@ -1750,6 +1751,8 @@
       mergeDeep(s, snap.data);
       touchAndSave(true);
       applyChrome(G);
+      // and the screen showing, which may be a frame of its own
+      if (G.OSR && G.OSR.win && G.OSR.win !== G) applyChrome(G.OSR.win);
       return { ok: true, appliedKeys: Object.keys(snap.data) };
     }
   };

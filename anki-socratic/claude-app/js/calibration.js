@@ -40,18 +40,25 @@
   // Index question words once. Cap postings so common terms cannot cause a quadratic scan.
   const words = s => new Set((String(s).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])
     .filter(w => !/^(the|what|which|does|with|how|are|and|that|from|this|for|why|when|where)$/.test(w)).slice(0,40));
+  // Possible mix-ups: cards you missed (in the tutor, or by pressing Again in
+  // any review over the last 90 days) paired with cards whose question or
+  // answer shares their words.
   S.pairs = function (col,cards) {
     const index = new Map(), tokens = new Map(), candidates = [];
     cards.forEach(c => {
-      const n = col.note[c.nid], t = words(K.stripHtml(n.f[0] || ""));
+      const n = col.note[c.nid], t = words(K.stripHtml((n.f[0] || "") + " " + (n.f[1] || "")));
       tokens.set(c.id,t);
       t.forEach(w => {
         if (!index.has(w)) index.set(w,[]);
         if (index.get(w).length < 65) index.get(w).push(c);
       });
     });
-    const seen = new Set();
-    (col.d.tutorLog || []).slice(-600).reverse().forEach(log => {
+    const seen = new Set(), misses = (col.d.tutorLog || []).slice(-600).reverse(), since = Date.now() - 90 * 86400000, lapsed = new Set();
+    for (let i = (col.d.revlog || []).length - 1; i >= 0 && lapsed.size < 300; i--) {
+      const r = col.d.revlog[i]; if (r.id < since) break;
+      if (r.ease === 1 && r.type !== 0 && tokens.has(r.cid) && !lapsed.has(r.cid)) { lapsed.add(r.cid); misses.push({ cid: r.cid, g: 1, m: "" }); }
+    }
+    misses.forEach(log => {
       const a = col.card[log.cid], ta = tokens.get(log.cid);
       if (!ta || !a || !(log.g === 1 || log.g === 2 || log.m)) return;
       const missed = words(log.m || ""), matches = new Set();
@@ -90,6 +97,7 @@
         [a,b].forEach((card,j) => {
           const p = doc.createElement("p"); p.textContent = (j+1)+". "+card.aText; el.appendChild(p);
         });
+        if (O.customSession) S.button(el,"Study both now",() => { el.parentNode.close(); O.customSession(pair.a.odid || pair.a.did,[pair.a.id,pair.b.id],{ practice: true, title: "Mix-up drill" }); });
         S.button(el,"Next pair",next,true);
       },true);
       S.button(el,"Skip pair",next);
