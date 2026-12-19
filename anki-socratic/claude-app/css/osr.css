@@ -1000,6 +1000,25 @@ body.ba-editing .osr-show { display: none; }
   body.osr-labels .ba-rv-ease-1::before { content: "Again"; } body.osr-labels .ba-rv-ease-2::before { content: "Hard"; }
   body.osr-labels .ba-rv-ease-3::before { content: "Good"; } body.osr-labels .ba-rv-ease-4::before { content: "Easy"; }
   body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { font-size: calc(12.5px * var(--rf-chrome-scale, 1)); font-weight: 500; color: var(--rf-ink-dim, var(--rf-ink-faint)); }
+  /* Tactile pills: a colour-tinted surface, the interval under the label and
+     the 1-4 keycap beside it, like the Show answer [Space] pill. */
+  body.osr-labels .ba-rv-ease { gap: 10px; }
+  body.osr-labels .ba-rv-ease-key {
+    display: inline-grid; grid-template-columns: auto auto; grid-template-areas: "label key" "int int"; align-items: center; justify-items: center; column-gap: 8px; row-gap: 7px;
+    background: color-mix(in oklab, var(--rf-key) 7%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-key) 26%, transparent);
+    border-radius: 12px;
+  }
+  body.osr-labels .ba-rv-ease-key::before { grid-area: label; }
+  body.osr-labels .ba-rv-ease-key::after {
+    grid-area: key; content: attr(data-ease); min-width: 1.6em; box-sizing: border-box; text-align: center;
+    font: 500 calc(11px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--rf-ink-faint);
+    padding: 3px 5px; border-radius: 5px; background: var(--rf-row-hover);
+  }
+  body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { grid-area: int; }
+  body.osr-labels .ba-rv-ease-key[data-default] { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--rf-key) 55%, transparent); }
+  body.osr-labels .ba-rv-ease-key.ba-rv-ease-key:hover { background: color-mix(in oklab, var(--rf-key) 14%, transparent); }
+  body.osr-labels .ba-rv-ease-key:active { transform: scale(.97); }
   body.osr-labels .ba-rv-ease[hidden] + .osr-show {
     display: inline-flex; align-items: center; justify-content: center; gap: 12px; grid-row: 3; justify-self: center; align-self: center;
     margin: 23px auto 31px; min-height: calc(46px * var(--rf-chrome-scale, 1)); box-sizing: border-box;
@@ -1241,11 +1260,16 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
   @keyframes sr-enter { from { opacity:0; transform:translateY(6px); } }
 }
 .sr-confidence { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; padding:8px 0 4px; }
-.sr-confidence .osr-btn { font:500 13px/1.2 var(--rf-sans); min-height:30px; padding:4px 12px; border-radius:999px; border:1px solid transparent; background:transparent; color:var(--rf-ink-dim); box-shadow:none; }
+.sr-confidence .osr-btn { --sr-c: var(--rf-ink-dim); display:inline-flex; align-items:center; gap:7px; font:500 13px/1.2 var(--rf-sans); min-height:32px; padding:4px 14px 4px 11px; border-radius:999px; border:1px solid var(--rf-line-2, var(--rf-line)); background:transparent; color:var(--rf-ink-dim); box-shadow:none; }
+.sr-confidence .osr-btn::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--sr-c); flex:none; }
+.sr-confidence [data-level=sure] { --sr-c: var(--rf-good); }
+.sr-confidence [data-level=unsure] { --sr-c: var(--rf-hard); }
+.sr-confidence [data-level=guess] { --sr-c: var(--rf-again); }
 @media (hover: hover) and (pointer: fine) {
-  .sr-confidence .osr-btn:hover { background:var(--rf-row-hover, rgba(127,127,127,.08)); color:var(--rf-ink); }
+  .sr-confidence .osr-btn:hover { background:color-mix(in oklab, var(--sr-c) 8%, transparent); color:var(--rf-ink); }
 }
-.sr-confidence button[aria-pressed=true] { background:color-mix(in srgb, var(--rf-accent, #0077c8) 12%, transparent); color:var(--rf-ink); border-color:color-mix(in srgb, var(--rf-accent, #0077c8) 32%, transparent); box-shadow:none; }
+.sr-confidence .osr-btn:active { transform:scale(.97); }
+.sr-confidence button[aria-pressed=true] { background:color-mix(in oklab, var(--sr-c) 14%, transparent); color:var(--rf-ink); border-color:color-mix(in oklab, var(--sr-c) 50%, transparent); box-shadow:none; }
 .sr-chart { border-top:1px solid var(--rf-line); padding-top:12px; }
 .sr-chart h3 { margin:0; }
 .sr-chart>div { display:grid; grid-template-columns:62px minmax(30px,1fr) 86px; align-items:center; gap:10px; margin-top:8px; font:13px var(--rf-sans); }
