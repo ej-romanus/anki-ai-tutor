@@ -1,0 +1,183 @@
+# en | es-ES | fr-FR | de-DE | pt-BR | ja-JP | zh-CN | ko-KR   ({name} = a value kept as is)
+6-digit Strict Lock PIN|PIN de bloqueo estricto de 6 dígitos|Code PIN strict à 6 chiffres|6-stellige PIN für strenge Sperre|PIN de bloqueio estrito de 6 dígitos|6桁の厳格ロックPIN|6 位严格锁定 PIN|6자리 엄격 잠금 PIN
+7 Custom Flags|7 banderas personalizadas|7 drapeaux personnalisés|7 eigene Markierungen|7 sinalizadores personalizados|7つのカスタムフラグ|7 个自定义标记|사용자 지정 플래그 7개
+AI Model|Modelo de IA|Modèle d'IA|KI-Modell|Modelo de IA|AIモデル|AI 模型|AI 모델
+About|Acerca de|À propos|Über|Sobre|情報|关于|정보
+Accent|Acento|Accent|Akzent|Destaque|アクセント|强调色|강조
+Accent Color|Color de acento|Couleur d'accent|Akzentfarbe|Cor de destaque|アクセントカラー|强调色|강조 색상
+Accuracy by deck|Precisión por mazo|Précision par paquet|Genauigkeit pro Stapel|Precisão por baralho|デッキ別の正答率|各牌组准确率|덱별 정확도
+Actions|Acciones|Actions|Aktionen|Ações|操作|操作|작업
+Active|Activas|Actives|Aktiv|Ativos|アクティブ|活跃|활성
+Active Cards donut chart|Gráfico de anillo de tarjetas activas|Graphique en anneau des cartes actives|Ringdiagramm aktiver Karten|Gráfico de rosca dos cartões ativos|アクティブカードのドーナツグラフ|活跃卡片环形图|활성 카드 도넛 차트
+Active Cards: {s}|Tarjetas activas: {s}|Cartes actives : {s}|Aktive Karten: {s}|Cartões ativos: {s}|アクティブカード: {s}|活跃卡片：{s}|활성 카드: {s}
+Learning|Aprendiendo|En apprentissage|Lernen|Aprendendo|学習中|学习中|학습 중
+Mature|Maduras|Matures|Ausgereift|Maduros|成熟|成熟|성숙
+New|Nuevas|Nouvelles|Neu|Novos|新規|新卡片|새 카드
+Relearning|Reaprendiendo|En réapprentissage|Wiederlernen|Reaprendendo|再学習|重新学习|재학습
+Young|Jóvenes|Jeunes|Jung|Jovens|若い|新近|초기
+Active theme & display mode|Tema activo y modo de visualización|Thème actif et mode d'affichage|Aktives Design und Anzeigemodus|Tema ativo e modo de exibição|現在のテーマと表示モード|当前主题和显示模式|활성 테마 및 표시 모드
+Add a Focus Dango encouragement message...|Añade un mensaje de ánimo para Focus Dango…|Ajouter un message d'encouragement Focus Dango…|Aufmunternde Nachricht für Focus Dango hinzufügen…|Adicionar uma mensagem de incentivo do Focus Dango…|Focus Dangoの応援メッセージを追加…|添加 Focus Dango 鼓励语…|Focus Dango 응원 메시지 추가…
+Add an encouraging message…|Añade un mensaje de ánimo…|Ajouter un message d'encouragement…|Aufmunternde Nachricht hinzufügen…|Adicionar uma mensagem de incentivo…|応援メッセージを追加…|添加一条鼓励语…|응원 메시지 추가…
+Add a study task…|Añade una tarea de estudio…|Ajouter une tâche d'étude…|Lernaufgabe hinzufügen…|Adicionar uma tarefa de estudo…|学習タスクを追加…|添加学习任务…|학습 할 일 추가…
+Add an image (you can paste or drop one too)|Añade una imagen (también puedes pegarla o soltarla)|Ajouter une image (vous pouvez aussi la coller ou la déposer)|Bild hinzufügen (auch Einfügen oder Ablegen geht)|Adicionar uma imagem (também pode colar ou soltar)|画像を追加（貼り付けやドロップも可）|添加图片（也可粘贴或拖放）|이미지 추가 (붙여넣기나 끌어다 놓기도 가능)
+Add note type|Añadir tipo de nota|Ajouter un type de note|Notiztyp hinzufügen|Adicionar tipo de nota|ノートタイプを追加|添加笔记类型|노트 유형 추가
+Add photo|Añadir foto|Ajouter une photo|Foto hinzufügen|Adicionar foto|写真を追加|添加照片|사진 추가
+Add source|Añadir fuente|Ajouter une source|Quelle hinzufügen|Adicionar fonte|出典を追加|添加来源|출처 추가
+Added just now|Añadido ahora mismo|Ajouté à l'instant|Gerade hinzugefügt|Adicionado agora|たった今追加|刚刚添加|방금 추가됨
+Added today|Añadido hoy|Ajouté aujourd'hui|Heute hinzugefügt|Adicionado hoje|今日追加|今天添加|오늘 추가됨
+Advance…|Avanzar…|Avancer…|Vorziehen…|Antecipar…|前倒し…|提前…|앞당기기…
+After any help, have me restate the answer in my own words before grading|Tras cualquier ayuda, pídeme que reformule la respuesta con mis palabras antes de calificar|Après toute aide, me faire reformuler la réponse avec mes mots avant de noter|Nach jeder Hilfe die Antwort in eigenen Worten wiederholen lassen, bevor bewertet wird|Depois de qualquer ajuda, pedir que eu reformule a resposta com minhas palavras antes de avaliar|ヒントの後は、評価の前に自分の言葉で答えを言い直させる|得到帮助后，评分前先让我用自己的话复述答案|도움을 받은 뒤에는 평가 전에 내 말로 답을 다시 말하게 하기
+After syncing, have Anki sync to AnkiWeb too|Después de sincronizar, que Anki sincronice también con AnkiWeb|Après la synchronisation, faire aussi synchroniser Anki avec AnkiWeb|Nach dem Synchronisieren auch Anki mit AnkiWeb synchronisieren lassen|Depois de sincronizar, fazer o Anki sincronizar com o AnkiWeb também|同期後にAnkiからAnkiWebにも同期する|同步后让 Anki 也同步到 AnkiWeb|동기화 후 Anki도 AnkiWeb과 동기화하기
+Again today|Otra vez hoy|À revoir aujourd'hui|Heute nochmal|De novo hoje|今日もう一度|今天重来|오늘 다시
+Again, Hard, Good and Easy, and their flash when you answer|Otra vez, Difícil, Bien y Fácil, y su destello al responder|À revoir, Difficile, Correct et Facile, et leur éclat quand vous répondez|Nochmal, Schwer, Gut und Einfach und ihr Aufblitzen beim Antworten|De novo, Difícil, Bom e Fácil, e o brilho ao responder|もう一度・難しい・正解・簡単と、回答時のフラッシュ|重来、困难、良好、简单，以及作答时的闪光|다시, 어려움, 좋음, 쉬움과 답할 때의 반짝임
+All|Todo|Tout|Alle|Tudo|すべて|全部|전체
+All decks|Todos los mazos|Tous les paquets|Alle Stapel|Todos os baralhos|すべてのデッキ|所有牌组|모든 덱
+All time|Desde siempre|Depuis le début|Gesamter Zeitraum|Desde o início|全期間|全部时间|전체 기간
+Allow deck drag-and-drop reordering|Permitir reordenar mazos arrastrando|Autoriser le réordonnancement des paquets par glisser-déposer|Stapel per Ziehen und Ablegen umsortieren|Permitir reordenar baralhos arrastando|ドラッグ＆ドロップでデッキを並べ替え|允许拖放重新排序牌组|끌어다 놓아 덱 순서 바꾸기 허용
+Anki collection file (.colpkg) — no server|Archivo de colección de Anki (.colpkg), sin servidor|Fichier de collection Anki (.colpkg), sans serveur|Anki-Sammlungsdatei (.colpkg), ohne Server|Arquivo de coleção do Anki (.colpkg), sem servidor|Ankiコレクションファイル（.colpkg）・サーバー不要|Anki 收藏文件（.colpkg），无需服务器|Anki 컬렉션 파일 (.colpkg), 서버 없음
+AnkiConnect URL|URL de AnkiConnect|URL d'AnkiConnect|AnkiConnect-URL|URL do AnkiConnect|AnkiConnectのURL|AnkiConnect 地址|AnkiConnect URL
+Answer|Respuesta|Réponse|Antwort|Resposta|解答|答案|답
+Answer Again|Responder Otra vez|Répondre À revoir|Mit Nochmal antworten|Responder De novo|「もう一度」で回答|回答“重来”|‘다시’로 답하기
+Answer Good|Responder Bien|Répondre Correct|Mit Gut antworten|Responder Bom|「正解」で回答|回答“良好”|‘좋음’으로 답하기
+Answer Hard|Responder Difícil|Répondre Difficile|Mit Schwer antworten|Responder Difícil|「難しい」で回答|回答“困难”|‘어려움’으로 답하기
+Answer action|Acción de respuesta|Action sur la réponse|Aktion bei Antwort|Ação da resposta|解答時の動作|答案动作|답 동작
+Answer buttons|Botones de respuesta|Boutons de réponse|Antworttasten|Botões de resposta|回答ボタン|答题按钮|답 버튼
+Answer the tutor out loud and hear its replies. Press the microphone in the tutor to speak; it sends when you stop talking. The speaker button in the tutor turns voice on and off.|Responde al tutor en voz alta y escucha sus respuestas. Pulsa el micrófono del tutor para hablar; se envía cuando dejas de hablar. El botón del altavoz activa o desactiva la voz.|Répondez au tuteur à voix haute et écoutez ses réponses. Appuyez sur le micro du tuteur pour parler ; l'envoi se fait quand vous vous arrêtez. Le bouton haut-parleur active ou coupe la voix.|Antworte dem Tutor laut und höre seine Antworten. Tippe im Tutor aufs Mikrofon, um zu sprechen; gesendet wird, wenn du aufhörst. Die Lautsprechertaste schaltet die Stimme ein und aus.|Responda ao tutor em voz alta e ouça as respostas. Toque no microfone do tutor para falar; o envio acontece quando você para. O botão do alto-falante liga e desliga a voz.|声に出してチューターに答え、返答を聞きます。チューターのマイクを押して話すと、話し終えたときに送信されます。スピーカーボタンで音声をオン/オフします。|大声回答导师并收听回复。按导师里的麦克风说话，停下时自动发送。扬声器按钮可开关语音。|튜터에게 소리 내어 답하고 답변을 들어요. 튜터의 마이크를 눌러 말하면 말을 멈출 때 전송돼요. 스피커 버튼으로 음성을 켜고 끕니다.
+Answer timer, auto advance, audio and display order are per preset, in each deck’s options. While studying, Shift+A turns auto advance on.|El temporizador, el avance automático, el audio y el orden se configuran por preajuste, en las opciones de cada mazo. Al estudiar, Mayús+A activa el avance automático.|Le minuteur, l'avance automatique, l'audio et l'ordre d'affichage dépendent du préréglage, dans les options de chaque paquet. Pendant l'étude, Maj+A active l'avance automatique.|Antworttimer, automatisches Weiterblättern, Audio und Reihenfolge gelten pro Voreinstellung, in den Optionen jedes Stapels. Beim Lernen schaltet Umschalt+A das Weiterblättern ein.|Cronômetro, avanço automático, áudio e ordem de exibição são por predefinição, nas opções de cada baralho. Ao estudar, Shift+A liga o avanço automático.|解答タイマー、自動送り、音声、表示順は各デッキのオプションのプリセットごとです。学習中は Shift+A で自動送りをオンにします。|答题计时、自动前进、音频和显示顺序按预设设置，在各牌组选项中。学习时按 Shift+A 开启自动前进。|답 타이머, 자동 넘김, 오디오, 표시 순서는 각 덱 옵션의 프리셋마다 설정해요. 학습 중 Shift+A로 자동 넘김을 켭니다.
+Appearance…|Apariencia…|Apparence…|Darstellung…|Aparência…|外観…|外观…|모양…
+Apr|abr|avr.|Apr.|abr|4月|4月|4월
+Ascending ease|Facilidad ascendente|Facilité croissante|Leichtigkeit aufsteigend|Facilidade crescente|易しさの昇順|难易度升序|쉬움 오름차순
+Ascending intervals|Intervalos ascendentes|Intervalles croissants|Intervalle aufsteigend|Intervalos crescentes|間隔の昇順|间隔升序|간격 오름차순
+Ascending position|Posición ascendente|Position croissante|Position aufsteigend|Posição crescente|位置の昇順|位置升序|위치 오름차순
+Ascending retrievability|Recuperabilidad ascendente|Récupérabilité croissante|Abrufbarkeit aufsteigend|Recuperabilidade crescente|想起可能性の昇順|可提取性升序|기억 가능성 오름차순
+Audio|Audio|Audio|Audio|Áudio|音声|音频|오디오
+Aug|ago|août|Aug.|ago|8月|8月|8월
+Auto advance|Avance automático|Avance automatique|Automatisch weiter|Avanço automático|自動送り|自动前进|자동 넘김
+Auto-rate cards in Tutor (AI picks Again / Hard / Good / Easy and moves straight to the next question)|Calificar automáticamente en el tutor (la IA elige Otra vez / Difícil / Bien / Fácil y pasa a la siguiente pregunta)|Notation automatique dans le tuteur (l'IA choisit À revoir / Difficile / Correct / Facile et passe à la question suivante)|Karten im Tutor automatisch bewerten (die KI wählt Nochmal / Schwer / Gut / Einfach und geht direkt zur nächsten Frage)|Avaliar cartões automaticamente no tutor (a IA escolhe De novo / Difícil / Bom / Fácil e vai direto para a próxima pergunta)|チューターで自動評価（AIが もう一度／難しい／正解／簡単 を選び、次の問題へ進む）|在导师中自动评分（AI 选择 重来/困难/良好/简单 并直接进入下一题）|튜터에서 자동 평가 (AI가 다시/어려움/좋음/쉬움을 고르고 바로 다음 질문으로)
+Auto-start breaks|Iniciar descansos automáticamente|Démarrer les pauses automatiquement|Pausen automatisch starten|Iniciar pausas automaticamente|休憩を自動開始|自动开始休息|휴식 자동 시작
+Auto-start next focus session|Iniciar la siguiente sesión de concentración automáticamente|Démarrer automatiquement la prochaine session de concentration|Nächste Fokussitzung automatisch starten|Iniciar a próxima sessão de foco automaticamente|次の集中セッションを自動開始|自动开始下一个专注时段|다음 집중 세션 자동 시작
+Automatic|Automático|Automatique|Automatisch|Automático|自動|自动|자동
+Automatic (AnkiWeb via your server, then AnkiMCP / AnkiConnect)|Automático (AnkiWeb mediante tu servidor, luego AnkiMCP / AnkiConnect)|Automatique (AnkiWeb via votre serveur, puis AnkiMCP / AnkiConnect)|Automatisch (AnkiWeb über deinen Server, dann AnkiMCP / AnkiConnect)|Automático (AnkiWeb pelo seu servidor, depois AnkiMCP / AnkiConnect)|自動（サーバー経由のAnkiWeb、次にAnkiMCP／AnkiConnect）|自动（先经你的服务器同步 AnkiWeb，再用 AnkiMCP / AnkiConnect）|자동 (서버를 통한 AnkiWeb, 그다음 AnkiMCP / AnkiConnect)
+Automatic (as your Anki shows it)|Automático (como lo muestra tu Anki)|Automatique (comme dans votre Anki)|Automatisch (wie dein Anki es zeigt)|Automático (como seu Anki mostra)|自動（Ankiでの表示どおり）|自动（与你的 Anki 显示一致）|자동 (Anki에 보이는 대로)
+Avatar & Milestones|Avatar e hitos|Avatar et étapes|Avatar und Meilensteine|Avatar e marcos|アバターと節目|头像与里程碑|아바타 및 이정표
+Background Color (Dark)|Color de fondo (oscuro)|Couleur de fond (sombre)|Hintergrundfarbe (dunkel)|Cor de fundo (escuro)|背景色（ダーク）|背景色（深色）|배경 색상 (다크)
+Background Color (Light)|Color de fondo (claro)|Couleur de fond (clair)|Hintergrundfarbe (hell)|Cor de fundo (claro)|背景色（ライト）|背景色（浅色）|배경 색상 (라이트)
+Backgrounds|Fondos|Arrière-plans|Hintergründe|Fundos|背景|背景|배경
+Balanced|Equilibrado|Équilibré|Ausgewogen|Equilibrado|バランス|均衡|균형
+Bar|Barra|Barre|Balken|Barra|バー|条形|막대
+Basic|Básico|Basique|Einfach|Básico|基本|基础|기본
+Basic (and reversed card)|Básico (y tarjeta invertida)|Basique (et carte inversée)|Einfach (mit umgekehrter Karte)|Básico (e cartão invertido)|基本（逆方向カード付き）|基础（含反向卡片）|기본 (역방향 카드 포함)
+Basic (optional reversed card)|Básico (tarjeta invertida opcional)|Basique (carte inversée facultative)|Einfach (optionale umgekehrte Karte)|Básico (cartão invertido opcional)|基本（逆方向カードは任意）|基础（可选反向卡片）|기본 (선택적 역방향 카드)
+Basic (type in the answer)|Básico (escribe la respuesta)|Basique (saisir la réponse)|Einfach (Antwort eintippen)|Básico (digite a resposta)|基本（解答を入力）|基础（输入答案）|기본 (답 입력)
+Begin a Pomodoro focus interval immediately.|Empieza un intervalo de concentración Pomodoro ahora.|Lancer tout de suite un intervalle de concentration Pomodoro.|Sofort ein Pomodoro-Fokusintervall beginnen.|Começar um intervalo de foco Pomodoro agora.|ポモドーロの集中時間をすぐに始めます。|立即开始一个番茄专注时段。|지금 바로 뽀모도로 집중 시간을 시작해요.
+Birthday (MM-DD)|Cumpleaños (MM-DD)|Anniversaire (MM-JJ)|Geburtstag (MM-TT)|Aniversário (MM-DD)|誕生日（MM-DD）|生日（MM-DD）|생일 (MM-DD)
+Blue|Azul|Bleu|Blau|Azul|青|蓝色|파랑
+Bold (Ctrl+B)|Negrita (Ctrl+B)|Gras (Ctrl+B)|Fett (Strg+B)|Negrito (Ctrl+B)|太字（Ctrl+B）|粗体（Ctrl+B）|굵게 (Ctrl+B)
+Borders and dividers|Bordes y separadores|Bordures et séparateurs|Rahmen und Trennlinien|Bordas e divisórias|枠線と区切り線|边框和分隔线|테두리 및 구분선
+Bottom bar surface color|Color de la barra inferior|Couleur de la barre du bas|Farbe der unteren Leiste|Cor da barra inferior|下部バーの色|底栏颜色|하단 바 색상
+Bridge URL (optional — defaults to this bridge / Tailscale VM)|URL del puente (opcional; por defecto, este puente / VM de Tailscale)|URL du pont (facultative ; par défaut ce pont / VM Tailscale)|Bridge-URL (optional; Standard ist diese Bridge / Tailscale-VM)|URL da ponte (opcional; padrão: esta ponte / VM Tailscale)|ブリッジURL（任意・既定はこのブリッジ／Tailscale VM）|桥接地址（可选，默认使用此桥接 / Tailscale 虚拟机）|브리지 URL (선택, 기본값은 이 브리지 / Tailscale VM)
+Bring cards back sooner when the tutor finds recall without understanding|Volver a mostrar antes las tarjetas cuando el tutor detecta memoria sin comprensión|Faire revenir plus tôt les cartes quand le tuteur détecte un rappel sans compréhension|Karten früher zurückholen, wenn der Tutor Erinnern ohne Verstehen feststellt|Trazer cartões de volta mais cedo quando o tutor nota memorização sem compreensão|理解を伴わない暗記と判断されたらカードを早めに再出題|导师发现只记住没理解时，让卡片更早回来|튜터가 이해 없는 암기를 발견하면 카드를 더 빨리 다시 보여 주기
+Browse palettes in Themes…|Ver paletas en Temas…|Parcourir les palettes dans Thèmes…|Paletten unter Designs ansehen…|Ver paletas em Temas…|テーマでパレットを見る…|在主题中浏览配色…|테마에서 팔레트 둘러보기…
+Browse, search, and restore notes across your collection.|Explora, busca y restaura notas de toda tu colección.|Parcourez, recherchez et restaurez des notes dans toute votre collection.|Notizen in deiner ganzen Sammlung durchsuchen und wiederherstellen.|Navegue, pesquise e restaure notas em toda a coleção.|コレクション全体のノートを閲覧・検索・復元します。|浏览、搜索并恢复整个收藏中的笔记。|컬렉션 전체의 노트를 찾아보고 검색하고 복원해요.
+Browser tools|Herramientas del navegador|Outils du navigateur|Browser-Werkzeuge|Ferramentas do navegador|ブラウザーツール|浏览器工具|브라우저 도구
+Bulleted list|Lista con viñetas|Liste à puces|Aufzählung|Lista com marcadores|箇条書き|项目符号列表|글머리 기호 목록
+Buried|Enterradas|Enfouies|Zurückgestellt|Ocultos|延期|已搁置|묻힘
+Bury card|Enterrar tarjeta|Enfouir la carte|Karte zurückstellen|Ocultar cartão|カードを延期|搁置卡片|카드 묻기
+Bury interday learning siblings until the next day|Enterrar hermanas en aprendizaje entre días hasta el día siguiente|Enfouir les sœurs en apprentissage interjour jusqu'au lendemain|Geschwister im mehrtägigen Lernen bis zum nächsten Tag zurückstellen|Ocultar irmãos em aprendizado entre dias até o dia seguinte|日をまたぐ学習中の兄弟カードを翌日まで延期|将跨日学习中的兄弟卡片搁置到第二天|일 단위 학습 중인 형제 카드를 다음 날까지 묻기
+Bury new siblings until the next day|Enterrar hermanas nuevas hasta el día siguiente|Enfouir les nouvelles sœurs jusqu'au lendemain|Neue Geschwister bis zum nächsten Tag zurückstellen|Ocultar irmãos novos até o dia seguinte|新規の兄弟カードを翌日まで延期|将新的兄弟卡片搁置到第二天|새 형제 카드를 다음 날까지 묻기
+Bury review siblings until the next day|Enterrar hermanas en repaso hasta el día siguiente|Enfouir les sœurs en révision jusqu'au lendemain|Wiederholungs-Geschwister bis zum nächsten Tag zurückstellen|Ocultar irmãos em revisão até o dia seguinte|復習の兄弟カードを翌日まで延期|将复习中的兄弟卡片搁置到第二天|복습 형제 카드를 다음 날까지 묻기
+Burying|Enterrar|Enfouissement|Zurückstellen|Ocultação|延期|搁置|묻기
+Buttons, links, the current deck and highlights|Botones, enlaces, el mazo actual y resaltados|Boutons, liens, paquet actuel et surlignages|Tasten, Links, der aktuelle Stapel und Hervorhebungen|Botões, links, o baralho atual e destaques|ボタン、リンク、現在のデッキ、ハイライト|按钮、链接、当前牌组和高亮|버튼, 링크, 현재 덱, 강조
+Card Canvas & Controls|Lienzo de la tarjeta y controles|Zone de carte et commandes|Kartenfläche und Bedienelemente|Área do cartão e controles|カード表示と操作|卡片画布与控件|카드 캔버스 및 컨트롤
+Card state|Estado de la tarjeta|État de la carte|Kartenstatus|Estado do cartão|カードの状態|卡片状态|카드 상태
+Card text|Texto de la tarjeta|Texte de la carte|Kartentext|Texto do cartão|カードの文字|卡片文字|카드 텍스트
+Card text size|Tamaño del texto de la tarjeta|Taille du texte de la carte|Textgröße der Karte|Tamanho do texto do cartão|カードの文字サイズ|卡片文字大小|카드 글자 크기
+Card type, then order gathered|Tipo de tarjeta, luego orden de recogida|Type de carte, puis ordre de collecte|Kartentyp, dann Sammelreihenfolge|Tipo de cartão, depois ordem de coleta|カードタイプ、次に収集順|卡片类型，然后按收集顺序|카드 유형, 그다음 수집 순서
+Card type, then random|Tipo de tarjeta, luego aleatorio|Type de carte, puis aléatoire|Kartentyp, dann zufällig|Tipo de cartão, depois aleatório|カードタイプ、次にランダム|卡片类型，然后随机|카드 유형, 그다음 무작위
+Card width|Ancho de la tarjeta|Largeur de la carte|Kartenbreite|Largura do cartão|カードの幅|卡片宽度|카드 너비
+Cards|Tarjetas|Cartes|Karten|Cartões|カード|卡片|카드
+Cards…|Tarjetas…|Cartes…|Karten…|Cartões…|カード…|卡片…|카드…
+Centered editorial serif card styling|Estilo de tarjeta editorial, serif y centrado|Style de carte éditorial, serif et centré|Zentrierter Serifen-Kartenstil|Estilo editorial de cartão, serifado e centralizado|中央揃えのセリフ体カードスタイル|居中衬线编辑风卡片样式|가운데 정렬 세리프 카드 스타일
+Change photo|Cambiar foto|Changer de photo|Foto ändern|Trocar foto|写真を変更|更换照片|사진 변경
+Changes reach Anki at the next sync. Renaming, reordering and adding fields keeps your notes’ content there too.|Los cambios llegan a Anki en la próxima sincronización. Renombrar, reordenar y añadir campos conserva también allí el contenido de tus notas.|Les modifications arrivent dans Anki à la prochaine synchronisation. Renommer, réordonner et ajouter des champs y conserve aussi le contenu de vos notes.|Änderungen erreichen Anki beim nächsten Synchronisieren. Umbenennen, Umsortieren und Hinzufügen von Feldern behält dort auch den Inhalt deiner Notizen.|As alterações chegam ao Anki na próxima sincronização. Renomear, reordenar e adicionar campos mantém o conteúdo das notas lá também.|変更は次の同期でAnkiに反映されます。フィールドの名前変更・並べ替え・追加でも、Anki側のノート内容は保たれます。|更改会在下次同步时到达 Anki。重命名、重新排序和添加字段也会保留那里的笔记内容。|변경 사항은 다음 동기화 때 Anki에 반영돼요. 필드 이름 바꾸기, 순서 변경, 추가 시에도 노트 내용은 그대로 유지돼요.
+Chart (arrow keys step through the bars; the Table link shows the numbers)|Gráfico (las flechas recorren las barras; el enlace Tabla muestra los números)|Graphique (les flèches parcourent les barres ; le lien Tableau affiche les chiffres)|Diagramm (Pfeiltasten gehen durch die Balken; der Link Tabelle zeigt die Zahlen)|Gráfico (as setas percorrem as barras; o link Tabela mostra os números)|グラフ（矢印キーでバーを移動、「表」リンクで数値を表示）|图表（方向键逐条查看，“表格”链接显示数字）|차트 (화살표 키로 막대 이동, 표 링크로 숫자 보기)
+Charts|Gráficos|Graphiques|Diagramme|Gráficos|グラフ|图表|차트
+Check database|Comprobar base de datos|Vérifier la base de données|Datenbank prüfen|Verificar banco de dados|データベースを確認|检查数据库|데이터베이스 확인
+Check my understanding before confirming the full answer|Comprobar mi comprensión antes de confirmar la respuesta completa|Vérifier ma compréhension avant de confirmer la réponse complète|Mein Verständnis prüfen, bevor die ganze Antwort bestätigt wird|Verificar minha compreensão antes de confirmar a resposta completa|完全な解答を確定する前に理解度を確認する|确认完整答案前先检查我的理解|전체 답을 확인하기 전에 내 이해도 점검하기
+Check status|Comprobar estado|Vérifier l'état|Status prüfen|Verificar status|状態を確認|检查状态|상태 확인
+Check the link|Comprueba el enlace|Vérifiez le lien|Link prüfen|Verifique o link|リンクを確認|检查链接|링크 확인
+Check understanding before revealing answer|Comprobar la comprensión antes de mostrar la respuesta|Vérifier la compréhension avant d'afficher la réponse|Verständnis prüfen, bevor die Antwort erscheint|Verificar a compreensão antes de mostrar a resposta|解答を見せる前に理解度を確認|显示答案前先检查理解|답을 보여 주기 전에 이해도 점검
+Chime volume|Volumen del aviso|Volume du carillon|Lautstärke des Signaltons|Volume do aviso|チャイムの音量|提示音音量|알림음 볼륨
+Chimes & Sound (7 Tone Pairs)|Avisos y sonido (7 pares de tonos)|Carillons et son (7 paires de tons)|Signaltöne und Klang (7 Tonpaare)|Avisos e som (7 pares de tons)|チャイムとサウンド（7組の音）|提示音与声音（7 组音调）|알림음 및 소리 (7쌍의 음)
+Choose a card to edit it. Double-click to preview.|Elige una tarjeta para editarla. Haz doble clic para previsualizar.|Choisissez une carte pour la modifier. Double-cliquez pour l'aperçu.|Wähle eine Karte zum Bearbeiten. Doppelklick zeigt die Vorschau.|Escolha um cartão para editar. Clique duas vezes para visualizar.|カードを選んで編集します。ダブルクリックでプレビュー。|选择卡片进行编辑。双击预览。|카드를 선택해 편집하세요. 두 번 클릭하면 미리 보기.
+Choose a concept…|Elige un concepto…|Choisir un concept…|Konzept wählen…|Escolha um conceito…|概念を選ぶ…|选择一个概念…|개념 선택…
+Choose a date to forecast recall for the selected deck.|Elige una fecha para prever el recuerdo del mazo seleccionado.|Choisissez une date pour prévoir le rappel du paquet sélectionné.|Wähle ein Datum, um das Erinnern für den gewählten Stapel vorherzusagen.|Escolha uma data para prever a lembrança do baralho selecionado.|選んだデッキの記憶率を予測する日付を選びます。|选择日期，预测所选牌组的记忆情况。|선택한 덱의 기억률을 예측할 날짜를 고르세요.
+Choose a deck|Elige un mazo|Choisir un paquet|Stapel wählen|Escolha um baralho|デッキを選ぶ|选择牌组|덱 선택
+Choose a file…|Elegir archivo…|Choisir un fichier…|Datei wählen…|Escolher arquivo…|ファイルを選ぶ…|选择文件…|파일 선택…
+Choose a picture…|Elegir imagen…|Choisir une image…|Bild wählen…|Escolher imagem…|画像を選ぶ…|选择图片…|사진 선택…
+Choose columns|Elegir columnas|Choisir les colonnes|Spalten wählen|Escolher colunas|列を選ぶ|选择列|열 선택
+Choose deck icon|Elegir icono del mazo|Choisir l'icône du paquet|Stapelsymbol wählen|Escolher ícone do baralho|デッキのアイコンを選ぶ|选择牌组图标|덱 아이콘 선택
+Choose icon for {deck}|Elegir icono para {deck}|Choisir l'icône de {deck}|Symbol für {deck} wählen|Escolher ícone para {deck}|{deck} のアイコンを選ぶ|为 {deck} 选择图标|{deck} 아이콘 선택
+Choose which AI providers you want to enable (Claude, Gemini, and/or ChatGPT). Any provider you don’t set up stays greyed out.|Elige qué proveedores de IA quieres activar (Claude, Gemini o ChatGPT). Los que no configures aparecen en gris.|Choisissez les fournisseurs d'IA à activer (Claude, Gemini et/ou ChatGPT). Ceux que vous ne configurez pas restent grisés.|Wähle, welche KI-Anbieter du nutzen willst (Claude, Gemini und/oder ChatGPT). Nicht eingerichtete Anbieter bleiben ausgegraut.|Escolha quais provedores de IA ativar (Claude, Gemini e/ou ChatGPT). Os que você não configurar ficam em cinza.|有効にするAIプロバイダー（Claude、Gemini、ChatGPT）を選びます。未設定のものはグレー表示のままです。|选择要启用的 AI 提供方（Claude、Gemini 和/或 ChatGPT）。未设置的保持灰色。|사용할 AI 제공자(Claude, Gemini, ChatGPT)를 고르세요. 설정하지 않은 제공자는 회색으로 남아요.
+Chosen for each task|Elegido para cada tarea|Choisi pour chaque tâche|Je nach Aufgabe gewählt|Escolhido para cada tarefa|タスクごとに選択|按任务选择|작업마다 선택
+Claude MCP connector name|Nombre del conector MCP de Claude|Nom du connecteur MCP Claude|Name des Claude-MCP-Connectors|Nome do conector MCP do Claude|Claude MCPコネクター名|Claude MCP 连接器名称|Claude MCP 커넥터 이름
+Clear|Borrar|Effacer|Leeren|Limpar|クリア|清除|지우기
+Clear formatting (Ctrl+R)|Quitar formato (Ctrl+R)|Effacer la mise en forme (Ctrl+R)|Formatierung entfernen (Strg+R)|Limpar formatação (Ctrl+R)|書式をクリア（Ctrl+R）|清除格式（Ctrl+R）|서식 지우기 (Ctrl+R)
+Click anywhere on front card to reveal answer|Haz clic en cualquier parte del anverso para mostrar la respuesta|Cliquer n'importe où sur le recto pour afficher la réponse|Irgendwo auf die Vorderseite klicken, um die Antwort zu zeigen|Clique em qualquer lugar da frente para mostrar a resposta|表面のどこかをクリックして解答を表示|点击正面任意位置显示答案|앞면 아무 곳이나 클릭해 답 보기
+Click to choose profile image…|Haz clic para elegir la imagen de perfil…|Cliquez pour choisir l'image de profil…|Klicken, um ein Profilbild zu wählen…|Clique para escolher a imagem de perfil…|クリックしてプロフィール画像を選ぶ…|点击选择头像图片…|클릭해 프로필 이미지 선택…
+Cloud VM / Bridge AnkiWeb (headless Anki — no quota, Mac off)|VM en la nube / AnkiWeb por puente (Anki sin interfaz, sin cuota, Mac apagado)|VM cloud / AnkiWeb via le pont (Anki sans interface, sans quota, Mac éteint)|Cloud-VM / AnkiWeb über die Bridge (Anki ohne Oberfläche, kein Kontingent, Mac aus)|VM na nuvem / AnkiWeb pela ponte (Anki sem interface, sem cota, Mac desligado)|クラウドVM／ブリッジ経由AnkiWeb（ヘッドレスAnki・上限なし・Macオフ可）|云虚拟机 / 桥接 AnkiWeb（无界面 Anki，无配额，Mac 可关机）|클라우드 VM / 브리지 AnkiWeb (헤드리스 Anki, 할당량 없음, Mac 꺼짐)
+Cloze|Huecos|Texte à trous|Lückentext|Omissão|穴埋め|填空|빈칸
+Cloze, next number (Ctrl+Shift+C)|Hueco, número siguiente (Ctrl+Mayús+C)|Trou, numéro suivant (Ctrl+Maj+C)|Lücke, nächste Nummer (Strg+Umschalt+C)|Omissão, próximo número (Ctrl+Shift+C)|穴埋め・次の番号（Ctrl+Shift+C）|填空，下一个编号（Ctrl+Shift+C）|빈칸, 다음 번호 (Ctrl+Shift+C)
+Cloze, same number (Ctrl+Shift+Alt+C)|Hueco, mismo número (Ctrl+Mayús+Alt+C)|Trou, même numéro (Ctrl+Maj+Alt+C)|Lücke, gleiche Nummer (Strg+Umschalt+Alt+C)|Omissão, mesmo número (Ctrl+Shift+Alt+C)|穴埋め・同じ番号（Ctrl+Shift+Alt+C）|填空，相同编号（Ctrl+Shift+Alt+C）|빈칸, 같은 번호 (Ctrl+Shift+Alt+C)
+Collapse the sidebar to icons|Contraer la barra lateral a iconos|Réduire la barre latérale aux icônes|Seitenleiste auf Symbole einklappen|Recolher a barra lateral para ícones|サイドバーをアイコンだけにする|将侧边栏折叠为图标|사이드바를 아이콘으로 접기
+Collection Data & Backups|Datos de la colección y copias de seguridad|Données de la collection et sauvegardes|Sammlungsdaten und Backups|Dados da coleção e backups|コレクションデータとバックアップ|收藏数据与备份|컬렉션 데이터 및 백업
+Color Mode|Modo de color|Mode de couleur|Farbmodus|Modo de cor|カラーモード|颜色模式|색상 모드
+Color only|Solo color|Couleur seulement|Nur Farbe|Somente cor|色のみ|仅颜色|색상만
+Colours for every part of the app, in light and dark, a wallpaper behind your decks, and the type.|Colores para cada parte de la app, en claro y oscuro, un fondo detrás de tus mazos y la tipografía.|Les couleurs de chaque partie de l'app, en clair et en sombre, un fond derrière vos paquets et la typographie.|Farben für jeden Teil der App, hell und dunkel, ein Hintergrundbild hinter deinen Stapeln und die Schrift.|Cores para cada parte do app, em claro e escuro, um papel de parede atrás dos baralhos e a tipografia.|アプリ各部のライト／ダークの色、デッキの背景画像、書体。|应用各部分的浅色和深色配色、牌组背后的壁纸以及字体。|앱 각 부분의 라이트/다크 색상, 덱 뒤의 배경 화면, 글꼴.
+Colours, wallpaper and fonts…|Colores, fondo y fuentes…|Couleurs, fond et polices…|Farben, Hintergrund und Schriften…|Cores, papel de parede e fontes…|色、壁紙、フォント…|颜色、壁纸和字体…|색상, 배경 화면, 글꼴…
+Comfortable|Cómodo|Confortable|Bequem|Confortável|ゆったり|舒适|여유
+Coming up|Próximamente|À venir|Demnächst|A seguir|今後の予定|即将到来|다가오는 일정
+Command|Comando|Commande|Befehl|Comando|コマンド|命令|명령
+Compact|Compacto|Compact|Kompakt|Compacto|コンパクト|紧凑|좁게
+Compute optimal retention (CMRR)|Calcular la retención óptima (CMRR)|Calculer la rétention optimale (CMRR)|Optimale Behaltensrate berechnen (CMRR)|Calcular a retenção ideal (CMRR)|最適な保持率を計算（CMRR）|计算最佳保留率（CMRR）|최적 기억 유지율 계산 (CMRR)
+Concept review|Repaso por concepto|Révision par concept|Konzeptwiederholung|Revisão por conceito|概念ごとの復習|概念复习|개념 복습
+Confidence and recall|Confianza y recuerdo|Confiance et rappel|Sicherheit und Erinnern|Confiança e lembrança|自信と想起|信心与记忆|자신감과 기억
+Configure|Configurar|Configurer|Einrichten|Configurar|設定|配置|설정
+Congratulations headline|Titular de enhorabuena|Titre de félicitations|Glückwunsch-Überschrift|Título de parabéns|お祝いの見出し|祝贺标题|축하 제목
+Congratulations!|¡Enhorabuena!|Félicitations !|Glückwunsch!|Parabéns!|おめでとうございます！|恭喜！|축하해요!
+Congratulations! You have finished this deck for now.|¡Enhorabuena! Has terminado este mazo por ahora.|Félicitations ! Vous avez terminé ce paquet pour le moment.|Glückwunsch! Du hast diesen Stapel vorerst geschafft.|Parabéns! Você terminou este baralho por enquanto.|おめでとうございます！このデッキは今のところ完了です。|恭喜！你暂时完成了这个牌组。|축하해요! 이 덱은 지금은 끝났어요.
+Content Type|Tipo de contenido|Type de contenu|Inhaltstyp|Tipo de conteúdo|コンテンツの種類|内容类型|콘텐츠 유형
+Continue|Continuar|Continuer|Weiter|Continuar|続ける|继续|계속
+Copy theme|Copiar tema|Copier le thème|Design kopieren|Copiar tema|テーマをコピー|复制主题|테마 복사
+Corner radius|Radio de las esquinas|Arrondi des coins|Eckenradius|Raio dos cantos|角の丸み|圆角半径|모서리 둥글기
+Count a card as Again when I needed a hint or saw the answer first|Contar la tarjeta como Otra vez si necesité una pista o vi antes la respuesta|Compter la carte comme À revoir si j'ai eu besoin d'un indice ou vu la réponse avant|Karte als Nochmal werten, wenn ich einen Hinweis brauchte oder die Antwort zuerst sah|Contar o cartão como De novo quando precisei de dica ou vi a resposta antes|ヒントが必要だった、または先に解答を見たときは「もう一度」とする|如果我需要提示或先看了答案，则算作“重来”|힌트가 필요했거나 답을 먼저 봤다면 ‘다시’로 처리
+Count tutor-assisted cards as Again|Contar como Otra vez las tarjetas con ayuda del tutor|Compter comme À revoir les cartes aidées par le tuteur|Karten mit Tutorhilfe als Nochmal werten|Contar cartões com ajuda do tutor como De novo|チューターの助けを受けたカードは「もう一度」とする|导师协助过的卡片算作“重来”|튜터 도움을 받은 카드는 ‘다시’로 처리
+Create filtered deck…|Crear mazo filtrado…|Créer un paquet filtré…|Gefilterten Stapel erstellen…|Criar baralho filtrado…|フィルターデッキを作成…|创建筛选牌组…|필터 덱 만들기…
+Custom Avatar Letter|Letra del avatar personalizada|Lettre d'avatar personnalisée|Eigener Avatar-Buchstabe|Letra de avatar personalizada|アバターの文字|自定义头像字母|사용자 지정 아바타 글자
+Custom bottom answer bar colors|Colores personalizados de la barra de respuestas|Couleurs personnalisées de la barre de réponses|Eigene Farben für die Antwortleiste|Cores personalizadas da barra de respostas|下部の回答バーの色をカスタマイズ|自定义底部答题栏颜色|하단 답 바 색상 사용자 지정
+Custom colour overrides|Colores personalizados|Couleurs personnalisées|Eigene Farbanpassungen|Cores personalizadas|色の個別設定|自定义颜色覆盖|색상 개별 지정
+Custom messages|Mensajes personalizados|Messages personnalisés|Eigene Nachrichten|Mensagens personalizadas|カスタムメッセージ|自定义消息|사용자 지정 메시지
+Custom session progress bar colors|Colores personalizados de la barra de progreso|Couleurs personnalisées de la barre de progression|Eigene Farben für den Fortschrittsbalken|Cores personalizadas da barra de progresso|進捗バーの色をカスタマイズ|自定义进度条颜色|진행 막대 색상 사용자 지정
+Custom study|Estudio personalizado|Étude personnalisée|Benutzerdefiniertes Lernen|Estudo personalizado|カスタム学習|自定义学习|사용자 지정 학습
+DYNAMIC MODE|MODO DINÁMICO|MODE DYNAMIQUE|DYNAMISCHER MODUS|MODO DINÂMICO|ダイナミックモード|动态模式|동적 모드
+Daily Progress & streak row|Fila de progreso diario y racha|Ligne de progression du jour et série|Zeile mit Tagesfortschritt und Serie|Linha de progresso diário e sequência|今日の進捗と連続記録の行|每日进度与连续天数行|오늘 진행 및 연속 기록 줄
+Daily goal (reviews)|Objetivo diario (repasos)|Objectif quotidien (révisions)|Tagesziel (Wiederholungen)|Meta diária (revisões)|1日の目標（復習数）|每日目标（复习数）|하루 목표 (복습 수)
+Daily limits|Límites diarios|Limites quotidiennes|Tageslimits|Limites diários|1日の上限|每日上限|하루 한도
+Dark|Oscuro|Sombre|Dunkel|Escuro|ダーク|深色|다크
+Dashboard Widgets|Widgets del panel|Widgets du tableau de bord|Dashboard-Widgets|Widgets do painel|ダッシュボードのウィジェット|仪表板小组件|대시보드 위젯
+Day|Día|Jour|Tag|Dia|日|天|일
+Dec|dic|déc.|Dez.|dez|12月|12月|12월
+Deck|Mazo|Paquet|Stapel|Baralho|デッキ|牌组|덱
+Deck List Glass Blur|Desenfoque de cristal de la lista de mazos|Flou verre de la liste des paquets|Glasunschärfe der Stapelliste|Desfoque de vidro da lista de baralhos|デッキ一覧のガラスぼかし|牌组列表玻璃模糊|덱 목록 유리 흐림
+Deck List Opacity|Opacidad de la lista de mazos|Opacité de la liste des paquets|Deckkraft der Stapelliste|Opacidade da lista de baralhos|デッキ一覧の不透明度|牌组列表不透明度|덱 목록 불투명도
+Deck counts|Recuentos del mazo|Compteurs des paquets|Stapelzahlen|Contagens do baralho|デッキの枚数|牌组计数|덱 개수
+Deck list blur|Desenfoque de la lista de mazos|Flou de la liste des paquets|Unschärfe der Stapelliste|Desfoque da lista de baralhos|デッキ一覧のぼかし|牌组列表模糊|덱 목록 흐림
+Deck list opacity|Opacidad de la lista de mazos|Opacité de la liste des paquets|Deckkraft der Stapelliste|Opacidade da lista de baralhos|デッキ一覧の不透明度|牌组列表不透明度|덱 목록 불투명도
+Deck options|Opciones del mazo|Options du paquet|Stapeloptionen|Opções do baralho|デッキオプション|牌组选项|덱 옵션
+Deck priority|Prioridad del mazo|Priorité du paquet|Stapelpriorität|Prioridade do baralho|デッキの優先度|牌组优先级|덱 우선순위
+Deck width|Ancho de la columna Mazo|Largeur de la colonne Paquet|Breite der Spalte Stapel|Largura da coluna Baralho|デッキ列の幅|牌组列宽|덱 열 너비
+Deck, then due date|Mazo, luego fecha de vencimiento|Paquet, puis date d'échéance|Stapel, dann Fälligkeit|Baralho, depois data de vencimento|デッキ、次に期日|牌组，然后到期日|덱, 그다음 기한
+Deck, then random notes|Mazo, luego notas aleatorias|Paquet, puis notes aléatoires|Stapel, dann zufällige Notizen|Baralho, depois notas aleatórias|デッキ、次にランダムなノート|牌组，然后随机笔记|덱, 그다음 무작위 노트
+Deep roots|Raíces profundas|Racines profondes|Tiefe Wurzeln|Raízes profundas|深い根|根深蒂固|깊은 뿌리
+Default sort order|Orden predeterminado|Ordre de tri par défaut|Standardsortierung|Ordem padrão|既定の並び順|默认排序|기본 정렬 순서
+Density|Densidad|Densité|Dichte|Densidade|密度|密度|밀도

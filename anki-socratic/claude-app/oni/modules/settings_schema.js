@@ -133,7 +133,7 @@
             fields: [
               { id: "userName", type: "text", label: "Display name", path: "userName", placeholder: "Your name" },
               { id: "profile_bio", type: "text", label: "Study motto / bio", path: "profile_bio", placeholder: "e.g. OCR Biology A-Level" },
-              { id: "userBirthday", type: "text", label: "Birthday (MM-DD)", path: "userBirthday", placeholder: "MM-DD (triggers Birthday Mail!)", advanced: true },
+              { id: "userBirthday", type: "text", label: "Birthday (MM-DD)", path: "userBirthday", placeholder: "MM-DD, e.g. 04-21", advanced: true },
               { id: "studyMusicUrl", type: "text", label: "Music Link", path: "studyMusicUrl", placeholder: "https://open.spotify.com/... | https://music.apple.com/...", advanced: true },
               { id: "profileRingColorLight", type: "color", label: "Ring / Accent Color (Light)", path: "profileRingColorLight" },
               { id: "profileRingColorDark", type: "color", label: "Ring / Accent Color (Dark)", path: "profileRingColorDark", advanced: true },
@@ -608,7 +608,7 @@
             id: "mochi_cfg", title: "Schedule & Copy",
             fields: [
               { id: "mochi_interval", type: "slider", label: "Show every N reviews", path: "mochi_messages.interval", min: 3, max: 60, step: 1, unit: " cards" },
-              { id: "mochi_msgs", type: "message_list", label: "Custom messages", path: "mochi_messages.messages", placeholder: "Add a Mochi affirmation..." }
+              { id: "mochi_msgs", type: "message_list", label: "Custom messages", path: "mochi_messages.messages", placeholder: "Add an encouraging message…" }
             ]
           }
         ]

@@ -865,7 +865,7 @@
         var userList = O.themes ? O.themes.listUser() : [];
         if (!userList.length) {
           var emp = el(doc, "div", "osw-tgal-empty");
-          emp.innerHTML = '<div style="font-weight:600;margin-bottom:3px;">No custom themes have been imported yet.</div><div style="font-size:12px;opacity:.68;">Import a .onigiri file, or export your current setup to start one.</div>';
+          emp.innerHTML = '<div style="font-weight:600;margin-bottom:3px;">No custom themes have been imported yet.</div><div style="font-size:12px;opacity:.68;">Import a theme file, or export your current look to start one.</div>';
           tg.appendChild(emp);
         } else {
           var uGrid = el(doc, "div", "osw-tgal-grid");

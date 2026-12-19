@@ -736,7 +736,7 @@
     Object.keys(raw).forEach(function (k) {
       if (k.indexOf("{") < 0) { exact[k] = raw[k]; return; }
       var names = [];
-      var re = "^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, function (m, n) { names.push(n); return "(.+?)"; }) + "$";
+      var re = "^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, function (m, n) { names.push(n); return /^[nmabcy]$/.test(n) ? "(\\d[\\d.,]*)" : /^(d|mo)$/.test(n) ? "([A-Za-z]{3,9})" : "(.+?)"; }) + "$"; // {n} etc. match numbers, {d}/{mo} day and month names
       pats.push({ re: new RegExp(re), names: names, out: raw[k] });
     });
     return (uiCompiled[code] = function (text) {
@@ -744,7 +744,7 @@
       for (var i = 0; i < pats.length; i++) {
         var m = pats[i].re.exec(text);
         if (m) {
-          var vals = {}; pats[i].names.forEach(function (n, j) { vals[n] = m[j + 1]; });
+          var vals = {}; pats[i].names.forEach(function (n, j) { var v = m[j + 1]; vals[n] = exact[v] != null ? exact[v] : v; }); // "Fri" inside a date turns into "Vie" too
           return pats[i].out.replace(/\{(\w+)\}/g, function (all, n) { return vals[n] != null ? vals[n] : all; });
         }
       }
@@ -756,9 +756,10 @@
     var cur = node.nodeValue;
     if (uiWrote.has(node) && uiWrote.get(node) !== cur) uiOrig.delete(node); // the app changed it since
     var orig = uiOrig.has(node) ? uiOrig.get(node) : cur;
-    var key = orig.trim();
-    var out = key && t ? t(key) : null;
-    var next = out == null ? orig : orig.replace(key, out);
+    var raw = orig.trim(), key = raw.replace(/[\u00a0\s]+/g, " "); // "&nbsp;·&nbsp;" reads as " · "
+    var ctx = node.parentElement && node.parentElement.getAttribute("data-tr-ctx"); // e.g. a short column label
+    var out = key && t ? ((ctx && t(ctx + ":" + key)) || t(key)) : null;
+    var next = out == null ? orig : orig.replace(raw, out);
     if (out != null) uiOrig.set(node, orig); else uiOrig.delete(node);
     if (next !== cur) { node.nodeValue = next; }
     uiWrote.set(node, next);

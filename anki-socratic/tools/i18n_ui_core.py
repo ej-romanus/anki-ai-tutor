@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Interface phrases for the Language switcher (menus, sidebar, Settings, review
-buttons, first-run tour). Writes them into claude-app/oni/assets/i18n/<code>.json
+buttons, first-run tour) plus the rest of the interface from tools/i18n/ui_*.txt
+(one phrase a line: English|es-ES|fr-FR|de-DE|pt-BR|ja-JP|zh-CN|ko-KR). Writes them into claude-app/oni/assets/i18n/<code>.json
 under "__ui" (English phrase -> translation; "{n}" placeholders allowed).
 Names (Hashi Notes, Focus Dango, Pomodoro, FSRS, AnkiWeb...) stay in English.
 
@@ -186,8 +187,34 @@ UI = {
 }
 
 
+def load_extra(here):
+    """Rows from tools/i18n/ui_*.txt; the phrases above win where both have one."""
+    import glob, re
+    extra, bad = {}, []
+    for path in sorted(glob.glob(os.path.join(here, "i18n", "ui_*.txt"))):
+        with open(path, encoding="utf-8") as f:
+            for no, line in enumerate(f, 1):
+                line = line.rstrip("\n")
+                if not line.strip() or line.startswith("#"):
+                    continue
+                cols = line.split("|")
+                where = "%s:%d" % (os.path.basename(path), no)
+                if len(cols) != 1 + len(LANGS):
+                    bad.append(where + " has %d columns" % len(cols)); continue
+                want = sorted(set(re.findall(r"\{\w+\}", cols[0])))
+                for c in cols[1:]:
+                    if sorted(set(re.findall(r"\{\w+\}", c))) != want:
+                        bad.append(where + " placeholders differ: " + c[:60])
+                extra[cols[0]] = cols[1:]
+    if bad:
+        raise SystemExit("\n".join(bad))
+    return extra
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
+    rows = load_extra(here)
+    rows.update(UI)
     out_dir = os.path.join(here, "..", "claude-app", "oni", "assets", "i18n")
     for i, code in enumerate(LANGS):
         path = os.path.join(out_dir, code + ".json")
@@ -195,7 +222,7 @@ def main():
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 table = json.load(f)
-        table["__ui"] = {en: row[i] for en, row in UI.items()}
+        table["__ui"] = {en: row[i] for en, row in rows.items()}
         with open(path, "w", encoding="utf-8") as f:
             json.dump(table, f, ensure_ascii=False, indent=1, sort_keys=True)
             f.write("\n")

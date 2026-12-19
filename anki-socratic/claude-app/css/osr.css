@@ -494,6 +494,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   center.ba-home { margin: 0; padding: 8px 8px 0; width: auto; max-width: none; display: block; }
   .ad-list { --rf-deck-count-cols: 34px 40px 34px; --rf-deck-cols: 20px minmax(0, 1fr) 0px var(--rf-deck-count-cols) 30px; --rf-deck-row-cols: minmax(0, 1fr) 0px var(--rf-deck-count-cols) 30px; }
   .ad-list-row { min-height: 46px; }
+  /* column labels in longer languages (LERNEN, FÄLLIG, APRENDIENDO) still fit their narrow columns */
+  .ad-list-header-cell { letter-spacing: 0.02em; font-size: 9px; white-space: nowrap; }
   .ad-list-gear { width: 30px; height: 30px; }
   .ba-practice, .ba-analytics, .ba-review-chart, .ba-heatmap-card { min-width: 0; max-width: 100%; box-sizing: border-box; }
   .ba-heatmap-card { overflow-x: auto; }

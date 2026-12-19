@@ -27,7 +27,10 @@
 :root .osr-todaycard { flex-direction: column; align-items: stretch; gap: 10px; }
 .osr-today-main { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; width: 100%; }
 .osr-today-txt { flex: 1 1 200px; min-width: 0; }
-.osr-today-deck { font-size: 12.5px; color: var(--rf-subtle); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.osr-today-deck { font-size: 12.5px; color: var(--rf-subtle); margin-top: 3px; display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+/* the deck name gives way (ellipsis) so "Study deck" always stays on screen, in any language */
+.osr-today-deck > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.osr-today-deck > .osr-link { flex: none; }
 .osr-today-cta { flex: 0 0 auto; }
 .osr-today-cta .osr-continue { max-width: none; white-space: nowrap; }
 .osr-today-slot { width: 100%; }

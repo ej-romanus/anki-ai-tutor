@@ -1,0 +1,262 @@
+Quick Notes & Gallery|Notas rápidas y galería|Notes rapides et galerie|Schnellnotizen und Galerie|Notas rápidas e galeria|クイックメモとギャラリー|快速笔记与图库|빠른 메모 및 갤러리
+Quick replies, lightest model|Respuestas rápidas, el modelo más ligero|Réponses rapides, modèle le plus léger|Schnelle Antworten, leichtestes Modell|Respostas rápidas, modelo mais leve|素早い返答・最軽量モデル|快速回复，最轻量模型|빠른 답변, 가장 가벼운 모델
+Random|Aleatorio|Aléatoire|Zufällig|Aleatório|ランダム|随机|무작위
+Random cards|Tarjetas aleatorias|Cartes aléatoires|Zufällige Karten|Cartões aleatórios|ランダムなカード|随机卡片|무작위 카드
+Random note, then card type|Nota aleatoria, luego tipo de tarjeta|Note aléatoire, puis type de carte|Zufällige Notiz, dann Kartentyp|Nota aleatória, depois tipo de cartão|ランダムなノート、次にカードタイプ|随机笔记，然后卡片类型|무작위 노트, 그다음 카드 유형
+Random notes|Notas aleatorias|Notes aléatoires|Zufällige Notizen|Notas aleatórias|ランダムなノート|随机笔记|무작위 노트
+Range|Periodo|Période|Zeitraum|Período|範囲|范围|기간
+Read a paragraph at a time|Leer un párrafo cada vez|Lire un paragraphe à la fois|Absatz für Absatz lesen|Ler um parágrafo por vez|1段落ずつ読む|一次读一段|한 문단씩 읽기
+Read cards aloud when they have no audio of their own|Leer las tarjetas en voz alta cuando no tengan audio propio|Lire les cartes à voix haute quand elles n'ont pas d'audio|Karten vorlesen, wenn sie kein eigenes Audio haben|Ler os cartões em voz alta quando não tiverem áudio próprio|音声のないカードを読み上げる|卡片没有自带音频时朗读|자체 오디오가 없는 카드는 소리 내어 읽기
+Ready to go|Listo para empezar|Prêt à démarrer|Startklar|Pronto para começar|準備完了|准备就绪|시작 준비 완료
+Ready-made colour palettes.|Paletas de color listas para usar.|Palettes de couleurs prêtes à l'emploi.|Fertige Farbpaletten.|Paletas de cores prontas.|すぐ使えるカラーパレット。|现成的配色方案。|바로 쓰는 색상 팔레트.
+Receive gentle cheering nudges right inside the reviewer after every review milestone.|Recibe mensajes de ánimo en la pantalla de repaso tras cada hito.|Recevez de petits encouragements dans l'écran de révision après chaque étape.|Erhalte sanfte Aufmunterungen direkt beim Lernen nach jedem Meilenstein.|Receba incentivos na tela de revisão após cada marco.|復習の節目ごとに、復習画面で優しい応援が届きます。|每达到一个复习里程碑，就在复习界面中收到温和的鼓励。|복습 이정표마다 복습 화면에서 응원을 받아요.
+Recent|Recientes|Récents|Zuletzt|Recentes|最近|最近|최근
+Red|Rojo|Rouge|Rot|Vermelho|赤|红色|빨강
+Redo|Rehacer|Rétablir|Wiederholen|Refazer|やり直し|重做|다시 실행
+Reduced|Reducido|Réduit|Reduziert|Reduzido|控えめ|减少|줄임
+Relative overdueness|Retraso relativo|Retard relatif|Relative Überfälligkeit|Atraso relativo|相対的な期限超過|相对逾期程度|상대적 연체 정도
+Relearning steps|Pasos de reaprendizaje|Étapes de réapprentissage|Wiederlernschritte|Etapas de reaprendizado|再学習ステップ|重新学习步骤|재학습 단계
+Reminder hour|Hora del recordatorio|Heure du rappel|Uhrzeit der Erinnerung|Hora do lembrete|リマインダーの時刻|提醒时间|알림 시각
+Take the quick tour|Hacer el recorrido rápido|Faire la visite rapide|Kurze Tour starten|Fazer o tour rápido|クイックツアーを見る|快速导览|빠른 둘러보기
+Replaying the answer also plays the question’s audio|Al repetir la respuesta también suena el audio de la pregunta|Rejouer la réponse joue aussi l'audio de la question|Beim Wiederholen der Antwort auch das Audio der Frage abspielen|Repetir a resposta também toca o áudio da pergunta|解答を再生すると問題の音声も再生|重播答案时也播放问题音频|답을 다시 재생하면 질문 오디오도 재생
+Requires Anki Desktop running with|Necesita Anki de escritorio abierto con|Nécessite Anki Desktop ouvert avec|Erfordert laufendes Anki Desktop mit|Requer o Anki Desktop aberto com|次を入れたAnkiデスクトップの起動が必要:|需要运行 Anki 桌面版并安装|다음이 설치된 Anki 데스크톱 실행 필요:
+Reschedule cards…|Reprogramar tarjetas…|Replanifier les cartes…|Karten neu planen…|Reagendar cartões…|カードを再スケジュール…|重新排程卡片…|카드 일정 다시 잡기…
+Reset Theme to Default|Restablecer el tema predeterminado|Rétablir le thème par défaut|Design auf Standard zurücksetzen|Restaurar tema padrão|テーマを既定に戻す|将主题重置为默认|테마를 기본값으로 재설정
+Reset everything|Restablecer todo|Tout réinitialiser|Alles zurücksetzen|Redefinir tudo|すべてリセット|全部重置|모두 재설정
+Reset section|Restablecer sección|Réinitialiser la section|Abschnitt zurücksetzen|Redefinir seção|セクションをリセット|重置此部分|섹션 재설정
+Restore a backup…|Restaurar una copia…|Restaurer une sauvegarde…|Backup wiederherstellen…|Restaurar um backup…|バックアップを復元…|恢复备份…|백업 복원…
+Reverse order added|Orden de adición inverso|Ordre d'ajout inversé|Umgekehrte Hinzufüge-Reihenfolge|Ordem de adição inversa|追加順の逆|添加顺序倒序|추가 역순
+Review|Repaso|Révision|Wiederholung|Revisão|復習|复习|복습
+Review activity|Actividad de repaso|Activité de révision|Lernaktivität|Atividade de revisão|復習の記録|复习活动|복습 활동
+Review heatmap|Mapa de calor de repasos|Carte de chaleur des révisions|Lern-Heatmap|Mapa de calor das revisões|復習ヒートマップ|复习热力图|복습 히트맵
+Review report|Informe de repasos|Rapport de révision|Lernbericht|Relatório de revisões|復習レポート|复习报告|복습 보고서
+Review sort order|Orden de los repasos|Ordre des révisions|Sortierung der Wiederholungen|Ordem das revisões|復習の並び順|复习排序|복습 정렬 순서
+Reviewer Backgrounds|Fondos de la pantalla de repaso|Arrière-plans de l'écran de révision|Hintergründe beim Lernen|Fundos da tela de revisão|復習画面の背景|复习界面背景|복습 화면 배경
+Reviews|Repasos|Révisions|Wiederholungen|Revisões|復習|复习|복습
+Reviews width|Ancho de la columna Repasos|Largeur de la colonne Révisions|Breite der Spalte Wiederholungen|Largura da coluna Revisões|復習列の幅|复习列宽|복습 열 너비
+Right|Derecha|Droite|Rechts|Direita|右|右侧|오른쪽
+Ring|Anillo|Anneau|Ring|Anel|リング|圆环|링
+Ring / Accent Color (Dark)|Anillo / color de acento (oscuro)|Anneau / couleur d'accent (sombre)|Ring / Akzentfarbe (dunkel)|Anel / cor de destaque (escuro)|リング／アクセントカラー（ダーク）|圆环 / 强调色（深色）|링 / 강조 색상 (다크)
+Ring / Accent Color (Light)|Anillo / color de acento (claro)|Anneau / couleur d'accent (clair)|Ring / Akzentfarbe (hell)|Anel / cor de destaque (claro)|リング／アクセントカラー（ライト）|圆环 / 强调色（浅色）|링 / 강조 색상 (라이트)
+Roomy|Amplio|Aéré|Großzügig|Espaçoso|広め|宽松|넓게
+Rounded|Redondeada|Arrondie|Abgerundet|Arredondada|丸ゴシック|圆体|둥근꼴
+Run optimiser check now|Comprobar el optimizador ahora|Lancer la vérification de l'optimiseur|Optimierungsprüfung jetzt ausführen|Verificar o otimizador agora|今すぐ最適化を確認|立即检查优化|지금 최적화 확인
+Runs without API keys via Neurogenesis Bridge on Mac or Windows (download above and double-click Start Socratic Review).|Funciona sin claves de API mediante Neurogenesis Bridge en Mac o Windows (descárgalo arriba y haz doble clic en Start Socratic Review).|Fonctionne sans clé d'API via Neurogenesis Bridge sur Mac ou Windows (téléchargez-le ci-dessus et double-cliquez sur Start Socratic Review).|Läuft ohne API-Schlüssel über Neurogenesis Bridge auf Mac oder Windows (oben herunterladen und Start Socratic Review doppelklicken).|Funciona sem chaves de API pelo Neurogenesis Bridge no Mac ou Windows (baixe acima e clique duas vezes em Start Socratic Review).|MacまたはWindowsのNeurogenesis Bridge経由でAPIキーなしで動きます（上からダウンロードし、Start Socratic Reviewをダブルクリック）。|通过 Mac 或 Windows 上的 Neurogenesis Bridge 无需 API 密钥即可运行（在上方下载并双击 Start Socratic Review）。|Mac이나 Windows의 Neurogenesis Bridge로 API 키 없이 실행돼요 (위에서 내려받아 Start Socratic Review를 두 번 클릭).
+Saturday|Sábado|Samedi|Samstag|Sábado|土曜日|星期六|토요일
+Saturday reviews|Repasos del sábado|Révisions du samedi|Wiederholungen am Samstag|Revisões de sábado|土曜日の復習|星期六复习量|토요일 복습
+Sat|sáb|sam.|Sa.|sáb|土|周六|토
+Save to reading inbox|Guardar en la bandeja de lectura|Enregistrer dans la boîte de lecture|In den Lese-Eingang speichern|Salvar na caixa de leitura|読書の受信箱に保存|保存到阅读收件箱|읽기 받은 편지함에 저장
+Saved in this browser only|Guardado solo en este navegador|Enregistré dans ce navigateur uniquement|Nur in diesem Browser gespeichert|Salvo apenas neste navegador|このブラウザーにのみ保存|仅保存在此浏览器中|이 브라우저에만 저장됨
+Schedule & Copy|Frecuencia y textos|Fréquence et textes|Zeitplan und Texte|Frequência e textos|頻度と文面|频率与文案|빈도 및 문구
+Search|Buscar|Rechercher|Suchen|Pesquisar|検索|搜索|검색
+Search cards or notes|Buscar tarjetas o notas|Rechercher des cartes ou des notes|Karten oder Notizen suchen|Pesquisar cartões ou notas|カードやノートを検索|搜索卡片或笔记|카드나 노트 검색
+Secondary text|Texto secundario|Texte secondaire|Sekundärtext|Texto secundário|補足テキスト|次要文字|보조 텍스트
+Seconds to show answer for|Segundos que se muestra la respuesta|Secondes d'affichage de la réponse|Sekunden, die die Antwort gezeigt wird|Segundos exibindo a resposta|解答を表示する秒数|答案显示秒数|답을 보여 줄 시간(초)
+Seconds to show question for|Segundos que se muestra la pregunta|Secondes d'affichage de la question|Sekunden, die die Frage gezeigt wird|Segundos exibindo a pergunta|問題を表示する秒数|问题显示秒数|질문을 보여 줄 시간(초)
+Select Games|Elegir juegos|Choisir les jeux|Spiele wählen|Escolher jogos|ゲームを選ぶ|选择游戏|게임 선택
+Select all|Seleccionar todo|Tout sélectionner|Alles auswählen|Selecionar tudo|すべて選択|全选|모두 선택
+Send my answer when I stop talking|Enviar mi respuesta cuando deje de hablar|Envoyer ma réponse quand j'arrête de parler|Antwort senden, wenn ich aufhöre zu sprechen|Enviar minha resposta quando eu parar de falar|話し終えたら解答を送信|我停止说话时发送答案|말을 멈추면 답 보내기
+Sep|sept|sept.|Sept.|set|9月|9月|9월
+Serif|Serif|Serif|Serifen|Serifada|明朝体|衬线|세리프
+Session complete chime|Aviso de sesión completada|Carillon de fin de session|Signalton bei Sitzungsende|Aviso de sessão concluída|セッション完了のチャイム|时段完成提示音|세션 완료 알림음
+Session start chime|Aviso de inicio de sesión|Carillon de début de session|Signalton bei Sitzungsbeginn|Aviso de início de sessão|セッション開始のチャイム|时段开始提示音|세션 시작 알림음
+Sessions before long break|Sesiones antes del descanso largo|Sessions avant la longue pause|Sitzungen bis zur langen Pause|Sessões antes da pausa longa|長い休憩までのセッション数|长休息前的时段数|긴 휴식 전 세션 수
+Set an exam date|Fijar fecha de examen|Définir une date d'examen|Prüfungsdatum festlegen|Definir data da prova|試験日を設定|设置考试日期|시험 날짜 설정
+Set up AI tutoring & card making|Configurar el tutor de IA y la creación de tarjetas|Configurer le tutorat IA et la création de cartes|KI-Tutor und Kartenerstellung einrichten|Configurar tutoria e criação de cartões com IA|AIチューターとカード作成を設定|设置 AI 辅导与制卡|AI 튜터 및 카드 만들기 설정
+Shape & glass|Forma y cristal|Forme et verre|Form und Glas|Forma e vidro|形とガラス|形状与玻璃|모양 및 유리
+Share of rated attempts recalled (Hard, Good or Easy)|Proporción de intentos recordados (Difícil, Bien o Fácil)|Part des tentatives réussies (Difficile, Correct ou Facile)|Anteil erinnerter Versuche (Schwer, Gut oder Einfach)|Proporção de tentativas lembradas (Difícil, Bom ou Fácil)|思い出せた回答の割合（難しい・正解・簡単）|记住的评分次数占比（困难、良好或简单）|기억한 평가 비율 (어려움, 좋음, 쉬움)
+Share or start again|Compartir o empezar de nuevo|Partager ou recommencer|Teilen oder neu beginnen|Compartilhar ou recomeçar|共有するか最初から|分享或重新开始|공유하거나 다시 시작
+Short|Corto|Court|Kurz|Curto|短い|短|짧게
+Short break|Descanso corto|Courte pause|Kurze Pause|Pausa curta|短い休憩|短休息|짧은 휴식
+Shorten the next interval when the tutor finds only rote recall|Acortar el siguiente intervalo si el tutor solo detecta memoria mecánica|Raccourcir l'intervalle suivant si le tuteur ne trouve qu'un rappel par cœur|Nächstes Intervall verkürzen, wenn der Tutor nur auswendig Gelerntes findet|Encurtar o próximo intervalo quando o tutor achar só decoreba|丸暗記だけと判断されたら次の間隔を短くする|导师发现只是死记硬背时缩短下次间隔|튜터가 단순 암기만 발견하면 다음 간격 줄이기
+Show|Mostrar|Afficher|Anzeigen|Mostrar|表示|显示|보기
+Show 'due later today' learning notice on Congrats|Mostrar el aviso «pendiente más tarde hoy» en Enhorabuena|Afficher l'avis « à réviser plus tard aujourd'hui » sur Félicitations|Hinweis „heute später fällig“ im Glückwunsch zeigen|Mostrar o aviso “pendente mais tarde hoje” em Parabéns|お祝い画面に「今日あとで期日」の学習通知を表示|在祝贺页显示“今天稍后到期”提示|축하 화면에 ‘오늘 나중에 예정’ 알림 표시
+Show 'due later today' learning notice on Overview|Mostrar el aviso «pendiente más tarde hoy» en Resumen|Afficher l'avis « à réviser plus tard aujourd'hui » sur Aperçu|Hinweis „heute später fällig“ in der Übersicht zeigen|Mostrar o aviso “pendente mais tarde hoje” na Visão geral|概要に「今日あとで期日」の学習通知を表示|在概览显示“今天稍后到期”提示|개요에 ‘오늘 나중에 예정’ 알림 표시
+Show Hero Standing counter|Mostrar contador destacado|Afficher le compteur mis en avant|Hervorgehobenen Zähler zeigen|Mostrar contador em destaque|注目カウンターを表示|显示重点计数|주요 카운터 표시
+Show Pomodoro & Game quick-launchers|Mostrar accesos rápidos a Pomodoro y juegos|Afficher les raccourcis Pomodoro et jeux|Schnellstarts für Pomodoro und Spiele zeigen|Mostrar atalhos de Pomodoro e jogos|ポモドーロとゲームのクイック起動を表示|显示番茄钟和游戏快捷入口|뽀모도로 및 게임 바로가기 표시
+Show Pomodoro pill in Reviewer Dock & Sidebar|Mostrar la píldora Pomodoro en la barra de repaso y la barra lateral|Afficher la pastille Pomodoro dans la barre de révision et la barre latérale|Pomodoro-Anzeige in Lernleiste und Seitenleiste zeigen|Mostrar a pílula Pomodoro na barra de revisão e na barra lateral|復習ドックとサイドバーにポモドーロを表示|在复习栏和侧边栏显示番茄钟|복습 도크와 사이드바에 뽀모도로 표시
+Show activity heatmap|Mostrar mapa de calor de actividad|Afficher la carte de chaleur d'activité|Aktivitäts-Heatmap zeigen|Mostrar mapa de calor de atividade|活動ヒートマップを表示|显示活动热力图|활동 히트맵 표시
+Show after reviews|Mostrar después de los repasos|Afficher après les révisions|Nach den Wiederholungen zeigen|Mostrar depois das revisões|復習の後に表示|复习后显示|복습 후 표시
+Show answer timer|Mostrar temporizador de respuesta|Afficher le minuteur de réponse|Antworttimer zeigen|Mostrar cronômetro da resposta|解答タイマーを表示|显示答题计时|답 타이머 표시
+Show before reviews|Mostrar antes de los repasos|Afficher avant les révisions|Vor den Wiederholungen zeigen|Mostrar antes das revisões|復習の前に表示|复习前显示|복습 전 표시
+Show button labels: Show answer, and Again, Hard, Good and Easy over the intervals (phones always show them)|Mostrar etiquetas: Mostrar respuesta, y Otra vez, Difícil, Bien y Fácil sobre los intervalos (en móviles siempre)|Afficher les libellés : Afficher la réponse, et À revoir, Difficile, Correct et Facile au-dessus des intervalles (toujours sur téléphone)|Tastenbeschriftungen zeigen: Antwort zeigen sowie Nochmal, Schwer, Gut und Einfach über den Intervallen (auf Handys immer)|Mostrar rótulos: Mostrar resposta, e De novo, Difícil, Bom e Fácil sobre os intervalos (celulares sempre mostram)|ボタン名を表示：「解答を表示」と、間隔の上に もう一度・難しい・正解・簡単（スマホでは常に表示）|显示按钮文字：“显示答案”，以及间隔上方的 重来、困难、良好、简单（手机始终显示）|버튼 이름 표시: 답 보기, 그리고 간격 위의 다시, 어려움, 좋음, 쉬움 (휴대폰은 항상 표시)
+Show every N reviews|Mostrar cada N repasos|Afficher toutes les N révisions|Alle N Wiederholungen zeigen|Mostrar a cada N revisões|N回の復習ごとに表示|每 N 次复习显示|N번 복습마다 표시
+Show filters|Mostrar filtros|Afficher les filtres|Filter zeigen|Mostrar filtros|フィルターを表示|显示筛选|필터 보기
+Show profile strip on Congrats|Mostrar franja de perfil en Enhorabuena|Afficher la bande de profil sur Félicitations|Profilleiste im Glückwunsch zeigen|Mostrar faixa de perfil em Parabéns|お祝い画面にプロフィール帯を表示|在祝贺页显示个人资料条|축하 화면에 프로필 띠 표시
+Show profile strip on Overview|Mostrar franja de perfil en Resumen|Afficher la bande de profil sur Aperçu|Profilleiste in der Übersicht zeigen|Mostrar faixa de perfil na Visão geral|概要にプロフィール帯を表示|在概览显示个人资料条|개요에 프로필 띠 표시
+Show reminder|Mostrar recordatorio|Afficher le rappel|Erinnerung zeigen|Mostrar lembrete|リマインダーを表示|显示提醒|알림 표시
+Show review forecast / summary widget|Mostrar widget de previsión / resumen|Afficher le widget de prévision / résumé|Widget für Prognose / Übersicht zeigen|Mostrar widget de previsão / resumo|復習予測／概要ウィジェットを表示|显示复习预测/摘要小组件|복습 예측 / 요약 위젯 표시
+Show top session progress bar|Mostrar barra de progreso superior|Afficher la barre de progression en haut|Fortschrittsbalken oben zeigen|Mostrar barra de progresso no topo|上部に進捗バーを表示|显示顶部进度条|상단 진행 막대 표시
+Shows behind your decks. The sidebar, the deck list and the widgets can let it show through.|Se muestra detrás de tus mazos. La barra lateral, la lista de mazos y los widgets pueden dejarla ver.|S'affiche derrière vos paquets. La barre latérale, la liste des paquets et les widgets peuvent la laisser transparaître.|Erscheint hinter deinen Stapeln. Seitenleiste, Stapelliste und Widgets können es durchscheinen lassen.|Aparece atrás dos seus baralhos. A barra lateral, a lista de baralhos e os widgets podem deixá-lo aparecer.|デッキの後ろに表示されます。サイドバー、デッキ一覧、ウィジェットから透けて見えます。|显示在牌组后面。侧边栏、牌组列表和小组件可以让它透出来。|덱 뒤에 보여요. 사이드바, 덱 목록, 위젯을 통해 비쳐 보일 수 있어요.
+Sidebar Background (Dark)|Fondo de la barra lateral (oscuro)|Fond de la barre latérale (sombre)|Hintergrund der Seitenleiste (dunkel)|Fundo da barra lateral (escuro)|サイドバーの背景（ダーク）|侧边栏背景（深色）|사이드바 배경 (다크)
+Sidebar Background (Light)|Fondo de la barra lateral (claro)|Fond de la barre latérale (clair)|Hintergrund der Seitenleiste (hell)|Fundo da barra lateral (claro)|サイドバーの背景（ライト）|侧边栏背景（浅色）|사이드바 배경 (라이트)
+Sidebar Backgrounds|Fondos de la barra lateral|Arrière-plans de la barre latérale|Hintergründe der Seitenleiste|Fundos da barra lateral|サイドバーの背景|侧边栏背景|사이드바 배경
+Sidebar Blur|Desenfoque de la barra lateral|Flou de la barre latérale|Unschärfe der Seitenleiste|Desfoque da barra lateral|サイドバーのぼかし|侧边栏模糊|사이드바 흐림
+Sidebar Opacity|Opacidad de la barra lateral|Opacité de la barre latérale|Deckkraft der Seitenleiste|Opacidade da barra lateral|サイドバーの不透明度|侧边栏不透明度|사이드바 불투명도
+Sidebar blur|Desenfoque de la barra lateral|Flou de la barre latérale|Unschärfe der Seitenleiste|Desfoque da barra lateral|サイドバーのぼかし|侧边栏模糊|사이드바 흐림
+Sidebar colours & surface|Colores y superficie de la barra lateral|Couleurs et surface de la barre latérale|Farben und Fläche der Seitenleiste|Cores e superfície da barra lateral|サイドバーの色と面|侧边栏颜色与表面|사이드바 색상 및 표면
+Sidebar opacity|Opacidad de la barra lateral|Opacité de la barre latérale|Deckkraft der Seitenleiste|Opacidade da barra lateral|サイドバーの不透明度|侧边栏不透明度|사이드바 불투명도
+Sidebar side|Lado de la barra lateral|Côté de la barre latérale|Seite der Seitenleiste|Lado da barra lateral|サイドバーの位置|侧边栏位置|사이드바 위치
+Sit a practice paper|Hacer un examen de práctica|Passer une épreuve d'entraînement|Übungsprüfung schreiben|Fazer uma prova de treino|模擬試験を受ける|做一套模拟卷|모의시험 보기
+Skip deck overview and start reviewing immediately|Saltar el resumen del mazo y empezar a repasar|Passer l'aperçu du paquet et réviser tout de suite|Stapelübersicht überspringen und sofort lernen|Pular a visão geral do baralho e começar a revisar|デッキ概要を飛ばしてすぐ復習を始める|跳过牌组概览直接开始复习|덱 개요를 건너뛰고 바로 복습
+Slower, for hard material|Más lento, para material difícil|Plus lent, pour les sujets difficiles|Langsamer, für schweren Stoff|Mais lento, para conteúdo difícil|ゆっくり・難しい内容向け|较慢，适合难的内容|느리게, 어려운 내용용
+Small|Pequeño|Petit|Klein|Pequeno|小|小|작게
+Source|Fuente|Source|Quelle|Fonte|出典|来源|출처
+Source or URL (optional)|Fuente o URL (opcional)|Source ou URL (facultatif)|Quelle oder URL (optional)|Fonte ou URL (opcional)|出典またはURL（任意）|来源或网址（可选）|출처 또는 URL (선택)
+Sources|Fuentes|Sources|Quellen|Fontes|出典|来源|출처
+Spec|Temario|Programme|Lehrplan|Conteúdo|出題範囲|考纲|출제 범위
+Spec coverage|Cobertura del temario|Couverture du programme|Lehrplanabdeckung|Cobertura do conteúdo|出題範囲のカバー率|考纲覆盖|출제 범위 커버리지
+Speed|Velocidad|Vitesse|Geschwindigkeit|Velocidade|速度|速度|속도
+Start Focus Session|Iniciar sesión de concentración|Démarrer une session de concentration|Fokussitzung starten|Iniciar sessão de foco|集中セッションを開始|开始专注时段|집중 세션 시작
+Start or pause timer|Iniciar o pausar el temporizador|Démarrer ou mettre en pause le minuteur|Timer starten oder pausieren|Iniciar ou pausar o cronômetro|タイマーを開始／一時停止|开始或暂停计时|타이머 시작 또는 일시 정지
+Start over…|Empezar de nuevo…|Recommencer…|Neu beginnen…|Recomeçar…|最初からやり直す…|重新开始…|처음부터…
+Start tracking progress|Empezar a seguir el progreso|Commencer à suivre la progression|Fortschritt verfolgen|Começar a acompanhar o progresso|進捗の記録を始める|开始跟踪进度|진행 추적 시작
+Start with multiple-choice questions|Empezar con preguntas tipo test|Commencer par des QCM|Mit Multiple-Choice-Fragen beginnen|Começar com questões de múltipla escolha|選択式の問題から始める|从选择题开始|객관식 문제로 시작
+Statistics|Estadísticas|Statistiques|Statistiken|Estatísticas|統計|统计|통계
+Statistics view|Vista de estadísticas|Vue des statistiques|Statistikansicht|Visualização de estatísticas|統計ビュー|统计视图|통계 보기
+Steps|Pasos|Étapes|Schritte|Etapas|手順|步骤|단계
+Strict Self-Sabotage Lock (require 6-digit PIN instead of 3 attempts)|Bloqueo estricto (pedir PIN de 6 dígitos en vez de 3 intentos)|Verrou strict (exiger un code PIN à 6 chiffres au lieu de 3 essais)|Strenge Sperre (6-stellige PIN statt 3 Versuchen verlangen)|Bloqueio estrito (pedir PIN de 6 dígitos em vez de 3 tentativas)|厳格ロック（3回の試行の代わりに6桁PINを要求）|严格锁定（要求 6 位 PIN 而非 3 次尝试）|엄격 잠금 (3번 시도 대신 6자리 PIN 요구)
+Studied today|Estudiado hoy|Étudié aujourd'hui|Heute gelernt|Estudado hoje|今日の学習|今日已学|오늘 학습함
+Study Now|Estudiar ahora|Étudier maintenant|Jetzt lernen|Estudar agora|今すぐ学習|立即学习|지금 학습
+Study Tasks / Ready to Go strip|Franja de tareas / listo para empezar|Bande Tâches / Prêt à démarrer|Leiste Lernaufgaben / Startklar|Faixa de tarefas / pronto para começar|学習タスク／準備完了の帯|学习任务/准备就绪条|학습 할 일 / 시작 준비 띠
+Study a card to start your weekly chart.|Estudia una tarjeta para empezar tu gráfico semanal.|Étudiez une carte pour lancer votre graphique hebdomadaire.|Lerne eine Karte, um dein Wochendiagramm zu starten.|Estude um cartão para começar seu gráfico semanal.|カードを1枚学習すると週間グラフが始まります。|学习一张卡片即可开始每周图表。|카드를 하나 학습하면 주간 차트가 시작돼요.
+Study all active cards for one topic, spec point or tag together, then return to your normal mixed queue.|Estudia juntas todas las tarjetas activas de un tema, punto del temario o etiqueta y luego vuelve a tu cola mixta normal.|Étudiez ensemble toutes les cartes actives d'un sujet, d'un point du programme ou d'une étiquette, puis revenez à votre file mixte habituelle.|Lerne alle aktiven Karten zu einem Thema, Lehrplanpunkt oder Tag zusammen und kehre dann zu deiner normalen gemischten Warteschlange zurück.|Estude juntos todos os cartões ativos de um tema, ponto do conteúdo ou etiqueta, depois volte à fila mista normal.|1つのトピック・出題項目・タグのアクティブなカードをまとめて学習し、いつもの混合キューに戻ります。|一起学习某个主题、考纲要点或标签下的所有活跃卡片，然后回到平常的混合队列。|한 주제, 출제 항목, 태그의 활성 카드를 함께 학습한 뒤 평소의 섞인 대기열로 돌아가요.
+Study button label|Texto del botón Estudiar|Libellé du bouton Étudier|Beschriftung der Lernen-Taste|Rótulo do botão Estudar|学習ボタンの文字|学习按钮文字|학습 버튼 이름
+Study calendar|Calendario de estudio|Calendrier d'étude|Lernkalender|Calendário de estudo|学習カレンダー|学习日历|학습 달력
+Study deck|Estudiar mazo|Étudier le paquet|Stapel lernen|Estudar baralho|デッキを学習|学习牌组|덱 학습
+Study motto / bio|Lema de estudio / biografía|Devise d'étude / bio|Lernmotto / Bio|Lema de estudo / bio|学習モットー／自己紹介|学习座右铭/简介|학습 좌우명 / 소개
+Study reminders when cards are due (Mac & browser notifications)|Recordatorios cuando haya tarjetas pendientes (notificaciones de Mac y navegador)|Rappels quand des cartes sont à réviser (notifications Mac et navigateur)|Lernerinnerungen bei fälligen Karten (Mac- und Browser-Mitteilungen)|Lembretes quando houver cartões pendentes (notificações do Mac e do navegador)|カードが期日になったら学習リマインダー（Macとブラウザーの通知）|卡片到期时的学习提醒（Mac 和浏览器通知）|카드가 예정되면 학습 알림 (Mac 및 브라우저 알림)
+Studying|Estudio|Étude|Lernen|Estudo|学習|学习|학습
+Studying & Collection Tools|Estudio y herramientas de colección|Étude et outils de collection|Lernen und Sammlungswerkzeuge|Estudo e ferramentas da coleção|学習とコレクションツール|学习与收藏工具|학습 및 컬렉션 도구
+Subscript (Ctrl+=)|Subíndice (Ctrl+=)|Indice (Ctrl+=)|Tiefgestellt (Strg+=)|Subscrito (Ctrl+=)|下付き（Ctrl+=）|下标（Ctrl+=）|아래 첨자 (Ctrl+=)
+Sun|dom|dim.|So.|dom|日|周日|일
+Sunday|Domingo|Dimanche|Sonntag|Domingo|日曜日|星期日|일요일
+Sunday reviews|Repasos del domingo|Révisions du dimanche|Wiederholungen am Sonntag|Revisões de domingo|日曜日の復習|星期日复习量|일요일 복습
+Superscript (Ctrl+Shift+=)|Superíndice (Ctrl+Mayús+=)|Exposant (Ctrl+Maj+=)|Hochgestellt (Strg+Umschalt+=)|Sobrescrito (Ctrl+Shift+=)|上付き（Ctrl+Shift+=）|上标（Ctrl+Shift+=）|위 첨자 (Ctrl+Shift+=)
+Surface & charts|Superficie y gráficos|Surface et graphiques|Fläche und Diagramme|Superfície e gráficos|面とグラフ|表面与图表|표면 및 차트
+Suspend card|Suspender tarjeta|Suspendre la carte|Karte aussetzen|Suspender cartão|カードを保留|暂停卡片|카드 보류
+Suspended|Suspendidas|Suspendues|Ausgesetzt|Suspensos|保留中|已暂停|보류됨
+Sync Hashi Notes and Pomodoro settings|Sincronizar Hashi Notes y ajustes de Pomodoro|Synchroniser Hashi Notes et les réglages Pomodoro|Hashi Notes und Pomodoro-Einstellungen synchronisieren|Sincronizar Hashi Notes e configurações do Pomodoro|Hashi Notesとポモドーロ設定を同期|同步 Hashi Notes 和番茄钟设置|Hashi Notes 및 뽀모도로 설정 동기화
+Sync games progress (Nook, Hexagon, Onigimon, Kitchen)|Sincronizar el progreso de los juegos (Nook, Hexagon, Onigimon, Kitchen)|Synchroniser la progression des jeux (Nook, Hexagon, Onigimon, Kitchen)|Spielfortschritt synchronisieren (Nook, Hexagon, Onigimon, Kitchen)|Sincronizar o progresso dos jogos (Nook, Hexagon, Onigimon, Kitchen)|ゲームの進行を同期（Nook、Hexagon、Onigimon、Kitchen）|同步游戏进度（Nook、Hexagon、Onigimon、Kitchen）|게임 진행 동기화 (Nook, Hexagon, Onigimon, Kitchen)
+Sync layout, flag names and notifications|Sincronizar diseño, nombres de banderas y notificaciones|Synchroniser la disposition, les noms de drapeaux et les notifications|Layout, Markierungsnamen und Mitteilungen synchronisieren|Sincronizar layout, nomes de sinalizadores e notificações|レイアウト、フラグ名、通知を同期|同步布局、标记名称和通知|레이아웃, 플래그 이름, 알림 동기화
+Sync media|Sincronizar multimedia|Synchroniser les médias|Medien synchronisieren|Sincronizar mídia|メディアを同期|同步媒体|미디어 동기화
+Sync method|Método de sincronización|Méthode de synchronisation|Synchronisierungsart|Método de sincronização|同期方法|同步方式|동기화 방법
+Sync now|Sincronizar ahora|Synchroniser maintenant|Jetzt synchronisieren|Sincronizar agora|今すぐ同期|立即同步|지금 동기화
+Sync when the app opens, if Anki is reachable|Sincronizar al abrir la app, si Anki está disponible|Synchroniser à l'ouverture de l'app, si Anki est joignable|Beim Öffnen der App synchronisieren, wenn Anki erreichbar ist|Sincronizar ao abrir o app, se o Anki estiver acessível|アプリを開いたとき、Ankiに接続できれば同期|打开应用时同步（如果能连上 Anki）|앱을 열 때 Anki에 연결되면 동기화
+Sync with Anki file (.colpkg)…|Sincronizar con archivo de Anki (.colpkg)…|Synchroniser avec un fichier Anki (.colpkg)…|Mit Anki-Datei synchronisieren (.colpkg)…|Sincronizar com arquivo do Anki (.colpkg)…|Ankiファイルで同期（.colpkg）…|用 Anki 文件同步（.colpkg）…|Anki 파일로 동기화 (.colpkg)…
+Sync with AnkiWeb now|Sincronizar con AnkiWeb ahora|Synchroniser avec AnkiWeb maintenant|Jetzt mit AnkiWeb synchronisieren|Sincronizar com o AnkiWeb agora|今すぐAnkiWebと同期|立即与 AnkiWeb 同步|지금 AnkiWeb과 동기화
+Sync with System|Igual que el sistema|Suivre le système|Wie das System|Seguir o sistema|システムに合わせる|跟随系统|시스템과 같게
+Sync with theme|Igual que el tema|Suivre le thème|Wie das Design|Seguir o tema|テーマに合わせる|跟随主题|테마와 같게
+System|Sistema|Système|System|Sistema|システム|系统|시스템
+Table|Tabla|Tableau|Tabelle|Tabela|表|表格|표
+Tag only|Solo etiqueta|Étiquette seulement|Nur Tag|Somente etiqueta|タグのみ|仅标签|태그만
+Tags|Etiquetas|Étiquettes|Tags|Etiquetas|タグ|标签|태그
+Taking root|Echando raíces|En train de s'enraciner|Wurzeln schlagen|Criando raízes|根付き始め|正在扎根|뿌리내리는 중
+Tap a card to edit it.|Toca una tarjeta para editarla.|Touchez une carte pour la modifier.|Tippe auf eine Karte, um sie zu bearbeiten.|Toque em um cartão para editar.|カードをタップして編集します。|轻点卡片进行编辑。|카드를 탭해 편집하세요.
+Ten hours|Diez horas|Dix heures|Zehn Stunden|Dez horas|10時間|十小时|10시간
+Ten thousand|Diez mil|Dix mille|Zehntausend|Dez mil|1万|一万|1만
+Test AnkiConnect|Probar AnkiConnect|Tester AnkiConnect|AnkiConnect testen|Testar AnkiConnect|AnkiConnectをテスト|测试 AnkiConnect|AnkiConnect 테스트
+Test Mochi|Probar mensaje|Tester le message|Nachricht testen|Testar mensagem|メッセージをテスト|测试消息|메시지 테스트
+Test Sound|Probar sonido|Tester le son|Klang testen|Testar som|サウンドをテスト|测试声音|소리 테스트
+Test reminder|Probar recordatorio|Tester le rappel|Erinnerung testen|Testar lembrete|リマインダーをテスト|测试提醒|알림 테스트
+Text|Texto|Texte|Text|Texto|テキスト|文字|텍스트
+Text (separate paragraphs with blank lines)|Texto (separa los párrafos con líneas en blanco)|Texte (séparez les paragraphes par des lignes vides)|Text (Absätze mit Leerzeilen trennen)|Texto (separe parágrafos com linhas em branco)|テキスト（段落は空行で区切る）|文字（用空行分隔段落）|텍스트 (문단은 빈 줄로 구분)
+Text and lines|Texto y líneas|Texte et lignes|Text und Linien|Texto e linhas|テキストと線|文字与线条|텍스트 및 선
+Text colour|Color del texto|Couleur du texte|Textfarbe|Cor do texto|文字色|文字颜色|글자 색
+Text colour (F7; F8 picks a colour)|Color del texto (F7; F8 elige un color)|Couleur du texte (F7 ; F8 choisit une couleur)|Textfarbe (F7; F8 wählt eine Farbe)|Cor do texto (F7; F8 escolhe uma cor)|文字色（F7、F8で色を選ぶ）|文字颜色（F7；F8 选择颜色）|글자 색 (F7, F8로 색 선택)
+The card and my sources|La tarjeta y mis fuentes|La carte et mes sources|Die Karte und meine Quellen|O cartão e minhas fontes|カードと自分の出典|卡片和我的来源|카드와 내 출처
+The card only|Solo la tarjeta|La carte seulement|Nur die Karte|Somente o cartão|カードのみ|仅卡片|카드만
+The card, my sources and the tutor’s own knowledge + Wikimedia Commons images|La tarjeta, mis fuentes y el conocimiento del tutor + imágenes de Wikimedia Commons|La carte, mes sources et les connaissances du tuteur + images de Wikimedia Commons|Die Karte, meine Quellen und das Wissen des Tutors + Bilder von Wikimedia Commons|O cartão, minhas fontes e o conhecimento do tutor + imagens do Wikimedia Commons|カード、自分の出典、チューター自身の知識＋Wikimedia Commonsの画像|卡片、我的来源和导师自己的知识 + Wikimedia Commons 图片|카드, 내 출처, 튜터 자체 지식 + Wikimedia Commons 이미지
+The numbers beside each deck|Los números junto a cada mazo|Les chiffres à côté de chaque paquet|Die Zahlen neben jedem Stapel|Os números ao lado de cada baralho|各デッキの横の数字|每个牌组旁的数字|각 덱 옆의 숫자
+The same in light and dark|Igual en claro y oscuro|Identique en clair et en sombre|Gleich in hell und dunkel|Igual no claro e no escuro|ライトとダークで同じ|浅色和深色相同|라이트와 다크에서 같게
+The sidebar's ring of card states|El anillo de estados de tarjeta de la barra lateral|L'anneau des états de cartes de la barre latérale|Der Ring der Kartenstatus in der Seitenleiste|O anel de estados dos cartões na barra lateral|サイドバーのカード状態リング|侧边栏的卡片状态圆环|사이드바의 카드 상태 링
+The tutor writes exam questions from your ticked decks, with marks in brackets as on a real paper. When you finish or time runs out, it marks each answer against a mark scheme. Your cards’ schedules don’t change.|El tutor escribe preguntas de examen a partir de los mazos marcados, con la puntuación entre paréntesis como en un examen real. Al terminar o agotarse el tiempo, corrige cada respuesta con unos criterios de corrección. La programación de tus tarjetas no cambia.|Le tuteur rédige des questions d'examen à partir des paquets cochés, avec le barème entre crochets comme sur une vraie épreuve. À la fin ou quand le temps est écoulé, il note chaque réponse selon un barème. La planification de vos cartes ne change pas.|Der Tutor schreibt Prüfungsfragen aus deinen angehakten Stapeln, mit Punkten in Klammern wie in einer echten Prüfung. Wenn du fertig bist oder die Zeit abläuft, bewertet er jede Antwort nach einem Erwartungshorizont. Die Planung deiner Karten ändert sich nicht.|O tutor escreve questões de prova a partir dos baralhos marcados, com a pontuação entre colchetes como numa prova real. Quando você termina ou o tempo acaba, ele corrige cada resposta com um gabarito. O agendamento dos cartões não muda.|チューターがチェックしたデッキから、本番のように配点付きの試験問題を作ります。終了または時間切れになると、採点基準で各解答を採点します。カードのスケジュールは変わりません。|导师会根据你勾选的牌组出考题，像真实试卷一样在括号中标出分值。完成或时间到后，它会按评分标准批改每个答案。你的卡片排程不会改变。|튜터가 체크한 덱으로 실제 시험지처럼 괄호 안에 배점을 넣어 시험 문제를 만들어요. 끝내거나 시간이 다 되면 채점 기준으로 답마다 채점해요. 카드 일정은 바뀌지 않아요.
+The usual model|El modelo habitual|Le modèle habituel|Das übliche Modell|O modelo de sempre|いつものモデル|常用模型|평소 모델
+Theme|Tema|Thème|Design|Tema|テーマ|主题|테마
+Theme Polarity|Claro u oscuro|Clair ou sombre|Hell oder dunkel|Claro ou escuro|ライト／ダーク|浅色或深色|라이트 또는 다크
+Themes you've created or imported.|Temas que has creado o importado.|Thèmes que vous avez créés ou importés.|Designs, die du erstellt oder importiert hast.|Temas que você criou ou importou.|自分で作成または読み込んだテーマ。|你创建或导入的主题。|직접 만들었거나 가져온 테마.
+Thinking effort|Esfuerzo de razonamiento|Effort de réflexion|Denkaufwand|Esforço de raciocínio|思考の深さ|思考强度|생각 수준
+This deck|Este mazo|Ce paquet|Dieser Stapel|Este baralho|このデッキ|此牌组|이 덱
+Thousand|Mil|Mille|Tausend|Mil|1000|一千|1천
+Thu|jue|jeu.|Do.|qui|木|周四|목
+Thursday|Jueves|Jeudi|Donnerstag|Quinta-feira|木曜日|星期四|목요일
+Thursday reviews|Repasos del jueves|Révisions du jeudi|Wiederholungen am Donnerstag|Revisões de quinta-feira|木曜日の復習|星期四复习量|목요일 복습
+Time|Tiempo|Temps|Zeit|Tempo|時間|时间|시간
+Timers|Temporizadores|Minuteurs|Timer|Cronômetros|タイマー|计时器|타이머
+Title|Título|Titre|Titel|Título|タイトル|标题|제목
+To Study|Por estudiar|À étudier|Zu lernen|Para estudar|学習予定|待学习|학습할 카드
+To review|Por repasar|À réviser|Zu wiederholen|Para revisar|復習予定|待复习|복습할 카드
+Toggle preview Light/Dark|Cambiar vista previa clara/oscura|Basculer l'aperçu clair/sombre|Vorschau hell/dunkel umschalten|Alternar visualização clara/escura|プレビューのライト／ダーク切替|切换预览浅色/深色|미리 보기 라이트/다크 전환
+Tomorrow|Mañana|Demain|Morgen|Amanhã|明日|明天|내일
+Tue|mar|mar.|Di.|ter|火|周二|화
+Tuesday|Martes|Mardi|Dienstag|Terça-feira|火曜日|星期二|화요일
+Tuesday reviews|Repasos del martes|Révisions du mardi|Wiederholungen am Dienstag|Revisões de terça-feira|火曜日の復習|星期二复习量|화요일 복습
+Turquoise|Turquesa|Turquoise|Türkis|Turquesa|ターコイズ|青绿色|청록
+Tutor Rules & Offline Hints|Reglas del tutor y pistas sin conexión|Règles du tuteur et indices hors ligne|Tutorregeln und Offline-Hinweise|Regras do tutor e dicas offline|チューターのルールとオフラインのヒント|导师规则与离线提示|튜터 규칙 및 오프라인 힌트
+Tutor sandbox|Zona de pruebas del tutor|Bac à sable du tuteur|Tutor-Testbereich|Área de testes do tutor|チューターのお試し|导师试用区|튜터 연습 공간
+Tutor’s voice|Voz del tutor|Voix du tuteur|Stimme des Tutors|Voz do tutor|チューターの声|导师声音|튜터 목소리
+Type|Tipo|Type|Typ|Tipo|種類|类型|유형
+Type and cards|Tipo y tarjetas|Type et cartes|Typ und Karten|Tipo e cartões|種類とカード|类型和卡片|유형 및 카드
+Underline (Ctrl+U)|Subrayado (Ctrl+U)|Souligné (Ctrl+U)|Unterstrichen (Strg+U)|Sublinhado (Ctrl+U)|下線（Ctrl+U）|下划线（Ctrl+U）|밑줄 (Ctrl+U)
+Undo|Deshacer|Annuler|Rückgängig|Desfazer|元に戻す|撤销|실행 취소
+Untimed|Sin tiempo|Sans limite de temps|Ohne Zeitlimit|Sem tempo|時間制限なし|不计时|시간 제한 없음
+Up next:|A continuación:|Ensuite :|Als Nächstes:|A seguir:|次は:|接下来：|다음:
+Updates & Credits|Actualizaciones y créditos|Mises à jour et crédits|Updates und Danksagungen|Atualizações e créditos|アップデートとクレジット|更新与致谢|업데이트 및 크레딧
+Upload into Profile Pictures|Subir a fotos de perfil|Importer dans les photos de profil|In Profilbilder hochladen|Enviar para fotos do perfil|プロフィール画像にアップロード|上传到头像|프로필 사진에 올리기
+Use my Onigiri colours and layout from Anki (comes with the first sync)|Usar mis colores y diseño de Onigiri desde Anki (llega con la primera sincronización)|Utiliser mes couleurs et ma disposition Onigiri depuis Anki (arrive à la première synchronisation)|Meine Onigiri-Farben und mein Layout aus Anki nutzen (kommt mit der ersten Synchronisierung)|Usar minhas cores e layout do Onigiri vindos do Anki (chega na primeira sincronização)|AnkiのOnigiriの色とレイアウトを使う（最初の同期で取得）|使用 Anki 中我的 Onigiri 配色和布局（首次同步时获取）|Anki의 Onigiri 색상과 레이아웃 사용 (첫 동기화 때 가져옴)
+Uses the|Usa el|Utilise le|Nutzt den|Usa o|使用:|使用|사용:
+Vertical crop|Recorte vertical|Recadrage vertical|Vertikaler Ausschnitt|Corte vertical|垂直方向のトリミング|垂直裁剪|세로 자르기
+Visual|Visual|Visuel|Bild|Visual|ビジュアル|图像|시각 자료
+Voice|Voz|Voix|Stimme|Voz|音声|语音|음성
+Voice language|Idioma de la voz|Langue de la voix|Sprache der Stimme|Idioma da voz|音声の言語|语音语言|음성 언어
+Voice on: the tutor reads its replies aloud|Voz activada: el tutor lee sus respuestas en voz alta|Voix activée : le tuteur lit ses réponses à voix haute|Stimme an: Der Tutor liest seine Antworten vor|Voz ligada: o tutor lê as respostas em voz alta|音声オン：チューターが返答を読み上げます|语音开启：导师朗读回复|음성 켜짐: 튜터가 답변을 소리 내어 읽어요
+Wait for audio to finish|Esperar a que termine el audio|Attendre la fin de l'audio|Warten, bis das Audio fertig ist|Esperar o áudio terminar|音声の終了を待つ|等待音频播放完|오디오가 끝날 때까지 기다리기
+Wallpaper|Fondo de pantalla|Fond d'écran|Hintergrundbild|Papel de parede|壁紙|壁纸|배경 화면
+Want to study off-schedule?|¿Quieres estudiar fuera del plan?|Envie d'étudier hors programme ?|Außerhalb des Plans lernen?|Quer estudar fora da agenda?|予定外に学習しますか？|想在计划外学习吗？|일정 외로 학습할까요?
+Wed|mié|mer.|Mi.|qua|水|周三|수
+Wednesday|Miércoles|Mercredi|Mittwoch|Quarta-feira|水曜日|星期三|수요일
+Wednesday reviews|Repasos del miércoles|Révisions du mercredi|Wiederholungen am Mittwoch|Revisões de quarta-feira|水曜日の復習|星期三复习量|수요일 복습
+Weekly Chart Color|Color del gráfico semanal|Couleur du graphique hebdomadaire|Farbe des Wochendiagramms|Cor do gráfico semanal|週間グラフの色|每周图表颜色|주간 차트 색상
+Weekly reviews|Repasos semanales|Révisions hebdomadaires|Wiederholungen pro Woche|Revisões semanais|週ごとの復習|每周复习|주간 복습
+Weekly reviews chart|Gráfico de repasos semanales|Graphique des révisions hebdomadaires|Diagramm der Wochenwiederholungen|Gráfico de revisões semanais|週ごとの復習グラフ|每周复习图表|주간 복습 차트
+Welcome title|Título de bienvenida|Titre d'accueil|Begrüßungstitel|Título de boas-vindas|あいさつのタイトル|欢迎标题|환영 제목
+What the tutor may use|Qué puede usar el tutor|Ce que le tuteur peut utiliser|Was der Tutor nutzen darf|O que o tutor pode usar|チューターが使える情報|导师可使用的内容|튜터가 쓸 수 있는 자료
+What you’re studying for|Para qué estudias|Ce que vous préparez|Wofür du lernst|Para que você está estudando|何のために学習しているか|你在为什么学习|무엇을 위해 공부하나요
+What you’re studying for (e.g. OCR A Biology, June)|Para qué estudias (p. ej., Biología OCR A, junio)|Ce que vous préparez (par ex. OCR A Biologie, juin)|Wofür du lernst (z. B. OCR A Biologie, Juni)|Para que você está estudando (ex.: Biologia OCR A, junho)|何のために学習しているか（例：OCR A 生物、6月）|你在为什么学习（例如 OCR A 生物，6 月）|무엇을 위해 공부하나요 (예: OCR A 생물, 6월)
+Which model the tutor and the card maker use. Automatic picks a fast model for quick replies and a stronger one for making cards.|Qué modelo usan el tutor y el creador de tarjetas. Automático elige uno rápido para respuestas breves y uno más potente para crear tarjetas.|Le modèle utilisé par le tuteur et le créateur de cartes. Automatique choisit un modèle rapide pour les réponses courtes et un plus puissant pour créer des cartes.|Welches Modell Tutor und Kartenersteller nutzen. Automatisch wählt ein schnelles Modell für kurze Antworten und ein stärkeres für die Kartenerstellung.|Qual modelo o tutor e o criador de cartões usam. Automático escolhe um rápido para respostas curtas e um mais forte para criar cartões.|チューターとカード作成で使うモデル。「自動」では素早い返答に高速なモデル、カード作成に高性能なモデルを選びます。|导师和制卡工具使用的模型。“自动”会为快速回复选快的模型，为制卡选更强的模型。|튜터와 카드 만들기에 쓰는 모델이에요. 자동은 빠른 답변에는 빠른 모델, 카드 만들기에는 더 강한 모델을 골라요.
+Whole collection|Toda la colección|Toute la collection|Ganze Sammlung|Coleção inteira|コレクション全体|整个收藏|전체 컬렉션
+Wide|Ancho|Large|Breit|Largo|広い|宽|넓게
+Widgets blur|Desenfoque de los widgets|Flou des widgets|Unschärfe der Widgets|Desfoque dos widgets|ウィジェットのぼかし|小组件模糊|위젯 흐림
+Widgets opacity|Opacidad de los widgets|Opacité des widgets|Deckkraft der Widgets|Opacidade dos widgets|ウィジェットの不透明度|小组件不透明度|위젯 불투명도
+Wonder|Asombro|Émerveillement|Staunen|Encanto|驚き|惊奇|경이
+Write|Escribir|Écrire|Schreiben|Escrever|書く|写|쓰기
+Write my paper|Escribir mi examen|Rédiger mon épreuve|Meine Prüfung erstellen|Criar minha prova|試験問題を作成|生成我的试卷|시험지 만들기
+Write or pin study notes linked directly to decks or cards.|Escribe o fija notas de estudio vinculadas a mazos o tarjetas.|Écrivez ou épinglez des notes d'étude liées à des paquets ou des cartes.|Schreibe oder hefte Lernnotizen direkt an Stapel oder Karten.|Escreva ou fixe notas de estudo ligadas a baralhos ou cartões.|デッキやカードに直接ひもづく学習メモを書いたり固定したりします。|撰写或置顶直接关联到牌组或卡片的学习笔记。|덱이나 카드에 바로 연결된 학습 메모를 쓰거나 고정해요.
+YOUR THEMES|TUS TEMAS|VOS THÈMES|DEINE DESIGNS|SEUS TEMAS|あなたのテーマ|你的主题|내 테마
+Your data|Tus datos|Vos données|Deine Daten|Seus dados|あなたのデータ|你的数据|내 데이터
+Your name|Tu nombre|Votre nom|Dein Name|Seu nome|あなたの名前|你的名字|내 이름
+Your own colour|Tu propio color|Votre couleur|Deine eigene Farbe|Sua própria cor|自分の色|自定义颜色|나만의 색
+Your study life|Tu vida de estudio|Votre vie d'étude|Dein Lernleben|Sua vida de estudos|あなたの学習記録|你的学习历程|나의 학습 기록
+Zoom|Zoom|Zoom|Zoom|Zoom|ズーム|缩放|확대/축소
+best streak|mejor racha|meilleure série|beste Serie|melhor sequência|最長連続記録|最长连续|최장 연속
+cards learnt|tarjetas aprendidas|cartes apprises|gelernte Karten|cartões aprendidos|学んだカード|已学卡片|학습한 카드
+cards with the tutor|tarjetas con el tutor|cartes avec le tuteur|Karten mit dem Tutor|cartões com o tutor|チューターと学んだカード|与导师学习的卡片|튜터와 학습한 카드
+day streak|días seguidos|jours d'affilée|Tage in Folge|dias seguidos|日連続|天连续|일 연속
+days studied|días de estudio|jours d'étude|Lerntage|dias estudados|学習した日数|学习天数|학습한 날
+e.g. A Level Chemistry, GCSE History, MCAT|p. ej., Química A Level, Historia GCSE, MCAT|par ex. Chimie A Level, Histoire GCSE, MCAT|z. B. A-Level Chemie, GCSE Geschichte, MCAT|ex.: Química A Level, História GCSE, MCAT|例：A Level 化学、GCSE 歴史、MCAT|例如 A Level 化学、GCSE 历史、MCAT|예: A Level 화학, GCSE 역사, MCAT
+e.g. OCR Biology A-Level|p. ej., Biología OCR A-Level|par ex. Biologie OCR A-Level|z. B. OCR Biologie A-Level|ex.: Biologia OCR A-Level|例：OCR 生物 A-Level|例如 OCR 生物 A-Level|예: OCR 생물 A-Level
+e.g. en-GB (empty: the device’s)|p. ej., es-ES (vacío: el del dispositivo)|par ex. fr-FR (vide : celle de l'appareil)|z. B. de-DE (leer: die des Geräts)|ex.: pt-BR (vazio: o do dispositivo)|例：ja-JP（空欄ならデバイスの設定）|例如 zh-CN（留空：使用设备语言）|예: ko-KR (비우면 기기 설정)
+goal|objetivo|objectif|Ziel|meta|目標|目标|목표
+mature cards|tarjetas maduras|cartes matures|ausgereifte Karten|cartões maduros|成熟したカード|成熟卡片|성숙 카드
+min today|min hoy|min aujourd'hui|Min. heute|min hoje|分（今日）|分钟（今天）|분 (오늘)
+most-studied deck|mazo más estudiado|paquet le plus étudié|meistgelernter Stapel|baralho mais estudado|最も学習したデッキ|学习最多的牌组|가장 많이 학습한 덱
+no reviews|sin repasos|aucune révision|keine Wiederholungen|sem revisões|復習なし|无复习|복습 없음
+reviews a study day|repasos por día de estudio|révisions par jour d'étude|Wiederholungen pro Lerntag|revisões por dia de estudo|学習日あたりの復習数|每个学习日复习数|학습일당 복습
+reviews in all|repasos en total|révisions au total|Wiederholungen insgesamt|revisões no total|復習の合計|复习总数|총 복습
+space-separated|separadas por espacios|séparées par des espaces|durch Leerzeichen getrennt|separadas por espaço|スペース区切り|以空格分隔|공백으로 구분
+studying since|estudiando desde|étudie depuis|lernt seit|estudando desde|学習開始日|学习始于|학습 시작일
+this deck|este mazo|ce paquet|dieser Stapel|este baralho|このデッキ|此牌组|이 덱
+time studying|tiempo de estudio|temps d'étude|Lernzeit|tempo de estudo|学習時間|学习时间|학습 시간
+total|total|total|gesamt|total|合計|总计|합계
+untagged|sin etiqueta|sans étiquette|ohne Tag|sem etiqueta|タグなし|无标签|태그 없음
+your busiest hour|tu hora más activa|votre heure la plus active|deine aktivste Stunde|seu horário mais ativo|最も学習する時間帯|你最忙的时段|가장 바쁜 시간
