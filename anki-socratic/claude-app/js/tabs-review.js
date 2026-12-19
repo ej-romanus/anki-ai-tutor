@@ -614,10 +614,12 @@
       else focusTutor();
     }
     var lastStudent = tutor.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
+    function offlineReply() { return O.studyLab.offlineTutor(col(), c, lastStudent ? lastStudent.text : "", tutor.turns); }
+    if (O.studyLab && O.studyLab.offlineTutor && O.settings().tutorOffline) { setTimeout(function () { finishReply(offlineReply()); }, 0); return; }
     O.ask(O.tutorPrompt(c, tutor.turns), tutor.turns.length < 2 ? "quick" : "default").then(finishReply, function (e) {
       if (!rc() || rc().id !== cid) return;
-      if (O.studyLab && O.studyLab.offlineTutor && (!e || e.code === "unavailable" || e.code === "not_setup" || (O.isNetError && O.isNetError(e)) || /Set up AI|works when this page is open on claude\.ai/i.test(String(e.message || "")))) {
-        finishReply(O.studyLab.offlineTutor(col(), c, lastStudent ? lastStudent.text : "Hint"));
+      if (O.studyLab && O.studyLab.offlineTutor && O.studyLab.offlineFallback(e)) {
+        finishReply(offlineReply());
         return;
       }
       tutor.busy = false; tutor.err = O.askError(e); syncChat();

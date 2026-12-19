@@ -158,7 +158,7 @@
     var d = col.d, out = {};
     if (!only || only.meta) {
       out.meta = { v: 1, crt: d.crt, conf: d.conf, decks: d.decks, dconf: d.dconf, models: d.models, tasks: d.tasks,
-        sync: d.sync, dayCounts: d.dayCounts, settings: d.settings || {}, tutorLog: d.tutorLog || [], exams: d.exams || null, readings: d.readings || [], sources: (d.sources || []).map(function (s) { return { id: s.id, did: s.did, name: s.name, len: (s.text || "").length }; }) };
+        sync: d.sync, dayCounts: d.dayCounts, settings: d.settings || {}, tutorLog: d.tutorLog || [], exams: d.exams || null, readings: d.readings || [], mistakeNotes: d.mistakeNotes || {}, sources: (d.sources || []).map(function (s) { return { id: s.id, did: s.did, name: s.name, len: (s.text || "").length }; }) };
     }
     var chunks = {};
     if (!only || only.notes) {
@@ -189,7 +189,7 @@
   function assemble(map) {
     var meta = map.meta; if (!meta) return null;
     var d = K.emptyCol();
-    ["crt", "conf", "decks", "dconf", "models", "tasks", "sync", "dayCounts", "settings", "tutorLog", "exams", "readings"].forEach(function (k) { if (meta[k] != null) d[k] = meta[k]; });
+    ["crt", "conf", "decks", "dconf", "models", "tasks", "sync", "dayCounts", "settings", "tutorLog", "exams", "readings", "mistakeNotes"].forEach(function (k) { if (meta[k] != null) d[k] = meta[k]; });
     d.notes = []; d.cards = []; d.revlog = []; d.sources = [];
     Object.keys(map).forEach(function (key) {
       var v = map[key];

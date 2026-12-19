@@ -118,6 +118,20 @@
       return '<div><span>'+b.level+'</span><span class="sr-track"><i style="width:'+pct+'%"></i></span><span>'+(b.n ? pct+'% · '+b.n : 'No ratings')+'</span></div>';
     }).join("");
     panel.appendChild(chart);
+    // Hypercorrection: errors made with high confidence are the ones most worth re-testing.
+    if (O.mistakes && O.mistakesSession) {
+      const ids = new Set(cards.map(c => c.id));
+      const over = O.mistakes({ days: 90 }).filter(m => m.confident && !m.passedToday && ids.has(m.cid));
+      const p = doc.createElement("p");
+      p.className = "sr-over";
+      const sure = counts[0];
+      p.textContent = over.length ? over.length + (over.length === 1 ? " card" : " cards") + " you marked Sure and then got wrong." : (sure.n ? "No overconfident misses waiting." : "");
+      chart.appendChild(p);
+      const b = S.button(chart,"Drill overconfident misses" + (over.length ? " · " + over.length : ""),() => {
+        O.mistakesSession(null,{ days: 90, cids: over.map(m => m.cid), confidentOnly: true });
+      },true);
+      b.disabled = !over.length;
+    }
     if (S.spec) S.spec(panel,row,cards,did,render,selDids);
   };
 })(typeof window === "undefined" ? globalThis : window);

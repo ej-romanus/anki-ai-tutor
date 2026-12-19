@@ -23,13 +23,14 @@
     }
     tools.innerHTML = "";
     tools.appendChild(switcher());
+    if (pv.view === "notebook" && T.mistakeNotebook) { T.mistakeNotebook(body, args || {}); return; }
     render(body);
   };
   function switcher() {
     var s = D.createElement("div");
     s.className = "osr-seg osr-pg-switch";
     s.setAttribute("role", "group"); s.setAttribute("aria-label", "Statistics view");
-    s.innerHTML = [["progress", "Progress"], ["details", "Details"]].map(function (v) {
+    s.innerHTML = [["progress", "Progress"], ["notebook", "Mistakes"], ["details", "Details"]].filter(function (v) { return v[0] !== "notebook" || T.mistakeNotebook; }).map(function (v) {
       return '<button type="button" data-pv="' + v[0] + '"' + (pv.view === v[0] ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + v[1] + "</button>";
     }).join("");
     $$("[data-pv]", s).forEach(function (b) { b.onclick = function () { if (pv.view === b.dataset.pv) return; pv.view = b.dataset.pv; T.mount("stats", {}); }; });
@@ -187,6 +188,7 @@
         '<span class="osr-pg-miss" title="Times missed">' + m.n + "×</span></li>";
     }).join("") + "</ol>";
     if (gaps.length) html += '<h4 class="osr-sub">What went wrong</h4><ul class="osr-gaps">' + gaps.map(function (x) { return "<li>" + esc(x.g) + "</li>"; }).join("") + "</ul>";
+    if (T.mistakeNotebook) html += '<div class="osr-actions left"><button type="button" class="osr-btn small" data-notebook>Open the Mistake Notebook</button></div>';
     return html + "</section>";
   }
 
@@ -229,6 +231,7 @@
   function wire(body, d) {
     $$("[data-path]", body).forEach(function (b) { b.onclick = function () { pv.path = b.dataset.path; render(body); var p = $(".osr-pg-decks", body); if (p && p.scrollIntoView) p.scrollIntoView({ block: "nearest" }); }; });
     $$("[data-fix]", body).forEach(function (b) { b.onclick = function () { O.mistakesSession(b.dataset.fix ? +b.dataset.fix : null); }; });
+    $$("[data-notebook]", body).forEach(function (b) { b.onclick = function () { T.mount("stats", { view: "notebook" }); }; });
     $$(".osr-pg-card[data-cid]", body).forEach(function (b) { b.onclick = function () { O.go("browse", { q: "cid:" + b.dataset.cid }); }; });
   }
 

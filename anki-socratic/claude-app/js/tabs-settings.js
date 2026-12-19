@@ -102,6 +102,7 @@
       '<p class="dim small" data-x="applied">' + (O.lastModel ? "Last answer came from " + esc(O.lastModel) + "." : "") + "</p>" +
       '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and the tutor’s own knowledge + Wikimedia Commons images</option></select></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card<span class='osr-kbd-hint'> (otherwise press T)</span></label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="tutorOffline"' + (s.tutorOffline ? " checked" : "") + "> Offline tutor: check my answers against the card’s key terms and give step-by-step hints, without any AI (also used whenever no AI can be reached)</label>" +
       tutorRulesHtml(s) + "</section>" +
       voiceSettings(s) +
 
@@ -152,6 +153,7 @@
     $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
     bind("tutorMode", function (v) { s.tutorMode = v; });
     bind("tutorAuto", function (v) { s.tutorAuto = v; });
+    bind("tutorOffline", function (v) { s.tutorOffline = v; });
     $$("[data-tr]", body).forEach(function (cb) {
       cb.onchange = function () { var r = s.tutorRules || (s.tutorRules = {}); r[cb.dataset.tr] = cb.checked; C.touch(); save(); };
     });

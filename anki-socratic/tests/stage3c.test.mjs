@@ -1,0 +1,131 @@
+// Blueprint Stage 3C: offline tutor, Mistake Notebook and concept memory (pure logic, no browser).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../claude-app/js/core.js';
+import '../claude-app/js/colx.js';
+
+globalThis.OSR = {};
+await import('../claude-app/js/study.js');
+await import('../claude-app/js/calibration.js');
+await import('../claude-app/js/planning.js');
+
+const K = globalThis.OSRCore;
+const S = globalThis.OSR.studyLab;
+const DAY = 86400000;
+
+function oneCard(front, back) {
+  const col = new K.Col(); col.d.settings = {};
+  const n = col.addNote('basic', [front, back], 1, []);
+  return { col, card: col.cardsOf[n.id][0] };
+}
+function talk(col, card, lines) {
+  const turns = [], out = [];
+  S.offlineReset();
+  for (const line of lines) {
+    if (line) turns.push({ who: 's', text: line });
+    const r = S.offlineTutor(col, card, line, turns);
+    turns.push({ who: 't', text: r.message });
+    out.push(r);
+  }
+  return out;
+}
+
+test('key terms leave out stopwords and fold word endings', () => {
+  const t = S.keyTerms('The enzymes are lowering the activation energy of the reactions');
+  assert.deepEqual(t.map(x => x.word), ['enzymes', 'lowering', 'activation', 'energy', 'reactions']);
+  const chk = S.keywordCheck('Enzymes lower the activation energy', 'an enzyme lowers activation energies');
+  assert.equal(chk.miss.length, 0);
+  assert.equal(chk.ratio, 1);
+});
+
+test('offline tutor: a good answer asks for depth, then finishes with a grade', () => {
+  const { col, card } = oneCard('What do enzymes do?', 'Enzymes lower the activation energy of reactions');
+  const [intro, check, done] = talk(col, card, ['', 'they lower the activation energy for reactions, enzymes', '3']);
+  assert.equal(intro.done, false);
+  assert.match(intro.message, /Offline tutor/);
+  assert.match(check.message, /How deep/);
+  assert.equal(done.done, true);
+  assert.equal(done.grade, 4);
+  assert.equal(done.depth, 3);
+  assert.equal(done.offline, true);
+  assert.equal(done.assisted, false);
+});
+
+test('offline tutor: self-rated recall only passes as Hard', () => {
+  const { col, card } = oneCard('What do enzymes do?', 'Enzymes lower the activation energy of reactions');
+  const out = talk(col, card, ['enzymes lower activation energy of reactions', '1']);
+  assert.equal(out[1].grade, 2);
+  assert.equal(out[1].verdict, 'partly');
+});
+
+test('offline tutor: hints reveal step by step and cap the grade at Again', () => {
+  const { col, card } = oneCard('What do enzymes do?', 'Enzymes lower the activation energy of reactions');
+  const out = talk(col, card, ['hint', 'hint', 'hint', 'hint', 'enzymes lower activation energy', '2']);
+  assert.match(out[0].message, /5 key terms/);
+  assert.match(out[1].message, /E······ l···· the a········· e····· of r········/);
+  assert.match(out[2].message, /Enzymes/);
+  assert.match(out[3].message, /The answer/);
+  assert.ok(out.slice(0, 4).every(r => r.assisted));
+  const last = out[out.length - 1];
+  assert.equal(last.done, true);
+  assert.equal(last.grade, 1);
+});
+
+test('offline tutor: a second try adds to the first, three weak tries end at Again', () => {
+  const { col, card } = oneCard('What do enzymes do?', 'Enzymes lower the activation energy of reactions');
+  const out = talk(col, card, ['enzymes', 'energy', 'activation']);
+  assert.match(out[0].message, /1 of 5/);
+  assert.match(out[1].message, /2 of 5/);
+  assert.equal(out[2].phase, undefined);
+  assert.match(out[2].message, /How deep/, 'three of five terms is enough to move on');
+  const weak = talk(col, card, ['no idea really', 'something else', 'still wrong']);
+  assert.equal(weak[2].done, true);
+  assert.equal(weak[2].grade, 1);
+});
+
+test('offline tutor: a cloze card is checked against its own deletion', () => {
+  const col = new K.Col(); col.d.settings = {};
+  const n = col.addNote('cloze', ['The {{c1::mitochondrion}} makes {{c2::ATP}}', ''], 1, []);
+  const c1 = col.cardsOf[n.id].find(c => c.ord === 0);
+  assert.equal(S.offlineAnswer(col, c1), 'mitochondrion');
+});
+
+test('the offline fallback only covers "no AI to reach" errors', () => {
+  assert.ok(S.offlineFallback({ code: 'not_setup' }));
+  assert.ok(S.offlineFallback({ message: 'Set up an AI provider in Settings to use the tutor.' }));
+  assert.ok(!S.offlineFallback({ code: 'bridge_error', message: 'Claude declined to answer this one.' }));
+});
+
+test('Mistake Notebook: reflections persist, concepts span decks, overconfident drill', async () => {
+  const col = new K.Col(); col.d.settings = {};
+  const O = globalThis.OSR;
+  O.col = col; O.K = K; O.toast = () => {}; let went = null; O.go = (p, a) => { went = [p, a]; };
+  await import('../claude-app/js/mistakes.js');
+  const bio = col.deckId('Biology', true), chem = col.deckId('Chemistry', true);
+  const a = col.addNote('basic', ['What does catalase do?', 'Breaks down hydrogen peroxide'], bio, []);
+  const b = col.addNote('basic', ['Which compound decomposes to water and oxygen?', 'Hydrogen peroxide'], chem, []);
+  const c = col.addNote('basic', ['Unrelated', 'Thing'], chem, []);
+  const ca = col.cardsOf[a.id][0], cb = col.cardsOf[b.id][0], cc = col.cardsOf[c.id][0];
+  [ca, cb, cc].forEach(x => Object.assign(x, { type: 2, queue: 2, due: K.today() + 3, ivl: 5 }));
+  const now = Date.now() - DAY;
+  col.d.revlog.push({ id: now, cid: ca.id, ease: 1, type: 1, confidence: 'Sure' }, { id: now + 1, cid: cb.id, ease: 1, type: 1 }, { id: now + 2, cid: cc.id, ease: 1, type: 1 });
+  col.rebuild && col.rebuild();
+
+  O.mistakeNote(ca.id, '  I confused catalase with amylase ');
+  assert.equal(O.mistakeNote(ca.id).text, 'I confused catalase with amylase');
+  assert.ok(col.d.mistakeNotes[ca.id]);
+  O.mistakeNote(ca.id, '');
+  assert.equal(O.mistakeNote(ca.id), null);
+
+  const list = O.mistakes({});
+  assert.equal(list.length, 3);
+  const concepts = O.mistakeConcepts(list);
+  const hp = concepts.find(g => /hydrogen|peroxide/.test(g.label));
+  assert.ok(hp, 'hydrogen peroxide links the two decks');
+  assert.equal(hp.decks, 2);
+  assert.deepEqual(hp.cids.sort(), [ca.id, cb.id].sort());
+
+  assert.equal(O.mistakesSession(null, { confidentOnly: true }), true);
+  assert.deepEqual(O.review.custom, [ca.id]);
+  assert.match(went[1].name, /Overconfident/);
+});

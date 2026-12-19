@@ -84,6 +84,7 @@ jobs:
           node tests/screens.browser.cjs "$html"
           node tests/screens.browser.cjs companion/dist/web
           node tests/tour.browser.cjs "$html"
+          node tests/notebook.browser.cjs "$html"
           node tests/languages.browser.cjs "$html"
           node tests/a11y.browser.cjs "$html"
           CHECK=1 node tools/perf/measure.cjs "$html" 4

@@ -1041,6 +1041,8 @@
     }
 
     var lastS = cur.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
+    function offlineReply() { return app.studyLab.offlineTutor(app.col, card, lastS ? lastS.text : "", cur.turns); }
+    if (app.studyLab && app.studyLab.offlineTutor && app.settings().tutorOffline) { setTimeout(function () { handleSuccess(offlineReply()); }, 0); return; }
     app.ask(
       app.tutorPrompt(card, cur.turns),
       cur.turns.length < 2 ? "quick" : "default",
@@ -1052,8 +1054,8 @@
         // any other failure must clear the spinner and show the error
         if (err && err.name === "AbortError" && ac && ac.signal.aborted) return;
         if (tt.reqSeq !== reqId || tt.cur !== cur || !app.review || !app.review.card || app.review.card.id !== cid) return;
-        if (app.studyLab && app.studyLab.offlineTutor && (!err || err.code === "unavailable" || err.code === "not_setup" || (app.isNetError && app.isNetError(err)) || /Set up AI|works when this page is open on claude\.ai/i.test(String(err.message || "")))) {
-          handleSuccess(app.studyLab.offlineTutor(app.col, card, lastS ? lastS.text : "Hint"));
+        if (app.studyLab && app.studyLab.offlineTutor && app.studyLab.offlineFallback(err)) {
+          handleSuccess(offlineReply());
           return;
         }
         tt.abortCtrl = null;

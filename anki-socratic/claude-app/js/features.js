@@ -523,7 +523,7 @@
 
   // ------------------------------------------------------------ Stats: Concept review, Tutor vs self-rating audit, Review report
   function enhanceStats(body) {
-    if (body.querySelector(".osr-report-panel")) return;
+    if (body.querySelector(".osr-report-panel") || body.querySelector(".osr-nb")) return;
     var C = col();
 
     // 1. Concept review card
