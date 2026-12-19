@@ -4,14 +4,26 @@
 (function (G) {
   "use strict";
 
+  // Seven sections, in this order (blueprint 3B). SECTION_PAGES puts every page
+  // in one of them; a page missing from it lands in Optional extras.
   var GROUPS = [
-    { id: "general", label: "General" },
-    { id: "menu", label: "Menu" },
-    { id: "study", label: "Study pages" },
-    { id: "tools", label: "Study tools" },
-    { id: "games", label: "Games" },
-    { id: "socrates", label: "Neurogenesis" }
+    { id: "sec_general", label: "General & Profile" },
+    { id: "sec_appearance", label: "Appearance & Themes" },
+    { id: "sec_study", label: "Studying & FSRS" },
+    { id: "sec_tutor", label: "AI Tutor & Voice" },
+    { id: "sec_sync", label: "Sync & Backup" },
+    { id: "sec_focus", label: "Focus & Reminders" },
+    { id: "sec_extras", label: "Optional extras" }
   ];
+  var SECTION_PAGES = {
+    sec_general: ["profile", "languages", "main_menu", "sidebar"],
+    sec_appearance: ["themes", "appearance", "gallery", "modes"],
+    sec_study: ["studying_fsrs", "reviewer", "overviewer", "hashi_notes"],
+    sec_tutor: ["ai_tutor"],
+    sec_sync: ["sync", "data_backup", "app_updates"],
+    sec_focus: ["pomodoro", "focus_dango", "mochi_messages"],
+    sec_extras: ["gamification", "nook_level", "onigimon", "hexagon_land", "bento_games", "addons"]
+  };
 
   var LANGUAGES = [
     { id: "English (Default)", flag: "🇬🇧", greeting: "Welcome back!", nativeName: "English (Default)", sub: "ENGLISH", code: "en",
@@ -32,11 +44,13 @@
       pairs: [["Study Now", "지금 학습"], ["Decks", "덱"], ["Congratulations!", "축하합니다!"]] }
   ];
 
+  // Study focus levels (Settings > Modes). What each one does is in
+  // oni/reviewer_extras.css (data-oni-mode). "focus" is the everyday default;
+  // the old "off" level looked the same, so it shows as Standard too.
   var IMMERSION_STEPS = [
-    { id: "off", label: "Standard", subtitle: "All bars visible", caption: "Full workspace with sidebar, welcome card, and deck counts visible.", notes: ["All toolbars stay visible", "Standard Neurogenesis & Anki layout"] },
-    { id: "focus", label: "Focus", subtitle: "Hide native Anki bars", caption: "Replaces top bar with a calm streamlined header during study.", notes: ["Replaces top bar by a modern one", "The best Onigiri experience"] },
-    { id: "flow", label: "Flow", subtitle: "Everything in focus", caption: "Conceals deck bars and peripheral counts so only your active focus remains.", notes: ["Hides Onigiri top bar & side distractions", "Clean distraction-free desk"] },
-    { id: "zen", label: "Zen Mode", subtitle: "Everything in flow", caption: "Pure card canvas: hides every chrome bar and distraction until you leave review.", notes: ["Hides reviewer bottom bar & chrome", "Pure card-and-canvas focus"] }
+    { id: "focus", label: "Standard", desc: "Everything on the review screen stays in view." },
+    { id: "flow", label: "Calm", desc: "Counts and the progress bar fade back so the card stands out." },
+    { id: "zen", label: "Zen", desc: "Only the card and your answer. The top bar returns when you point at it." }
   ];
 
   var SCENARIOS = [
@@ -74,11 +88,11 @@
     var lang = cfg.language || "English (Default)";
     var tMode = (O && O.tr) ? function (k, d) { return O.tr(k, d); } : function (k, d) { return d; };
 
-    return [
+    var list = [
       // ── GENERAL ───────────────────────────────────────────────────────
       {
         id: "profile", group: "general", navGroup: "General", title: tMode("nav.profile", "Profile"), icon: "user",
-        desc: "Live preview your Profile Bar, Ring, Picture Mode, Sidebar modules, Level bar styling, and Neurogenesis milestones.",
+        desc: "Your name, picture and level, and how they show in the sidebar.",
         subtabs: [
           { id: "picture", label: "Profile Picture" },
           { id: "sidebar", label: "Profile Sidebar" },
@@ -119,7 +133,7 @@
             fields: [
               { id: "userName", type: "text", label: "Display name", path: "userName", placeholder: "Your name" },
               { id: "profile_bio", type: "text", label: "Study motto / bio", path: "profile_bio", placeholder: "e.g. OCR Biology A-Level" },
-              { id: "userBirthday", type: "text", label: "Birthday (MM-DD)", path: "userBirthday", placeholder: "MM-DD (triggers Birthday Mail!)", advanced: true },
+              { id: "userBirthday", type: "text", label: "Birthday (MM-DD)", path: "userBirthday", placeholder: "MM-DD, e.g. 04-21", advanced: true },
               { id: "studyMusicUrl", type: "text", label: "Music Link", path: "studyMusicUrl", placeholder: "https://open.spotify.com/... | https://music.apple.com/...", advanced: true },
               { id: "profileRingColorLight", type: "color", label: "Ring / Accent Color (Light)", path: "profileRingColorLight" },
               { id: "profileRingColorDark", type: "color", label: "Ring / Accent Color (Dark)", path: "profileRingColorDark", advanced: true },
@@ -160,50 +174,48 @@
               { id: "profileLevelSize", type: "number", label: "Level Font Size (px)", path: "profileLevelSize", min: 9, max: 20, advanced: true },
               { id: "g_nook_profile_bar", type: "toggle", label: "Show profile bar on decks & study screens", path: "g_nook_profile_bar" },
               { id: "g_nook_profile_page", type: "toggle", label: "Show sidebar profile level widget", path: "g_nook_profile_page" },
-              { id: "open_profile_stats", type: "action", label: "Milestones & Study Life", desc: "View announcements, redeem codes, or preview Birthday mail.", buttonText: "Open Comms", action: "open:communications" },
               { id: "open_bday_preview", needsPack: true, type: "action", label: "Birthday Celebration Preview", desc: "Preview the interactive birthday celebration confetti card.", buttonText: "Preview Birthday", action: "open:birthday" },
-              { id: "open_guide_btn", type: "action", label: "Onigiri Guide & Feature Tour", desc: "Interactive 4-step walkthrough of every game and study tool.", buttonText: "Open Guide", action: "open:guide" }
+              { id: "open_tour_btn", type: "action", label: "Quick tour", desc: "A one-minute walk through studying, the tutor and sync.", buttonText: "Show the tour", action: "open:tour" }
             ]
           }
         ]
       },
       {
         id: "sync", group: "general", navGroup: "General", dataGroup: "Sync", title: tMode("nav.sync", "Sync"), icon: "refresh",
-        desc: "Headless AnkiWeb Cloud VM sync, AnkiConnect, AnkiMCP, .colpkg packages, and Onigiri sync categories.",
+        desc: "Keep your collection in step with Anki: AnkiWeb, AnkiConnect, AnkiMCP or a .colpkg file.",
         sections: [
-          { id: "sync_socrates", title: "Neurogenesis Sync & AnkiWeb Bridge", type: "socrates_slot", bundle: "sync" },
+          { id: "sync_socrates", title: "Sync with Anki", type: "socrates_slot", bundle: "sync" },
           {
-            id: "sync_categories", title: "Onigiri Collection Sync Categories",
+            id: "sync_categories", title: "What else to sync",
             fields: [
-              { id: "sync_include_games", type: "toggle", label: "Sync Onigiri games state (Nook, Hexagon, Onigimon, Kitchen)", path: "syncCategories.games", defaultVal: true },
-              { id: "sync_include_tools", type: "toggle", label: "Sync Hashi Notes, Prep Station plans, & Pomodoro prefs", path: "syncCategories.tools", defaultVal: true },
-              { id: "sync_include_looks", type: "toggle", label: "Sync Things layout, custom flags, & notifications", path: "syncCategories.appearance", defaultVal: true }
+              { id: "sync_include_games", type: "toggle", label: "Sync games progress (Nook, Hexagon, Onigimon, Kitchen)", path: "syncCategories.games", defaultVal: true },
+              { id: "sync_include_tools", type: "toggle", label: "Sync Hashi Notes and Pomodoro settings", path: "syncCategories.tools", defaultVal: true },
+              { id: "sync_include_looks", type: "toggle", label: "Sync layout, flag names and notifications", path: "syncCategories.appearance", defaultVal: true }
             ]
           }
         ]
       },
       {
         id: "modes", group: "general", navGroup: "General", title: tMode("nav.modes", "Modes"), icon: "sliders",
-        desc: "Choose your immersion level and toggle independent Full or Seamless macOS window modes.",
+        desc: "How much of the review screen stays on show while you study.",
         sections: [
           {
-            id: "immersion_ladder", title: "",
+            id: "focus_levels", title: "Study focus",
             fields: [
-              { id: "immersionMode", type: "immersion_ladder", steps: IMMERSION_STEPS }
+              { id: "immersionMode", type: "focus_levels", steps: IMMERSION_STEPS }
             ]
           },
           {
-            id: "modes_independent", title: "Independent",
+            id: "modes_window", title: "Window", macOnly: true,
             fields: [
-              { id: "fullHideMode", type: "mode_card", icon: "cup", label: "Full", desc: "Hide the top menu bar", notes: ["Focused deck & reviewer top bar dimmer", "Hover top edge to reveal anytime"], path: "fullHideMode" },
-              { id: "hideMacTitleBar", type: "mode_card", icon: "window", label: "Seamless", desc: "Hide the window title bar", notes: ["Close, minimise and zoom buttons stay", "Works on macOS & Neurogenesis Desktop"], path: "hideMacTitleBar" }
+              { id: "hideMacTitleBar", type: "toggle", label: "Hide the window title bar", desc: "The close, minimise and zoom buttons stay in the corner.", path: "hideMacTitleBar" }
             ]
           }
         ]
       },
       {
         id: "languages", group: "general", navGroup: "General", title: tMode("nav.languages", "Language"), icon: "globe",
-        desc: "Switch interface language across 8 full Onigiri localizations.",
+        desc: "The language of menus, buttons and Settings.",
         sections: [
           {
             id: "language_picker", title: "",
@@ -215,7 +227,7 @@
       },
       {
         id: "themes", group: "general", navGroup: "General", title: tMode("nav.themes", "Themes"), icon: "palette",
-        desc: "Choose from 30 official Onigiri color palettes or import/export custom .onigiri themes.",
+        desc: "Ready-made colour palettes, plus importing and exporting your own.",
         sections: [
           {
             id: "theme_color_mode_sec", title: "Color Mode",
@@ -233,7 +245,7 @@
       },
       {
         id: "gallery", group: "general", navGroup: "General", title: tMode("nav.gallery", "Gallery"), icon: "fileText",
-        desc: "Manage uploaded images for your profile picture, backgrounds, and wallpapers.",
+        desc: "Pictures you've uploaded for your profile and backgrounds.",
         sections: [
           {
             id: "image_gallery_sec", title: "",
@@ -245,7 +257,7 @@
       },
       {
         id: "appearance", group: "general", navGroup: "General", dataGroup: "Appearance", title: tMode("nav.appearance", "Appearance"), icon: "sliders",
-        desc: "Things (Kome) color presets, wallpaper blur/opacity, corner radius, glass depth, typography, and theme export.",
+        desc: "Colours, wallpaper, corner roundness, glass and fonts.",
         sections: [
           { id: "appearance_socrates", title: "", type: "socrates_slot", bundle: "appearance" }
         ]
@@ -254,25 +266,24 @@
       // ── MENU ──────────────────────────────────────────────────────────
       {
         id: "main_menu", group: "menu", navGroup: "Menu", title: tMode("nav.main_menu", "Main menu"), icon: "home",
-        desc: "Customize your Things (Kome) home dashboard, heatmap, advanced stats, and greeting.",
+        desc: "What Home shows: greeting, deck counts, heatmap and charts.",
         sections: [
           {
             id: "main_menu_widgets", title: "Dashboard Widgets",
             fields: [
-              { id: "statsTitle", type: "text", label: "Welcome title", path: "statsTitle", placeholder: "Welcome to Onigiri!" },
+              { id: "statsTitle", type: "text", label: "Welcome title", path: "statsTitle", placeholder: "Welcome back!" },
               { id: "studyNowText", type: "text", label: "Study button label", path: "studyNowText", placeholder: "Study Now" },
               { id: "hideWelcomeMessage", type: "toggle", label: "Hide welcome heading", path: "hideWelcomeMessage" },
               { id: "hideDeckCounts", type: "toggle", label: "Hide new/learning/due counts on deck rows", path: "hideDeckCounts" },
               { id: "show_heatmap", type: "toggle", label: "Show activity heatmap", path: "things_theme.show_heatmap" },
               { id: "heatmap_particles", type: "toggle", label: "Interactive heatmap particle physics", path: "things_theme.heatmap_particles", defaultVal: true },
               { id: "show_review_chart", type: "toggle", label: "Show review forecast / summary widget", path: "things_theme.show_review_chart" },
-              { id: "advanced_stats", type: "toggle", label: "Things Advanced Stats card on Home", desc: "Detailed retention, forecast, velocity, and maturity breakdown.", path: "things_theme.advanced_stats" },
               { id: "deck_drag_move", type: "toggle", label: "Allow deck drag-and-drop reordering", path: "things_theme.deck_drag_move", advanced: true },
               { id: "cmdk", type: "toggle", label: "Enable Command Palette (Cmd/Ctrl + K)", path: "things_theme.cmdk", advanced: true }
             ]
           },
           {
-            id: "kome_main_surface", title: "Kome Main Surface & Charts",
+            id: "kome_main_surface", title: "Surface & charts",
             fields: [
               { id: "main_bg_light", type: "color", label: "Main Background (Light)", path: "things_theme.background_light" },
               { id: "main_bg_dark", type: "color", label: "Main Background (Dark)", path: "things_theme.background_dark" },
@@ -286,13 +297,13 @@
       },
       {
         id: "sidebar", group: "menu", navGroup: "Menu", title: tMode("nav.sidebar", "Sidebar"), icon: "sidebar",
-        desc: "Configure the left/right navigation rail, Active Cards donut, Ready to Go, and game chips.",
+        desc: "Which side the sidebar sits on and what it shows.",
         sections: [
           {
             id: "sidebar_layout", title: "Placement & Appearance",
             fields: [
               { id: "sidebarPosition", type: "segmented", label: "Sidebar side", path: "sidebarPosition", options: [["left", "Left"], ["right", "Right"]] },
-              { id: "sidebarCollapsed", type: "toggle", label: "Start sidebar collapsed", path: "sidebarCollapsed" },
+              { id: "sidebarCollapsed", type: "toggle", label: "Collapse the sidebar to icons", path: "sidebarCollapsed" },
               { id: "sidebar_hero", type: "toggle", label: "Show Hero Standing counter", path: "things_theme.sidebar_hero" },
               { id: "sidebar_hero_stat", type: "segmented", label: "Hero stat focus", path: "things_theme.sidebar_hero_stat", options: [["all", "To Study"], ["due", "Due"], ["new", "New"], ["learn", "Learning"]], advanced: true }
             ]
@@ -307,7 +318,7 @@
             ]
           },
           {
-            id: "kome_sidebar_surface", title: "Kome Sidebar Colors & Surface",
+            id: "kome_sidebar_surface", title: "Sidebar colours & surface",
             fields: [
               { id: "sb_bg_light", type: "color", label: "Sidebar Background (Light)", path: "things_theme.sidebar_background_light" },
               { id: "sb_bg_dark", type: "color", label: "Sidebar Background (Dark)", path: "things_theme.sidebar_background_dark" },
@@ -344,7 +355,7 @@
       },
       {
         id: "reviewer", group: "study", navGroup: "Study pages", title: tMode("nav.reviewer", "Reviewer"), icon: "bookOpen",
-        desc: "Card canvas styling, 7 Custom Flags, progress & bottom bar colors, and Neurogenesis tutoring.",
+        desc: "How cards look while you review, flag names and colours, and the progress bar.",
         sections: [
           {
             id: "reviewer_canvas", title: "Card Canvas & Controls",
@@ -377,20 +388,8 @@
 
       // ── STUDY TOOLS ───────────────────────────────────────────────────
       {
-        id: "prep_station", group: "tools", navGroup: "Study tools", title: tMode("nav.prep_station", "Prep Station"), icon: "target",
-        desc: "Exam readiness planner powered by FSRS workload & retention projections.",
-        sections: [
-          {
-            id: "prep_actions", title: "Exam & Deck Readiness",
-            fields: [
-              { id: "open_prep_btn", type: "action", label: "Launch Prep Station", desc: "Project daily review load and retention toward an exam date.", buttonText: "Open Prep Station", action: "open:prep" }
-            ]
-          }
-        ]
-      },
-      {
         id: "hashi_notes", group: "tools", navGroup: "Study tools", title: tMode("nav.hashi_notes", "Hashi Notes"), icon: "fileText",
-        desc: "Fast study scratchpad, card-linked notes, and filterable Hashi Gallery.",
+        desc: "Quick notes, on their own or linked to a card.",
         sections: [
           {
             id: "hashi_actions", title: "Quick Notes & Gallery",
@@ -404,7 +403,7 @@
       },
       {
         id: "pomodoro", group: "tools", navGroup: "Study tools", title: tMode("nav.pomodoro", "Pomodoro"), icon: "clock",
-        desc: "Focus intervals with 7 synthesized Onigiri chime tone pairs and live reviewer countdown.",
+        desc: "Focus and break lengths, chimes, and the timer on the review screen.",
         sections: [
           {
             id: "pomo_timers", title: "Durations & Flow",
@@ -435,7 +434,7 @@
       // ── GAMES ─────────────────────────────────────────────────────────
       {
         id: "gamification", group: "games", navGroup: "Games", title: tMode("nav.gamification", "Gamification"), icon: "gamepad",
-        desc: "All Onigiri games, notifications anchor positioning, Profile Level source, and rewards.",
+        desc: "Optional games, review pop-ups and what your level counts.",
         subtabs: [
           { id: "select_games", label: "Select Games" },
           { id: "notifications", label: "Notifications" },
@@ -452,8 +451,7 @@
             id: "games_gallery_sec", subtab: "select_games", title: "Games & Store",
             fields: [
               { id: "games_launcher", type: "games_launcher" },
-              { id: "open_store_row", needsPack: true, type: "action", label: "Mr. Taiyaki's Store", desc: "Spend Taiyaki Coins on characters, badges, and Onigiri-san items.", buttonText: "Open Store", action: "open:store" },
-              { id: "open_comms_row", type: "action", label: "Communications & Reward Codes", desc: "Read Onigiri mail, Birthday greetings, and redeem gift codes.", buttonText: "Open Mail", action: "open:communications" }
+              { id: "open_store_row", needsPack: true, type: "action", label: "Mr. Taiyaki's Store", desc: "Spend Taiyaki Coins on characters, badges, and Onigiri-san items.", buttonText: "Open Store", action: "open:store" }
             ]
           },
           {
@@ -476,7 +474,7 @@
       },
       {
         needsPack: true, id: "nook_level", group: "games", navGroup: "Games", title: "Nook Level", icon: "sparkles",
-        desc: "Onigiri-san's XP progression, Taiyaki Coins, Daily Special goal, and Mr. Taiyaki's Store.",
+        desc: "Earn XP and coins for reviews, with a daily goal and a store.",
         sections: [
           {
             id: "nook_hero", title: "",
@@ -566,7 +564,7 @@
       },
       {
         needsPack: true, id: "bento_games", group: "games", navGroup: "Games", title: "Bento Games", icon: "grid",
-        desc: "Partner & add-on powered mini-games. Install any supported add-on right inside Socrates.",
+        desc: "Mini-games that come with supported add-ons.",
         sections: [
           {
             id: "bento_list", title: "Add-on Powered Games",
@@ -610,7 +608,7 @@
             id: "mochi_cfg", title: "Schedule & Copy",
             fields: [
               { id: "mochi_interval", type: "slider", label: "Show every N reviews", path: "mochi_messages.interval", min: 3, max: 60, step: 1, unit: " cards" },
-              { id: "mochi_msgs", type: "message_list", label: "Custom messages", path: "mochi_messages.messages", placeholder: "Add a Mochi affirmation..." }
+              { id: "mochi_msgs", type: "message_list", label: "Custom messages", path: "mochi_messages.messages", placeholder: "Add an encouraging message…" }
             ]
           }
         ]
@@ -619,7 +617,7 @@
       // ── SOCRATES ──────────────────────────────────────────────────────
       {
         id: "ai_tutor", group: "socrates", navGroup: "Neurogenesis", dataGroup: "AI", title: "AI & Tutor", icon: "sparkles",
-        desc: "Zero-API local CLI sign-in providers, model & thinking effort, voice mode, and Tutor rules.",
+        desc: "Which AI the tutor uses, how hard it thinks, voice, and its rules.",
         sections: [
           { id: "ai_tutor_slots", title: "AI Tutor & Voice", type: "socrates_slot", bundle: "ai_tutor" },
           {
@@ -635,14 +633,14 @@
       },
       {
         id: "studying_fsrs", group: "socrates", navGroup: "Neurogenesis", dataGroup: "Studying", title: "Studying & FSRS", icon: "chart",
-        desc: "FSRS-6 scheduling, Daily Plan, Backlog Rescue, Review Report, Spec Coverage, and Note Types.",
+        desc: "Scheduling, daily limits, the study plan and collection tools.",
         sections: [
           { id: "studying_slots", title: "Studying & Collection Tools", type: "socrates_slot", bundle: "studying_fsrs" }
         ]
       },
       {
         needsPack: true, id: "addons", group: "socrates", navGroup: "Neurogenesis", title: "Add-ons & Extensions", icon: "plug",
-        desc: "Install real Anki add-ons (Ankimon, Onigiri Kitchen, Focumon, Lofi Town, Senchado) directly into Socrates.",
+        desc: "Install supported Anki add-ons.",
         sections: [
           {
             id: "addons_manager_sec", title: "Installed & Supported Add-ons",
@@ -654,19 +652,32 @@
       },
       {
         id: "data_backup", group: "socrates", navGroup: "Neurogenesis", dataGroup: "Data", title: "Data & Backup", icon: "database",
-        desc: "Export .apkg packages, download JSON collection backups, restore backups, or reset.",
+        desc: "Export decks, back up and restore your collection, or start over.",
         sections: [
           { id: "data_slots", title: "Collection Data & Backups", type: "socrates_slot", bundle: "data_backup" }
         ]
       },
       {
         id: "app_updates", group: "socrates", navGroup: "Neurogenesis", title: "App Updates & About", icon: "download",
-        desc: "Check for Neurogenesis desktop updates, build info, and credits.",
+        desc: "Updates for the desktop apps, the build you're running, and credits.",
         sections: [
           { id: "updates_slots", title: "Updates & Credits", type: "socrates_slot", bundle: "app_updates" }
         ]
       }
     ];
+    return sectioned(list);
+  }
+
+  function sectioned(list) {
+    var rank = {}, n = 0;
+    GROUPS.forEach(function (g) { (SECTION_PAGES[g.id] || []).forEach(function (id) { rank[id] = { g: g, i: n++ }; }); });
+    var extras = GROUPS[GROUPS.length - 1];
+    list.forEach(function (p) {
+      var r = rank[p.id] || (rank[p.id] = { g: extras, i: n++ });
+      p.group = r.g.id;
+      p.navGroup = r.g.label;
+    });
+    return list.sort(function (a, b) { return rank[a.id].i - rank[b.id].i; });
   }
 
   G.OSROnigiriSettingsSchema = {

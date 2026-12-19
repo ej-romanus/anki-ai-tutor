@@ -10,7 +10,7 @@
       return node.nodeType === Node.COMMENT_NODE || !String(node.textContent || "").trim();
     }
     return node.matches(
-      "table, .ad-list--home, .ad-list-wrap, .ad-hidden-decks, .ba-practice, .osr-todaycard, .osr-home-extra, .ba-as-card, script, style, link"
+      "table, .ad-list--home, .ad-list-wrap, .ad-hidden-decks, .ba-practice, .osr-todaycard, .osr-home-extra, script, style, link"
     );
   }
 

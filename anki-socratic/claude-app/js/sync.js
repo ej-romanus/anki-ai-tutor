@@ -59,7 +59,7 @@
     var self = this;
     return G.claudeUse("mcp").then(function (m) {
       self.mcp = m;
-      if (!m) { self.state = "off"; self.note = "Linking to Anki works in the Claude desktop app, with the Anki connector set up."; self.app.changed(); return false; }
+      if (!m) { self.state = "off"; self.note = "This link only works inside a Claude chat with the Anki connector. Use AnkiWeb, AnkiConnect or a .colpkg file in Settings > Sync instead."; self.app.changed(); return false; }
       return self.call("pull_meta", { decks: self.app.col.d.settings.syncDecks || [] }).then(function (meta) {
         self.state = "on"; self.meta = meta; self.note = ""; self.app.changed(); return true;
       }, function (e) {

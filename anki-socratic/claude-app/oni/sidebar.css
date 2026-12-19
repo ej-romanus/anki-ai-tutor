@@ -79,7 +79,7 @@ body.ba-with-side.ba-side-right {
   gap: 3px;
 }
 .ba-side-oni-pill:hover { background: var(--rf-row-hover); color: var(--rf-ink); }
-.ba-side-oni-pill.is-on { border-color: var(--rf-accent, #2386d8); color: var(--rf-accent, #2386d8); }
+.ba-side-oni-pill.is-on { border-color: var(--rf-accent, #2386d8); color: var(--rf-link); }
 :root[data-rf-background="image"] .ba-side {
   background: color-mix(
     in srgb,
@@ -277,7 +277,7 @@ body.ba-with-side.ba-side-right {
   padding: 4px 2px 16px;
 }
 .ba-side-progress-meta {
-  color: var(--rf-progress-color, #0077c8);
+  color: color-mix(in srgb, var(--rf-progress-color, #0077c8) 70%, var(--rf-ink, currentColor));
   font: 600 9px/1 var(--rf-sans);
   letter-spacing: 0;
   text-transform: none;
@@ -1063,7 +1063,7 @@ body.ba-with-side.ba-side-right {
   transition: color 110ms ease, transform 180ms cubic-bezier(.2, .8, .2, 1);
 }
 .ba-side-newdeck[data-state="active"] .ba-side-newdeck-icons {
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
   cursor: pointer;
 }
 /* Tactile feedback when the icon is acting as a submit button. */
@@ -1137,8 +1137,8 @@ body.ba-with-side.ba-side-right {
               box-shadow 160ms ease;
 }
 /* "Pending" (changes to push) — accent dot + matching icon/label tint. */
-.ba-side-item[data-cmd="sync"].ba-sync-pending { color: var(--rf-accent, #0077c8); }
-.ba-side-item[data-cmd="sync"].ba-sync-pending .ba-side-icon { color: var(--rf-accent, #0077c8); }
+.ba-side-item[data-cmd="sync"].ba-sync-pending { color: var(--rf-link); }
+.ba-side-item[data-cmd="sync"].ba-sync-pending .ba-side-icon { color: var(--rf-link); }
 .ba-side-item[data-cmd="sync"].ba-sync-pending .ba-side-dot {
   opacity: 1;
   background: var(--rf-accent, #0077c8);
@@ -1190,7 +1190,7 @@ body.ba-with-side.ba-side-right {
   transition: color 110ms ease;
 }
 .ba-side-item[data-cmd="sync"].ba-sync-active .ba-side-l-text {
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
 }
 
 /* Active sync — icon spins. (Stays on through the reveal so the rotation

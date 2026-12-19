@@ -115,6 +115,12 @@
     }
   }
 
+  function macApp() {
+    var w = G;
+    try { if (!(w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.socrates) && w.parent) w = w.parent; } catch (e) {}
+    try { return !!(w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.socrates) && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1); } catch (e) { return false; }
+  }
+
   function triggerAction(act, rerenderFn) {
     var O = G.OSROnigiri;
     var A = G.OSRAddons;
@@ -124,15 +130,13 @@
       var map = {
         nook: "openNook",
         store: "openStore",
-        communications: "openCommunications",
         hexagon: "openHexagon",
         onigimon: "openOnigimon",
         hashi: "openHashiNotes",
         hashi_gallery: "openHashiGallery",
-        prep: "openPrepStation",
         kitchen: "openKitchen",
         birthday: "openBirthday",
-        guide: "openGuide"
+        tour: "openTour"
       };
       if (parts[1] === "bento" && O.openBentoGame) {
         O.openBentoGame(parts[2] || "516325516");
@@ -220,6 +224,8 @@
     var pages = S.buildPages().filter(function (p) { return !p.needsPack || packOn; });
     pages.forEach(function (p) {
       (p.sections || []).forEach(function (sec) { if (sec.fields) sec.fields = sec.fields.filter(function (f) { return !f.needsPack || packOn; }); });
+      // Window options only mean something inside the Mac app.
+      if (!macApp()) p.sections = (p.sections || []).filter(function (sec) { return !sec.macOnly; });
     });
     var pageMap = {};
     pages.forEach(function (p) { pageMap[p.id] = p; });
@@ -283,7 +289,7 @@
     var searchInput = el(doc, "input");
     searchInput.type = "search";
     searchInput.placeholder = "Search settings…";
-    searchInput.setAttribute("aria-label", "Search Onigiri settings");
+    searchInput.setAttribute("aria-label", "Search settings");
     searchBox.appendChild(searchIcon);
     searchBox.appendChild(searchInput);
     railTop.appendChild(searchBox);
@@ -315,9 +321,7 @@
     rail.appendChild(navEl);
 
     var navBtns = {};
-    const priority = ["socrates", "general", "study", "menu"];
-    const order = id => priority.includes(id) ? priority.indexOf(id) : 10;
-    S.GROUPS.slice().sort((a,b) => order(a.id)-order(b.id)).forEach(function (grp) {
+    S.GROUPS.forEach(function (grp) {
       var grpPages = pages.filter(function (p) { return p.group === grp.id; });
       if (!grpPages.length) return;
       var grpLbl = el(doc, "div", "osw-nav-group-label", O.tr ? O.tr(grp.id, grp.label) : grp.label);
@@ -348,13 +352,6 @@
       });
     });
 
-    var railBottom = el(doc, "div", "osw-rail-bottom");
-    var commsBtn = el(doc, "button", "osw-rail-action");
-    commsBtn.type = "button";
-    commsBtn.innerHTML = SVG_ICONS.message + '<span class="osw-rail-action-label">Mail &amp; Rewards</span>';
-    commsBtn.onclick = function () { O.openCommunications(); };
-    railBottom.appendChild(commsBtn);
-    rail.appendChild(railBottom);
 
     // ── Main ──
     var main = el(doc, "section", "osw-main osw-panel");
@@ -415,6 +412,14 @@
       btn.setAttribute("aria-checked", String(!!val));
       var sw = el(doc, "span", "osw-switch" + (val ? " is-on" : ""));
       btn.appendChild(sw);
+      // Name the switch after the row or card it sits in, once it is placed.
+      setTimeout(function () {
+        if (btn.getAttribute("aria-label")) return;
+        var host = btn.closest(".osw-row, .osw-gamecard, [class*=\"card\"]");
+        var lab = host && host.querySelector(".osw-row-label, .osw-gamecard-title, strong, b, h3, h4");
+        var t = lab && lab.textContent.trim();
+        if (t) btn.setAttribute("aria-label", t);
+      }, 0);
       btn.onclick = function () {
         var next = btn.getAttribute("aria-checked") !== "true";
         btn.setAttribute("aria-checked", String(next));
@@ -637,78 +642,58 @@
         hero.appendChild(hc);
         return hero;
       }
-      if (field.type === "immersion_ladder") {
-        var wrap = el(doc, "div", "osw-ladder");
-        var curStep = cfg.maxHide ? "zen" : cfg.flowMode ? "flow" : cfg.hideNativeHeaderAndBottomBar === false ? "off" : "focus";
-        var activeIdx = Math.max(0, field.steps.findIndex(function (x) { return x.id === curStep; }));
-        var activeObj = field.steps[activeIdx] || field.steps[0];
-        if (curStep === "off") wrap.classList.add("is-off");
-
-        var headTop = el(doc, "div", "osw-ladder-head-top");
-        var headText = el(doc, "div", "osw-ladder-head-text");
-        headText.appendChild(el(doc, "div", "osw-ladder-eyebrow", "IMMERSION"));
-        var stateTitle = el(doc, "div", "osw-ladder-state", activeObj.label);
-        var stateCap = el(doc, "div", "osw-ladder-caption", activeObj.subtitle || activeObj.caption);
-        headText.appendChild(stateTitle);
-        headText.appendChild(stateCap);
-        headTop.appendChild(headText);
-
-        var notesUl = el(doc, "ul", "osw-ladder-notes");
-        (activeObj.notes || []).forEach(function (n) {
-          notesUl.appendChild(el(doc, "li", "", n));
+      if (field.type === "focus_levels") {
+        // Older settings: "Full" faded the review bar like Zen does now.
+        if (cfg.fullHideMode && !cfg.maxHide) { cfg.maxHide = true; cfg.flowMode = true; cfg.fullHideMode = false; O.save(); }
+        var cur = cfg.maxHide ? "zen" : cfg.flowMode ? "flow" : "focus";
+        var grid = el(doc, "div", "osw-focus");
+        grid.setAttribute("role", "radiogroup");
+        grid.setAttribute("aria-label", "Study focus");
+        var opts = field.steps.map(function (st) {
+          var on = st.id === cur;
+          var b = el(doc, "button", "osw-focus-opt" + (on ? " is-on" : ""));
+          b.type = "button";
+          b.setAttribute("role", "radio");
+          b.setAttribute("aria-checked", on ? "true" : "false");
+          b.tabIndex = on ? 0 : -1;
+          b.dataset.level = st.id;
+          // A small picture of the review screen at this level.
+          b.innerHTML =
+            '<span class="osw-focus-pic" aria-hidden="true"><i class="pic-bar"></i><i class="pic-prog"></i><i class="pic-card"></i><i class="pic-btns"><i></i><i></i><i></i><i></i></i></span>' +
+            '<span class="osw-focus-txt"><span class="osw-focus-name"></span><span class="osw-focus-desc"></span></span>' +
+            '<span class="osw-focus-check" aria-hidden="true"></span>';
+          b.querySelector(".osw-focus-name").textContent = st.label;
+          b.querySelector(".osw-focus-desc").textContent = st.desc;
+          b.onclick = function () { choose(st.id, false); };
+          grid.appendChild(b);
+          return b;
         });
-        headTop.appendChild(notesUl);
-        wrap.appendChild(headTop);
-
-        // Capsule horizontal ladder slider matching Onigiri WebUI Modes screenshot
-        var slCard = el(doc, "div", "osw-ladder-capsule");
-        var marks = el(doc, "div", "osw-ladder-marks");
-        field.steps.forEach(function (st, idx) {
-          var tick = el(doc, "button", "osw-ladder-tick" + (idx === activeIdx ? " is-active" : ""));
-          tick.type = "button";
-          tick.title = st.label;
-          tick.setAttribute("aria-label", st.label);
-          tick.onclick = function () {
-            cfg.maxHide = st.id === "zen";
-            cfg.flowMode = st.id === "flow" || st.id === "zen";
-            cfg.hideNativeHeaderAndBottomBar = st.id !== "off";
-            O.save();
-            O.applyChrome && O.applyChrome(G);
-            flashSaved();
-            selectPage(pageId);
-          };
-          marks.appendChild(tick);
-        });
-        var thumbPct = (activeIdx / Math.max(1, field.steps.length - 1)) * 100;
-        var fillBar = el(doc, "div", "osw-ladder-cap-fill");
-        fillBar.style.width = Math.max(8, thumbPct) + "%";
-        var thumb = el(doc, "div", "osw-ladder-cap-thumb");
-        thumb.style.left = "calc(" + thumbPct + "% - 4px)";
-        slCard.appendChild(fillBar);
-        slCard.appendChild(marks);
-        slCard.appendChild(thumb);
-        wrap.appendChild(slCard);
-        return wrap;
-      }
-      if (field.type === "mode_card") {
-        var onVal = !!val;
-        var mc = el(doc, "div", "osw-modecard" + (onVal ? " is-on" : ""));
-        var badge = el(doc, "div", "osw-modecard-ico", field.icon === "cup" ? "☕" : "▭");
-        mc.appendChild(badge);
-        var txtM = el(doc, "div", "osw-modecard-body");
-        txtM.appendChild(el(doc, "div", "osw-row-label", field.label));
-        if (field.desc) txtM.appendChild(el(doc, "div", "osw-row-desc", field.desc));
-        if (field.notes && field.notes.length) {
-          var ul = el(doc, "ul", "osw-modecard-notes");
-          field.notes.forEach(function (nt) { ul.appendChild(el(doc, "li", "", nt)); });
-          txtM.appendChild(ul);
+        function choose(id, focus) {
+          cfg.maxHide = id === "zen";
+          cfg.flowMode = id === "flow" || id === "zen";
+          cfg.hideNativeHeaderAndBottomBar = true;
+          O.save();
+          O.applyChrome && O.applyChrome(G);
+          var vw = G.OSR && G.OSR.win;
+          if (vw && vw !== G) { try { O.applyChrome(vw); } catch (e) {} }
+          opts.forEach(function (b) {
+            var on = b.dataset.level === id;
+            b.classList.toggle("is-on", on);
+            b.setAttribute("aria-checked", on ? "true" : "false");
+            b.tabIndex = on ? 0 : -1;
+            if (on && focus) b.focus();
+          });
+          flashSaved();
         }
-        mc.appendChild(txtM);
-        mc.appendChild(renderSwitch(onVal, function (nv) {
-          setFieldVal(field, nv);
-          mc.classList.toggle("is-on", !!nv);
-        }));
-        return mc;
+        grid.addEventListener("keydown", function (e) {
+          var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+          if (!step) return;
+          e.preventDefault();
+          var i = opts.findIndex(function (b) { return b.classList.contains("is-on"); });
+          var n = opts[(i + step + opts.length) % opts.length];
+          choose(n.dataset.level, true);
+        });
+        return grid;
       }
       if (field.type === "color") {
         var rowC = el(doc, "div", "osw-row");
@@ -720,6 +705,7 @@
         var ctlC = el(doc, "div", "osw-row-control");
         var cp = el(doc, "input", "osw-color");
         cp.type = "color";
+        cp.setAttribute("aria-label", field.label || "Colour");
         cp.value = /^#[0-9a-f]{6}$/i.test(val || "") ? val : "#2386d8";
         cp.oninput = function () { setFieldVal(field, cp.value); flashSaved(); };
         var clr = el(doc, "button", "osw-btn is-neutral", "Reset");
@@ -732,7 +718,9 @@
       }
       if (field.type === "profile_preview") {
         var ppWrap = el(doc, "div", "osw-pcard");
-        var previewDark = !!cfg._previewDark;
+        // The preview starts in the app's own light/dark mode; the moon button flips it.
+        var appDark = (function () { var t = doc.documentElement.dataset.rfTheme; var w = doc.defaultView || window; return t ? t === "dark" : !!(w.matchMedia && w.matchMedia("(prefers-color-scheme: dark)").matches); })();
+        var previewDark = cfg._previewDark === undefined ? appDark : !!cfg._previewDark;
         function drawPreview() {
           ppWrap.innerHTML = "";
           var top = el(doc, "div", "osw-pcard-top");
@@ -865,7 +853,7 @@
         var impB = el(doc, "button", "osw-btn is-neutral", "Import Theme"); impB.type = "button"; impB.onclick = function () { impInp.click(); };
         var expB = el(doc, "button", "osw-btn is-neutral", "Export Current Theme"); expB.type = "button";
         expB.onclick = function () {
-          O.themes.exportOnigiriFile(cfg.activeThemeName || "My Onigiri Theme");
+          O.themes.exportOnigiriFile(cfg.activeThemeName || "My theme");
           O.notify({ title: "Theme Exported", body: "Downloaded .onigiri theme bundle.", emoji: "📦" });
         };
         var rstB = el(doc, "button", "osw-btn is-neutral", "Reset Theme to Default"); rstB.type = "button";
@@ -877,7 +865,7 @@
         var userList = O.themes ? O.themes.listUser() : [];
         if (!userList.length) {
           var emp = el(doc, "div", "osw-tgal-empty");
-          emp.innerHTML = '<div style="font-weight:600;margin-bottom:3px;">No custom themes have been imported yet.</div><div style="font-size:12px;opacity:.68;">Import a .onigiri file, or export your current setup to start one.</div>';
+          emp.innerHTML = '<div style="font-weight:600;margin-bottom:3px;">No custom themes have been imported yet.</div><div style="font-size:12px;opacity:.68;">Import a theme file, or export your current look to start one.</div>';
           tg.appendChild(emp);
         } else {
           var uGrid = el(doc, "div", "osw-tgal-grid");
@@ -887,7 +875,7 @@
 
         var offHead = el(doc, "div", "osw-tgal-offhead");
         offHead.appendChild(el(doc, "div", "osw-section-title", "OFFICIAL THEMES"));
-        offHead.appendChild(el(doc, "div", "osw-row-desc", "Choose from 30 built-in Onigiri color palettes."));
+        offHead.appendChild(el(doc, "div", "osw-row-desc", "Ready-made colour palettes."));
         tg.appendChild(offHead);
 
         var offGrid = el(doc, "div", "osw-tgal-grid");
@@ -1351,9 +1339,11 @@
           var rowF = el(doc, "div", "osw-flag-row");
           var dot = el(doc, "input", "osw-color");
           dot.type = "color";
+          dot.setAttribute("aria-label", "Flag " + d.num + " colour");
           dot.value = /^#[0-9a-f]{6}$/i.test(curF.color || d.color) ? (curF.color || d.color) : d.color;
           var inpF = el(doc, "input", "osw-input");
           inpF.value = curF.label || ("Flag " + d.num + " · " + d.name);
+          inpF.setAttribute("aria-label", "Flag " + d.num + " name");
           function saveFlag() {
             if (!cfg.onigiri_reviewer_flag_icons) cfg.onigiri_reviewer_flag_icons = {};
             cfg.onigiri_reviewer_flag_icons[d.num] = { label: inpF.value, color: dot.value };

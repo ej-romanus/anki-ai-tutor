@@ -50,10 +50,8 @@
   // Each entry: { cmd, label, icon, danger?, filteredOnly?, sep_before? }
   var ITEMS = [
     { cmd: "rename",  label: window.onigiriText("Rename"),           icon: "rename" },
-    { cmd: "change-icon", label: window.onigiriText("Change icon…"), icon: "icon" },
     { cmd: "move",    label: window.onigiriText("Move to…"),         icon: "move" },
     { cmd: "options", label: window.onigiriText("Options…"),         icon: "options" },
-    { cmd: "addon-actions", label: window.onigiriText("Add-on actions") + "…", icon: "options" },
     { cmd: "exam",    label: window.onigiriText("Exam practice…"),    icon: "exam" },
     { cmd: "hidden",  label: window.onigiriText("Hidden cards…"),     icon: "hidden" },
     { cmd: "hide-deck", label: window.onigiriText("Hide deck"),      icon: "hidden", shownOnly: true },

@@ -376,7 +376,6 @@
     if (T.page === "settings" && T.refreshSettings) T.refreshSettings();
     if (T.page === "home") {
       todayCard();
-      if (W.__baRefreshAdvancedStats) W.__baRefreshAdvancedStats();
     }
   };
 

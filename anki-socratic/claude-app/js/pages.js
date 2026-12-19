@@ -15,7 +15,7 @@
   function assetUrl(dir) { try { return new URL(O + dir, G.document.baseURI).href; } catch (e) { return dir; } }
 
   var DEF = {
-    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#6b6b6b", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
+    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#5f5f5f", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
     dark: { bg: "#171717", inset: "#2c2c2c", fg: "#e0e0e0", subtle: "#9e9e9e", border: "#424242", accent: "#0077c8", new: "#68a0d9", learn: "#d96868", review: "#68d98a" }
   };
   var MAP = { bg: "--bg", inset: "--canvas-inset", fg: "--fg", subtle: "--fg-subtle", border: "--border", accent: "--accent-color", new: "--new-count-bubble-bg", learn: "--learn-count-bubble-bg", review: "--review-count-bubble-bg" };
@@ -314,7 +314,7 @@
       '<div class="rf-hm-body"><div class="rf-hm-wds"><span class="rf-hm-mon-spacer"></span>' +
       [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<span class="rf-hm-wd">' + (i % 2 ? WD[i] : "") + "</span>"; }).join("") +
       '</div><div class="rf-hm-scroll"><div class="rf-hm-months">' +
-      spans.map(function (s) { return '<span class="rf-hm-mon" style="width:' + s[1] * 14 + 'px">' + (s[1] >= 4 ? s[0] : "") + "</span>"; }).join("") +
+      spans.map(function (s) { return '<span class="rf-hm-mon" style="width:' + s[1] * 14 + 'px">' + (s[1] >= 2 ? "<span>" + s[0] + "</span>" : "") + "</span>"; }).join("") +
       '</div><div class="rf-hm-grid">' + cells.join("") + "</div></div></div></div>";
   }
   function weeklyChart(col, days) {
@@ -378,8 +378,8 @@
   // tabs.js is what every screen shares; each tabs-*.js is one screen's code,
   // so Review doesn't parse Browse, Stats or Settings, and Congrats only tabs.js.
   var ASSETS = {
-    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", O + "advanced_stats.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "advanced_stats.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/exam.js", "js/sandbox.js"] },
+    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
+      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/exam.js", "js/sandbox.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
       js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/exam.js", "js/sandbox.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "reviewer_extras.css", OSR_CSS]),

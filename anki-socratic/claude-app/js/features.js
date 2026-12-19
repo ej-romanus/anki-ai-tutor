@@ -271,11 +271,7 @@
       }
     });
 
-    // First-launch 4-step welcome guide (never auto-popup under webdriver tests)
-    if (C.d.sample && !st.welcomeSeen && !(W.navigator && W.navigator.webdriver) && !W.__osrWelcomeShown) {
-      W.__osrWelcomeShown = true;
-      setTimeout(function () { if (home.isConnected && !home.hidden && T.page === "home" && C === col()) showWelcomeGuide(); }, 250);
-    }
+    // The first-run tour (oni/modules/tour.js) is the only welcome: it opens once from applyChrome.
   }
 
   // ------------------------------------------------------------ Reading tab (Incremental reading)
@@ -582,7 +578,7 @@
       Array.from({ length: 24 }, function (_, h) { return '<option value="' + h + '"' + (h === hr ? " selected" : "") + '>' + (h < 10 ? "0" : "") + h + ':00</option>'; }).join("") +
       '</select></label><button type="button" class="osr-btn small" data-es="testRem">Test reminder</button></div>' +
       '<hr class="osr-sep">' +
-      '<div class="osr-actions left"><button type="button" class="osr-btn small" data-es="welcome">Replay welcome guide</button><button type="button" class="osr-btn small" data-es="starters">Add 5 starter cards</button></div>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn small" data-es="welcome">Take the quick tour</button><button type="button" class="osr-btn small" data-es="starters">Add 5 starter cards</button></div>' +
       '</section>');
     var study = $('[data-settings-panel="Studying"]', body);
     (study || body).appendChild(sec);
@@ -618,7 +614,7 @@
     };
     $('[data-es="remHr"]', sec).onchange = function (e) { st.reminderHour = +e.target.value; C.touch(); save(); if (S.reminders) S.reminders.notifyNative(C); };
     $('[data-es="testRem"]', sec).onclick = function () { if (S.reminders) S.reminders.fireNow(C, true); };
-    $('[data-es="welcome"]', sec).onclick = showWelcomeGuide;
+    $('[data-es="welcome"]', sec).onclick = function () { var On = (host && host.OSROnigiri) || W.OSROnigiri; if (On && On.openTour) On.openTour(); else showWelcomeGuide(); };
     $('[data-es="starters"]', sec).onclick = function () {
       var res = S.addStarterCards(C); save();
       T.toast(res.added ? "Added " + plural(res.added, "starter card") + "." : "Starter cards are already in your library.");

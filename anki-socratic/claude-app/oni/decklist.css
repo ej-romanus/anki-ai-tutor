@@ -201,7 +201,7 @@
 
 /* Filtered (dynamic) deck — Anki convention is italic + accent color. */
 .ad-list-row[data-filtered="true"] .ad-list-name {
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
   font-style: italic;
 }
 

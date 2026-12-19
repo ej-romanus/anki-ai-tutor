@@ -356,6 +356,7 @@
       undo.disabled = !history.length; again.disabled = !redo.length;
       sample.style.backgroundColor = color("bg"); sample.style.color = color("fg");
       sample.style.setProperty("--sample-accent", color("accent"));
+      sample.style.setProperty("--sample-link", "color-mix(in srgb, " + color("accent") + (m === "dark" ? " 62%, #fff)" : " 80%, #000)"));
       sample.style.setProperty("--sample-panel", color("inset"));
       sample.innerHTML = previewPage === "Review" ?
         '<b>What powers the cell?</b><span>Mitochondria</span><div>' + ["again", "hard", "good", "easy"].map(function (key) { return '<strong style="color:' + color(key) + '">' + key + '</strong>'; }).join("") + '</div>' :
@@ -430,7 +431,7 @@
     html += '<section class="osr-card-panel"><h3>Wallpaper</h3><div class="osr-wall">' +
       '<div class="osr-wall-pic"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : "") + ">" + (img ? "" : "<span>No picture</span>") + "</div>" +
       '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="wall">' + (img ? "Change picture…" : "Choose a picture…") + "</button>" + (img ? '<button type="button" class="osr-btn" data-x="nowall">Remove</button>' : "") + "</div></div>" +
-      '<p class="dim small">Shows behind your decks, as in Onigiri. The sidebar, the deck list and the widgets can let it show through.</p>' +
+      '<p class="dim small">Shows behind your decks. The sidebar, the deck list and the widgets can let it show through.</p>' +
       '<div class="osr-ranges">' +
         slider("wall", "x", "Horizontal crop", 0, 100, 50, "%") + slider("wall", "y", "Vertical crop", 0, 100, 50, "%") +
         slider("wall", "zoom", "Zoom", 100, 220, 100, "%") +
@@ -447,9 +448,9 @@
       '</div></section>' +
       '<section class="osr-card-panel"><h3>Type and cards</h3><div class="osr-row">' +
       '<label class="osr-field"><span>Density</span>' + opt("density", [["", "Comfortable"], ["compact", "Compact"], ["roomy", "Roomy"]], L.density) + '</label>' +
-      '<label class="osr-field"><span>Font</span>' + opt("font", [["", "Poppins (Onigiri)"], ["system", "System"], ["rounded", "Rounded"], ["serif", "Serif"], ["mono", "Monospace"]], L.font) + "</label>" +
-      '<label class="osr-field"><span>Card width</span>' + opt("cardWidth", [["", "Onigiri’s (" + bc.cardWidth + ")"], ["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"], ["full", "Full width"]], L.cardWidth) + "</label>" +
-      '<label class="osr-field"><span>Card text</span>' + opt("fontSize", [["", "Onigiri’s (" + bc.fontSize + ")"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"], ["x-large", "Extra large"]], L.fontSize) + "</label>" +
+      '<label class="osr-field"><span>Font</span>' + opt("font", [["", "Poppins (default)"], ["system", "System"], ["rounded", "Rounded"], ["serif", "Serif"], ["mono", "Monospace"]], L.font) + "</label>" +
+      '<label class="osr-field"><span>Card width</span>' + opt("cardWidth", [["", "Default (" + bc.cardWidth + ")"], ["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"], ["full", "Full width"]], L.cardWidth) + "</label>" +
+      '<label class="osr-field"><span>Card text</span>' + opt("fontSize", [["", "Default (" + bc.fontSize + ")"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"], ["x-large", "Extra large"]], L.fontSize) + "</label>" +
       "</div></section>" +
       '<section class="osr-card-panel"><h3>Share or start again</h3><p class="dim small">Export or import a theme file, or copy and paste theme text.</p><div class="osr-actions left">' +
       '<button type="button" class="osr-btn" data-x="exportTheme">Export theme (.json)</button><button type="button" class="osr-btn" data-x="importTheme">Import theme (.json)</button>' +

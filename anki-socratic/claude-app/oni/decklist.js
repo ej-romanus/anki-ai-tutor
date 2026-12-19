@@ -174,9 +174,9 @@
     '<span aria-hidden="true"></span>' +
     window.onigiriTemplate('<span class="ad-list-header-cell">Deck</span>') +
     window.onigiriTemplate('<span class="ad-list-header-cell ad-list-header-cell--progress">Progress</span>') +
-    window.onigiriTemplate('<span class="ad-list-header-cell ad-list-header-cell--new">New</span>') +
-    window.onigiriTemplate('<span class="ad-list-header-cell ad-list-header-cell--learn">Learn</span>') +
-    window.onigiriTemplate('<span class="ad-list-header-cell ad-list-header-cell--due">Due</span>') +
+    window.onigiriTemplate('<span class="ad-list-header-cell ad-list-header-cell--new" data-tr-ctx="deckcol">New</span>') +
+    window.onigiriTemplate('<span class="ad-list-header-cell ad-list-header-cell--learn" data-tr-ctx="deckcol">Learn</span>') +
+    window.onigiriTemplate('<span class="ad-list-header-cell ad-list-header-cell--due" data-tr-ctx="deckcol">Due</span>') +
     '<span aria-hidden="true"></span>' +
     '</div>';
 

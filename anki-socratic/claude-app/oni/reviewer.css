@@ -78,9 +78,9 @@ body {
      and the user scrolls the card instead of the page. The friend's
      "can't find the 10 min / 1 dag / 3 dage / 7 dage" feedback was driven
      by exactly this — long IO/Cloze answers pushing the keys out of view. */
-  height: 100vh !important;
-  min-height: 100vh;
-  max-height: 100vh;
+  height: 100dvh !important;
+  min-height: 100dvh;
+  max-height: 100dvh;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   background-position: 0 0 !important;
@@ -427,7 +427,7 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   color: var(--rf-key, var(--rf-ink-faint));
   background: transparent;
   border-radius: 10px;
-  opacity: 0.8;
+  opacity: 1;
   /* Only color these on hover — no transform, no padding change. */
   transition: background-color 110ms ease, opacity 160ms ease;
 }

@@ -1,0 +1,283 @@
+Descending ease|Facilidad descendente|Facilité décroissante|Leichtigkeit absteigend|Facilidade decrescente|易しさの降順|难易度降序|쉬움 내림차순
+Descending intervals|Intervalos descendentes|Intervalles décroissants|Intervalle absteigend|Intervalos decrescentes|間隔の降順|间隔降序|간격 내림차순
+Descending position|Posición descendente|Position décroissante|Position absteigend|Posição decrescente|位置の降順|位置降序|위치 내림차순
+Descending retrievability|Recuperabilidad descendente|Récupérabilité décroissante|Abrufbarkeit absteigend|Recuperabilidade decrescente|想起可能性の降順|可提取性降序|기억 가능성 내림차순
+Description|Descripción|Description|Beschreibung|Descrição|説明|描述|설명
+Desired retention:|Retención deseada:|Rétention souhaitée :|Gewünschte Behaltensrate:|Retenção desejada:|目標保持率:|期望保留率：|목표 기억 유지율:
+Details|Detalles|Détails|Details|Detalhes|詳細|详情|세부 정보
+Difficulty|Dificultad|Difficulté|Schwierigkeit|Dificuldade|難易度|难度|난이도
+Difficulty width|Ancho de la columna Dificultad|Largeur de la colonne Difficulté|Breite der Spalte Schwierigkeit|Largura da coluna Dificuldade|難易度列の幅|难度列宽|난이도 열 너비
+Disperse siblings|Separar tarjetas hermanas|Disperser les cartes sœurs|Geschwister verteilen|Dispersar irmãos|兄弟カードを分散|分散兄弟卡片|형제 카드 분산
+Display maths \[ \] (Ctrl+Shift+M)|Fórmula en bloque \[ \] (Ctrl+Mayús+M)|Maths en bloc \[ \] (Ctrl+Maj+M)|Abgesetzte Formel \[ \] (Strg+Umschalt+M)|Fórmula em bloco \[ \] (Ctrl+Shift+M)|別行数式 \[ \]（Ctrl+Shift+M）|行间公式 \[ \]（Ctrl+Shift+M）|블록 수식 \[ \] (Ctrl+Shift+M)
+Display mode|Modo de visualización|Mode d'affichage|Anzeigemodus|Modo de exibição|表示モード|显示模式|표시 모드
+Display name|Nombre visible|Nom affiché|Anzeigename|Nome de exibição|表示名|显示名称|표시 이름
+Display order|Orden de visualización|Ordre d'affichage|Anzeigereihenfolge|Ordem de exibição|表示順|显示顺序|표시 순서
+Download Neurogenesis Bridge (.zip)|Descargar Neurogenesis Bridge (.zip)|Télécharger Neurogenesis Bridge (.zip)|Neurogenesis Bridge herunterladen (.zip)|Baixar Neurogenesis Bridge (.zip)|Neurogenesis Bridgeをダウンロード（.zip）|下载 Neurogenesis Bridge（.zip）|Neurogenesis Bridge 다운로드 (.zip)
+Download a backup|Descargar una copia de seguridad|Télécharger une sauvegarde|Backup herunterladen|Baixar um backup|バックアップをダウンロード|下载备份|백업 다운로드
+Download and turn on|Descargar y activar|Télécharger et activer|Herunterladen und einschalten|Baixar e ativar|ダウンロードしてオン|下载并开启|다운로드하고 켜기
+Drop an Anki .apkg / .colpkg file here, or click to choose|Suelta aquí un archivo .apkg / .colpkg de Anki o haz clic para elegirlo|Déposez ici un fichier Anki .apkg / .colpkg, ou cliquez pour choisir|Anki-Datei (.apkg / .colpkg) hier ablegen oder zum Auswählen klicken|Solte aqui um arquivo .apkg / .colpkg do Anki ou clique para escolher|Ankiの .apkg / .colpkg ファイルをここにドロップ、またはクリックして選択|将 Anki .apkg / .colpkg 文件拖到这里，或点击选择|Anki .apkg / .colpkg 파일을 여기에 놓거나 클릭해 선택
+Due|Pendientes|À réviser|Fällig|Pendentes|期日|到期|예정
+Due date, then deck|Fecha de vencimiento, luego mazo|Date d'échéance, puis paquet|Fälligkeit, dann Stapel|Data de vencimento, depois baralho|期日、次にデッキ|到期日，然后牌组|기한, 그다음 덱
+Due date, then random|Fecha de vencimiento, luego aleatorio|Date d'échéance, puis aléatoire|Fälligkeit, dann zufällig|Data de vencimento, depois aleatório|期日、次にランダム|到期日，然后随机|기한, 그다음 무작위
+Due today|Para hoy|À réviser aujourd'hui|Heute fällig|Para hoje|今日が期日|今天到期|오늘 예정
+Due width|Ancho de la columna Vence|Largeur de la colonne Échéance|Breite der Spalte Fällig|Largura da coluna Vencimento|期日列の幅|到期列宽|예정 열 너비
+Durations & Flow|Duraciones y ritmo|Durées et rythme|Dauer und Ablauf|Durações e ritmo|時間と流れ|时长与节奏|시간 및 흐름
+ENGLISH|INGLÉS|ANGLAIS|ENGLISCH|INGLÊS|英語|英语|영어
+FRENCH|FRANCÉS|FRANÇAIS|FRANZÖSISCH|FRANCÊS|フランス語|法语|프랑스어
+GERMAN|ALEMÁN|ALLEMAND|DEUTSCH|ALEMÃO|ドイツ語|德语|독일어
+JAPANESE|JAPONÉS|JAPONAIS|JAPANISCH|JAPONÊS|日本語|日语|일본어
+KOREAN|COREANO|CORÉEN|KOREANISCH|COREANO|韓国語|韩语|한국어
+PORTUGUESE|PORTUGUÉS|PORTUGAIS|PORTUGIESISCH|PORTUGUÊS|ポルトガル語|葡萄牙语|포르투갈어
+SIMPLIFIED CHINESE|CHINO SIMPLIFICADO|CHINOIS SIMPLIFIÉ|VEREINFACHTES CHINESISCH|CHINÊS SIMPLIFICADO|簡体字中国語|简体中文|중국어 간체
+SPANISH|ESPAÑOL|ESPAGNOL|SPANISCH|ESPANHOL|スペイン語|西班牙语|스페인어
+English (Default)|Inglés (predeterminado)|Anglais (par défaut)|Englisch (Standard)|Inglês (padrão)|英語（既定）|英语（默认）|영어 (기본)
+Each note type’s own style, as on AnkiMobile|El estilo propio de cada tipo de nota, como en AnkiMobile|Le style propre à chaque type de note, comme sur AnkiMobile|Der eigene Stil jedes Notiztyps, wie in AnkiMobile|O estilo próprio de cada tipo de nota, como no AnkiMobile|ノートタイプごとのスタイル（AnkiMobileと同じ）|各笔记类型自己的样式，与 AnkiMobile 相同|노트 유형별 고유 스타일 (AnkiMobile처럼)
+Editorial: serif, centred|Editorial: serif, centrado|Éditorial : serif, centré|Editorial: Serifen, zentriert|Editorial: serifado, centralizado|エディトリアル：セリフ体・中央揃え|编辑风：衬线、居中|에디토리얼: 세리프, 가운데 정렬
+Early bird|Madrugador|Lève-tôt|Frühaufsteher|Madrugador|早起き|早起鸟|아침형
+Easy days|Días fáciles|Jours faciles|Leichte Tage|Dias fáceis|軽めの日|轻松日|쉬운 날
+Edit the HTML (Ctrl+Shift+X)|Editar el HTML (Ctrl+Mayús+X)|Modifier le HTML (Ctrl+Maj+X)|HTML bearbeiten (Strg+Umschalt+X)|Editar o HTML (Ctrl+Shift+X)|HTMLを編集（Ctrl+Shift+X）|编辑 HTML（Ctrl+Shift+X）|HTML 편집 (Ctrl+Shift+X)
+Edited today|Editado hoy|Modifié aujourd'hui|Heute bearbeitet|Editado hoje|今日編集|今天编辑|오늘 편집됨
+Editor width|Ancho del editor|Largeur de l'éditeur|Breite des Editors|Largura do editor|エディターの幅|编辑器宽度|편집기 너비
+Editorial Serif|Serif editorial|Serif éditorial|Editorial-Serif|Serifa editorial|エディトリアル・セリフ|编辑风衬线|에디토리얼 세리프
+Elaboration|Elaboración|Approfondissement|Vertiefung|Elaboração|補足説明|详细阐述|부연 설명
+Enable Command Palette (Cmd/Ctrl + K)|Activar la paleta de comandos (Cmd/Ctrl + K)|Activer la palette de commandes (Cmd/Ctrl + K)|Befehlspalette aktivieren (Cmd/Strg + K)|Ativar a paleta de comandos (Cmd/Ctrl + K)|コマンドパレットを有効化（Cmd/Ctrl + K）|启用命令面板（Cmd/Ctrl + K）|명령 팔레트 사용 (Cmd/Ctrl + K)
+Enable Focus Dango|Activar Focus Dango|Activer Focus Dango|Focus Dango aktivieren|Ativar Focus Dango|Focus Dangoを有効化|启用 Focus Dango|Focus Dango 사용
+Enable Mochi Messages|Activar mensajes de ánimo|Activer les messages d'encouragement|Aufmunternde Nachrichten aktivieren|Ativar mensagens de incentivo|応援メッセージを有効化|启用鼓励消息|응원 메시지 사용
+Enable selected AI|Activar la IA seleccionada|Activer l'IA sélectionnée|Gewählte KI aktivieren|Ativar a IA selecionada|選んだAIを有効化|启用所选 AI|선택한 AI 사용
+Encouragement guard before leaving an unfinished review session.|Mensaje de ánimo antes de salir de una sesión de repaso sin terminar.|Message d'encouragement avant de quitter une session de révision inachevée.|Aufmunterung, bevor du eine unfertige Lernsitzung verlässt.|Incentivo antes de sair de uma sessão de revisão inacabada.|未完了の復習セッションを抜ける前に励ましを表示します。|离开未完成的复习前给予鼓励。|끝나지 않은 복습 세션을 떠나기 전에 응원해요.
+Encouragement messages|Mensajes de ánimo|Messages d'encouragement|Aufmunternde Nachrichten|Mensagens de incentivo|応援メッセージ|鼓励消息|응원 메시지
+Evaluate|Evaluar|Évaluer|Auswerten|Avaliar|評価|评估|평가
+Exam date|Fecha del examen|Date de l'examen|Prüfungsdatum|Data da prova|試験日|考试日期|시험 날짜
+Exam mode|Modo examen|Mode examen|Prüfungsmodus|Modo prova|試験モード|考试模式|시험 모드
+Exam or subject|Examen o asignatura|Examen ou matière|Prüfung oder Fach|Prova ou matéria|試験または科目|考试或科目|시험 또는 과목
+Exam pace|Ritmo de examen|Rythme d'examen|Prüfungstempo|Ritmo de prova|試験ペース|考试节奏|시험 속도
+Exam preparation|Preparación de exámenes|Préparation aux examens|Prüfungsvorbereitung|Preparação para provas|試験対策|备考|시험 준비
+Exam preparation ›|Preparación de exámenes ›|Préparation aux examens ›|Prüfungsvorbereitung ›|Preparação para provas ›|試験対策 ›|备考 ›|시험 준비 ›
+Example deck ·|Mazo de ejemplo ·|Paquet d'exemple ·|Beispielstapel ·|Baralho de exemplo ·|サンプルデッキ ·|示例牌组 ·|예시 덱 ·
+Export Current Theme|Exportar el tema actual|Exporter le thème actuel|Aktuelles Design exportieren|Exportar o tema atual|現在のテーマを書き出す|导出当前主题|현재 테마 내보내기
+Export JSON|Exportar JSON|Exporter en JSON|JSON exportieren|Exportar JSON|JSONを書き出す|导出 JSON|JSON 내보내기
+Export for Anki (.apkg)…|Exportar para Anki (.apkg)…|Exporter pour Anki (.apkg)…|Für Anki exportieren (.apkg)…|Exportar para o Anki (.apkg)…|Anki用に書き出す（.apkg）…|导出到 Anki（.apkg）…|Anki용 내보내기 (.apkg)…
+Export or import a theme file, or copy and paste theme text.|Exporta o importa un archivo de tema, o copia y pega el texto del tema.|Exportez ou importez un fichier de thème, ou copiez-collez le texte du thème.|Designdatei exportieren oder importieren, oder Designtext kopieren und einfügen.|Exporte ou importe um arquivo de tema, ou copie e cole o texto do tema.|テーマファイルを書き出し／読み込み、またはテーマのテキストをコピー＆貼り付け。|导出或导入主题文件，或复制粘贴主题文本。|테마 파일을 내보내거나 가져오고, 테마 텍스트를 복사해 붙여 넣으세요.
+Export theme (.json)|Exportar tema (.json)|Exporter le thème (.json)|Design exportieren (.json)|Exportar tema (.json)|テーマを書き出す（.json）|导出主题（.json）|테마 내보내기 (.json)
+Extra large|Muy grande|Très grand|Sehr groß|Extra grande|特大|特大|아주 크게
+Fastest|Más rápido|Le plus rapide|Am schnellsten|Mais rápido|最速|最快|가장 빠름
+Feb|feb|févr.|Feb.|fev|2月|2月|2월
+Fewer reviews on the days you choose. FSRS moves them to nearby days within each card’s allowed range.|Menos repasos los días que elijas. FSRS los mueve a días cercanos dentro del margen permitido de cada tarjeta.|Moins de révisions les jours choisis. FSRS les déplace vers des jours proches, dans la marge permise de chaque carte.|Weniger Wiederholungen an den gewählten Tagen. FSRS verschiebt sie auf nahe Tage im erlaubten Bereich jeder Karte.|Menos revisões nos dias escolhidos. O FSRS as move para dias próximos dentro da faixa permitida de cada cartão.|選んだ日は復習を減らします。FSRSが各カードの許容範囲内で近くの日に移します。|在你选的日子减少复习。FSRS 会在每张卡允许的范围内把它们移到附近的日子。|고른 날에는 복습을 줄여요. FSRS가 카드별 허용 범위 안에서 가까운 날로 옮겨요.
+Fields…|Campos…|Champs…|Felder…|Campos…|フィールド…|字段…|필드…
+Filter decks|Filtrar mazos|Filtrer les paquets|Stapel filtern|Filtrar baralhos|デッキを絞り込む|筛选牌组|덱 필터
+Filter decks…|Filtrar mazos…|Filtrer les paquets…|Stapel filtern…|Filtrar baralhos…|デッキを絞り込む…|筛选牌组…|덱 필터…
+Filters|Filtros|Filtres|Filter|Filtros|フィルター|筛选|필터
+Filters width|Ancho de los filtros|Largeur des filtres|Breite der Filter|Largura dos filtros|フィルターの幅|筛选栏宽度|필터 너비
+Find spec with AI|Buscar el temario con IA|Trouver le programme avec l'IA|Lehrplan mit KI finden|Encontrar o conteúdo programático com IA|AIで出題範囲を探す|用 AI 查找考纲|AI로 출제 범위 찾기
+Finished|Terminado|Terminé|Fertig|Concluído|完了|已完成|완료
+First steps|Primeros pasos|Premiers pas|Erste Schritte|Primeiros passos|はじめの一歩|第一步|첫걸음
+Flags|Banderas|Drapeaux|Markierungen|Sinalizadores|フラグ|标记|플래그
+Flag {n} colour|Color de la bandera {n}|Couleur du drapeau {n}|Farbe der Markierung {n}|Cor do sinalizador {n}|フラグ {n} の色|标记 {n} 颜色|플래그 {n} 색상
+Flag {n} name|Nombre de la bandera {n}|Nom du drapeau {n}|Name der Markierung {n}|Nome do sinalizador {n}|フラグ {n} の名前|标记 {n} 名称|플래그 {n} 이름
+Flowers|Flores|Fleurs|Blumen|Flores|花|花朵|꽃
+Focus session|Sesión de concentración|Session de concentration|Fokussitzung|Sessão de foco|集中セッション|专注时段|집중 세션
+Font|Fuente|Police|Schrift|Fonte|フォント|字体|글꼴
+Formatting|Formato|Mise en forme|Formatierung|Formatação|書式|格式|서식
+Fri|vie|ven.|Fr.|sex|金|周五|금
+Friday|Viernes|Vendredi|Freitag|Sexta-feira|金曜日|星期五|금요일
+Friday reviews|Repasos del viernes|Révisions du vendredi|Wiederholungen am Freitag|Revisões de sexta-feira|金曜日の復習|星期五复习量|금요일 복습
+Friendly study affirmations triggered every N reviews during sessions.|Mensajes de ánimo que aparecen cada N repasos durante las sesiones.|Messages d'encouragement affichés toutes les N révisions pendant les sessions.|Aufmunternde Sätze alle N Wiederholungen während einer Sitzung.|Mensagens de incentivo exibidas a cada N revisões durante as sessões.|セッション中、N回の復習ごとに応援メッセージを表示します。|学习时每复习 N 张就显示一句鼓励。|세션 중 N번 복습할 때마다 응원 메시지를 보여 줘요.
+Friendly study affirmations triggered every N reviews.|Mensajes de ánimo que aparecen cada N repasos.|Messages d'encouragement affichés toutes les N révisions.|Aufmunternde Sätze alle N Wiederholungen.|Mensagens de incentivo a cada N revisões.|N回の復習ごとに応援メッセージを表示します。|每复习 N 张显示一句鼓励。|N번 복습할 때마다 응원 메시지를 보여 줘요.
+From a file|Desde un archivo|Depuis un fichier|Aus einer Datei|De um arquivo|ファイルから|从文件|파일에서
+From the FSRS Helper add-on. They act on this deck and its subdecks now; nothing waits for Save.|Del complemento FSRS Helper. Actúan ya sobre este mazo y sus submazos; nada espera a Guardar.|Issus de l'extension FSRS Helper. Ils agissent tout de suite sur ce paquet et ses sous-paquets ; rien n'attend Enregistrer.|Aus dem Add-on FSRS Helper. Sie wirken sofort auf diesen Stapel und seine Unterstapel; nichts wartet auf Speichern.|Do complemento FSRS Helper. Agem agora neste baralho e nos sub-baralhos; nada espera por Salvar.|FSRS Helperアドオン由来の機能です。このデッキとサブデッキにすぐ適用され、保存を待ちません。|来自 FSRS Helper 插件。立即作用于此牌组及其子牌组，无需点保存。|FSRS Helper 애드온 기능이에요. 이 덱과 하위 덱에 바로 적용되고 저장을 기다리지 않아요.
+Front|Anverso|Recto|Vorderseite|Frente|表面|正面|앞면
+Full|Completo|Complet|Voll|Completo|フル|完整|전체
+Full width|Ancho completo|Pleine largeur|Volle Breite|Largura total|全幅|全宽|전체 너비
+Games & Store|Juegos y tienda|Jeux et boutique|Spiele und Shop|Jogos e loja|ゲームとストア|游戏与商店|게임 및 상점
+Glass|Cristal|Verre|Glas|Vidro|ガラス|玻璃|유리
+Glass effect|Efecto cristal|Effet verre|Glaseffekt|Efeito vidro|ガラス効果|玻璃效果|유리 효과
+Grading rules|Reglas de calificación|Règles de notation|Bewertungsregeln|Regras de avaliação|評価のルール|评分规则|평가 규칙
+Green|Verde|Vert|Grün|Verde|緑|绿色|초록
+Habit formed|Hábito creado|Habitude prise|Gewohnheit entstanden|Hábito formado|習慣化|养成习惯|습관 형성
+Hear the voice|Escuchar la voz|Écouter la voix|Stimme anhören|Ouvir a voz|声を聞く|试听声音|목소리 듣기
+Heatmap Accent Color|Color de acento del mapa de calor|Couleur d'accent de la carte de chaleur|Akzentfarbe der Heatmap|Cor de destaque do mapa de calor|ヒートマップのアクセントカラー|热力图强调色|히트맵 강조 색상
+Helper tools|Herramientas auxiliares|Outils d'aide|Hilfswerkzeuge|Ferramentas auxiliares|補助ツール|辅助工具|도우미 도구
+Hero stat focus|Estadística destacada|Statistique mise en avant|Hervorgehobene Kennzahl|Estatística em destaque|注目の統計|重点统计|주요 통계
+Hidden|Oculto|Masqué|Ausgeblendet|Oculto|非表示|隐藏|숨김
+Hide new/learning/due counts on deck rows|Ocultar los recuentos de nuevas/aprendiendo/pendientes en los mazos|Masquer les compteurs nouvelles/apprentissage/à réviser sur les paquets|Neu/Lernen/Fällig-Zahlen in den Stapelzeilen ausblenden|Ocultar contagens de novos/aprendendo/pendentes nos baralhos|デッキ行の新規／学習中／期日の数を隠す|隐藏牌组行上的新卡/学习中/到期数|덱 줄의 새 카드/학습 중/예정 개수 숨기기
+Hide welcome heading|Ocultar el saludo|Masquer le titre d'accueil|Begrüßung ausblenden|Ocultar a saudação|あいさつの見出しを隠す|隐藏欢迎标题|환영 제목 숨기기
+High|Alta|Haute|Hoch|Alta|高|高|높음
+Highlight|Resaltado|Surlignage|Hervorhebung|Destaque|ハイライト|高亮|강조
+Home|Inicio|Accueil|Start|Início|ホーム|首页|홈
+Hook|Gancho|Accroche|Aufhänger|Gancho|フック|记忆钩子|연결 고리
+Horizontal crop|Recorte horizontal|Recadrage horizontal|Horizontaler Ausschnitt|Corte horizontal|水平方向のトリミング|水平裁剪|가로 자르기
+How likely you want to be to remember a card when it comes up. Higher means more reviews: {a}% is a good default; above {b}% costs a lot more time.|La probabilidad de recordar una tarjeta cuando aparece. Más alta implica más repasos: {a}% es un buen valor por defecto; por encima de {b}% cuesta mucho más tiempo.|La probabilité de vous souvenir d'une carte quand elle revient. Plus haut signifie plus de révisions : {a} % est un bon réglage ; au-delà de {b} %, cela coûte beaucoup plus de temps.|Wie wahrscheinlich du dich an eine Karte erinnern willst, wenn sie kommt. Höher heißt mehr Wiederholungen: {a} % ist ein guter Standard; über {b} % kostet viel mehr Zeit.|A chance de lembrar um cartão quando ele aparece. Mais alto significa mais revisões: {a}% é um bom padrão; acima de {b}% custa muito mais tempo.|カードが出たときに思い出せる確率の目標です。高いほど復習が増えます。{a}% が標準的で、{b}% を超えると時間が大幅に増えます。|卡片出现时你希望记住它的概率。越高复习越多：{a}% 是不错的默认值；超过 {b}% 会多花很多时间。|카드가 나올 때 기억하고 싶은 확률이에요. 높을수록 복습이 늘어요. {a}%가 무난하고 {b}%를 넘으면 시간이 훨씬 많이 들어요.
+How long you can stop to think before your spoken answer is sent.|Cuánto puedes pararte a pensar antes de que se envíe tu respuesta hablada.|Combien de temps vous pouvez vous arrêter pour réfléchir avant l'envoi de votre réponse orale.|Wie lange du nachdenken kannst, bevor deine gesprochene Antwort gesendet wird.|Quanto tempo você pode parar para pensar antes de a resposta falada ser enviada.|話した解答が送信されるまでに考えるため止まれる時間。|口头回答发送前你可以停下思考的时长。|말한 답이 전송되기 전에 멈춰 생각할 수 있는 시간.
+Hundred days|Cien días|Cent jours|Hundert Tage|Cem dias|100日|一百天|100일
+I have (minutes)|Tengo (minutos)|J'ai (minutes)|Ich habe (Minuten)|Tenho (minutos)|使える時間（分）|我有（分钟）|가능한 시간 (분)
+Icon|Icono|Icône|Symbol|Ícone|アイコン|图标|아이콘
+Image|Imagen|Image|Bild|Imagem|画像|图片|이미지
+Image Occlusion|Oclusión de imagen|Occlusion d'image|Bildverdeckung|Oclusão de imagem|画像穴埋め|图像遮挡|이미지 가리기
+Import|Importar|Importer|Importieren|Importar|インポート|导入|가져오기
+Import Anki decks or collections (|Importa mazos o colecciones de Anki (|Importez des paquets ou collections Anki (|Anki-Stapel oder -Sammlungen importieren (|Importe baralhos ou coleções do Anki (|Ankiのデッキやコレクションをインポート（|导入 Anki 牌组或收藏（|Anki 덱이나 컬렉션 가져오기 (
+Import Theme|Importar tema|Importer un thème|Design importieren|Importar tema|テーマを読み込む|导入主题|테마 가져오기
+Import a theme file, or export your current look to start one.|Importa un archivo de tema o exporta tu aspecto actual para empezar uno.|Importez un fichier de thème, ou exportez votre apparence actuelle pour en créer un.|Designdatei importieren oder deinen aktuellen Look exportieren, um eine zu beginnen.|Importe um arquivo de tema ou exporte seu visual atual para começar um.|テーマファイルを読み込むか、今の見た目を書き出して作り始めます。|导入主题文件，或导出当前外观来新建一个。|테마 파일을 가져오거나 지금 모양을 내보내 새로 시작하세요.
+Import pack file…|Importar archivo de paquete…|Importer un fichier de pack…|Paketdatei importieren…|Importar arquivo de pacote…|パックファイルを読み込む…|导入包文件…|팩 파일 가져오기…
+Import spec|Importar temario|Importer le programme|Lehrplan importieren|Importar conteúdo programático|出題範囲を読み込む|导入考纲|출제 범위 가져오기
+Import theme (.json)|Importar tema (.json)|Importer un thème (.json)|Design importieren (.json)|Importar tema (.json)|テーマを読み込む（.json）|导入主题（.json）|테마 가져오기 (.json)
+Import transcript or scan photo…|Importar transcripción o escanear foto…|Importer une transcription ou scanner une photo…|Transkript importieren oder Foto scannen…|Importar transcrição ou digitalizar foto…|文字起こしを読み込む／写真をスキャン…|导入字幕或扫描照片…|자막 가져오기 또는 사진 스캔…
+In conversation|En conversación|En conversation|Im Gespräch|Em conversa|会話中|对话中|대화 중
+Include subdecks|Incluir submazos|Inclure les sous-paquets|Unterstapel einbeziehen|Incluir sub-baralhos|サブデッキを含める|包含子牌组|하위 덱 포함
+Inline maths \( \) (Ctrl+M)|Fórmula en línea \( \) (Ctrl+M)|Maths en ligne \( \) (Ctrl+M)|Formel im Text \( \) (Strg+M)|Fórmula em linha \( \) (Ctrl+M)|インライン数式 \( \)（Ctrl+M）|行内公式 \( \)（Ctrl+M）|인라인 수식 \( \) (Ctrl+M)
+Interactive heatmap particle physics|Partículas interactivas en el mapa de calor|Particules interactives sur la carte de chaleur|Interaktive Partikel in der Heatmap|Partículas interativas no mapa de calor|ヒートマップのインタラクティブな粒子|热力图互动粒子效果|히트맵 인터랙티브 입자 효과
+Interday learning/review order|Orden aprendizaje entre días/repaso|Ordre apprentissage interjour/révision|Reihenfolge mehrtägiges Lernen/Wiederholung|Ordem aprendizado entre dias/revisão|日をまたぐ学習と復習の順序|跨日学习/复习顺序|일 단위 학습/복습 순서
+Interval|Intervalo|Intervalle|Intervall|Intervalo|間隔|间隔|간격
+Interval width|Ancho de la columna Intervalo|Largeur de la colonne Intervalle|Breite der Spalte Intervall|Largura da coluna Intervalo|間隔列の幅|间隔列宽|간격 열 너비
+Italic (Ctrl+I)|Cursiva (Ctrl+I)|Italique (Ctrl+I)|Kursiv (Strg+I)|Itálico (Ctrl+I)|斜体（Ctrl+I）|斜体（Ctrl+I）|기울임꼴 (Ctrl+I)
+Jan|ene|janv.|Jan.|jan|1月|1月|1월
+Jul|jul|juil.|Juli|jul|7月|7月|7월
+Jun|jun|juin|Juni|jun|6月|6月|6월
+Keep going|Sigue así|Continuez|Weiter so|Continue|その調子|继续加油|계속하기
+Keep scheduling and review history when importing .apkg / .colpkg|Conservar la programación y el historial al importar .apkg / .colpkg|Conserver la planification et l'historique en important .apkg / .colpkg|Planung und Verlauf beim Import von .apkg / .colpkg behalten|Manter agendamento e histórico ao importar .apkg / .colpkg|.apkg / .colpkg の読み込み時にスケジュールと履歴を保持|导入 .apkg / .colpkg 时保留排程和复习记录|.apkg / .colpkg 가져올 때 일정과 복습 기록 유지
+Keep this field’s text for the next note|Mantener el texto de este campo para la próxima nota|Garder le texte de ce champ pour la note suivante|Text dieses Felds für die nächste Notiz behalten|Manter o texto deste campo para a próxima nota|このフィールドの文字を次のノートに残す|下一条笔记保留此字段文字|다음 노트에 이 필드 텍스트 유지
+Lapses|Fallos|Oublis|Lücken|Lapsos|失念|遗忘次数|실수
+Lapses width|Ancho de la columna Fallos|Largeur de la colonne Oublis|Breite der Spalte Lücken|Largura da coluna Lapsos|失念列の幅|遗忘列宽|실수 열 너비
+Large|Grande|Grand|Groß|Grande|大|大|크게
+Last year|Último año|L'an dernier|Letztes Jahr|Último ano|過去1年|过去一年|지난 1년
+Learn|Aprender|Apprendre|Lernen|Aprender|学習|学习|학습
+Learning steps|Pasos de aprendizaje|Étapes d'apprentissage|Lernschritte|Etapas de aprendizado|学習ステップ|学习步骤|학습 단계
+Leech action|Acción para sanguijuelas|Action sur les sangsues|Aktion bei Problemkarten|Ação para sanguessugas|リーチ時の動作|难记卡动作|거머리 카드 동작
+Leech threshold|Umbral de sanguijuela|Seuil de sangsue|Schwelle für Problemkarten|Limite de sanguessuga|リーチの閾値|难记卡阈值|거머리 카드 기준
+Leeches|Sanguijuelas|Sangsues|Problemkarten|Sanguessugas|リーチ|难记卡|거머리 카드
+Left|Izquierda|Gauche|Links|Esquerda|左|左侧|왼쪽
+Length|Duración|Durée|Länge|Duração|長さ|时长|길이
+Less|Menos|Moins|Weniger|Menos|少ない|较少|적음
+Let AI find and structure your exact exam specification, or paste your own points.|Deja que la IA encuentre y estructure el temario exacto de tu examen, o pega tus propios puntos.|Laissez l'IA trouver et structurer le programme exact de votre examen, ou collez vos propres points.|Lass die KI deinen genauen Prüfungslehrplan finden und gliedern, oder füge eigene Punkte ein.|Deixe a IA encontrar e organizar o conteúdo exato da sua prova, ou cole seus próprios pontos.|AIに試験の出題範囲を探して整理させるか、自分の項目を貼り付けます。|让 AI 查找并整理你考试的准确考纲，或粘贴你自己的要点。|AI가 시험 출제 범위를 찾아 정리하게 하거나 직접 항목을 붙여 넣으세요.
+Letter|Letra|Lettre|Buchstabe|Letra|文字|字母|글자
+Light|Claro|Clair|Hell|Claro|ライト|浅色|라이트
+Light · Dark|Claro · Oscuro|Clair · Sombre|Hell · Dunkel|Claro · Escuro|ライト · ダーク|浅色 · 深色|라이트 · 다크
+Limits start from top (subdecks can’t go over the deck you clicked)|Los límites empiezan arriba (los submazos no superan el mazo que pulsaste)|Les limites partent du haut (les sous-paquets ne dépassent pas le paquet cliqué)|Limits gelten von oben (Unterstapel können den angeklickten Stapel nicht überschreiten)|Os limites começam no topo (sub-baralhos não passam do baralho clicado)|上限は上位から適用（サブデッキはクリックしたデッキを超えない）|上限从顶层开始（子牌组不会超过你点击的牌组）|한도는 위에서부터 적용 (하위 덱은 클릭한 덱을 넘지 않음)
+Listen again after the tutor has spoken (hands-free)|Volver a escuchar cuando el tutor termine de hablar (manos libres)|Réécouter après que le tuteur a parlé (mains libres)|Nach der Antwort des Tutors wieder zuhören (freihändig)|Ouvir de novo depois que o tutor falar (mãos livres)|チューターが話し終えたら再び聞き取る（ハンズフリー）|导师说完后继续聆听（免提）|튜터가 말한 뒤 다시 듣기 (핸즈프리)
+Load balancing (spread reviews evenly across days)|Equilibrio de carga (repartir los repasos entre días)|Équilibrage (répartir les révisions sur les jours)|Lastverteilung (Wiederholungen gleichmäßig auf Tage verteilen)|Balanceamento (distribuir revisões pelos dias)|負荷分散（復習を日ごとに均等に）|负载均衡（将复习均匀分布到各天）|부하 분산 (복습을 날마다 고르게)
+Lock Behavior|Comportamiento del bloqueo|Comportement du verrou|Sperrverhalten|Comportamento do bloqueio|ロックの動作|锁定行为|잠금 동작
+Long|Largo|Long|Lang|Longo|長い|长|길게
+Long break|Descanso largo|Longue pause|Lange Pause|Pausa longa|長い休憩|长休息|긴 휴식
+Low|Baja|Basse|Niedrig|Baixa|低|低|낮음
+Main Background (Dark)|Fondo principal (oscuro)|Fond principal (sombre)|Haupthintergrund (dunkel)|Fundo principal (escuro)|メイン背景（ダーク）|主背景（深色）|기본 배경 (다크)
+Main Background (Light)|Fondo principal (claro)|Fond principal (clair)|Haupthintergrund (hell)|Fundo principal (claro)|メイン背景（ライト）|主背景（浅色）|기본 배경 (라이트)
+Main Wallpapers|Fondos principales|Fonds principaux|Haupthintergründe|Papéis de parede principais|メインの壁紙|主壁纸|기본 배경 화면
+Main background|Fondo principal|Fond principal|Haupthintergrund|Fundo principal|メイン背景|主背景|기본 배경
+Make it yours|Hazlo tuyo|Personnalisez-le|Mach es zu deinem|Deixe do seu jeito|自分らしく|个性化|나만의 스타일로
+Make with AI|Crear con IA|Créer avec l'IA|Mit KI erstellen|Criar com IA|AIで作成|用 AI 制作|AI로 만들기
+Mar|mar|mars|März|mar|3月|3月|3월
+Marked|Marcadas|Marquées|Markiert|Marcados|マーク付き|已标注|표시됨
+Maximum answer seconds|Máximo de segundos por respuesta|Secondes max. par réponse|Maximale Antwortsekunden|Máximo de segundos por resposta|解答の最大秒数|最长作答秒数|최대 답 시간(초)
+Maximum interval (days)|Intervalo máximo (días)|Intervalle maximal (jours)|Maximales Intervall (Tage)|Intervalo máximo (dias)|最大間隔（日）|最大间隔（天）|최대 간격 (일)
+Maximum reviews/day|Máximo de repasos/día|Révisions max./jour|Maximale Wiederholungen/Tag|Máximo de revisões/dia|1日の最大復習数|每日最多复习|하루 최대 복습
+May|may|mai|Mai|mai|5月|5月|5월
+Medium|Mediano|Moyen|Mittel|Médio|中|中|보통
+Milestones|Hitos|Étapes|Meilensteine|Marcos|節目|里程碑|이정표
+Minimal|Mínimo|Minimal|Minimal|Mínimo|最小|极简|최소
+Minimum|Mínimo|Minimum|Minimum|Mínimo|最小|最少|최소
+Mix with reviews|Mezclar con repasos|Mélanger aux révisions|Mit Wiederholungen mischen|Misturar com revisões|復習と混ぜる|与复习混合|복습과 섞기
+Mnemonic|Mnemotecnia|Moyen mnémotechnique|Eselsbrücke|Mnemônico|語呂合わせ|助记|암기법
+Mochi Messages|Mensajes de ánimo|Messages d'encouragement|Aufmunternde Nachrichten|Mensagens de incentivo|応援メッセージ|鼓励消息|응원 메시지
+Model|Modelo|Modèle|Modell|Modelo|モデル|模型|모델
+Mon|lun|lun.|Mo.|seg|月|周一|월
+Monday|Lunes|Lundi|Montag|Segunda-feira|月曜日|星期一|월요일
+Monday reviews|Repasos del lunes|Révisions du lundi|Wiederholungen am Montag|Revisões de segunda-feira|月曜日の復習|星期一复习量|월요일 복습
+Monospace|Monoespaciada|Chasse fixe|Monospace|Monoespaçada|等幅|等宽|고정폭
+Monthly FSRS optimiser check on launch (suggests weights without applying automatically)|Comprobación mensual del optimizador FSRS al abrir (sugiere parámetros sin aplicarlos)|Vérification mensuelle de l'optimiseur FSRS au lancement (suggère des paramètres sans les appliquer)|Monatliche FSRS-Optimierungsprüfung beim Start (schlägt Parameter vor, ohne sie anzuwenden)|Verificação mensal do otimizador FSRS ao abrir (sugere parâmetros sem aplicar)|起動時に月1回FSRS最適化を確認（パラメータを提案し、自動適用はしない）|启动时每月检查 FSRS 优化（只建议参数，不自动应用）|실행 시 매월 FSRS 최적화 확인 (매개변수를 제안만 하고 자동 적용 안 함)
+Most capable|Más capaz|Le plus performant|Am leistungsfähigsten|Mais capaz|最も高性能|最强|가장 뛰어남
+Motivation & strict PIN shield before backing out of unfinished review sessions.|Ánimo y bloqueo con PIN antes de salir de sesiones de repaso sin terminar.|Encouragement et verrou PIN avant de quitter une session de révision inachevée.|Motivation und PIN-Sperre, bevor du eine unfertige Lernsitzung verlässt.|Incentivo e bloqueio por PIN antes de sair de sessões de revisão inacabadas.|未完了の復習セッションを抜ける前の励ましとPINロック。|退出未完成复习前的鼓励与 PIN 锁。|끝나지 않은 복습 세션을 떠나기 전 응원과 PIN 잠금.
+Name Font|Fuente del nombre|Police du nom|Schrift des Namens|Fonte do nome|名前のフォント|名字字体|이름 글꼴
+Name Font Size (px)|Tamaño de fuente del nombre (px)|Taille de police du nom (px)|Schriftgröße des Namens (px)|Tamanho da fonte do nome (px)|名前の文字サイズ（px）|名字字号（px）|이름 글자 크기 (px)
+Name the exam to match its style, such as an exam board and level. Leave it empty and the tutor works out the subject from your cards.|Nombra el examen para imitar su estilo, como el organismo y el nivel. Déjalo vacío y el tutor deduce la asignatura de tus tarjetas.|Nommez l'examen pour reprendre son style, par exemple l'organisme et le niveau. Laissez vide et le tuteur déduit la matière de vos cartes.|Nenne die Prüfung, um ihren Stil zu treffen, etwa Prüfungsamt und Niveau. Leer lassen, dann erkennt der Tutor das Fach aus deinen Karten.|Dê o nome da prova para seguir o estilo dela, como a banca e o nível. Deixe vazio e o tutor descobre a matéria pelos seus cartões.|試験の形式に合わせるため、試験団体やレベルなど試験名を入力します。空欄ならチューターがカードから科目を判断します。|填写考试名称（如考试局和级别）以匹配其风格。留空则导师会根据你的卡片判断科目。|시험 스타일에 맞추려면 시험 기관과 수준 등 시험 이름을 적어요. 비워 두면 튜터가 카드에서 과목을 알아내요.
+Narrow|Estrecho|Étroit|Schmal|Estreito|狭い|窄|좁게
+Never synced|Nunca sincronizado|Jamais synchronisé|Nie synchronisiert|Nunca sincronizado|未同期|从未同步|동기화한 적 없음
+New card gather order|Orden de recogida de nuevas|Ordre de collecte des nouvelles|Sammelreihenfolge neuer Karten|Ordem de coleta de novos|新規カードの収集順|新卡收集顺序|새 카드 수집 순서
+New card sort order|Orden de clasificación de nuevas|Ordre de tri des nouvelles|Sortierung neuer Karten|Ordem de classificação de novos|新規カードの並び順|新卡排序|새 카드 정렬 순서
+New cards|Tarjetas nuevas|Nouvelles cartes|Neue Karten|Cartões novos|新規カード|新卡片|새 카드
+New cards ignore review limit|Las nuevas ignoran el límite de repasos|Les nouvelles ignorent la limite de révisions|Neue Karten ignorieren das Wiederholungslimit|Novos ignoram o limite de revisões|新規カードは復習上限を無視|新卡忽略复习上限|새 카드는 복습 한도 무시
+New cards/day|Nuevas/día|Nouvelles/jour|Neue Karten/Tag|Novos/dia|1日の新規カード|每日新卡|하루 새 카드
+New day starts at|El nuevo día empieza a las|Le nouveau jour commence à|Neuer Tag beginnt um|O novo dia começa às|新しい日の開始時刻|新的一天开始于|새 하루 시작 시각
+New/review order|Orden nuevas/repaso|Ordre nouvelles/révisions|Reihenfolge Neu/Wiederholung|Ordem novos/revisão|新規と復習の順序|新卡/复习顺序|새 카드/복습 순서
+Night owl|Noctámbulo|Couche-tard|Nachteule|Coruja|夜型|夜猫子|올빼미형
+No custom themes have been imported yet.|Aún no has importado temas personalizados.|Aucun thème personnalisé importé pour l'instant.|Noch keine eigenen Designs importiert.|Nenhum tema personalizado importado ainda.|カスタムテーマはまだ読み込まれていません。|尚未导入自定义主题。|아직 가져온 사용자 지정 테마가 없어요.
+No flag|Sin bandera|Aucun drapeau|Keine Markierung|Sem sinalizador|フラグなし|无标记|플래그 없음
+No images uploaded in this category yet.|Aún no hay imágenes en esta categoría.|Aucune image dans cette catégorie pour l'instant.|In dieser Kategorie gibt es noch keine Bilder.|Nenhuma imagem nesta categoria ainda.|このカテゴリにはまだ画像がありません。|此类别还没有上传图片。|이 카테고리에 올린 이미지가 아직 없어요.
+No picture|Sin imagen|Aucune image|Kein Bild|Sem imagem|画像なし|无图片|사진 없음
+No ratings|Sin calificaciones|Aucune note|Keine Bewertungen|Sem avaliações|評価なし|无评分|평가 없음
+No reviews|Sin repasos|Aucune révision|Keine Wiederholungen|Sem revisões|復習なし|无复习|복습 없음
+No reviews in this range.|No hay repasos en este periodo.|Aucune révision sur cette période.|Keine Wiederholungen in diesem Zeitraum.|Nenhuma revisão neste período.|この期間に復習はありません。|此范围内没有复习。|이 기간에 복습이 없어요.
+No reviews on this deck today.|Hoy no hay repasos en este mazo.|Aucune révision sur ce paquet aujourd'hui.|Heute keine Wiederholungen in diesem Stapel.|Nenhuma revisão neste baralho hoje.|今日このデッキの復習はありません。|今天此牌组没有复习。|오늘 이 덱에 복습이 없어요.
+No reviews yet|Aún no hay repasos|Pas encore de révisions|Noch keine Wiederholungen|Nenhuma revisão ainda|まだ復習がありません|还没有复习|아직 복습 없음
+No tags yet.|Aún no hay etiquetas.|Pas encore d'étiquettes.|Noch keine Tags.|Nenhuma etiqueta ainda.|まだタグがありません。|还没有标签。|아직 태그가 없어요.
+Normal|Normal|Normal|Normal|Normal|標準|正常|보통
+Not linked|Sin vincular|Non lié|Nicht verbunden|Não vinculado|未連携|未关联|연결 안 됨
+Note type|Tipo de nota|Type de note|Notiztyp|Tipo de nota|ノートタイプ|笔记类型|노트 유형
+Note types|Tipos de nota|Types de note|Notiztypen|Tipos de nota|ノートタイプ|笔记类型|노트 유형
+Note types…|Tipos de nota…|Types de note…|Notiztypen…|Tipos de nota…|ノートタイプ…|笔记类型…|노트 유형…
+Notes|Notas|Notes|Notizen|Notas|ノート|笔记|노트
+Nothing yet.|Nada todavía.|Rien pour l'instant.|Noch nichts.|Nada ainda.|まだ何もありません。|暂无内容。|아직 없어요.
+Nov|nov|nov.|Nov.|nov|11月|11月|11월
+Numbered list|Lista numerada|Liste numérotée|Nummerierte Liste|Lista numerada|番号付きリスト|编号列表|번호 목록
+OFFICIAL THEMES|TEMAS OFICIALES|THÈMES OFFICIELS|OFFIZIELLE DESIGNS|TEMAS OFICIAIS|公式テーマ|官方主题|공식 테마
+Oct|oct|oct.|Okt.|out|10月|10月|10월
+On a roll|En racha|Sur une lancée|Gut im Lauf|Embalado|好調|势头正盛|상승세
+Only this deck uses this preset.|Solo este mazo usa este preajuste.|Seul ce paquet utilise ce préréglage.|Nur dieser Stapel nutzt diese Voreinstellung.|Somente este baralho usa esta predefinição.|このプリセットを使うのはこのデッキだけです。|只有此牌组使用此预设。|이 프리셋은 이 덱만 사용해요.
+Open Gallery|Abrir galería|Ouvrir la galerie|Galerie öffnen|Abrir galeria|ギャラリーを開く|打开图库|갤러리 열기
+Open Hashi Notes|Abrir Hashi Notes|Ouvrir Hashi Notes|Hashi Notes öffnen|Abrir Hashi Notes|Hashi Notesを開く|打开 Hashi Notes|Hashi Notes 열기
+Open the tutor on every card|Abrir el tutor en cada tarjeta|Ouvrir le tuteur sur chaque carte|Tutor bei jeder Karte öffnen|Abrir o tutor em cada cartão|すべてのカードでチューターを開く|每张卡都打开导师|모든 카드에서 튜터 열기
+Open your floating study scratchpad right beside cards.|Abre tu bloc de notas flotante junto a las tarjetas.|Ouvrez votre bloc-notes flottant juste à côté des cartes.|Öffne deinen schwebenden Notizblock direkt neben den Karten.|Abra seu bloco de notas flutuante ao lado dos cartões.|カードのすぐ横にフローティングのメモ帳を開きます。|在卡片旁打开浮动学习草稿本。|카드 바로 옆에 떠 있는 메모장을 열어요.
+Opening your decks…|Abriendo tus mazos…|Ouverture de vos paquets…|Deine Stapel werden geöffnet…|Abrindo seus baralhos…|デッキを開いています…|正在打开你的牌组…|덱을 여는 중…
+Optimize|Optimizar|Optimiser|Optimieren|Otimizar|最適化|优化|최적화
+Optimize fits the parameters to the reviews of every deck using this preset (Anki needs about {n}). Empty uses FSRS-6 defaults.|Optimizar ajusta los parámetros a los repasos de todos los mazos con este preajuste (Anki necesita unos {n}). Vacío usa los valores de FSRS-6.|Optimiser ajuste les paramètres aux révisions de tous les paquets utilisant ce préréglage (Anki en demande environ {n}). Vide utilise les valeurs FSRS-6.|Optimieren passt die Parameter an die Wiederholungen aller Stapel mit dieser Voreinstellung an (Anki braucht etwa {n}). Leer nutzt die FSRS-6-Standardwerte.|Otimizar ajusta os parâmetros às revisões de todos os baralhos com esta predefinição (o Anki precisa de cerca de {n}). Vazio usa os padrões do FSRS-6.|最適化はこのプリセットを使う全デッキの復習にパラメータを合わせます（Ankiでは約{n}回必要）。空欄ならFSRS-6の既定値です。|优化会根据使用此预设的所有牌组的复习记录拟合参数（Anki 约需 {n} 次）。留空则使用 FSRS-6 默认值。|최적화는 이 프리셋을 쓰는 모든 덱의 복습에 매개변수를 맞춰요 (Anki는 약 {n}회 필요). 비우면 FSRS-6 기본값을 써요.
+Options: {deck}|Opciones: {deck}|Options : {deck}|Optionen: {deck}|Opções: {deck}|オプション: {deck}|选项：{deck}|옵션: {deck}
+Or paste|O pega|Ou collez|Oder einfügen|Ou cole|または貼り付け|或粘贴|또는 붙여넣기
+Orange|Naranja|Orange|Orange|Laranja|オレンジ|橙色|주황
+Order added|Orden de adición|Ordre d'ajout|Hinzufüge-Reihenfolge|Ordem de adição|追加順|添加顺序|추가 순서
+Order gathered|Orden de recogida|Ordre de collecte|Sammelreihenfolge|Ordem de coleta|収集順|收集顺序|수집 순서
+Overdue|Atrasadas|En retard|Überfällig|Atrasados|期限切れ|逾期|기한 지남
+Overview & Congrats Screen|Pantalla de resumen y enhorabuena|Écran d'aperçu et de félicitations|Übersicht und Glückwunschbildschirm|Tela de visão geral e parabéns|概要とお祝い画面|概览与祝贺页面|개요 및 축하 화면
+PROFILE STYLE|ESTILO DEL PERFIL|STYLE DU PROFIL|PROFILSTIL|ESTILO DO PERFIL|プロフィールのスタイル|个人资料样式|프로필 스타일
+Palette selection, import and export live in Themes.|La elección, importación y exportación de paletas están en Temas.|Le choix, l'import et l'export des palettes se font dans Thèmes.|Palettenauswahl, Import und Export findest du unter Designs.|Escolha, importação e exportação de paletas ficam em Temas.|パレットの選択・読み込み・書き出しは「テーマ」にあります。|配色的选择、导入和导出在“主题”中。|팔레트 선택, 가져오기, 내보내기는 테마에 있어요.
+Panels and cards|Paneles y tarjetas|Panneaux et cartes|Felder und Karten|Painéis e cartões|パネルとカード|面板和卡片|패널 및 카드
+Pass/fail: only Again and Good (Hard and Easy count as Good)|Aprobado/suspenso: solo Otra vez y Bien (Difícil y Fácil cuentan como Bien)|Réussi/échoué : seulement À revoir et Correct (Difficile et Facile comptent comme Correct)|Bestanden/nicht bestanden: nur Nochmal und Gut (Schwer und Einfach zählen als Gut)|Passou/falhou: só De novo e Bom (Difícil e Fácil contam como Bom)|合否方式：「もう一度」と「正解」のみ（難しい・簡単は正解扱い）|及格/不及格：只有“重来”和“良好”（困难和简单算作良好）|통과/실패: ‘다시’와 ‘좋음’만 (어려움과 쉬움은 좋음으로 처리)
+Paste a theme…|Pega un tema…|Collez un thème…|Design einfügen…|Cole um tema…|テーマを貼り付け…|粘贴主题…|테마 붙여넣기…
+Pause and show sweet motivation or require a 6-digit PIN when backing out before cards finish.|Pausa y muestra un mensaje de ánimo o pide un PIN de 6 dígitos al salir antes de terminar.|Mettre en pause et afficher un encouragement, ou exiger un code PIN à 6 chiffres, si vous quittez avant la fin.|Anhalten und aufmuntern oder eine 6-stellige PIN verlangen, wenn du vor dem Ende abbrichst.|Pausar e mostrar incentivo ou pedir um PIN de 6 dígitos ao sair antes de terminar.|カードが終わる前に抜けると、一時停止して励ましを表示、または6桁PINを要求します。|在卡片完成前退出时，暂停并显示鼓励，或要求输入 6 位 PIN。|카드를 다 끝내기 전에 나가면 잠시 멈추고 응원하거나 6자리 PIN을 요구해요.
+Pause before sending:|Pausa antes de enviar:|Pause avant l'envoi :|Pause vor dem Senden:|Pausa antes de enviar:|送信前の間:|发送前停顿：|전송 전 대기:
+Photo colour|Color de la foto|Couleur de la photo|Fotofarbe|Cor da foto|写真の色|照片颜色|사진 색상
+Pick something below to start.|Elige algo abajo para empezar.|Choisissez quelque chose ci-dessous pour commencer.|Wähle unten etwas aus, um zu beginnen.|Escolha algo abaixo para começar.|下から選んで始めましょう。|从下方选择一项开始。|아래에서 하나를 골라 시작하세요.
+Picture Mode|Modo imagen|Mode image|Bildmodus|Modo imagem|画像モード|图片模式|사진 모드
+Pink|Rosa|Rose|Rosa|Rosa|ピンク|粉色|분홍
+Pinned|Fijadas|Épinglées|Angeheftet|Fixados|固定済み|已置顶|고정됨
+Placement & Appearance|Ubicación y apariencia|Emplacement et apparence|Position und Darstellung|Posição e aparência|配置と外観|位置与外观|위치 및 모양
+Planning & reminders|Planificación y recordatorios|Planification et rappels|Planung und Erinnerungen|Planejamento e lembretes|計画とリマインダー|计划与提醒|계획 및 알림
+Play audio automatically|Reproducir audio automáticamente|Lire l'audio automatiquement|Audio automatisch abspielen|Reproduzir áudio automaticamente|音声を自動再生|自动播放音频|오디오 자동 재생
+Play chime when intervals start/finish|Sonar un aviso al empezar/terminar intervalos|Jouer un carillon au début/à la fin des intervalles|Signalton bei Beginn/Ende eines Intervalls|Tocar aviso ao iniciar/terminar intervalos|時間の開始・終了時にチャイムを鳴らす|时段开始/结束时播放提示音|시간 시작/종료 시 알림음 재생
+Play the selected end chime right now.|Reproduce ahora el aviso final seleccionado.|Jouer maintenant le carillon de fin choisi.|Gewählten Schlusston jetzt abspielen.|Tocar agora o aviso final selecionado.|選んだ終了チャイムを今すぐ鳴らします。|立即播放所选结束提示音。|선택한 종료 알림음을 지금 재생해요.
+Pomodoro|Pomodoro|Pomodoro|Pomodoro|Pomodoro|ポモドーロ|番茄钟|뽀모도로
+Poppins (default)|Poppins (predeterminada)|Poppins (par défaut)|Poppins (Standard)|Poppins (padrão)|Poppins（既定）|Poppins（默认）|Poppins (기본)
+Postpone…|Posponer…|Reporter…|Verschieben…|Adiar…|延期…|推迟…|미루기…
+Practice paper|Examen de práctica|Épreuve d'entraînement|Übungsprüfung|Prova de treino|模擬試験|模拟试卷|모의시험
+Preset|Preajuste|Préréglage|Voreinstellung|Predefinição|プリセット|预设|프리셋
+Preset…|Preajuste…|Préréglage…|Voreinstellung…|Predefinição…|プリセット…|预设…|프리셋…
+Preview|Vista previa|Aperçu|Vorschau|Visualizar|プレビュー|预览|미리 보기
+Preview dark|Vista previa oscura|Aperçu sombre|Vorschau dunkel|Visualizar escuro|ダークでプレビュー|深色预览|다크 미리 보기
+Preview screen|Pantalla de vista previa|Écran d'aperçu|Vorschaubildschirm|Tela de visualização|プレビュー画面|预览屏幕|미리 보기 화면
+Preview sound|Escuchar sonido|Écouter le son|Klang anhören|Ouvir som|サウンドを試聴|试听声音|소리 미리 듣기
+Preview sync|Vista previa de la sincronización|Aperçu de la synchronisation|Synchronisierung vorab ansehen|Prévia da sincronização|同期のプレビュー|同步预览|동기화 미리 보기
+Profile Backgrounds|Fondos del perfil|Arrière-plans du profil|Profilhintergründe|Fundos do perfil|プロフィールの背景|个人资料背景|프로필 배경
+Profile Information & Ring|Información del perfil y anillo|Informations du profil et anneau|Profilinfos und Ring|Informações do perfil e anel|プロフィール情報とリング|个人资料信息与圆环|프로필 정보 및 링
+Profile Level|Nivel del perfil|Niveau du profil|Profilstufe|Nível do perfil|プロフィールのレベル|个人资料等级|프로필 레벨
+Profile Picture|Foto de perfil|Photo de profil|Profilbild|Foto do perfil|プロフィール画像|头像|프로필 사진
+Profile Pictures|Fotos de perfil|Photos de profil|Profilbilder|Fotos do perfil|プロフィール画像|头像|프로필 사진
+Profile Sidebar|Barra lateral del perfil|Barre latérale du profil|Profil-Seitenleiste|Barra lateral do perfil|プロフィールのサイドバー|个人资料侧边栏|프로필 사이드바
+Profile…|Perfil…|Profil…|Profil…|Perfil…|プロフィール…|个人资料…|프로필…
+Progress Bar & Bottom Bar Colors|Colores de la barra de progreso y la barra inferior|Couleurs de la barre de progression et de la barre du bas|Farben für Fortschrittsbalken und untere Leiste|Cores da barra de progresso e da barra inferior|進捗バーと下部バーの色|进度条与底栏颜色|진행 막대 및 하단 바 색상
+Progress Bar Color|Color de la barra de progreso|Couleur de la barre de progression|Farbe des Fortschrittsbalkens|Cor da barra de progresso|進捗バーの色|进度条颜色|진행 막대 색상
+Progress bars|Barras de progreso|Barres de progression|Fortschrittsbalken|Barras de progresso|進捗バー|进度条|진행 막대
+Progress fill color|Color de relleno del progreso|Couleur de remplissage de la progression|Füllfarbe des Fortschritts|Cor de preenchimento do progresso|進捗の塗りつぶし色|进度填充颜色|진행 채움 색상
+Prompt restatement after reveal|Pedir que lo reformule tras mostrar la respuesta|Demander une reformulation après l'affichage|Nach dem Aufdecken zum Wiederholen auffordern|Pedir reformulação depois de mostrar|解答表示後に言い直しを促す|显示答案后提示复述|답 공개 후 다시 말하기 요청
+Pull decks from AnkiConnect|Traer mazos desde AnkiConnect|Récupérer les paquets depuis AnkiConnect|Stapel von AnkiConnect holen|Trazer baralhos do AnkiConnect|AnkiConnectからデッキを取得|从 AnkiConnect 拉取牌组|AnkiConnect에서 덱 가져오기
+Purple|Morado|Violet|Lila|Roxo|紫|紫色|보라
+Question|Pregunta|Question|Frage|Pergunta|問題|问题|질문
+Question action|Acción en la pregunta|Action sur la question|Aktion bei Frage|Ação da pergunta|問題時の動作|问题动作|질문 동작
+Question width|Ancho de la columna Pregunta|Largeur de la colonne Question|Breite der Spalte Frage|Largura da coluna Pergunta|問題列の幅|问题列宽|질문 열 너비
+Questions from|Preguntas de|Questions issues de|Fragen aus|Perguntas de|出題元|题目来源|질문 출처

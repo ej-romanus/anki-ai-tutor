@@ -37,7 +37,7 @@
   --rf-settings-hairline-soft: rgba(18, 48, 52, 0.05);
   --rf-settings-fg: #1d1d1f;
   --rf-settings-fg-muted: #5c5c64;
-  --rf-settings-fg-faint: #8a8a93;
+  --rf-settings-fg-faint: #6a6a73;
   --rf-settings-accent: var(--rf-accent, #2386d8);
   --rf-settings-accent-wash: color-mix(in srgb, var(--rf-settings-accent) 9%, transparent);
   --rf-settings-accent-wash-strong: color-mix(in srgb, var(--rf-settings-accent) 14%, transparent);
@@ -58,7 +58,7 @@
   box-sizing: border-box;
   display: block;
   width: 100%;
-  height: calc(100vh - 72px);
+  height: calc(100dvh - 72px);
   min-height: 540px;
   background: var(--rf-settings-outer);
   color: var(--rf-settings-fg);
@@ -81,7 +81,7 @@
   --rf-settings-hairline-soft: rgba(255, 255, 255, 0.05);
   --rf-settings-fg: #f2f2f7;
   --rf-settings-fg-muted: #a8a8b2;
-  --rf-settings-fg-faint: #787882;
+  --rf-settings-fg-faint: #9a9aa4;
   --rf-settings-shadow: rgba(0, 0, 0, 0.45);
 }
 @media(prefers-color-scheme:dark){:root:not([data-rf-theme="light"]) .osw-host {
@@ -95,7 +95,7 @@
   --rf-settings-hairline-soft: rgba(255, 255, 255, 0.05);
   --rf-settings-fg: #f2f2f7;
   --rf-settings-fg-muted: #a8a8b2;
-  --rf-settings-fg-faint: #787882;
+  --rf-settings-fg-faint: #9a9aa4;
   --rf-settings-shadow: rgba(0, 0, 0, 0.45);
 }}
 
@@ -282,9 +282,8 @@
 .osw-host .osw-nav-label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   font-size: 12.5px;
 }
 .osw-host .osw-nav-badge {
@@ -299,27 +298,6 @@
 .osw-host .osw-shell.is-collapsed .osw-nav-label,
 .osw-host .osw-shell.is-collapsed .osw-nav-badge { display: none; }
 
-.osw-host .osw-rail-bottom {
-  position: relative;
-  padding: 10px 12px 12px;
-  border-top: 1px solid var(--rf-settings-hairline-soft);
-}
-.osw-host .osw-rail-action {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--rf-settings-radius-control);
-  font-size: 12px;
-  color: var(--rf-settings-fg-muted);
-  text-align: left;
-}
-.osw-host .osw-rail-action:hover { background: var(--rf-settings-inset); color: var(--rf-settings-fg); }
-.osw-host .osw-rail-action svg { width: 15px; height: 15px; flex: 0 0 15px; }
-.osw-host .osw-shell.is-collapsed .osw-rail-action { width: 44px; padding: 0; margin: 0 auto; justify-content: center; }
-.osw-host .osw-shell.is-collapsed .osw-rail-action-label { display: none; }
 
 /* ── Main area + Header + Subtabs ───────────────────────────── */
 
@@ -653,50 +631,46 @@
 .osw-host .osw-choice-label { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .osw-host .osw-choice-sub { margin-top: 2px; font-size: 11px; color: var(--rf-settings-fg-faint); }
 
-/* ── Immersion Mode Ladder ──────────────────────────────────── */
-
-.osw-host .osw-ladder { display: flex; flex-direction: column; gap: 10px; }
-.osw-host .osw-ladder-head {
-  padding: 18px 20px;
-  border-radius: var(--rf-settings-radius-card);
-  background: var(--rf-settings-surface);
-  border: 1px solid var(--rf-settings-hairline-soft);
+/* ── Study focus (Settings > Modes) ───────────────────────────
+   Three picture cards, one per level. The picture is a tiny review screen:
+   top bar, progress line, card, four answer buttons. */
+.osw-host .osw-focus { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.osw-host .osw-focus-opt {
+  position: relative; display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 14px;
+  text-align: left; border-radius: var(--rf-settings-radius-card, 16px); cursor: pointer;
+  background: var(--rf-settings-surface); border: 1px solid var(--rf-settings-hairline-soft); color: inherit;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
-.osw-host .osw-ladder-eyebrow {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--rf-settings-fg-faint);
+.osw-host .osw-focus-opt:hover { border-color: var(--rf-settings-hairline); }
+.osw-host .osw-focus-opt.is-on { border-color: var(--rf-settings-accent); box-shadow: 0 0 0 1px var(--rf-settings-accent); }
+.osw-host .osw-focus-pic {
+  display: grid; grid-template-rows: 8px 3px 1fr 12px; gap: 6px; height: 96px; padding: 9px 10px;
+  border-radius: 10px; background: var(--rf-settings-inset); box-sizing: border-box;
 }
-.osw-host .osw-ladder-state {
-  margin-top: 4px;
-  font-size: 21px;
-  font-weight: 500;
-  color: var(--rf-settings-accent);
+.osw-host .osw-focus-pic i { display: block; border-radius: 3px; background: var(--rf-settings-fg-faint); transition: opacity 160ms ease; }
+.osw-host .osw-focus-pic .pic-bar { width: 70%; opacity: .55; }
+.osw-host .osw-focus-pic .pic-prog { width: 45%; background: var(--rf-settings-accent); opacity: .8; }
+.osw-host .osw-focus-pic .pic-card { background: var(--rf-settings-surface); border: 1px solid var(--rf-settings-hairline-soft); border-radius: 6px; }
+.osw-host .osw-focus-pic .pic-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: none; }
+.osw-host .osw-focus-pic .pic-btns i { opacity: .45; }
+.osw-host .osw-focus-opt[data-level="flow"] :is(.pic-bar, .pic-prog) { opacity: .2; }
+.osw-host .osw-focus-opt[data-level="zen"] :is(.pic-bar, .pic-prog) { opacity: 0; }
+.osw-host .osw-focus-txt { display: flex; flex-direction: column; gap: 3px; padding-right: 22px; }
+.osw-host .osw-focus-name { font-size: 14px; font-weight: 600; }
+.osw-host .osw-focus-desc { font-size: 12px; line-height: 1.45; color: var(--rf-settings-fg-muted); }
+.osw-host .osw-focus-check {
+  position: absolute; right: 12px; bottom: 14px; width: 18px; height: 18px; border-radius: 50%;
+  border: 1.5px solid var(--rf-settings-hairline); box-sizing: border-box;
 }
-.osw-host .osw-ladder.is-off .osw-ladder-state { color: var(--rf-settings-fg-muted); }
-.osw-host .osw-ladder-caption { margin-top: 3px; font-size: 12px; color: var(--rf-settings-fg-muted); }
-.osw-host .osw-ladder-steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 14px;
+.osw-host .osw-focus-opt.is-on .osw-focus-check {
+  border-color: var(--rf-settings-accent); background: var(--rf-settings-accent);
+  box-shadow: inset 0 0 0 3px var(--rf-settings-surface);
 }
-.osw-host .osw-ladder-step {
-  padding: 11px 12px;
-  border-radius: var(--rf-settings-radius-control);
-  background: var(--rf-settings-inset);
-  border: 1px solid transparent;
-  text-align: left;
+@media (max-width: 700px) {
+  .osw-host .osw-focus { grid-template-columns: minmax(0, 1fr); }
+  .osw-host .osw-focus-opt { flex-direction: row; align-items: center; }
+  .osw-host .osw-focus-pic { width: 92px; height: 70px; flex: none; padding: 7px; gap: 4px; grid-template-rows: 6px 2px 1fr 8px; }
 }
-.osw-host .osw-ladder-step:hover { background: var(--rf-settings-inset-hover); }
-.osw-host .osw-ladder-step.is-active {
-  background: var(--rf-settings-accent-wash-strong);
-  border-color: var(--rf-settings-accent-line-strong);
-}
-.osw-host .osw-ladder-step b { display: block; font-size: 12.5px; }
-.osw-host .osw-ladder-step span { display: block; margin-top: 2px; font-size: 11px; color: var(--rf-settings-fg-muted); }
 
 /* ── Languages Hero & Grid ──────────────────────────────────── */
 
@@ -949,54 +923,8 @@
   .osw-host .osw-shell { flex-direction: column; height: auto; }
   .osw-host .osw-rail { width: 100%; max-height: 240px; }
   .osw-host .osw-gamegrid { grid-template-columns: minmax(0, 1fr); }
-  .osw-host .osw-ladder-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .osw-host .osw-section[data-section="nook_visibility"] .osw-fields { grid-template-columns: minmax(0, 1fr); }
 }
-
-/* ── Themes Wave Cards, Profile Live Designer & Modes Horizontal Slider (1:1 Onigiri WebUI) ── */
-.osw-host .osw-ladder-head-top { display: flex; align-items: flex-start; gap: 22px; flex-wrap: wrap; }
-.osw-host .osw-ladder-head-text { flex: 1; min-width: 180px; }
-.osw-host .osw-ladder-state { font-size: 26px; font-weight: 700; color: #0ea5a5; line-height: 1.15; margin: 4px 0; }
-.osw-host .osw-ladder.is-off .osw-ladder-state { color: var(--rf-settings-fg-faint); }
-.osw-host .osw-ladder-notes { margin: 0; padding: 0 0 0 18px; font-size: 12px; color: var(--rf-settings-fg-faint); display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 210px; }
-.osw-host .osw-ladder-capsule {
-  position: relative; margin-top: 16px; height: 40px; border-radius: 999px;
-  background: var(--rf-settings-inset); border: 1px solid var(--rf-settings-hairline-soft);
-  display: flex; align-items: center; overflow: hidden;
-}
-.osw-host .osw-ladder-cap-fill {
-  position: absolute; inset: 0 auto 0 0; border-radius: 999px;
-  background: rgba(14, 165, 165, 0.16); transition: width 160ms ease;
-}
-.osw-host .osw-ladder-marks {
-  position: relative; z-index: 2; width: 100%; height: 100%;
-  display: grid; grid-template-columns: repeat(4, 1fr);
-}
-.osw-host .osw-ladder-tick {
-  border: 0; background: transparent; position: relative; cursor: pointer;
-}
-.osw-host .osw-ladder-tick::after {
-  content: ""; position: absolute; right: 50%; top: 50%; transform: translateY(-50%);
-  width: 2px; height: 12px; border-radius: 2px; background: rgba(127, 127, 127, .38);
-}
-.osw-host .osw-ladder-cap-thumb {
-  position: absolute; top: 5px; bottom: 5px; width: 6px; border-radius: 999px;
-  background: #0ea5a5; z-index: 3; pointer-events: none; transition: left 160ms ease;
-}
-
-.osw-host .osw-modecard {
-  display: flex; align-items: center; gap: 14px; padding: 14px 16px;
-  border-radius: 16px; background: var(--rf-settings-surface); border: 1px solid var(--rf-settings-hairline-soft);
-  transition: border-color 140ms ease;
-}
-.osw-host .osw-modecard.is-on { border-color: #0ea5a5; }
-.osw-host .osw-modecard-ico {
-  width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center;
-  background: rgba(127, 127, 127, .12); font-size: 16px; flex: 0 0 38px;
-}
-.osw-host .osw-modecard.is-on .osw-modecard-ico { background: rgba(14, 165, 165, .15); color: #0ea5a5; }
-.osw-host .osw-modecard-body { flex: 1; min-width: 0; }
-.osw-host .osw-modecard-notes { margin: 5px 0 0; padding: 0 0 0 16px; font-size: 11.5px; color: var(--rf-settings-fg-faint); }
 
 .osw-host .osw-color { width: 34px; height: 28px; border-radius: 8px; border: 1px solid var(--rf-settings-hairline); background: transparent; padding: 2px; cursor: pointer; }
 
@@ -1074,11 +1002,10 @@
  .osw-host .osw-picker { display:block; width:calc(100% - 24px); margin:0 12px 10px; border:1px solid var(--rf-settings-hairline); background:var(--rf-settings-panel); color:var(--rf-settings-fg); border-radius:12px; padding:10px; font:inherit; min-height:44px }
  .osw-host .osw-rail {max-height:none}
  .osw-host .osw-nav,.osw-host .osw-rail-toggle {display:none}
- .osw-host .osw-rail-bottom {padding:0 12px 4px}
  .osw-host .osw-page-head-row {flex-wrap:wrap}
  .osw-host .osw-row.osw-row-seg { flex-direction: column; align-items: stretch; gap: 10px; }
  .osw-host .osw-row.osw-row-seg .osw-seg { width: 100%; box-sizing: border-box; display: flex; }
- .osw-host .osw-row.osw-row-seg .osw-seg button { flex: 1 1 0; min-width: 0; padding: 0 8px; height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ .osw-host .osw-row.osw-row-seg .osw-seg button { flex: 1 1 0; min-width: 0; padding: 4px 6px; min-height: 34px; height: auto; white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
  .osw-host {--rf-settings-gutter:14px}
 }
 
@@ -1136,4 +1063,9 @@
 .osw-host .osw-pack-bar[hidden] { display: none; }
 .osw-host .osw-pack-bar i { display: block; height: 100%; width: 0; background: var(--rf-settings-accent); transition: width 160ms ease; }
 @media (max-width: 700px) { .osw-host .osw-pack-btns { justify-content: flex-start; } }
+
+/* Reduced motion: no slides, fades or springs here either. */
+@media (prefers-reduced-motion: reduce) {
+  .osw-host, .osw-host * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
 }

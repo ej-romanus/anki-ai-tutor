@@ -294,12 +294,12 @@
             '<strong data-donut-total>—</strong>' +
           '</div>' +
         '</div>' +
-        '<ul class="ba-side-donut-legend"></ul>' +
+        '<div class="ba-side-donut-legend" role="group" aria-label="Active cards by state"></div>' +
       '</div>';
     var legend = wrap.querySelector(".ba-side-donut-legend");
     for (var i = 0; i < DONUT_STATES.length; i++) {
       var s = DONUT_STATES[i];
-      var li = document.createElement("li");
+      var li = document.createElement("div");
       li.className = "ba-side-donut-item ba-side-donut-item--" + s.cls;
       li.setAttribute("role", "button");
       li.setAttribute("tabindex", "0");
@@ -878,9 +878,7 @@
     var ICO_POMO = lineIco('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/>');
     var ICO_KIT = lineIco('<path d="M4 11h16v2a8 8 0 0 1-16 0v-2Z"/><path d="M6 11V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3"/>');
     var ICO_HASHI = lineIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>');
-    var ICO_PREP = lineIco('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>');
     var ICO_ADDON = lineIco('<path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><rect x="6" y="6" width="12" height="12" rx="2"/>');
-    var ICO_MAIL = lineIco('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>');
 
     // The games (and their level line) come with the optional games pack.
     var games = !!(Oni.pack && Oni.pack.on() && Oni.nook);
@@ -899,7 +897,6 @@
       openLvl = function () { Oni.openOnigimon(); };
     }
 
-    var unread = Oni.comms ? Oni.comms.unreadCount() : 0;
     var pst = Oni.pomodoro.state();
     var pMin = Math.floor(Math.max(0, pst.remainingSec || 0) / 60);
     var pSec = Math.round(Math.max(0, pst.remainingSec || 0) % 60);
@@ -946,7 +943,7 @@
 
     hub.innerHTML =
       profHtml +
-      (!games ? "" : '<button type="button" class="ba-side-oni-lvl" data-oni-go="level"><span style="display:inline-flex;align-items:center;gap:5px;">' + lvlText + '</span><span style="display:inline-flex;align-items:center;gap:3px;">' + (unread ? (ICO_MAIL + " " + unread) : "›") + '</span></button>') +
+      (!games ? "" : '<button type="button" class="ba-side-oni-lvl" data-oni-go="level"><span style="display:inline-flex;align-items:center;gap:5px;">' + lvlText + '</span><span style="display:inline-flex;align-items:center;gap:3px;">' + "›" + '</span></button>') +
       '<div class="ba-side-oni-pills">' +
         '<button type="button" class="ba-side-oni-pill' + (pst.running ? " is-on" : "") + '" data-oni-go="pomo" title="Pomodoro Timer">' + ICO_POMO + ' ' + pClock + '</button>' +
         (!games ? "" :
@@ -955,12 +952,11 @@
         '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("1908235722") ? " is-on" : "") + '" data-oni-go="mon" title="Onigimon">' + ICO_MON + '</button>' +
         '<button type="button" class="ba-side-oni-pill' + (Addons && Addons.isInstalled("427107295") ? " is-on" : "") + '" data-oni-go="kit" title="Onigiri Kitchen">' + ICO_KIT + '</button>') +
         '<button type="button" class="ba-side-oni-pill" data-oni-go="hashi" title="Hashi Notes">' + ICO_HASHI + '</button>' +
-        '<button type="button" class="ba-side-oni-pill" data-oni-go="prep" title="Prep Station">' + ICO_PREP + '</button>' +
         (!games ? "" : '<button type="button" class="ba-side-oni-pill" data-oni-go="addons" title="Add-ons">' + ICO_ADDON + '</button>') +
       '</div>';
 
     var profEl = hub.querySelector(".ba-side-oni-prof");
-    if (profEl) profEl.onclick = function () { if (Oni.openProfileDrawer) Oni.openProfileDrawer(); else Oni.openSettingsPage("profile"); };
+    if (profEl) profEl.onclick = function () { Oni.openSettingsPage("profile"); };
 
     function on(sel, fn) { var b = hub.querySelector(sel); if (b) b.onclick = fn; }
     on('[data-oni-go="level"]', openLvl);
@@ -973,7 +969,6 @@
     on('[data-oni-go="mon"]', function () { Oni.openOnigimon(); });
     on('[data-oni-go="kit"]', function () { Oni.openKitchen(); });
     hub.querySelector('[data-oni-go="hashi"]').onclick = function () { Oni.openHashiNotes(); };
-    hub.querySelector('[data-oni-go="prep"]').onclick = function () { Oni.openPrepStation(); };
     on('[data-oni-go="addons"]', function () { Oni.openSettingsPage("addons"); });
   }
 

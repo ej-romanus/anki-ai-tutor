@@ -295,7 +295,7 @@ body::before {
   padding: var(--rf-pad-page, 40px)
            var(--rf-pad-page, 40px)
            var(--rf-pad-page-bottom, 32px);
-  min-height: 100vh;
+  min-height: 100dvh;
   box-sizing: border-box;
 }
 /* Single-deck mode is a fixed-size composition; center it in the viewport so
@@ -320,7 +320,7 @@ body::before {
 }
 .ba-home.ba-single > .ad-list-wrap .ad-list--home { margin: 0 auto; }
 .ba-home > br { display: none; }
-.ba-home > :not(table):not(.ad-list--home):not(.ad-list-wrap):not(.ad-hidden-decks):not(.ba-practice):not(.osr-todaycard):not(.osr-home-extra):not(.ba-as-card):not(script):not(style):not(link) {
+.ba-home > :not(table):not(.ad-list--home):not(.ad-list-wrap):not(.ad-hidden-decks):not(.ba-practice):not(.osr-todaycard):not(.osr-home-extra):not(script):not(style):not(link) {
   display: none;
 }
 .ba-home > * {
@@ -469,7 +469,7 @@ body::before {
 .ba-home a.deck:hover { color: var(--rf-ink-strong); text-decoration: none; }
 }
 .ba-home a.deck.filtered {
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
   font-style: italic;
 }
 
@@ -1198,7 +1198,7 @@ body::before {
   flex-direction: column;
   align-items: center;
   padding: 80px 32px 80px;
-  min-height: 100vh;
+  min-height: 100dvh;
   box-sizing: border-box;
   text-align: center;
 }
@@ -1223,7 +1223,7 @@ body::before {
   text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
-.ba-over .smallLink:hover { color: var(--rf-accent, #0077c8); }
+.ba-over .smallLink:hover { color: var(--rf-link); }
 }
 .ba-over .descfont,
 .ba-over .description {
@@ -1340,16 +1340,16 @@ body::before {
 :root[data-oni-hide-today="1"] .ba-side-today,
 :root[data-oni-hide-streak="1"] .ba-side-streak { display: none; }
 :root[data-oni-seamless="1"] .ba-side { padding-top: 34px; }
-:root[data-oni-full="1"] .ba-rv-head { opacity: 0.08; transition: opacity 160ms; }
-:root[data-oni-full="1"] .ba-rv-head:hover { opacity: 1; }
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-side {
-  opacity: var(--rf-side-op, 1);
+  /* The sidebar's surface goes see-through, never its text. */
+  background: color-mix(in srgb, var(--rf-sidebar-bg, var(--rf-paper)) calc(var(--rf-side-op, 1) * 100%), transparent);
+  -webkit-backdrop-filter: blur(var(--rf-side-blur, 0px));
   backdrop-filter: blur(var(--rf-side-blur, 0px));
 }
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-home .ad-list-wrap,
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-heatmap-card,
-:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-review-chart,
-:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-as-card {
+:root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-review-chart {
+  -webkit-backdrop-filter: blur(var(--rf-deck-blur, 0px));
   backdrop-filter: blur(var(--rf-deck-blur, 0px));
 }
 
@@ -1383,7 +1383,7 @@ body.card {
 }
 .oni-rv-pomo-chip.is-running {
   border-color: var(--rf-accent, #0077c8);
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
 }
 
 /* Congrats / Overview profile strip & next-learning-card notice */

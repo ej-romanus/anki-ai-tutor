@@ -164,7 +164,7 @@
     for (i = t; i >= start; i--) if (by[i]) rows.push("<tr><td>" + esc(new Date(today.getTime() - (t - i) * DAY).toLocaleDateString()) + '</td><td class="num">' + by[i] + "</td></tr>");
     return '<section class="osr-card-panel osr-chart osr-pg-cal"><div class="osr-chart-head"><h3>Study calendar</h3><span class="dim small">' + studied + " of the last " + (t - start + 1) + ' days</span><button type="button" class="osr-link small" data-x="tbl">Table</button></div>' +
       '<div class="osr-plot osr-pg-calplot"><div class="osr-pg-dows" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>' +
-      '<svg viewBox="-1 -1 ' + (Wd + 2) + " " + (Hh + 2) + '" role="img" aria-label="Reviews per day, last ' + weeks + ' weeks">' + marks + '</svg><div class="osr-tip" hidden></div></div>' +
+      '<svg viewBox="-1 -1 ' + (Wd + 2) + " " + (Hh + 2) + '" role="group" aria-label="Reviews per day, last ' + weeks + ' weeks">' + marks + '</svg><div class="osr-tip" hidden></div></div>' +
       '<table class="osr-table compact osr-datatable" hidden><thead><tr><th>Day</th><th>Reviews</th></tr></thead><tbody>' + (rows.join("") || '<tr><td colspan="2" class="dim">No reviews yet</td></tr>') + "</tbody></table>" +
       '<div class="osr-pg-scale" aria-hidden="true"><span>Less</span>' + [0, 1, 2, 3, 4].map(function (l) { return '<i class="l' + l + '"></i>'; }).join("") + "<span>More</span></div></section>";
   }

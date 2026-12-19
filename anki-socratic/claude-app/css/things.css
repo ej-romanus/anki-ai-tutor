@@ -27,7 +27,10 @@
 :root .osr-todaycard { flex-direction: column; align-items: stretch; gap: 10px; }
 .osr-today-main { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; width: 100%; }
 .osr-today-txt { flex: 1 1 200px; min-width: 0; }
-.osr-today-deck { font-size: 12.5px; color: var(--rf-subtle); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.osr-today-deck { font-size: 12.5px; color: var(--rf-subtle); margin-top: 3px; display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+/* the deck name gives way (ellipsis) so "Study deck" always stays on screen, in any language */
+.osr-today-deck > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.osr-today-deck > .osr-link { flex: none; }
 .osr-today-cta { flex: 0 0 auto; }
 .osr-today-cta .osr-continue { max-width: none; white-space: nowrap; }
 .osr-today-slot { width: 100%; }
@@ -66,7 +69,7 @@
   :root .osr-browse.with-side .osr-bulk { grid-row: 1; }
 }
 @media(min-width:701px) and (max-width:1100px) {
-  :root body.ba-with-side { --rf-side-w: 202px; }
+  :root body.ba-with-side { --rf-side-w: 228px; }
   :root .ba-side { padding-inline: 12px; }
   :root .ba-side-item .ba-side-key { display: none; }
   :root .ba-side :is(.ba-side-donut-block,.ba-side-progress-block) { max-width: 100%; }
@@ -110,13 +113,13 @@
 .osr-settings-nav { display: grid; gap: 12px; }
 .osr-settings-nav > div, .osr-theme-search { display: flex; gap: 6px; flex-wrap: wrap; }
 .osr-settings-nav input.osr-search { width: 100%; max-width: none; }
-.osr-settings-nav button[aria-pressed=true], .osr-theme-search [aria-pressed=true] { background: var(--rf-tint); color: var(--rf-accent); }
+.osr-settings-nav button[aria-pressed=true], .osr-theme-search [aria-pressed=true] { background: var(--rf-tint); color: var(--rf-link); }
 .osr-live { position: sticky; z-index: 3; top: 6px; }
 .osr-live .osr-actions { margin: 0 0 10px; gap: 14px; flex-wrap: wrap; }
 .osr-live select { font: var(--rf-label); background: var(--rf-panel); color: var(--rf-ink); border: 1px solid var(--rf-line); padding: 6px; border-radius: 8px; }
 .osr-sample { border-radius: var(--rf-radius,14px); padding: 12px 18px; display: grid; gap: 4px; font: 13px/1.4 var(--rf-sans); }
 .osr-sample span { background: var(--sample-panel); padding: 4px 10px; border-radius: 6px; }
-.osr-sample strong { color: var(--sample-accent); margin-inline: 10px; text-transform: capitalize; }
+.osr-sample strong { color: var(--sample-link, var(--sample-accent)); margin-inline: 10px; text-transform: capitalize; }
 .osr-theme-item { text-align: center; min-width: 0; }
 .osr-theme-item .osr-preset { width: 100%; overflow-wrap: anywhere; }
 .osr-theme-item .osr-link { font-size: 20px; padding: 4px 8px; }
@@ -244,7 +247,7 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 .osr-sb-srcrow .osr-sb-tick { flex: 1; min-width: 0; }
 .osr-sb-badge {
   flex: none; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
-  background: var(--rf-tint); color: var(--rf-accent);
+  background: var(--rf-tint); color: var(--rf-link);
 }
 .osr-sb-drop {
   display: grid; gap: 4px; place-items: center; text-align: center; padding: 20px 14px;
@@ -265,7 +268,7 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
   background: var(--rf-tint); color: var(--rf-ink);
 }
 .osr-sb-stage { padding: 22px 24px; }
-.osr-sb-topic { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--rf-accent); margin-bottom: 8px; }
+.osr-sb-topic { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--rf-link); margin-bottom: 8px; }
 .osr-sb-question { font-size: clamp(18px, 2.2vw, 22px); line-height: 1.5; font-weight: 500; color: var(--rf-ink-strong); white-space: pre-wrap; }
 .osr-sb-loading { color: var(--rf-subtle); font-size: 14px; padding: 8px 0; }
 .osr-sb-thread { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rf-line); font-size: 15px; line-height: 1.65; white-space: pre-wrap; }
