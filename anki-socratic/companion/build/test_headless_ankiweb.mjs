@@ -23,7 +23,7 @@ const ANKI_PY =
   process.env.OSR_ANKI_PY ||
   "/Applications/Anki.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3";
 const ANKI_PYPATH =
-  process.env.OSR_ANKI_PYTHONPATH ||
+  process.env.OSR_ANKI_PYTHONPATH ??
   (fs.existsSync("/Applications/Anki.app/Contents/Resources/app_packages")
     ? "/Applications/Anki.app/Contents/Resources/app_packages"
     : "");
@@ -295,7 +295,8 @@ test("HTML OSRSync + OSRBridgeAnki runs full two-way lossless sync with AnkiWeb"
 
   // 5. Sync "Mac Anki" down from AnkiWeb and verify EVERY change arrived!
   const endpoint = `http://127.0.0.1:${syncPort}/`;
-  const macState = JSON.parse(runPy(`
+  // Some Anki versions also write timing diagnostics to stdout.
+  const output = runPy(`
 import json
 from anki.collection import Collection
 col = Collection(${JSON.stringify(path.join(macDir, "collection.anki2"))})
@@ -315,10 +316,13 @@ try:
     n["Back"] = "Synced via AnkiWeb"
     col.add_note(n, did)
     col.sync_collection(auth, False)
-    print(json.dumps({"notes": notes, "revCount": rev_count}))
+    print("MAC_STATE=" + json.dumps({"notes": notes, "revCount": rev_count}))
 finally:
     col.close()
-`));
+`);
+  const stateLine = output.split(/\r?\n/).find(line => line.startsWith("MAC_STATE="));
+  assert.ok(stateLine, "Anki returned no collection state");
+  const macState = JSON.parse(stateLine.slice("MAC_STATE=".length));
 
   assert.equal(macState.notes.length, 3);
   assert.equal(macState.revCount, 1);
