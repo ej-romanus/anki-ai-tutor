@@ -386,7 +386,7 @@
       var v = getVal(key, m), d = defaultOf(key, m, b);
       return '<label class="osr-csw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
     };
-    var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">↺</button>'; };
+    var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">' + W.OSRIcon("rotate-ccw") + '</button>'; };
     var bgL = hex(getVal("bg", "light") || defaultOf("bg", "light", b));
     var accL = hex(getVal("accent", "light") || defaultOf("accent", "light", b));
     var bgD = hex(getVal("bg", "dark") || defaultOf("bg", "dark", b));
