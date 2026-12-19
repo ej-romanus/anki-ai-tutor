@@ -106,6 +106,7 @@ jobs:
           node tests/notebook.browser.cjs "$html"
           node tests/roadmap.browser.cjs "$html"
           node tests/exam_loop.browser.cjs "$html"
+          node tests/ai_local.browser.cjs "$html"
           node tests/wallpaper_scrim.browser.cjs "$html"
           node tests/languages.browser.cjs "$html"
           node tests/a11y.browser.cjs "$html"
