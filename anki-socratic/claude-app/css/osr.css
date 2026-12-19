@@ -889,7 +889,16 @@ main.osr-tab > * { animation: osr-rise .15s cubic-bezier(.2,.8,.2,1) both; }
   .osr-look-head, .osr-look-row { grid-template-columns: minmax(0, 1fr) 46px 46px 28px; gap: 8px; }
   .osr-csw { width: 46px; height: 34px; }
 }
-:root[data-rf-background="image"] .osr-todaycard { background: color-mix(in srgb, var(--rf-panel) var(--rf-widgets-opacity, 100%), transparent); -webkit-backdrop-filter: var(--rf-widgets-filter, none); backdrop-filter: var(--rf-widgets-filter, none); }
+/* Wallpaper glass: one recipe for the sidebar, deck list and widgets, with
+   the 65% opacity floor clamped in pages.js and the prefixed filter. */
+:root[data-rf-background="image"] .ba-side { --rf-glass-bg: var(--rf-sidebar-bg, var(--rf-paper)); --rf-glass-o: var(--rf-sidebar-opacity, 100%); --rf-glass-f: var(--rf-sidebar-filter, none); }
+:root[data-rf-background="image"] .ad-list--home { --rf-glass-o: var(--rf-decks-opacity, 100%); --rf-glass-f: var(--rf-decks-filter, none); padding: 10px; border-radius: 14px; }
+:root[data-rf-background="image"] :is(.ba-review-chart, .ba-heatmap-card, .osr-todaycard) { --rf-glass-o: var(--rf-widgets-opacity, 100%); --rf-glass-f: var(--rf-widgets-filter, none); }
+:root[data-rf-background="image"] :is(.ba-side, .ad-list--home, .ba-review-chart, .ba-heatmap-card, .osr-todaycard) {
+  background: color-mix(in srgb, var(--rf-glass-bg, var(--rf-panel)) var(--rf-glass-o), transparent);
+  -webkit-backdrop-filter: var(--rf-glass-f);
+  backdrop-filter: var(--rf-glass-f);
+}
 .osr-look-colors .osr-sub > span { display: block; font-weight: 400; margin-top: 2px; }
 .osr-look-head { border-bottom: 1px solid var(--rf-line); }
 .osr-leech { width: 100%; }

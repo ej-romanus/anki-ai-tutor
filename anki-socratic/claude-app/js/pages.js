@@ -125,6 +125,20 @@
     var lt = parseHex(lightInk) ? lightInk : "#ffffff";
     return contrastRatio(bg, dk) > contrastRatio(bg, lt) ? dk : lt;
   }
+  // One wallpaper scrim. The paper colour is laid over the picture just thick
+  // enough that secondary text clears 4.5:1 against the picture's worst tenth
+  // (darkest in light mode, brightest in dark), sampled once per picture
+  // (tone: {lo, hi} relative luminance). No sample yet: a safe middle value.
+  function scrimFor(paper, ink, worst) {
+    var p = parseHex(paper), k = parseHex(ink);
+    if (!p || !k || worst == null || !isFinite(worst)) return 45;
+    var lk = relLum(k), g = 255 * (worst <= 0.0031308 ? worst * 12.92 : 1.055 * Math.pow(worst, 1 / 2.4) - 0.055);
+    for (var a = 0; a <= 92; a += 4) {
+      var mix = p.map(function (v) { return v * a / 100 + g * (1 - a / 100); }), lm = relLum(mix);
+      if ((Math.max(lm, lk) + 0.05) / (Math.min(lm, lk) + 0.05) >= 4.5) return a;
+    }
+    return 92;
+  }
   function shades(accent, bg) {
     var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(accent || "") || [0, "6c", "8c", "ff"];
     var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
@@ -177,6 +191,12 @@
       decl.push("--rf-" + s + "-opacity:" + op + "%;--rf-" + s + "-blur:" + bl + "px;");
     });
     decl.push("--rf-background-image:" + (c.image ? 'url("' + c.image + '")' : "none") + ";");
+    if (c.image) {
+      var tone = c.tone || {};
+      decl.push("--rf-scrim-light:" + scrimFor(color(c.light["--bg"], DEF.light.bg), color(c.light["--fg-subtle"], DEF.light.subtle), tone.lo) + "%;" +
+        "--rf-scrim-dark:" + scrimFor(color(c.dark["--bg"], DEF.dark.bg), color(c.dark["--fg-subtle"], DEF.dark.subtle), tone.hi) + "%;");
+    }
+
     if (c.sidebarImage) decl.push("--rf-sidebar-bg-image:url(\"" + c.sidebarImage + "\");");
     if (c.reviewerImage) decl.push("--rf-reviewer-bg-image:url(\"" + c.reviewerImage + "\");");
     ["light", "dark"].forEach(function (m) { if (c.side && c.side[m]) decl.push("--rf-sidebar-" + m + "-bg:" + c.side[m] + ";"); });

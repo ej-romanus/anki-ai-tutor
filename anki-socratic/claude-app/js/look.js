@@ -534,6 +534,7 @@
         T.toast("Getting the picture ready…");
         shrink(f, 1920, 0.8, 400000).then(function (data) {
           O.setImage("wallpaper", data);
+          sampleTone(data);
           var sfx = L.surfaces = L.surfaces || {};
           // first picture: let it show through a little, as Onigiri does
           if (!sfx.sidebar && !sfx.decks && !sfx.widgets) { sfx.sidebar = { opacity: 78, blur: 14 }; sfx.decks = { opacity: 86, blur: 10 }; sfx.widgets = { opacity: 86, blur: 10 }; }
@@ -541,6 +542,28 @@
         }, function (e) { T.toast(e.message, "error"); });
       });
     };
+    // Sample the picture's darkest and brightest tenth (relative luminance)
+    // on a tiny canvas; pages.js turns it into the scrim over the wallpaper.
+    function sampleTone(img) {
+      var pic = new Image();
+      pic.onload = function () {
+        try {
+          var cv = document.createElement("canvas"); cv.width = cv.height = 24;
+          var cx = cv.getContext("2d"); cx.drawImage(pic, 0, 0, 24, 24);
+          var px = cx.getImageData(0, 0, 24, 24).data, lum = [];
+          var lin = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+          for (var i = 0; i < px.length; i += 4) lum.push(0.2126 * lin(px[i]) + 0.7152 * lin(px[i + 1]) + 0.0722 * lin(px[i + 2]));
+          lum.sort(function (a, b) { return a - b; });
+          if (O.image("wallpaper") !== img) return;
+          O.setImage("wallpaper-tone", JSON.stringify({ n: img.length, lo: lum[57], hi: lum[518] })); // 10th and 90th of 576
+          changed(true);
+        } catch (e) {}
+      };
+      pic.src = img;
+    }
+    // A picture chosen before the scrim existed gets its tone the first time Appearance opens.
+    var wallNow = O.image("wallpaper");
+    if (wallNow && !(O.cfg().tone)) sampleTone(wallNow);
     var nw = $('[data-x="nowall"]', body);
     if (nw) nw.onclick = function () { O.setImage("wallpaper", ""); changed(); remount(); };
     function applyImportedTheme(raw) {
