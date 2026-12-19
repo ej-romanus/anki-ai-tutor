@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import base64
 import os
+import time
 from typing import Any, Optional
 
 PAGE = 400  # notes per pull_notes page
@@ -130,6 +131,8 @@ def pull_meta(col: Any, args: dict[str, Any], onigiri: Any = None) -> dict[str, 
         "noteIds": note_ids,
         "daysAgo": counts,
         "cardCount": col.card_count(),
+        # Anki's own clock, so the app's "changed since" mark doesn't depend on the device's
+        "now": int(time.time()),
     }
     if onigiri is not None:
         try:
@@ -149,8 +152,15 @@ def pull_notes(col: Any, args: dict[str, Any]) -> dict[str, Any]:
     dids = _deck_ids(col, args.get("decks"))
     since = _int(args.get("since"))
     offset = max(0, _int(args.get("offset")))
+    # "after" (the last note id of the page before) pages by id, so notes added or deleted
+    # between pages can't shift the pages and skip or repeat notes, as an offset can.
+    after = _int(args.get("after"))
+    if after:
+        offset = 0
     limit = max(1, min(PAGE, _int(args.get("limit"), PAGE)))
     where = []
+    if after:
+        where.append(f"n.id > {after}")
     if dids is not None:
         where.append(f"c.did in {_in(dids)}")
     if since:
@@ -193,7 +203,9 @@ def pull_notes(col: Any, args: dict[str, Any]) -> dict[str, Any]:
             cards.append(card)
         notes.append({"id": nid, "guid": note.guid, "mid": note.mid, "f": list(note.fields), "tags": list(note.tags),
                       "mod": note.mod, "cards": cards})
-    return {"notes": notes, "offset": offset, "next": offset + len(nids) if len(nids) == limit else None}
+    full = len(nids) == limit
+    return {"notes": notes, "offset": offset, "next": offset + len(nids) if full else None,
+            "after": nids[-1] if full else None}
 
 
 def pull_revlog(col: Any, args: dict[str, Any]) -> dict[str, Any]:
@@ -585,31 +597,23 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
             out["missing"].append(cid)
             continue
         reviews = [r for r in (c.get("reviews") or []) if isinstance(r, dict)]
-        first_local = min((_int(r.get("id")) for r in reviews), default=0)
+        last_local = max((_int(r.get("id")) for r in reviews), default=0)
         last_anki = col.db.scalar("select max(id) from revlog where cid = ?", cid) or 0
         conflict = bool(since) and (card.mod > since or last_anki > since * 1000) and not c.get("new")
         for r in reviews:
             if _insert_revlog(col, cid, r):
                 out["reviews"] += 1
-        if conflict and reviews and last_anki > first_local:
-            out["conflicts"].append({"card": cid, "kept": "anki"})
-            continue
-        if conflict and not reviews:
-            # A flag, deck move, suspend or bury made here while Anki changed the card:
-            # Anki's schedule stays, the edit itself still comes over.
-            st = c.get("state")
+        # Whose schedule stands: with reviews on both sides, the side with the latest review
+        # (the app's newest review against Anki's newest, so an app review after Anki's keeps
+        # the app's schedule even if the app also reviewed earlier). With no app reviews,
+        # Anki's schedule stays. Flags, deck moves, suspends and buries are separate from the
+        # schedule and come over either way.
+        keep_anki = conflict and (not reviews or last_anki > last_local)
+        st = c.get("state")
+        if keep_anki:
             if isinstance(st, dict) and _int(st.get("queue")) < 0:
                 card.queue = _int(st.get("queue"))
-            if c.get("did") is not None:
-                card.did = deck_of(c["did"])
-            if "flags" in c:
-                card.flags = max(0, min(7, _int(c["flags"])))
-            col.update_card(card, skip_undo_entry=True)
-            out["cardsChanged"] += 1
-            out["conflicts"].append({"card": cid, "kept": "anki-schedule"})
-            continue
-        st = c.get("state")
-        if isinstance(st, dict):
+        elif isinstance(st, dict):
             _apply_state(col, card, st)
         if c.get("did") is not None:
             card.did = deck_of(c["did"])
@@ -617,6 +621,8 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
             card.flags = max(0, min(7, _int(c["flags"])))
         col.update_card(card, skip_undo_entry=True)
         out["cardsChanged"] += 1
+        if keep_anki:
+            out["conflicts"].append({"card": cid, "kept": "anki" if reviews else "anki-schedule"})
 
     # deletions
     gone = [_int(x) for x in (args.get("notesDelete") or [])[:MAX_PUSH] if _int(x)]

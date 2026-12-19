@@ -5,6 +5,11 @@
    window.__baSetStanding({...}) after each render. */
 (function () {
   "use strict";
+  function escH(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
   if (window.__ankiDesignSide) return;
   window.__ankiDesignSide = true;
 
@@ -917,9 +922,9 @@
       var avBg = pMode === "accent" ? "var(--rf-accent,#0077c8)" : pMode === "color" ? picCol : (picData ? "transparent" : picCol);
       var avInner = "";
       if (pMode === "image" && cType === "image" && picData) {
-        avInner = '<img src="' + picData + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+        avInner = '<img src="' + escH(picData) + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
       } else {
-        avInner = '<span style="font-weight:700;font-size:13px;color:#fff;">' + ((cfg.profilePictureLetter || cfg.userName || "U")[0].toUpperCase()) + '</span>';
+        avInner = '<span style="font-weight:700;font-size:13px;color:#fff;">' + escH((cfg.profilePictureLetter || cfg.userName || "U")[0].toUpperCase()) + '</span>';
       }
       var showBar = pStyle === "bar" || cfg.g_nook_profile_bar === true;
       var nameFont = cfg.profileNameFont ? ("font-family:" + cfg.profileNameFont + ",sans-serif;") : "";
@@ -930,11 +935,13 @@
         : cfg.profileLevelBarMode === "gradient"
           ? ("linear-gradient(90deg," + ringCol + ",#a855f7)")
           : ringCol;
+      // Profile settings can arrive in an imported theme or profile file: escape them.
+      avBg = escH(avBg); ringCss = escH(ringCss); nameFont = escH(nameFont); barFill = escH(barFill);
       profHtml =
-        '<div class="ba-side-oni-prof is-' + pStyle + '" style="display:flex;align-items:center;gap:9px;margin-bottom:8px;cursor:pointer;" title="Open Profile Card">' +
+        '<div class="ba-side-oni-prof is-' + escH(pStyle) + '" style="display:flex;align-items:center;gap:9px;margin-bottom:8px;cursor:pointer;" title="Open Profile Card">' +
           '<div style="width:30px;height:30px;border-radius:50%;flex:0 0 30px;display:grid;place-items:center;overflow:hidden;background:' + avBg + ';' + ringCss + '">' + avInner + '</div>' +
           '<div style="min-width:0;flex:1;">' +
-            '<div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + nameFont + nameSize + '">' + (cfg.userName || "USER") + '</div>' +
+            '<div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + nameFont + nameSize + '">' + escH(cfg.userName || "USER") + '</div>' +
             '<div style="opacity:.68;' + lvlSize + '">Level ' + nookP.level + ' · Nook</div>' +
             (showBar ? '<div style="height:4px;border-radius:999px;background:rgba(127,127,127,.2);margin-top:3px;overflow:hidden;"><i style="display:block;height:100%;width:' + nookP.pct + '%;background:' + barFill + ';"></i></div>' : '') +
           '</div>' +

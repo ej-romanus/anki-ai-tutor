@@ -20,6 +20,7 @@ import argparse
 import getpass
 import importlib
 import json
+import urllib.parse
 import os
 import shutil
 import signal
@@ -144,6 +145,23 @@ def _build_sync_auth(SyncAuth, rec: dict[str, Any]):
     return auth
 
 
+def _login_endpoint(user: str, explicit: str = "") -> str | None:
+    """The sync server to sign in to: one given now, ANKIWEB_ENDPOINT, or the one saved last
+    time when it is a self-hosted server or the same account. AnkiWeb moves each account to
+    its own server (new_endpoint) and that address belongs to that account, so another
+    account signing in starts from AnkiWeb's default."""
+    if explicit or os.environ.get("ANKIWEB_ENDPOINT"):
+        return explicit or os.environ.get("ANKIWEB_ENDPOINT")
+    rec = _load_auth_record()
+    saved = str(rec.get("endpoint") or "")
+    if not saved:
+        return None
+    same_user = str(rec.get("user") or "").strip().lower() == (user or "").strip().lower()
+    host = (urllib.parse.urlparse(saved).hostname or "").lower()
+    ankiweb = host == "ankiweb.net" or host.endswith(".ankiweb.net")
+    return saved if (same_user or not ankiweb) else None
+
+
 def _persist_endpoint_if_changed(rec: dict[str, Any], new_endpoint: str) -> None:
     if new_endpoint and new_endpoint != rec.get("endpoint"):
         rec["endpoint"] = new_endpoint
@@ -156,8 +174,21 @@ class HeadlessAnkiEngine:
         self.app_sync = _load_sync_module()
         self.REQ = self.SyncCollectionResponse.ChangesRequired
         self.col = None
-        self.pending_media_upload = False
+        # Images the app pushed that AnkiWeb hasn't had yet. Kept on disk, so a restart of the
+        # worker (or the bridge) before the next sync doesn't forget to send them.
+        self._pending_media = bool(_read_json(META_PATH).get("pendingMediaUpload"))
         self._media_synced_once = False
+
+    @property
+    def pending_media_upload(self) -> bool:
+        return self._pending_media
+
+    @pending_media_upload.setter
+    def pending_media_upload(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._pending_media:
+            self._pending_media = value
+            _update_meta(pendingMediaUpload=value)
 
     def ensure_open(self):
         if self.col is None:
@@ -331,7 +362,7 @@ class HeadlessAnkiEngine:
         if not user or not password:
             return {"ok": False, "error": "Type your AnkiWeb email and password."}
         # a self-hosted sync server set up before (env or the last sign-in) keeps being used
-        endpoint = os.environ.get("ANKIWEB_ENDPOINT") or _load_auth_record().get("endpoint") or None
+        endpoint = _login_endpoint(user)
         col = self.ensure_open()
         try:
             auth = col.sync_login(user, password, endpoint)
@@ -345,6 +376,7 @@ class HeadlessAnkiEngine:
             self.close()
             shutil.rmtree(COL_DIR, ignore_errors=True)
             _update_meta(notes=0, cards=0, lastSyncAt=0)
+            self.pending_media_upload = False
         _save_auth_record(user, auth.hkey, auth.endpoint or endpoint or "")
         _update_meta(lastError="")
         return {"ok": True, "loggedIn": True, "user": user}
@@ -429,7 +461,7 @@ def cmd_login(args: argparse.Namespace) -> int:
     if not user or not pw:
         print("AnkiWeb email and password are required.", file=sys.stderr)
         return 2
-    endpoint = args.endpoint or os.environ.get("ANKIWEB_ENDPOINT") or None
+    endpoint = _login_endpoint(user, args.endpoint or "")
     os.makedirs(COL_DIR, exist_ok=True)
     col = Collection(COL_PATH)
     try:

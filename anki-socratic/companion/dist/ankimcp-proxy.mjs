@@ -59,11 +59,31 @@ function b64url(buf) {
   return Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function publicBase(req) {
+// The address the sign-in page sends the browser back to. X-Forwarded-Host/-Proto are only
+// believed from a proxy on this machine (tailscale serve) or when OSR_TRUST_PROXY=1, and the
+// host, wherever it comes from, must name this machine (loopback, Tailscale, LAN, a bare
+// MagicDNS or LAN name, a private IPv6 address), so a
+// forged header can't point the sign-in at someone else's site.
+const PUBLIC_HOST_RE = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net|[a-z0-9-]+\.local|[a-z0-9-]+|\[(::1|f[cd][0-9a-f]{0,2}:[0-9a-f:.]*|fe80:[0-9a-f:.%]*)\])(:\d{1,5})?$/i;
+
+function fromLoopback(req) {
+  const a = String((req.socket && req.socket.remoteAddress) || "");
+  return a === "::1" || /^(::ffff:)?127\./.test(a);
+}
+
+export function publicBase(req) {
   if (process.env.OSR_PUBLIC_URL) return process.env.OSR_PUBLIC_URL.replace(/\/+$/, "");
-  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "127.0.0.1");
-  const proto = String(req.headers["x-forwarded-proto"] || (/\.ts\.net$/i.test(host.split(":")[0]) ? "https" : "http"));
-  return proto.split(",")[0].trim() + "://" + host;
+  const trustProxy = process.env.OSR_TRUST_PROXY === "1" || (process.env.OSR_TRUST_PROXY !== "0" && fromLoopback(req));
+  const first = (v) => String(v || "").split(",")[0].trim();
+  const host = (trustProxy && first(req.headers["x-forwarded-host"])) || first(req.headers.host) || "127.0.0.1";
+  if (!PUBLIC_HOST_RE.test(host)) {
+    const e = new Error("Unknown host name.");
+    e.statusCode = 421;
+    throw e;
+  }
+  let proto = trustProxy ? first(req.headers["x-forwarded-proto"]).toLowerCase() : "";
+  if (proto !== "http" && proto !== "https") proto = /\.ts\.net(:\d+)?$/i.test(host) ? "https" : "http";
+  return proto + "://" + host;
 }
 
 async function ensureClient(redirectUri) {

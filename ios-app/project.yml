@@ -57,7 +57,6 @@ targets:
         NSPhotoLibraryUsageDescription: Neurogenesis lets you pick images to import.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-          NSAllowsArbitraryLoadsInWebContent: true
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

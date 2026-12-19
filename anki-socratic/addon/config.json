@@ -15,6 +15,7 @@
   "ask_confidence": false,
   "suggest_deck_changes": true,
   "phone_access": true,
+  "phone_lan": false,
   "phone_port": 27701,
   "phone_token": "",
   "sync_after_phone_session": true,

@@ -30,6 +30,8 @@
 
 **phone_access**: run the small web server that lets you use Socratic Review from your phone (default true). See Tools > Socratic Review > Use on your phone.
 
+**phone_lan**: let phones on your network reach the phone server (default false: it only answers this computer). The phone dialog's "Let phones connect" button sets it.
+
 **phone_port**: the port the phone server listens on (default 27701).
 
 **phone_token**: the secret in the phone link. Made automatically; "New link" in the phone dialog replaces it.

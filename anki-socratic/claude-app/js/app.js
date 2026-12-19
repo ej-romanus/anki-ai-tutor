@@ -1060,13 +1060,15 @@
     if (typeof fetch !== "function") return Promise.resolve(null);
     var origin = (G.location && /^https?:$/i.test(G.location.protocol)) ? G.location.origin : "";
     var st = app.col && app.col.d && app.col.d.settings;
-    var base = (st && st.bridgeUrl && /^https?:\/\//i.test(st.bridgeUrl)) ? st.bridgeUrl.replace(/\/+$/, "") : origin;
+    // The bridge set in Settings › AI (aiBridgeUrl; there is no bridgeUrl setting), else this page's own server.
+    var set = st && st.aiBridgeUrl;
+    var base = (set && /^https?:\/\//i.test(set)) ? set.replace(/\/+$/, "") : origin;
     if (!base) return Promise.resolve(null);
     var tok = "";
     try { tok = localStorage.getItem("osr.bridgeToken:" + base) || (origin ? localStorage.getItem("osr.bridgeToken:" + origin) : "") || ""; } catch (e) {}
     if (!tok) return Promise.resolve(null);
     return fetch(base + "/api/media?name=" + encodeURIComponent(name), {
-      headers: { "Authorization": "Bearer " + tok }
+      headers: { "X-OSR-Token": tok, "Authorization": "Bearer " + tok }
     }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   }
   function fetchMedia(name) {

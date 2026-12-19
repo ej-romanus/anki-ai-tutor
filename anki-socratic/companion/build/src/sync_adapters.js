@@ -76,6 +76,40 @@ function modelFieldsMap(model, fieldValues) {
 // that names a field it doesn't have, so only Anki's fields are sent. A field
 // Anki lacks is dropped when it's empty; when it holds text the note is not
 // sent at all (so nothing is lost) and the caller reports the missing fields.
+// Anki's own day number ("today" as Anki counts it, days since the collection was made).
+// AnkiConnect gives a review card's due as that day number, not a date, so the app needs Anki's
+// today to turn it into its own. Found by asking for cards due a known number of days from
+// today and reading one's due. null when no review card is due near today.
+export async function ankiConnectToday(invoke) {
+  for (const k of [0, 1, -1, 2, -2, 3, -3, 7, -7, 14, -14, 30, -30, 90, -90]) {
+    const ids = await invoke("findCards", { query: "prop:due=" + k });
+    if (!ids || !ids.length) continue;
+    const info = await invoke("cardsInfo", { cards: [ids[0]] });
+    const due = Number(info && info[0] && info[0].due);
+    if (Number.isFinite(due) && due >= 0 && due < 1e9) return due - k;
+  }
+  return null;
+}
+
+// A card's due in the app's terms from AnkiConnect's cardsInfo: seconds for intraday learning
+// (Anki stores epoch seconds), a new card's position as is, and for review and interday
+// learning cards the app's day number (Anki's day number moved by ankiToday -> today). With no
+// ankiToday, a card the app already has keeps its date unless Anki changed its interval, and
+// otherwise gets the same half-interval estimate the AnkiMCP pull uses.
+export function ankiConnectDue(ci, today, ankiToday, prev) {
+  const due = Number(ci.due || 0);
+  const type = Number(ci.type || 0);
+  const ivl = Number(ci.interval || 0);
+  if (due >= 1e9) return due; // epoch seconds (queue 1)
+  if (type === 0) return due; // new: its position
+  // In a filtered deck Anki's due is a negative position and the real date is odue.
+  const odue = Number(ci.odue || 0);
+  const day = due < 0 ? (odue > 0 && odue < 1e9 ? odue : null) : due;
+  if (ankiToday != null && day != null) return today + (day - ankiToday);
+  if (prev && prev.type === type && Number(prev.ivl || 0) === ivl && prev.due != null && prev.due < 1e9) return prev.due;
+  return today + Math.max(1, Math.round(ivl / 2));
+}
+
 export function fitFields(fields, ankiNames) {
   if (!Array.isArray(ankiNames) || !ankiNames.length) return { fields, missing: [] };
   const have = new Set(ankiNames);
@@ -803,6 +837,8 @@ export const OSRAnkiConnect = {
     let pulledNotes = 0;
     const batchSize = 200;
     const today = OSRCore.today();
+    let ankiToday = null;
+    try { ankiToday = await ankiConnectToday((a, p) => ankiConnectInvoke(url, a, p)); } catch {}
     for (let i = 0; i < cids.length; i += batchSize) {
       progress("Pulling cards from AnkiConnect… " + Math.min(cids.length, i + batchSize) + "/" + cids.length);
       const slice = cids.slice(i, i + batchSize);
@@ -855,7 +891,7 @@ export const OSRAnkiConnect = {
             ord: Number(ci.ord || 0),
             type: Number(ci.type || 0),
             queue: Number(ci.queue || 0),
-            due: ci.type === 2 ? today + Math.max(0, Number(ci.interval || 0)) : Number(ci.due || 0),
+            due: ankiConnectDue(ci, today, ankiToday, null),
             ivl: Number(ci.interval || 0),
             reps: Number(ci.reps || 0),
             lapses: Number(ci.lapses || 0),
@@ -866,6 +902,9 @@ export const OSRAnkiConnect = {
           S.cards.push(lc);
           cardByAnki[ci.cardId] = lc;
         } else if (!lc.dirty) {
+          // Anki's due date comes with its interval: an interval with the old date left the
+          // card due at the wrong time after a review in Anki.
+          lc.due = ankiConnectDue(ci, today, ankiToday, lc);
           lc.did = did;
           lc.type = Number(ci.type || 0);
           lc.queue = Number(ci.queue || 0);
@@ -1177,7 +1216,8 @@ export const OSRAnkiMCP = {
       ids.forEach((x) => nids.push(Number(x)));
       if (!(r && r.hasMore) || !ids.length) break;
     }
-    if (!nids.length) { S.sync.mcpFullAt = nowS; return 0; }
+    const pendingCards = Array.isArray(S.sync.mcpPendingCards) ? S.sync.mcpPendingCards : [];
+    if (!nids.length && !pendingCards.length) { S.sync.mcpFullAt = nowS; return 0; }
 
     const noteByAnki = {}, cardByAnki = {};
     S.notes.forEach((n) => { if (n.anki) noteByAnki[n.anki] = n; });
@@ -1205,12 +1245,21 @@ export const OSRAnkiMCP = {
         (ni.cards || []).forEach((cid, idx) => changedCards.push({ cid: Number(cid), note: ln, ord: cz && cz[idx] ? cz[idx] - 1 : idx }));
       }
     }
-    // Card details, one call each, so at most 40 per sync; the rest keep their schedule here
+    // Cards left over from the last sync go first; each is { cid, nid, ord } of a note we have.
+    const seenCid = {};
+    changedCards.forEach((cc) => { seenCid[cc.cid] = 1; });
+    const carried = pendingCards
+      .filter((p) => p && !seenCid[p.cid] && noteByAnki[p.nid])
+      .map((p) => ({ cid: Number(p.cid), note: noteByAnki[p.nid], ord: Number(p.ord || 0) }));
+    changedCards.unshift(...carried);
+    // Card details, one call each, so at most 40 per sync. The rest are kept for the next sync
+    // (they used to be dropped, so their schedules never arrived).
+    const leftOver = [];
     let left = 40;
     for (const cc of changedCards) {
       const lc = cardByAnki[cc.cid];
       if (lc && lc.dirty) continue;
-      if (left-- <= 0) break;
+      if (left-- <= 0) { leftOver.push({ cid: cc.cid, nid: cc.note.anki, ord: cc.ord }); continue; }
       let pc;
       try { pc = await this.call(mcp, serverName, "present_card", { card_id: cc.cid }); }
       catch (err) { if (err && (err.code === "quota" || err.code === "budget" || err.code === "anki-offline")) throw err; continue; }
@@ -1218,7 +1267,14 @@ export const OSRAnkiMCP = {
       const deckObj = card.deck_name ? col.deckByName[String(card.deck_name).toLowerCase()] : null;
       const ivl = Number(card.interval || 0);
       const type = ivl > 0 ? 2 : (Number(card.reviews || 0) > 0 ? 1 : 0);
-      const due = type === 2 ? today + Math.max(1, ivl) : type === 1 ? nowS : (lc ? lc.due : 0);
+      // AnkiMCP gives no due date. A card whose interval Anki didn't change (an edit, say)
+      // keeps the date it has here; otherwise it was reviewed within the last `days` days, so
+      // it's due about its interval after the middle of that window. (Today + interval put a
+      // card that was merely edited, or reviewed days ago, far too late.)
+      const sameSchedule = lc && lc.type === 2 && type === 2 && Number(lc.ivl || 0) === ivl && lc.due != null;
+      const due = sameSchedule ? lc.due
+        : type === 2 ? today + Math.max(1, ivl - Math.floor((days - 1) / 2))
+        : type === 1 ? nowS : (lc ? lc.due : 0);
       if (!lc) {
         const c = { id: cc.cid, anki: cc.cid, nid: cc.note.id, did: deckObj ? deckObj.id : 1, ord: cc.ord, type, queue: type === 2 ? 2 : type, due, ivl,
           reps: Number(card.reviews || 0), lapses: Number(card.lapses || 0), left: 0, flags: 0, mod: nowS };
@@ -1230,6 +1286,7 @@ export const OSRAnkiMCP = {
       }
     }
     col.reindex();
+    S.sync.mcpPendingCards = leftOver.slice(0, 5000);
     S.sync.mcpFullAt = nowS;
     return pulled;
   },
@@ -1962,6 +2019,34 @@ export function installSyncAdapters() {
       );
     }
     return runWithBackend();
+  };
+
+  // One sync at a time, shared: a Sync pressed while another is running (the start-up sync,
+  // say) waits for that one and gets its result, instead of nothing or a second push of the
+  // same changes alongside it.
+  const runOne = proto.run;
+  proto.run = function (opts) {
+    opts = opts || {};
+    if (this._running) {
+      // The running sync covers this one unless this asks for more (shown progress, or the
+      // AnkiWeb step): then one more sync with these options follows it.
+      const cur = this._runOpts || {};
+      if (opts.quiet || (!cur.quiet && (!opts.ankiweb || cur.ankiweb))) return this._running;
+      if (!this._next) {
+        const again = () => { this._next = null; return this.run(opts); };
+        this._next = this._running.then(again, again);
+      }
+      return this._next;
+    }
+    this._runOpts = opts;
+    const p = Promise.resolve()
+      .then(() => runOne.call(this, opts))
+      .then(
+        (v) => { if (this._running === p) this._running = null; return v; },
+        (e) => { if (this._running === p) this._running = null; throw e; }
+      );
+    this._running = p;
+    return p;
   };
 }
 

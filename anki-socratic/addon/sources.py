@@ -19,10 +19,13 @@ from __future__ import annotations
 
 import base64
 import html
+import http.client
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import threading
 import time
 import urllib.request
@@ -152,6 +155,76 @@ def decode_text(data: bytes) -> str:
     return data.decode("latin-1")
 
 
+# --- fetching links safely -------------------------------------------------------
+#
+# A link added as a source is fetched by this computer, so it must not reach this
+# computer itself, the home network, or cloud metadata addresses (SSRF): the phone
+# page and the claude.ai connector can both add links. The check runs on the address
+# each connection actually reaches (so DNS tricks and redirects are covered), and
+# no proxy from the environment is used.
+
+
+def blocked_address(ip: str) -> bool:
+    """True for loopback, private, link-local, multicast, reserved and other
+    non-public addresses (IPv4-mapped IPv6 included)."""
+    try:
+        a = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return True
+    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped is not None:
+        a = a.ipv4_mapped
+    return not a.is_global or a.is_multicast or a.is_reserved or a.is_link_local or a.is_loopback or a.is_private
+
+
+def _check_peer(sock: socket.socket, host: str) -> None:
+    peer = sock.getpeername()[0]
+    if blocked_address(peer):
+        sock.close()
+        raise SourceError(f"{host} is on this computer or a private network, so it can't be added as a source.")
+
+
+class _PublicHTTPConnection(http.client.HTTPConnection):
+    def connect(self) -> None:
+        super().connect()
+        _check_peer(self.sock, self.host)
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self) -> None:
+        # the TCP connection is checked before TLS starts
+        self.sock = socket.create_connection((self.host, self.port), self.timeout, self.source_address)
+        _check_peer(self.sock, self.host)
+        if self._tunnel_host:
+            self._tunnel()
+        server_hostname = self._tunnel_host or self.host
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=server_hostname)
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req: Any) -> Any:
+        return self.do_open(_PublicHTTPConnection, req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req: Any) -> Any:
+        return self.do_open(_PublicHTTPSConnection, req, context=self._context)
+
+
+class _HttpOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow redirects to http(s) only: urllib would also follow ftp://, which
+    never passes the address check."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        if not re.match(r"https?://", newurl, re.I):
+            raise SourceError("That link redirects somewhere that can't be added as a source.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _opener(ctx: Any) -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _PublicHTTPHandler(),
+                                       _PublicHTTPSHandler(context=ctx), _HttpOnlyRedirects())
+
+
 def fetch_url(url: str, timeout: float = 20.0) -> tuple[str, str]:
     """(title, text) of a web page. Runs on a background thread."""
     if not re.match(r"https?://", url, re.I):
@@ -163,12 +236,21 @@ def fetch_url(url: str, timeout: float = 20.0) -> tuple[str, str]:
         ctx = _ssl_context()
     except Exception:
         ctx = None
+    if ctx is None:
+        import ssl
+
+        ctx = ssl.create_default_context()
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+        with _opener(ctx).open(req, timeout=timeout) as r:
             ctype = r.headers.get("Content-Type", "")
             raw = r.read(MAX_FILE_BYTES + 1)
+    except SourceError:
+        raise
     except Exception as e:
-        raise SourceError(f"Couldn't open {url}: {getattr(e, 'reason', e)}") from None
+        reason = getattr(e, "reason", e)
+        if isinstance(reason, SourceError):
+            raise reason from None
+        raise SourceError(f"Couldn't open {url}: {reason}") from None
     if len(raw) > MAX_FILE_BYTES:
         raise SourceError(f"{url} is too large.")
     if "pdf" in ctype or url.lower().endswith(".pdf"):

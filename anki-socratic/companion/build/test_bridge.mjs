@@ -109,6 +109,14 @@ test("Origin null and foreign sites are refused, even for pairing", async () => 
   }
 });
 
+test("another page on the LAN can't use up the pairing code's tries", async () => {
+  for (let i = 0; i < 6; i++) {
+    const r = await req("POST", "/api/pair", { body: { code: "AAAA-AAAA" }, headers: { Origin: "http://192.168.1.9:8080" } });
+    assert.equal(r.status, 403);
+  }
+  // the real code still works afterwards (later tests pair with it)
+});
+
 test("DNS-rebinding Host names are refused", async () => {
   const r = await req("GET", "/api/ai/health", { headers: { Host: "attacker.example:" + port } });
   assert.equal(r.status, 421);
@@ -199,6 +207,13 @@ test("dangerous AnkiConnect actions and params are refused", async () => {
 test("model names that could inject into a shell are refused", async () => {
   const r = await req("POST", "/api/ai/ask", { body: { provider: "claude", model: "x & calc", prompt: "hi" }, headers: { "X-OSR-Token": token } });
   assert.equal(r.status, 400);
+});
+
+test("a model name can never read as a command-line flag", async () => {
+  for (const model of ["--dangerously-skip-permissions", "-p", ".hidden", "/etc"]) {
+    const r = await req("POST", "/api/ai/ask", { body: { provider: "claude", model, prompt: "hi" }, headers: { "X-OSR-Token": token } });
+    assert.equal(r.status, 400, model);
+  }
 });
 
 test("a code typed into the app pairs even when the prompt came from an endpoint URL", async () => {

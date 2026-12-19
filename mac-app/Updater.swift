@@ -60,10 +60,41 @@ final class AppUpdater: @unchecked Sendable {
         set { UserDefaults.standard.set(newValue, forKey: Self.autoCheckKey) }
     }
 
-    var repo: String {
-        if let r = UserDefaults.standard.string(forKey: "SocratesUpdateRepo"), !r.isEmpty { return r }
-        return (Bundle.main.object(forInfoDictionaryKey: "SocratesUpdateRepo") as? String) ?? "ej-romanus/anki-ai-tutor"
+    // Pinned: updates only ever come from this repository's releases. (A preference used to be
+    // able to point the updater, and the GitHub token, at any other repository.)
+    var repo: String { "ej-romanus/anki-ai-tutor" }
+
+    private static let pendingDigestKey = "SocratesPendingAssetDigest"
+    private static let pendingUpdatedAtKey = "SocratesPendingAssetUpdatedAt"
+    private static let pendingTagKey = "SocratesPendingTag"
+
+    /// An update counts as installed only once the new build is the one running: the old build
+    /// records it as pending, and the new build (whose version matches the tag) confirms it here.
+    /// If the swap failed, the old build is still running, the pending record is dropped and the
+    /// update is offered again.
+    private func confirmPendingInstall() {
+        let d = UserDefaults.standard
+        guard let tag = d.string(forKey: Self.pendingTagKey) else { return }
+        if tag == "v\(currentVersion)" {
+            if let v = d.string(forKey: Self.pendingDigestKey), !v.isEmpty { d.set(v, forKey: Self.installedDigestKey) }
+            if let v = d.string(forKey: Self.pendingUpdatedAtKey), !v.isEmpty { d.set(v, forKey: Self.installedUpdatedAtKey) }
+        }
+        for k in [Self.pendingTagKey, Self.pendingDigestKey, Self.pendingUpdatedAtKey] { d.removeObject(forKey: k) }
     }
+
+    /// Asks before replacing the app: an install request from the page alone isn't enough.
+    @MainActor static func confirmInstall(tag: String?) -> Bool {
+        let alert = NSAlert()
+        let name = tag ?? ""
+        alert.messageText = name.isEmpty ? "Install the update?" : "Install the update \(name)?"
+        alert.informativeText = "The app will download it, check its signature, and restart."
+        alert.addButton(withTitle: "Install and Restart")
+        alert.addButton(withTitle: "Not Now")
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    var latestTag: String? { locked { _latest?.tag } }
 
     var currentVersion: String {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "2.0"
@@ -222,6 +253,7 @@ final class AppUpdater: @unchecked Sendable {
     }
 
     private func isNewer(assetUpdatedAt: String, assetDigest: String, releaseNotes: String) -> Bool {
+        confirmPendingInstall()
         if !assetDigest.isEmpty,
            let installedDigest = UserDefaults.standard.string(forKey: Self.installedDigestKey),
            installedDigest == assetDigest {
@@ -442,9 +474,10 @@ final class AppUpdater: @unchecked Sendable {
             destApp = dir.appendingPathComponent("Socrates.app")
         }
 
-        // Record the newly installed digest/timestamp before relaunching so the new build knows it is up to date.
-        if !target.digest.isEmpty { UserDefaults.standard.set(target.digest, forKey: Self.installedDigestKey) }
-        if !target.updatedAt.isEmpty { UserDefaults.standard.set(target.updatedAt, forKey: Self.installedUpdatedAtKey) }
+        // Record it as pending; the new build confirms it once it is the one running (confirmPendingInstall).
+        UserDefaults.standard.set(target.tag, forKey: Self.pendingTagKey)
+        UserDefaults.standard.set(target.digest, forKey: Self.pendingDigestKey)
+        UserDefaults.standard.set(target.updatedAt, forKey: Self.pendingUpdatedAtKey)
         UserDefaults.standard.removeObject(forKey: Self.skippedDigestKey)
         UserDefaults.standard.synchronize()
 

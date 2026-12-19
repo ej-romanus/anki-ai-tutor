@@ -2,7 +2,7 @@
 // If workers are unavailable (e.g. a sandboxed viewer), keep the local path.
 (function (G) {
   "use strict";
-  var K = G.OSRCore, thread, disabled, seq = 0, pending = new Map(), owner, gen;
+  var K = G.OSRCore, thread, disabled, seq = 0, pending = new Map(), owner, gen, crashes = 0;
   function runner() {
     var data, C;
     self.onmessage = function (ev) {
@@ -21,8 +21,12 @@
       } catch (e) { self.postMessage({ id: x.id, error: String(e.message || e) }); }
     };
   }
-  function stop() {
-    disabled = true; owner = null;
+  // stop(true): workers can't run here at all. stop(): this worker failed; a fresh one starts
+  // on the next task (one error used to turn the worker off for the rest of the session),
+  // until it has failed 3 times.
+  function stop(forGood) {
+    if (forGood === true || ++crashes >= 3) disabled = true;
+    owner = null;
     if (thread) thread.terminate();
     thread = null; pending.forEach(function (p) { p.reject(Error("Worker unavailable")); }); pending.clear();
   }
@@ -33,13 +37,13 @@
         var code = [K.install, K.installTools, K.installSync, runner].filter(Boolean)
           .map(function (fn) { return "(" + fn.toString() + ")(self);"; }).join("\n");
         url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-        thread = new Worker(url); thread.onerror = stop;
+        thread = new Worker(url); thread.onerror = function () { stop(); };
         thread.onmessage = function (ev) {
           var x = ev.data, p = pending.get(x.id); if (!p) return;
           pending.delete(x.id);
           if (x.error) p.reject(Error(x.error)); else p.resolve(x.out);
         };
-      } catch (_) { stop(); }
+      } catch (_) { stop(true); }
       finally { if (url) URL.revokeObjectURL(url); }
     }
     return thread;

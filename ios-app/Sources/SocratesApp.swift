@@ -309,14 +309,28 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     // MARK: Navigation: keep the app on the server, send other links to Safari
 
+    /// Same scheme, host and port: the host alone would also let in http:// on that name, or
+    /// another service on another port of the same machine.
+    static func sameOrigin(_ a: URL?, _ b: URL?) -> Bool {
+        guard let a = a, let b = b, let ah = a.host?.lowercased(), ah == b.host?.lowercased() else { return false }
+        let sa = (a.scheme ?? "").lowercased(), sb = (b.scheme ?? "").lowercased()
+        func port(_ u: URL, _ s: String) -> Int { u.port ?? (s == "https" ? 443 : s == "http" ? 80 : 0) }
+        return sa == sb && port(a, sa) == port(b, sb)
+    }
+
     func isAppURL(_ url: URL) -> Bool {
         if ["about", "blob", "data"].contains(url.scheme ?? "") { return true }
-        if builtIn { return url.scheme == pageScheme || (migrating && url.host == serverURL().host) }
-        return url.host == loadedServer?.host
+        if builtIn { return url.scheme == pageScheme || (migrating && Self.sameOrigin(url, serverURL())) }
+        return Self.sameOrigin(url, loadedServer)
     }
 
     func isAppOrigin(_ o: WKSecurityOrigin) -> Bool {
-        builtIn ? o.protocol == pageScheme : o.host == loadedServer?.host
+        if builtIn { return o.protocol == pageScheme }
+        guard let s = loadedServer else { return false }
+        let scheme = (s.scheme ?? "").lowercased()
+        let port = s.port ?? (scheme == "https" ? 443 : 80)
+        let oport = o.port != 0 ? o.port : (o.protocol == "https" ? 443 : 80)
+        return o.protocol == scheme && o.host.lowercased() == (s.host ?? "").lowercased() && oport == port
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

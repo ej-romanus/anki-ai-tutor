@@ -167,35 +167,52 @@
     ["retype", "mediaPending", "deletedCards", "deletedModels", "deletedNotes", "deletedDecks"].forEach(function (k) { n += (sy[k] || []).length; });
     return n;
   };
-  P.push = function (progress) {
+  // ctx is one push's own state: how many structure rounds it has sent and which images it
+  // has tried, so a note type or image Anki won't take can't loop the push for ever.
+  P.push = function (progress, ctx) {
     var self = this, col = this.app.col, gen = col.gen;
+    ctx = ctx || { rounds: 0, mediaTried: {} };
     function local() { return self.changes(); }
-    if (!this.app.jobs || col.d.cards.length < 2000) return this.pushChanges(progress, local());
+    if (!this.app.jobs || col.d.cards.length < 2000) return this.pushChanges(progress, local(), ctx);
     return this.app.jobs.task("sync", col.d, local).then(function (all) {
       if (col !== self.app.col) throw Error("Collection changed during sync");
-      return self.pushChanges(progress, col.gen === gen ? all : local());
+      return self.pushChanges(progress, col.gen === gen ? all : local(), ctx);
     });
   };
-  P.pushChanges = function (progress, all) {
+  // What a push batch changed is saved before the next one goes, so a reload or crash
+  // part-way through doesn't send the same work again or lose Anki's new ids.
+  P.saveProgress = function () {
+    try { if (this.app.save) this.app.save(true); } catch (e) {}
+  };
+  P.pushChanges = function (progress, all, ctx) {
     var self = this, col = this.app.col, d = col.d;
-    if (all.decks.length || all.presets.length || all.models.length || all.retype.length) {
+    ctx = ctx || { rounds: 0, mediaTried: {} };
+    var media = all.media.filter(function (nm) { return !ctx.mediaTried[nm]; });
+    if (ctx.rounds < 3 && (all.decks.length || all.presets.length || all.models.length || all.retype.length)) {
+      ctx.rounds++;
       // presets, note types and decks first, so every later batch can name
       // them by their Anki ids; then notes that changed type
       var db = { lastPull: d.sync.last || 0, presets: all.presets, models: all.models, decks: all.decks, retype: all.retype,
         notesNew: [], notesEdit: [], cards: [], notesDelete: [], decksDelete: [] };
       if (progress) progress("Sending note types and decks to Anki…");
-      return this.call("push", db).then(function (out) { self.applyPush(db, out); return self.push(progress); });
+      return this.call("push", db).then(function (out) { self.applyPush(db, out); col.touch(); self.saveProgress(); return self.push(progress, ctx); });
     }
-    if (all.media.length) {
+    if (media.length) {
       // images made here, a few at a time
-      var names = all.media.slice(0, 8);
+      var names = media.slice(0, 8);
+      names.forEach(function (nm) { ctx.mediaTried[nm] = 1; });
       if (progress) progress("Sending images to Anki…");
       return Promise.all(names.map(function (nm) { return self.app.mediaData(nm).then(function (data) { return { name: nm, data: data }; }); })).then(function (files) {
         var mb = { lastPull: d.sync.last || 0, media: files.filter(function (f) { return f.data; }), notesNew: [], notesEdit: [], cards: [], notesDelete: [], decksDelete: [] };
         var send = mb.media.length ? self.call("push", mb) : Promise.resolve({});
-        return send.then(function () {
-          d.sync.mediaPending = (d.sync.mediaPending || []).filter(function (x) { return names.indexOf(x) < 0; });
-          col.touch(); return self.push(progress);
+        return send.then(function (out) {
+          // Drop only images Anki stored, and ones this device no longer has (they can never
+          // go); the rest wait for the next sync.
+          var stored = (out && out.media) || {}, gone = {};
+          files.forEach(function (f) { if (!f.data || Object.prototype.hasOwnProperty.call(stored, f.name)) gone[f.name] = 1; });
+          d.sync.mediaPending = (d.sync.mediaPending || []).filter(function (x) { return !gone[x]; });
+          col.dirty.meta = true;
+          col.touch(); self.saveProgress(); return self.push(progress, ctx);
         });
       });
     }
@@ -224,7 +241,7 @@
     batches.forEach(function (b) {
       chain = chain.then(function () {
         if (progress) progress("Sending to Anki… " + Math.round(++i / batches.length * 100) + "%");
-        return self.call("push", b).then(function (out) { self.applyPush(b, out); result.pushed += b.cards.length + b.notesNew.length + b.notesEdit.length; result.reviews += out.reviews || 0; result.conflicts = result.conflicts.concat(out.conflicts || []); });
+        return self.call("push", b).then(function (out) { self.applyPush(b, out); col.touch(); self.saveProgress(); result.pushed += b.cards.length + b.notesNew.length + b.notesEdit.length; result.reviews += out.reviews || 0; result.conflicts = result.conflicts.concat(out.conflicts || []); });
       });
     });
     return chain.then(function () {
@@ -301,6 +318,8 @@
     var decks = d.settings.syncDecks || [];
     return this.call("pull_meta", { decks: decks }).then(function (meta) {
       self.meta = meta;
+      // "changed since" is compared with Anki's mod times, so take it from Anki's clock
+      if (meta && +meta.now > 0) started = Math.floor(+meta.now) - 5;
       var t = K.today(), byAnki = {};
       d.decks.forEach(function (dk) { if (dk.anki) byAnki[dk.anki] = dk; });
       meta.decks.forEach(function (ad) {
@@ -363,8 +382,10 @@
     d.cards.forEach(function (c) { if (c.anki) byAnkiCard[c.anki] = c; });
     var deckByAnki = {}; d.decks.forEach(function (dk) { if (dk.anki) deckByAnki[dk.anki] = dk.id; });
     var fill = d.conf.fillChunk || 0, inFill = d.notes.filter(function (n) { return (n.k || 0) === fill; }).length;
-    function page(offset) {
-      return self.call("pull_notes", { decks: decks, since: since, offset: offset, limit: 400 }).then(function (r) {
+    function page(offset, after) {
+      var args = { decks: decks, since: since, offset: offset, limit: 400 };
+      if (after) args.after = after;
+      return self.call("pull_notes", args).then(function (r) {
         r.notes.forEach(function (an) {
           var note = byAnkiNote[an.id];
           if (!note) {
@@ -395,7 +416,8 @@
         got += r.notes.length;
         if (progress) progress("Getting your cards from Anki… " + got.toLocaleString());
         col.reindex();
-        return r.next != null ? page(r.next) : null;
+        // by note id when Anki offers it (older add-ons: by offset)
+        return r.after != null ? page(0, r.after) : r.next != null ? page(r.next) : null;
       });
     }
     return page(0).then(function () {

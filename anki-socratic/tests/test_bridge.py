@@ -138,3 +138,77 @@ def test_sync_link_only_answers_this_computer():
 
     assert loopback("127.0.0.1") and loopback("::1") and loopback("::ffff:127.0.0.1")
     assert not loopback("192.168.1.20") and not loopback("100.64.0.7") and not loopback("::ffff:10.0.0.2")
+
+
+def test_phone_server_refuses_cross_site_and_oversized_posts():
+    """Only this computer by default; POSTs must be JSON and not from another site's
+    page; a body over the limit is refused without being read."""
+    import http.client
+
+    import addon.phone as P
+
+    class Backend:
+        token = "phone-token-1234567890"
+
+        def controller(self, session_id):
+            return None
+
+    server = PhoneServer(Backend(), 0)
+    assert server.server_address[0] == "127.0.0.1"  # not the Wi-Fi until phones are let in
+    server.start()
+    port = server.server_address[1]
+
+    def post(body, headers):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            c.request("POST", "/api/cmd", body=body, headers=dict({"X-Token": Backend.token}, **headers))
+            r = c.getresponse()
+            return r.status, json.loads(r.read() or b"{}")
+        finally:
+            c.close()
+
+    try:
+        js = {"Content-Type": "application/json"}
+        assert post(b'{"session": "x"}', js)[0] == 410  # reaches the route
+        assert post(b'{"session": "x"}', dict(js, Origin=f"http://127.0.0.1:{port}"))[0] == 410
+        assert post(b'{"session": "x"}', dict(js, Origin="null"))[0] == 410  # the page itself (no-referrer)
+        assert post(b'{"session": "x"}', dict(js, Origin="https://evil.example"))[0] == 403
+        assert post(b"session=x", {"Content-Type": "application/x-www-form-urlencoded"})[0] == 415
+        # declared too large: refused at once, nothing read
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.putrequest("POST", "/api/cmd")
+        c.putheader("X-Token", Backend.token)
+        c.putheader("Content-Type", "application/json")
+        c.putheader("Content-Length", str(P.MAX_BODY + 1))
+        c.endheaders()
+        r = c.getresponse()
+        assert r.status == 413
+        c.close()
+    finally:
+        server.stop()
+
+
+def test_source_links_never_reach_this_computer_or_the_home_network():
+    import http.server
+    import threading
+
+    from addon import sources as S
+
+    for ip in ("127.0.0.1", "10.1.2.3", "192.168.0.10", "172.16.4.4", "169.254.169.254", "100.64.0.7",
+               "0.0.0.0", "::1", "::ffff:127.0.0.1", "fd00::1", "fe80::1"):
+        assert S.blocked_address(ip), ip
+    for ip in ("8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"):
+        assert not S.blocked_address(ip), ip
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        for url in (f"http://127.0.0.1:{srv.server_address[1]}/", f"http://localhost:{srv.server_address[1]}/"):
+            try:
+                S.fetch_url(url, timeout=5)
+            except S.SourceError as e:
+                assert "private network" in str(e)
+            else:
+                raise AssertionError("fetched " + url)
+    finally:
+        srv.shutdown()
