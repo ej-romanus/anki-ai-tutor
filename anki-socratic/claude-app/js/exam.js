@@ -313,6 +313,7 @@
       "</section>" + past(X) + weak(X);
     // a past paper opens its marked results
     $$(".osr-exam-pastrow[data-id]", body).forEach(function (b) { b.onclick = function () { again({ result: b.dataset.id }); }; });
+    wireTrends(body);
     var tickBox = $('[data-x="dtick"]', body);
     var go = $('[data-x="go"]', body), gen = $('[data-x="gen"]', body), eligBox = $('[data-x="elig"]', body);
     var picker = null;
@@ -412,13 +413,78 @@
         esc(new Date(h.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })) + ", " + h.got + " of " + h.max + " marks, " + esc(String(h.deckName || "").split("::").pop()) + "</small></span></button>";
     }).join("") + "</div></section>";
   }
-  // Topics where past papers lost the most marks.
-  function weak(X) {
+  // Each syllabus point (topic) across past papers, oldest sitting first:
+  //   [{ topic, got, max, runs: [{ at, got, max }], trend (points of %, last vs first; null with
+  //      one sitting), cards: [card ids behind marks lost on it], did }], weakest first.
+  // cardExists(id) leaves out cards since removed.
+  function topicTrends(history, cardExists) {
     var t = {};
-    X.history.forEach(function (h) { for (var r in h.topics || {}) { var x = t[r] || (t[r] = [0, 0]); x[0] += h.topics[r][0]; x[1] += h.topics[r][1]; } });
-    var rows = Object.keys(t).filter(function (r) { return t[r][1] >= 3; }).sort(function (a, b) { return t[a][0] / t[a][1] - t[b][0] / t[b][1]; }).slice(0, 6);
+    history.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (h) {
+      var per = {};
+      if (h.qs && h.res) {
+        h.qs.forEach(function (q, i) {
+          var r = h.res[i] || {}, name = topicOf(q), x = per[name] || (per[name] = [0, 0, {}]);
+          x[0] += r.error ? 0 : Math.max(0, +r.marks || 0); x[1] += +q.marks || 0;
+          if (r.error || (+r.marks || 0) < (+q.marks || 0)) (q.cards || []).forEach(function (id) { x[2][id] = 1; });
+        });
+      } else {
+        for (var name in h.topics || {}) per[name] = [h.topics[name][0], h.topics[name][1], {}];
+      }
+      Object.keys(per).forEach(function (name) {
+        var row = t[name] || (t[name] = { topic: name, got: 0, max: 0, runs: [], lostIds: {}, did: null });
+        row.got += per[name][0]; row.max += per[name][1];
+        row.runs.push({ at: h.at, got: per[name][0], max: per[name][1] });
+        Object.assign(row.lostIds, per[name][2]);
+        if (h.did) row.did = h.did;
+      });
+    });
+    return Object.keys(t).map(function (k) {
+      var row = t[k], f = row.runs[0], l = row.runs[row.runs.length - 1];
+      return {
+        topic: row.topic, got: row.got, max: row.max, runs: row.runs, did: row.did,
+        trend: row.runs.length > 1 && f.max && l.max ? Math.round(100 * (l.got / l.max - f.got / f.max)) : null,
+        cards: Object.keys(row.lostIds).map(Number).filter(function (id) { return !cardExists || cardExists(id); })
+      };
+    }).filter(function (r) { return r.max >= 3; }).sort(function (a, b) { return a.got / a.max - b.got / b.max || b.max - a.max; });
+  }
+  function spark(runs) {
+    if (runs.length < 2) return '<span class="osr-exam-spark dim small">1 paper</span>';
+    var W = 64, Hh = 18, last = runs.slice(-8), pts = last.map(function (r, i, a) {
+      var x = i * W / (a.length - 1), y = Hh - 2 - (r.max ? r.got / r.max : 0) * (Hh - 4);
+      return x.toFixed(1) + "," + y.toFixed(1);
+    });
+    return '<svg class="osr-exam-spark" viewBox="-2 0 ' + (W + 4) + " " + Hh + '" width="' + (W + 4) + '" height="' + Hh + '" role="img" aria-label="Score on each paper: ' +
+      last.map(function (r) { return r.max ? Math.round(100 * r.got / r.max) + "%" : "0%"; }).join(", ") + '"><polyline points="' + pts.join(" ") + '"/></svg>';
+  }
+  // Syllabus points by marks: weakest first, with the trend over papers and the way back in:
+  // drill the cards behind lost marks, or make new cards for a point the deck barely covers.
+  function trendRows() { return topicTrends(store().history, function (id) { return !!col().card[id]; }).slice(0, 8); }
+  function weak() {
+    var rows = trendRows();
     if (!rows.length) return "";
-    return '<section class="osr-card-panel"><h3>Topics by marks</h3><p class="dim small">Across your past papers, weakest first.</p>' + topicRows(rows.map(function (r) { return [r, t[r][0], t[r][1]]; })) + "</section>";
+    return '<section class="osr-card-panel"><h3>Syllabus points by marks</h3><p class="dim small">Across your past papers, weakest first, with how each moved from your first paper to your latest.</p>' +
+      '<div class="osr-exam-trends">' + rows.map(function (r, i) {
+        var pct = r.max ? r.got / r.max : 0, tr = r.trend;
+        return '<div class="osr-exam-trow"><div class="osr-exam-topic"><span class="osr-exam-tname">' + esc(r.topic) + '</span><span class="osr-exam-tbar" aria-hidden="true"><i style="width:' + Math.round(pct * 100) + '%" class="' + (pct >= 0.7 ? "ok" : pct >= 0.4 ? "mid" : "low") + '"></i></span><b>' + r.got + "/" + r.max + "</b></div>" +
+          '<div class="osr-exam-tmeta">' + spark(r.runs) + (tr == null ? "" : '<span class="osr-exam-trend ' + (tr > 0 ? "up" : tr < 0 ? "down" : "") + '">' + (tr > 0 ? "\u25B2 " + tr + " pts" : tr < 0 ? "\u25BC " + -tr + " pts" : "no change") + "</span>") +
+          '<span class="osr-exam-tacts">' + (r.cards.length ? '<button type="button" class="osr-btn small" data-tdrill="' + i + '">Drill ' + plural(r.cards.length, "card") + "</button>" : "") +
+          '<button type="button" class="osr-btn small" data-tmake="' + i + '">Make cards</button></span></div></div>';
+      }).join("") + "</div></section>";
+  }
+  function wireTrends(body) {
+    var rows = trendRows();
+    $$("[data-tdrill]", body).forEach(function (b) {
+      b.onclick = function () {
+        var r = rows[+b.dataset.tdrill], c0 = col().card[r.cards[0]];
+        O.customSession(r.did && col().deck[r.did] ? r.did : c0.odid || c0.did, r.cards, { title: "Lost marks: " + r.topic });
+      };
+    });
+    $$("[data-tmake]", body).forEach(function (b) {
+      b.onclick = function () {
+        var r = rows[+b.dataset.tmake];
+        O.go("add", { did: r.did && col().deck[r.did] ? r.did : col().d.conf.curDeck, mode: "claude", point: r.topic });
+      };
+    });
   }
   function topicRows(rows) {
     return '<div class="osr-exam-topics">' + rows.map(function (r) {
@@ -656,6 +722,6 @@
         '<p class="osr-exam-stem"><span>' + esc(q.q) + '</span><span class="osr-exam-marks">[' + q.marks + "]</span></p>" + yours + scheme + fb + srcNote +
         "</div></details>";
   }
-  T._exam = { poolInfo: poolInfo, cardEvidence: cardEvidence, genPrompt: genPrompt, markPrompt: markPrompt, buildBatches: buildBatches };
+  T._exam = { topicTrends: topicTrends, poolInfo: poolInfo, cardEvidence: cardEvidence, genPrompt: genPrompt, markPrompt: markPrompt, buildBatches: buildBatches };
 
 })(window);

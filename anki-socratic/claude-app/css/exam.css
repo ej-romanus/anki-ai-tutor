@@ -177,3 +177,15 @@ button.osr-exam-opt:active { transform: scale(.99); }
 .osr-exam-dictate { display: flex; justify-content: flex-end; margin-top: 4px; }
 .osr-sb-compose .space-bar .osr-dictate { margin-left: auto; margin-right: 6px; }
 }
+
+/* syllabus points by marks: trend over papers, and the way back in */
+.osr-exam-trends { display: flex; flex-direction: column; }
+.osr-exam-trow { padding: 10px 0; border-top: 1px solid var(--rf-line); display: flex; flex-direction: column; gap: 6px; }
+.osr-exam-trow:first-child { border-top: 0; }
+.osr-exam-tmeta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+.osr-exam-spark polyline { fill: none; stroke: var(--rf-accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.osr-exam-trend { font-weight: 600; color: var(--rf-ink-dim); white-space: nowrap; }
+.osr-exam-trend.up { color: var(--rf-good, #2a6646); }
+.osr-exam-trend.down { color: var(--rf-again, #a63a2b); }
+.osr-exam-tacts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+@media (forced-colors: active) { .osr-exam-spark polyline { stroke: CanvasText; } }
