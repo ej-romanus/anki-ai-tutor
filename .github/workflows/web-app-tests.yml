@@ -5,6 +5,7 @@
 # The Chromium run also type checks the app (tools/typecheck), checks FSRS
 # against fsrs-rs golden vectors, fuzzes cloze/search, and runs the companion
 # bridge, .colpkg, sync adapter and headless AnkiWeb tests with real Anki.
+# On pull requests a second job diffs screenshots against the base branch.
 name: Web app tests
 
 on:
@@ -106,6 +107,7 @@ jobs:
           node tests/roadmap.browser.cjs "$html"
           node tests/exam_loop.browser.cjs "$html"
           node tests/ai_local.browser.cjs "$html"
+          node tests/wallpaper_scrim.browser.cjs "$html"
           node tests/languages.browser.cjs "$html"
           node tests/a11y.browser.cjs "$html"
           CHECK=1 node tools/perf/measure.cjs "$html" 4
@@ -124,3 +126,54 @@ jobs:
         run: |
           STARTUP=1 node tools/perf/measure.cjs "companion/dist/Socratic Review.html" 4 | tee -a "$GITHUB_STEP_SUMMARY"
           STARTUP=1 node tools/perf/measure.cjs companion/dist/web 4 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Screenshot diff (blueprint 1C): photographs the main screens from the pull
+  # request's base and head builds at desktop, tablet and phone sizes, and
+  # lists the ones that changed in the run summary, with base/head/diff
+  # pictures in the "visual-diff" artifact. It reports and does not fail: the
+  # a11y gate in the test job fails CI on clipping, overlap and contrast.
+  visual-diff:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+
+      - name: Build base and head
+        run: |
+          for side in base head; do
+            (
+              cd "$side/anki-socratic"
+              (cd companion/build && npm ci --no-audit --no-fund)
+              stage="$RUNNER_TEMP/osr-$side"
+              NODE_PATH=companion/build/node_modules node tools/build_app.mjs claude-app "$stage"
+              (cd "$stage" && zip -qr "$RUNNER_TEMP/osr-$side.zip" .)
+              NODE_PATH=companion/build/node_modules OSR_SRC_ZIP="$RUNNER_TEMP/osr-$side.zip" node companion/build/build.mjs
+            )
+          done
+
+      - name: Compare screenshots
+        run: node head/anki-socratic/tests/visual_diff.browser.cjs "base/anki-socratic/companion/dist/Socratic Review.html" "head/anki-socratic/companion/dist/Socratic Review.html" visual-diff
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-diff
+          path: visual-diff
+          if-no-files-found: ignore

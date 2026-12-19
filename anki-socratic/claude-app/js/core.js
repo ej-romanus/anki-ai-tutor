@@ -82,6 +82,23 @@
     return f;
   }
 
+  // FSRS memory state from a card's review log, the way Anki and the optimizer
+  // read it: graded reviews only (no manual reschedules, no cramming), each
+  // review once (the same id twice counts once), in time order, with elapsed
+  // whole study days between them. The same rows in any order or repeated give
+  // the same state, so two devices' merged logs agree. null when the log
+  // doesn't start at the card's first learning review.
+  function replayMemory(rows, w) {
+    var seen = {}, l = (rows || []).filter(function (r) {
+      return r && r.ease && r.type !== 4 && !(r.type === 3 && !r.ivl) && !seen[r.id] && (seen[r.id] = 1);
+    }).sort(function (a, b) { return a.id - b.id; });
+    if (!l[0] || l[0].type) return null;
+    var F = fsrs(w), m = F.init(l[0].ease), i = 1;
+    for (; i < l.length; i++) m = F.next(m, l[i].ease, dayKey(l[i].id) - dayKey(l[i - 1].id));
+    function r4(x) { return Math.round(x * 1e4) / 1e4; }
+    return { s: r4(m.s), d: r4(m.d), lastReview: Math.floor(l[i - 1].id / 1000) };
+  }
+
   // Anki's interval fuzz, seeded per card and review so a preview and the
   // answer agree.
   function rng(seed) {
@@ -1355,10 +1372,6 @@
     return n;
   };
   P.isHidden = function (c) { return c.queue === -1 || c.queue === -2 || c.queue === -3; };
-  P.hiddenIn = function (did) {
-    var ids = this.subtreeIds(did), self = this;
-    return this.d.cards.filter(function (c) { return ids[c.did] && self.isHidden(c); });
-  };
   P.forget = function (cids) {
     var self = this;
     cids.forEach(function (id) { var c = self.card[id]; if (!c) return;
@@ -1535,7 +1548,7 @@
     return res.replace(/,(\s*[}\]])/g, "$1");
   }
 
-  G.OSRCore = { summary: summary, install: installCore, idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, params: params, W6: W6, fuzz: fuzz,
+  G.OSRCore = { summary: summary, install: installCore, idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, replayMemory: replayMemory, params: params, W6: W6, fuzz: fuzz,
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,

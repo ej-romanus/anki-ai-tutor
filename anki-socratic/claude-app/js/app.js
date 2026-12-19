@@ -325,7 +325,16 @@
     try { G.dispatchEvent(new CustomEvent("osr-theme-mode-changed", { detail: { mode: m } })); } catch (e) {}
     return m;
   };
-  app.cfg = function () { var s = app.settings(); return Pg.cfg(s.useOnigiri === false ? null : s.onigiri, s.look, Store.image("wallpaper"), s.onigiriExt); };
+  app.cfg = function () {
+    var s = app.settings(), c = Pg.cfg(s.useOnigiri === false ? null : s.onigiri, s.look, Store.image("wallpaper"), s.onigiriExt);
+    if (c.image) c.tone = wallTone(c.image);
+    return c;
+  };
+  // The wallpaper's tone (its darkest and brightest tenth), sampled in
+  // Appearance (look.js) when the picture is chosen; it sets the scrim.
+  function wallTone(img) {
+    try { var t = JSON.parse(Store.image("wallpaper-tone")); return t.n === img.length ? t : null; } catch (e) { return null; }
+  }
   app.theme = theme;
   app.image = function (n) { return Store.image(n); };
   app.setImage = function (n, data) { Store.setImage(n, data); };

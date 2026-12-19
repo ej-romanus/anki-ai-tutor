@@ -1,9 +1,11 @@
 // Accessibility and layout gate (blueprint 1C). Opens every screen and every
-// Settings page at desktop, tablet and phone sizes, light and dark, and fails on:
+// Settings page at desktop, tablet and phone sizes, light and dark, OS high
+// contrast and over a harsh wallpaper, and fails on:
 //   - any axe-core WCAG 2 A/AA violation (contrast, names, roles, labels...)
 //   - a page that scrolls sideways
 //   - a broken image
 //   - text pushed off the side of the screen (text inside a scroller is fine)
+//   - text drawn over other text in the same layer
 //   - a script error
 //   node tests/a11y.browser.cjs "companion/dist/Socratic Review.html"
 //   VIEWS=1280-light,390-dark ONLY=home,browse node tests/a11y.browser.cjs ...
@@ -15,7 +17,9 @@ const path = require("node:path");
 const target = path.resolve(process.argv[2] || "companion/dist/Socratic Review.html");
 const AXE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const only = process.env.ONLY ? process.env.ONLY.split(",") : null;
-const DEFAULT_VIEWS = process.env.WEBKIT ? "1280-light,390-dark" : "1280-light,1280-dark,834-light,390-light,390-dark";
+// hc = OS high contrast (forced colours + more contrast); wall = a harsh
+// black-and-white wallpaper behind Home, under the scrim.
+const DEFAULT_VIEWS = process.env.WEBKIT ? "1280-light,390-dark" : "1280-light,1280-dark,834-light,390-light,390-dark,1280-hc,1280-wall";
 const VIEWS = (process.env.VIEWS || DEFAULT_VIEWS).split(",").map(v => { const [w, t] = v.split("-"); return [+w, t]; });
 
 const CELL = "Object.keys(OSR.col.deck).find(k => /Cell/.test(OSR.col.deck[k].name)) || 1";
@@ -23,6 +27,7 @@ const SCREENS = [
   ["home", "OSR.go('home', {})"],
   ["review-front", "OSR.study(" + CELL + ")"],
   ["review-back", "OSR.study(" + CELL + ")", "OSR.win.pycmd('ans')"],
+  ["review-tutor", "OSR.study(" + CELL + ")", "OSR.win.OSRTabs.toggleTutor(true)"],
   ["add", "OSR.go('add', {})"], ["browse", "OSR.go('browse', {})"], ["stats", "OSR.go('stats', {})"],
   ["notebook", "OSR.go('stats', {view: 'notebook'})"],
   ["import", "OSR.go('import', {})"], ["notetypes", "OSR.go('notetypes', {})"], ["exam", "OSR.go('exam', {})"],
@@ -52,6 +57,31 @@ const LAYOUT = () => {
     }
     if (!inScroller && !offCanvas) out.push("off screen: " + name(e) + " x=" + Math.round(r.left) + ".." + Math.round(r.right));
   }
+  // Text drawn over other text in the same layer (a modal over the page is a
+  // different layer): the split-tutor header once slid its counts over the deck name.
+  const layer = e => { for (let p = e.parentElement; p && p !== d.body; p = p.parentElement) { const cs = W.getComputedStyle(p); if (/fixed|absolute|sticky/.test(cs.position) || p.tagName === "DIALOG") return p; } return d.body; };
+  const leaves = [...d.querySelectorAll("body *")].filter(e => !e.children.length && shown(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1))
+    .filter(e => !e.checkVisibility || e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }))
+    .map(e => {
+      // one box per line (a wrapped inline is two boxes, not one wide one),
+      // clipped by any ancestor that hides its overflow (ellipsis cells, scrollers)
+      const rg = d.createRange(); rg.selectNodeContents(e);
+      const clips = [];
+      for (let p = e; p && p !== d.body; p = p.parentElement) { const cs = W.getComputedStyle(p); if (cs.overflowX !== "visible" || cs.overflowY !== "visible") clips.push(p.getBoundingClientRect()); }
+      const rs = [...rg.getClientRects()].map(q => {
+        let r = { left: q.left, right: q.right, top: q.top, bottom: q.bottom };
+        for (const c of clips) r = { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right), top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) };
+        return r;
+      }).filter(r => r.right - r.left > 2 && r.bottom - r.top > 2 && r.bottom > 0 && r.top < W.innerHeight && r.right > 0 && r.left < vw);
+      return { e, rs, l: layer(e) };
+    })
+    .filter(x => x.rs.length);
+  for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) {
+    const a = leaves[i], b = leaves[j];
+    if (a.l !== b.l) continue;
+    if (a.rs.some(p => b.rs.some(q => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 4 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 4)))
+      out.push("text overlaps: " + name(a.e) + " / " + name(b.e));
+  }
   return [...new Set(out)].slice(0, 10);
 };
 
@@ -63,7 +93,8 @@ const LAYOUT = () => {
     for (const [width, theme] of VIEWS) {
       const ctx = await browser.newContext({
         viewport: { width, height: width > 900 ? 800 : width > 500 ? 1194 : 844 },
-        colorScheme: theme, reducedMotion: "reduce", hasTouch: width < 900,
+        colorScheme: theme === "dark" ? "dark" : "light", reducedMotion: "reduce", hasTouch: width < 900,
+        forcedColors: theme === "hc" ? "active" : "none", contrast: theme === "hc" ? "more" : "no-preference",
       });
       const page = await ctx.newPage();
       const errors = [];
@@ -78,6 +109,14 @@ const LAYOUT = () => {
       await page.goto("https://socrates.test/");
       await page.waitForFunction(() => window.OSR && OSR.mounts && OSR.col);
       await page.waitForTimeout(1500);
+      if (theme === "wall") {
+        await page.evaluate(() => {
+          const cv = document.createElement("canvas"); cv.width = 400; cv.height = 250; const cx = cv.getContext("2d");
+          for (let x = 0; x < 400; x += 25) for (let y = 0; y < 250; y += 25) { cx.fillStyle = (x / 25 + y / 25) % 2 ? "#fff" : "#000"; cx.fillRect(x, y, 25, 25); }
+          OSR.setImage("wallpaper", cv.toDataURL("image/jpeg", 0.9)); OSR.go("appearance", {});
+        });
+        await page.waitForFunction(() => { try { return JSON.parse(OSR.image("wallpaper-tone")).n === OSR.image("wallpaper").length; } catch (e) { return false; } });
+      }
       for (const [screen, go, then] of SCREENS) {
         if (only && !only.includes(screen)) continue;
         const where = screen + " @ " + width + " " + theme;

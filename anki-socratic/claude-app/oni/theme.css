@@ -38,6 +38,7 @@
 
 :root {
   --rf-paper: var(--rf-dark-bg, #171717);
+  --rf-scrim: var(--rf-scrim-dark, 45%);
   /* Shared theme aliases also cover charts and the activity donut. */
   --rf-heatmap-color: var(--rf-dark-heatmap-color, var(--rf-dark-accent));
   --rf-weekly-reviews-color: var(--rf-dark-weekly-reviews-color, var(--rf-dark-accent));
@@ -87,6 +88,7 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-rf-theme="dark"]) {
     --rf-paper: var(--rf-light-bg, #eeeeee);
+    --rf-scrim: var(--rf-scrim-light, 45%);
     /* Shared theme aliases also cover charts and the activity donut. */
     --rf-heatmap-color: var(--rf-light-heatmap-color, var(--rf-light-accent));
     --rf-weekly-reviews-color: var(--rf-light-weekly-reviews-color, var(--rf-light-accent));
@@ -121,6 +123,7 @@
 /* explicit overrides (settings) */
 :root[data-rf-theme="light"] {
   --rf-paper: var(--rf-light-bg, #eeeeee);
+  --rf-scrim: var(--rf-scrim-light, 45%);
   /* Shared theme aliases also cover charts and the activity donut. */
   --rf-heatmap-color: var(--rf-light-heatmap-color, var(--rf-light-accent));
   --rf-weekly-reviews-color: var(--rf-light-weekly-reviews-color, var(--rf-light-accent));
@@ -150,6 +153,7 @@
 }
 :root[data-rf-theme="dark"] {
   --rf-paper: var(--rf-dark-bg, #171717);
+  --rf-scrim: var(--rf-scrim-dark, 45%);
   /* Shared theme aliases also cover charts and the activity donut. */
   --rf-heatmap-color: var(--rf-dark-heatmap-color, var(--rf-dark-accent));
   --rf-weekly-reviews-color: var(--rf-dark-weekly-reviews-color, var(--rf-dark-accent));
@@ -253,28 +257,25 @@ body::before {
   background: var(--rf-glow);
 }
 
-/* Optional Kome wallpaper. Surface effects are scoped to the deck browser
-   and only activate when a picture is selected, preserving the plain theme's
-   established appearance. */
-:root[data-rf-background="image"] {
-  background-color: var(--rf-paper);
-  background-image: var(--rf-background-image);
-  background-position: var(--rf-wall-pos, center);
-  background-repeat: no-repeat;
-  background-size: var(--rf-wall-size, cover);
-  background-attachment: fixed;
-}
+/* Optional wallpaper. One recipe for every surface (blueprint 1C, scrim
+   engine): the picture sits under a scrim of the paper colour whose strength
+   (--rf-scrim, worked out per picture in pages.js scrimFor) keeps secondary
+   text at 4.5:1. The glass surfaces on top share one recipe in css/osr.css
+   (app layer, so it beats each surface's own background). */
+:root[data-rf-background="image"],
 :root[data-rf-background="image"] body {
-  /* Paint the same fixed wallpaper on the body layer as well as the canvas.
-     Chromium can then sample it reliably for fixed-element backdrop filters
-     such as the Things sidebar. */
-  background-color: transparent !important;
-  background-image: var(--rf-background-image);
-  background-position: var(--rf-wall-pos, center);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--rf-paper) var(--rf-scrim, 45%), transparent) 0 0),
+    var(--rf-background-image);
+  background-position: 0 0, var(--rf-wall-pos, center);
   background-repeat: no-repeat;
-  background-size: var(--rf-wall-size, cover);
+  background-size: 100% 100%, var(--rf-wall-size, cover);
   background-attachment: fixed;
 }
+:root[data-rf-background="image"] { background-color: var(--rf-paper); }
+/* Paint the same fixed wallpaper on the body layer as well as the canvas, so
+   Chromium can sample it for fixed-element backdrop filters (the sidebar). */
+:root[data-rf-background="image"] body { background-color: transparent !important; }
 .descfont { color: var(--rf-ink-dim); }
 
 /* a single utility for ledger figures: clean sans tabular, NOT serif */
@@ -576,16 +577,6 @@ body::before {
   border-radius: 14px;
   background: color-mix(in srgb, var(--rf-panel) 88%, transparent);
   box-shadow: 0 16px 36px color-mix(in srgb, var(--shadow, #000) 16%, transparent);
-}
-:root[data-rf-background="image"] .ba-review-chart,
-:root[data-rf-background="image"] .ba-heatmap-card {
-  background: color-mix(
-    in srgb,
-    var(--rf-panel) var(--rf-widgets-opacity, 100%),
-    transparent
-  );
-  -webkit-backdrop-filter: var(--rf-widgets-filter, none);
-  backdrop-filter: var(--rf-widgets-filter, none);
 }
 .ba-analytics-head {
   display: flex;
