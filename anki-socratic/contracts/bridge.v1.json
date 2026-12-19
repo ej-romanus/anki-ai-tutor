@@ -15,7 +15,7 @@
     "rules": [
       {
         "id": "host",
-        "rule": "A Host header that doesn't name this bridge (127.0.0.1:<port> or localhost:<port>, plus any name the user allowed) gets 421 {error}."
+        "rule": "A Host header that doesn't name this bridge (127.0.0.1:<port> or localhost:<port>, plus any name the user allowed) gets 421 {error}, or is refused (4xx) by the HTTP stack before reaching the bridge (Windows HttpListener)."
       },
       {
         "id": "origin",

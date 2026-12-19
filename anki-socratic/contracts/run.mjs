@@ -61,7 +61,10 @@ await expect('host: unknown Host gets 421', async () => {
     });
     q.on('error', rej); q.end();
   });
-  return conforms(r, '/api/ai/health', 'GET', 421);
+  // 421 {error} from the bridge, or a refusal from the HTTP stack itself before any
+  // bridge code runs (HttpListener only answers the host names it was bound to)
+  if (r.status === 421) return conforms(r, '/api/ai/health', 'GET', 421);
+  return r.status >= 400 && r.status < 500 && !/"providers"/.test(r.text) ? [] : [`status ${r.status}: ${r.text.slice(0, 160)}`];
 });
 await expect('origin: another site gets 403', async () => conforms(await call('GET', '/api/ai/health', { headers: { Origin: 'https://evil.example', ...auth() } }), '/api/ai/health', 'GET', 403));
 await expect('cors: own origin preflight', async () => {
