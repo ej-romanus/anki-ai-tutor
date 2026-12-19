@@ -15,10 +15,10 @@
     ["insertUnorderedList", "&bull;&mdash;", "Bulleted list"], ["insertOrderedList", "1.&mdash;", "Numbered list"], ["removeFormat", "T<sub>x</sub>", "Clear formatting (Ctrl+R)"], "|",
     ["cloze", "[&hellip;]", "Cloze, next number (Ctrl+Shift+C)"], ["cloze-same", "[&hellip;]<sup>=</sup>", "Cloze, same number (Ctrl+Shift+Alt+C)"],
     ["math", "<i>&fnof;</i>", "Inline maths \\( \\) (Ctrl+M)"], ["mathblock", "<i>&Sigma;</i>", "Display maths \\[ \\] (Ctrl+Shift+M)"],
-    ["image", "&#9635;", "Add an image (you can paste or drop one too)"], ["html", "&lt;/&gt;", "Edit the HTML (Ctrl+Shift+X)"]];
+    ["image", W.OSRIcon("image"), "Add an image (you can paste or drop one too)"], ["html", "&lt;/&gt;", "Edit the HTML (Ctrl+Shift+X)"]];
   function editorToolbar() {
     return '<div class="osr-fmt" role="toolbar" aria-label="Formatting">' + FMT.map(function (b) {
-      return b === "|" ? '<span class="osr-fmt-sep"></span>' : '<button type="button" data-c="' + b[0] + '" title="' + b[2] + '" aria-label="' + b[2] + '">' + b[1] + "</button>";
+      return b === "|" ? '<span class="osr-fmt-sep"></span>' : '<button type="button" data-c="' + b[0] + '" title="' + H.keyLabel(b[2]) + '" aria-label="' + H.keyLabel(b[2]) + '">' + b[1] + "</button>";
     }).join("") + '<input type="color" data-x="colpick" value="' + esc(O.settings().fmtColor || "#d33c3c") + '" aria-label="Text colour" hidden><input type="file" accept="image/*" data-x="imgpick" hidden></div>';
   }
   // Images are stored by name (as Anki does); the editor shows them from

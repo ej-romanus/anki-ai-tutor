@@ -189,7 +189,7 @@
     var doc = ta.ownerDocument, b = doc.createElement("button");
     b.type = "button"; b.className = "osr-icon-btn osr-tt-mic osr-dictate";
     b.setAttribute("aria-label", "Speak your answer"); b.title = "Speak your answer";
-    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+    b.innerHTML = (G.OSRIcon || doc.defaultView.OSRIcon)("mic");
     V.attach({ root: ta.parentNode, ta: ta, mic: b, send: opts.send || function () {}, open: function () { return !!opts.send && ta.isConnected; },
       resize: function () { try { ta.dispatchEvent(new (doc.defaultView.Event)("input", { bubbles: true })); } catch (e) {} }, toast: opts.toast });
     return b;

@@ -13,61 +13,15 @@
   // ---------------------------------------------------------------- //
   // ICONS
   // ---------------------------------------------------------------- //
+  // Lucide names from oni/icons.js, the app's one icon set.
   var ICONS = {
-    user:
-      '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/>' +
-      '<path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
-    palette:
-      '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.5-1.3-1.7-1.3-3 0-1 .8-2 2-2h2.3A4 4 0 0 0 21 10c0-4-4-7-9-7z"/>' +
-      '<circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg>',
-    search:
-      '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/>' +
-      '<path d="M20 20l-4.3-4.3"/></svg>',
-    deck:
-      '<svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/>' +
-      '<path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>',
-    card:
-      '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/>' +
-      '<path d="M3 10h18"/></svg>',
-    tag:
-      '<svg viewBox="0 0 24 24"><path d="M20 13L13 20a2 2 0 0 1-2.8 0L3 12.8V4h8.8L20 12.2a1 1 0 0 1 0 .8z"/>' +
-      '<circle cx="7.5" cy="7.5" r="1.2"/></svg>',
-    add:
-      '<svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
-    browse:
-      '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/>' +
-      '<path d="M20 20l-4.3-4.3"/></svg>',
-    stats:
-      '<svg viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M10 19V5"/>' +
-      '<path d="M16 19v-8"/><path d="M22 19h-22"/></svg>',
-    sync:
-      '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/>' +
-      '<path d="M21 4v5h-5"/></svg>',
-    settings:
-      '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/>' +
-      '<path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h0a1.6 1.6 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5h0a1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v0a1.6 1.6 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>',
-    import:
-      '<svg viewBox="0 0 24 24"><path d="M12 4v12"/>' +
-      '<path d="M6 10l6-6 6 6"/><path d="M4 20h16"/></svg>',
-    undo:
-      '<svg viewBox="0 0 24 24"><path d="M3 12a8 8 0 1 0 3-6.2"/>' +
-      '<path d="M3 4v5h5"/></svg>',
-    home:
-      '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/>' +
-      '<path d="M5 10v9h14v-9"/></svg>',
-    flag:
-      '<svg viewBox="0 0 24 24"><path d="M4 4v17"/>' +
-      '<path d="M4 4h12l-2 5 2 5H4"/></svg>',
-    play:
-      '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>',
-    eye:
-      '<svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/>' +
-      '<circle cx="12" cy="12" r="3"/></svg>',
-    theme:
-      '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/>' +
-      '<path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
+    user: "user", palette: "palette", search: "search", deck: "layers",
+    card: "rectangle-horizontal", tag: "tag", add: "plus", browse: "search",
+    stats: "chart-column", sync: "refresh-cw", settings: "settings",
+    "import": "download", undo: "undo-2", home: "house", flag: "flag",
+    play: "play", eye: "eye", theme: "sun"
   };
-  function svg(kind) { return ICONS[kind] || ICONS.search; }
+  function svg(kind) { return window.OSRIcon ? window.OSRIcon(ICONS[kind] || "search") : ""; }
 
   // ---------------------------------------------------------------- //
   // DOM

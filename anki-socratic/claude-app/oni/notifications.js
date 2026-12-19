@@ -23,14 +23,23 @@
         return assetUrl("oni/assets/games/mochi_messenger.webp");
     }
 
-    function onigiriIconUrl() {
-        return assetUrl("oni/assets/icons/onigiri_mini_logo.svg");
+    // Notifications draw a Lucide glyph from oni/icons.js (the app's one
+    // icon set). Older callers, and the games pack, still pass an emoji:
+    // each maps to the closest glyph, so no emoji reaches the screen.
+    const EMOJI_ICONS = {
+        "🍅": "timer", "🍙": "brain", "🔑": "key-round", "🧩": "puzzle", "⚠️": "triangle-exclamation-point", "⚠": "triangle-exclamation-point",
+        "🗑️": "trash", "🗑": "trash", "🎮": "gamepad-2", "🎨": "palette", "📦": "package", "🖼️": "image", "🖼": "image",
+        "🐾": "paw-print", "⭐": "star", "★": "star", "🎉": "sparkles", "✨": "sparkles", "🏆": "trophy", "🏅": "trophy",
+        "🔥": "flame", "⚡": "zap", "📌": "pin", "📝": "notebook-pen", "⏱": "timer", "🥐": "shopping-basket", "☕": "timer",
+        "🍱": "cooking-pot", "🎁": "sparkles", "🎂": "sparkles", "🪙": "circle-dot", "✅": "circle-check", "❌": "x"
+    };
+    function iconName(data) {
+        const name = data && (data.iconName || data.icon);
+        if (!name || name === "On") return "brain";
+        if (window.OSRIcon && window.OSRIcon.has(name)) return name;
+        return EMOJI_ICONS[name] || EMOJI_ICONS[String(name).replace(/\uFE0F/g, "")] || "brain";
     }
-
-    function defaultIconImage(data) {
-        const icon = data && data.icon;
-        return (!icon || icon === "On") ? onigiriIconUrl() : null;
-    }
+    function defaultIconImage() { return null; }
 
     const pendingQueue = [];
     let domReady = document.readyState !== "loading" && !!document.body;
@@ -326,7 +335,7 @@
             });
             icon.appendChild(img);
         } else {
-            icon.textContent = data.icon || "🍙";
+            icon.innerHTML = window.OSRIcon ? window.OSRIcon(iconName(data)) : "";
         }
         return icon;
     }

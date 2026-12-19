@@ -10,42 +10,10 @@
 
   var CURRENT = null;  // active menu DOM node, if any
 
-  function icon(paths) {
-    return '<svg class="ad-menu-icon" viewBox="0 0 24 24" fill="none" '
-         + 'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" '
-         + 'stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
-  }
-
-  // Lightweight stroke set matching the sidebar icons.
-  var ICONS = {
-    rename:  '<path d="M4 20h4l11-11-4-4L4 16v4z"/><path d="M14 6l4 4"/>',
-    icon:    '<circle cx="12" cy="12" r="9"/>'
-           + '<circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/>'
-           + '<path d="M8 15c1.1 1 2.4 1.5 4 1.5s2.9-.5 4-1.5"/>',
-    move:    '<path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/>'
-           + '<path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/>'
-           + '<path d="M2 12h20"/><path d="M12 2v20"/>',
-    options: '<circle cx="12" cy="12" r="3"/>'
-           + '<path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1'
-           + 'a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1'
-           + 'a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8'
-           + 'l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4'
-           + 'h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 '
-           + '2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h0a1.6 1.6 0 0 0 1-1.5V3a2 2 0 '
-           + '0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5h0a1.6 1.6 0 0 0 1.8-.3l.1-.1a2 '
-           + '2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v0a1.6 1.6 0 0 0 1.5 '
-           + '1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
-    exam:    '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5"/><path d="M9.5 2.5h5"/><path d="M12 2.5v3.5"/>',
-    show:    '<path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8z"/><circle cx="12" cy="12" r="3"/>',
-    hidden:  '<path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M2 2l20 20"/>',
-    export:  '<path d="M12 16V4"/><path d="M6 10l6-6 6 6"/><path d="M4 20h16"/>',
-    rebuild: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
-    empty:   '<path d="M3 6h18"/><path d="M8 6V4h8v2"/>'
-           + '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
-    delete:  '<path d="M3 6h18"/><path d="M8 6V4h8v2"/>'
-           + '<path d="M10 11v6"/><path d="M14 11v6"/>'
-           + '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
-  };
+  // Lucide names from oni/icons.js, the app's one icon set.
+  var ICONS = { rename: "pencil", icon: "face-slightly-smiling", move: "move", options: "settings", exam: "timer",
+    show: "eye", hidden: "eye-off", "export": "upload", rebuild: "refresh-cw", empty: "eraser", "delete": "trash" };
+  function icon(name) { return name && window.OSRIcon ? window.OSRIcon(name, { cls: "ad-menu-icon" }) : ""; }
 
   // Each entry: { cmd, label, icon, danger?, filteredOnly?, sep_before? }
   var ITEMS = [
@@ -133,7 +101,7 @@
       var cls = "ad-menu-item" + (it.danger ? " ad-menu-danger" : "");
       html += '<button type="button" class="' + cls + '" role="menuitem" '
             + 'data-cmd="' + it.cmd + '">'
-            +   icon(ICONS[it.icon] || "")
+            +   icon(ICONS[it.icon])
             +   '<span class="ad-menu-l">' + it.label + '</span>'
             + '</button>';
     });

@@ -43,7 +43,7 @@
     var s = O.settings();
     tools.innerHTML = '<input type="search" id="osr-search" class="osr-search" placeholder="Search cards or notes" aria-label="Search" value="' + esc(br.q) + '">' +
       '<div class="osr-seg small" role="group" aria-label="Show"><button type="button" data-mode="cards" class="' + (s.browseNotes ? "" : "on") + '">Cards</button><button type="button" data-mode="notes" class="' + (s.browseNotes ? "on" : "") + '">Notes</button></div>' +
-      '<button type="button" class="osr-btn icon" data-x="tools" title="Browser tools" aria-label="Browser tools">&hellip;</button>';
+      '<button type="button" class="osr-btn icon" data-x="tools" title="Browser tools" aria-label="Browser tools">' + W.OSRIcon("ellipsis") + '</button>';
     body.innerHTML = '<div class="osr-browse' + (br.side ? " with-side" : "") + '"><nav class="osr-bside" data-x="side" aria-label="Filters"></nav><div class="osr-bulk" data-x="bulk"></div><div class="osr-tablewrap" data-x="tw"></div><aside class="osr-editor" data-x="ed"></aside></div>';
     var q = $("#osr-search", tools);
     q.oninput = function () { clearTimeout(body._timer); body._timer = setTimeout(function () { br.q = q.value; run(body); }, 180); };
@@ -68,14 +68,14 @@
     tags.forEach(function (t) { var parts = t.tag.split("::"), path = ""; parts.forEach(function (p, i) { path = path ? path + "::" + p : p; if (!tree[path]) tree[path] = { name: p, depth: i, n: 0 }; }); tree[t.tag].n = t.n; });
     var saved = s.savedSearches || [];
     side.innerHTML =
-      (saved.length ? "<h4>Saved searches</h4>" + saved.map(function (x, i) { return '<div class="osr-bside-row">' + item(esc(x.name), x.q) + '<button type="button" class="osr-bside-x" data-unsave="' + i + '" aria-label="Forget this search">&times;</button></div>'; }).join("") : "") +
+      (saved.length ? "<h4>Saved searches</h4>" + saved.map(function (x, i) { return '<div class="osr-bside-row">' + item(esc(x.name), x.q) + '<button type="button" class="osr-bside-x" data-unsave="' + i + '" aria-label="Forget this search">' + W.OSRIcon("x") + '</button></div>'; }).join("") : "") +
       "<h4>Today</h4>" + item("Due today", "prop:due=0") + item("Added today", "added:1") + item("Edited today", "edited:1") + item("Studied today", "rated:1") + item("Again today", "rated:1:1") + item("Overdue", "prop:due<0") +
       "<h4>Card state</h4>" + item("New", "is:new") + item("Learning", "is:learn") + item("Review", "is:review") + item("Hidden", "is:suspended OR is:buried") + item("Suspended", "is:suspended") + item("Buried", "is:buried") + item("Marked", "tag:marked") + item("Leeches", "tag:leech") +
       "<h4>Flags</h4>" + FLAGS.map(function (f) { return item('<i class="osr-flagdot" style="background:' + f[2] + '"></i>' + f[1], "flag:" + f[0]); }).join("") + item("No flag", "flag:0") +
-      "<h4>Decks</h4>" + item("Whole collection", "") + C.decksSorted().map(function (d) { var dp = d.name.split("::").length - 1; return item((d.dyn ? "&#9881; " : "") + esc(d.name.split("::").pop()), quoteTerm("deck", d.name), ' style="padding-left:' + (10 + dp * 12) + 'px"'); }).join("") +
+      "<h4>Decks</h4>" + item("Whole collection", "") + C.decksSorted().map(function (d) { var dp = d.name.split("::").length - 1; return item((d.dyn ? W.OSRIcon("funnel") + " " : "") + esc(d.name.split("::").pop()), quoteTerm("deck", d.name), ' style="padding-left:' + (10 + dp * 12) + 'px"'); }).join("") +
       "<h4>Note types</h4>" + C.models().map(function (x) { return item(esc(x.m.name), quoteTerm("note", x.m.name)); }).join("") +
       '<h4>Tags <button type="button" class="osr-link small" data-x="untagged">untagged</button></h4>' + (Object.keys(tree).length ? Object.keys(tree).sort(function (a, b) { return a.localeCompare(b); }).map(function (p) {
-        var t = tree[p]; return '<div class="osr-bside-row">' + item(esc(t.name) + (t.n ? ' <span class="dim small">' + t.n + "</span>" : ""), quoteTerm("tag", p), ' style="padding-left:' + (10 + t.depth * 12) + 'px"') + '<button type="button" class="osr-bside-x" data-tag="' + esc(p) + '" aria-label="Tag actions">&hellip;</button></div>';
+        var t = tree[p]; return '<div class="osr-bside-row">' + item(esc(t.name) + (t.n ? ' <span class="dim small">' + t.n + "</span>" : ""), quoteTerm("tag", p), ' style="padding-left:' + (10 + t.depth * 12) + 'px"') + '<button type="button" class="osr-bside-x" data-tag="' + esc(p) + '" aria-label="Tag actions">' + W.OSRIcon("ellipsis") + '</button></div>';
       }).join("") : '<p class="dim small">No tags yet.</p>');
     $$("[data-q]", side).forEach(function (b) { b.onclick = function (e) { setQuery(body, b.dataset.q, e.ctrlKey || e.metaKey || e.shiftKey); }; });
     $('[data-x="untagged"]', side).onclick = function () { setQuery(body, "tag:none"); };
@@ -200,7 +200,7 @@
       var headCols = mobile ? [cols[0]] : cols;
       tw.innerHTML = '<table class="osr-table osr-cards' + (mobile ? " osr-cards-mobile" : "") + '" aria-rowcount="' + (res.length + 1) + '"><thead><tr><th class="ck"><input type="checkbox" data-x="all" aria-label="Select all"></th>' +
         headCols.map(function (cc) { return '<th' + (mobile ? "" : ' draggable="true"') + ' data-k="' + cc + '" class="' + (k === cc ? "sorted " + (dir > 0 ? "asc" : "desc") : "") + '" aria-sort="' + (k === cc ? (dir > 0 ? "ascending" : "descending") : "none") + '"><button type="button" style="font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit">' + BCOLS[cc][0] + "</button></th>"; }).join("") +
-        (mobile ? "" : '<th class="colpick"><button type="button" class="osr-link" data-x="cols" title="Choose columns" aria-label="Choose columns">&#9776;</button></th>') +
+        (mobile ? "" : '<th class="colpick"><button type="button" class="osr-link" data-x="cols" title="Choose columns" aria-label="Choose columns">' + W.OSRIcon("sliders-horizontal") + '</button></th>') +
         '</tr></thead><tbody></tbody></table>' + (!res.length ? '<p class="osr-pad dim">Nothing matches. <button type="button" class="osr-link" data-x="help">Search help</button></p>' : "");
       var widths = s.columnWidths || {}, dragged;
       $$("th[data-k]", tw).forEach(function (th, i) {
@@ -337,7 +337,7 @@
   function bulk(body) {
     var rowIds = selected(), b = $('[data-x="bulk"]', body), C = col();
     var ids = selCards(rowIds);
-    b.innerHTML = '<button type="button" class="osr-btn icon osr-bside-tog" data-b="side" title="Filters" aria-label="Show filters">&#9776;</button><span class="dim">' + (br.res ? plural(br.res.length, O.settings().browseNotes ? "note" : "card") + (rowIds.length ? " · " + rowIds.length + " selected" : "") : "") + "</span>" +
+    b.innerHTML = '<button type="button" class="osr-btn icon osr-bside-tog" data-b="side" title="Filters" aria-label="Show filters">' + W.OSRIcon("funnel") + '</button><span class="dim">' + (br.res ? plural(br.res.length, O.settings().browseNotes ? "note" : "card") + (rowIds.length ? " · " + rowIds.length + " selected" : "") : "") + "</span>" +
       (rowIds.length ? '<button type="button" class="osr-btn" data-b="deck">Change deck</button><button type="button" class="osr-btn" data-b="susp" title="' + (ids.every(function (i) { return C.isHidden(C.card[i]); }) ? "Put back into review (unsuspend and unbury) (" + esc(keyLabel("Ctrl+J")) + ")" : "Suspend: hidden from review until you unhide (" + esc(keyLabel("Ctrl+J")) + ")") + '">' + (ids.every(function (i) { return C.isHidden(C.card[i]); }) ? "Unhide" : "Hide") + '</button><button type="button" class="osr-btn" data-b="more">More…</button>' : "");
     $('[data-b="side"]', b).onclick = function () { br.side = O.settings().browseSide = !br.side; save(); $(".osr-browse", body).classList.toggle("with-side", br.side); };
     if (!rowIds.length) return;

@@ -246,9 +246,9 @@
     // primary actions on the right.
     bar.innerHTML =
         window.onigiriTemplate('<div class="ba-edit-fmt" role="group" aria-label="Formatting">')
-      +   window.onigiriTemplate('<button type="button" data-cmd="bold"      title="Bold (⌘B)"      aria-label="Bold"><b>B</b></button>')
-      +   window.onigiriTemplate('<button type="button" data-cmd="italic"    title="Italic (⌘I)"    aria-label="Italic"><i>I</i></button>')
-      +   window.onigiriTemplate('<button type="button" data-cmd="underline" title="Underline (⌘U)" aria-label="Underline"><u>U</u></button>')
+      +   window.onigiriTemplate('<button type="button" data-cmd="bold"      title="Bold (' + window.OSRIcon.keys("Mod+B") + ')"      aria-label="Bold"><b>B</b></button>')
+      +   window.onigiriTemplate('<button type="button" data-cmd="italic"    title="Italic (' + window.OSRIcon.keys("Mod+I") + ')"    aria-label="Italic"><i>I</i></button>')
+      +   window.onigiriTemplate('<button type="button" data-cmd="underline" title="Underline (' + window.OSRIcon.keys("Mod+U") + ')" aria-label="Underline"><u>U</u></button>')
       + '</div>'
       + '<div class="ba-edit-actions">'
       +   '<button type="button" class="ba-edit-link" data-action="full" '
@@ -256,7 +256,7 @@
       +   '<button type="button" class="ba-edit-secondary" data-action="cancel" '
       +           window.onigiriTemplate('title="Cancel (Esc)">Cancel</button>')
       +   '<button type="button" class="ba-edit-primary" data-action="save" '
-      +           window.onigiriTemplate('title="Save (⌘↩)">Save</button>')
+      +           window.onigiriTemplate('title="Save (' + window.OSRIcon.keys("Mod+Enter") + ')">Save</button>')
       + '</div>';
     document.body.appendChild(bar);
 

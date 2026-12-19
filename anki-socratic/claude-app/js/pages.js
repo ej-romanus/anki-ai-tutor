@@ -349,10 +349,9 @@
   }
 
   // ------------------------------------------------------------ reviewer
-  var EDIT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
-  var MORE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
-  var HIDE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M2 2l20 20"/></svg>';
-  var TUTOR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  // Icons come from oni/icons.js (one Lucide set); looked up when a page is
+  // built, since the build also loads this file without a window.
+  function ico(n) { return G.OSRIcon ? G.OSRIcon(n) : ""; }
   function reviewerHead(name, counts) {
     var segs = name.split("::").filter(Boolean), leaf = esc(segs[segs.length - 1] || "Studying");
     return '<header class="ba-rv-head"><div class="ba-rv-head-left">' +
@@ -362,10 +361,10 @@
       '<span class="ba-rv-count ba-rv-c-new" title="New cards still to study"><b id="ba-rv-c-new">' + counts.new + "</b><i>new</i></span>" +
       '<span class="ba-rv-count ba-rv-c-learn" title="Cards in learning"><b id="ba-rv-c-learn">' + counts.learn + "</b><i>learning</i></span>" +
       '<span class="ba-rv-count ba-rv-c-due" title="Review cards due today"><b id="ba-rv-c-due">' + counts.review + "</b><i>due</i></span></span>" +
-      '<button class="ba-rv-icon-btn osr-tutor-btn" type="button" onclick="pycmd(\'osr:tutor\')" title="Ask the tutor (T)" aria-label="Ask the tutor">' + TUTOR_SVG + "</button>" +
-      '<button class="ba-rv-icon-btn ba-rv-hide" type="button" onclick="pycmd(\'hide\')" title="Hide this card (H)" aria-label="Hide this card" aria-haspopup="menu">' + HIDE_SVG + "</button>" +
-      '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'edit\')" title="Edit card (E)" aria-label="Edit card">' + EDIT_SVG + "</button>" +
-      '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'more\')" title="More options (M)" aria-label="More options">' + MORE_SVG + "</button></div></header>";
+      '<button class="ba-rv-icon-btn osr-tutor-btn" type="button" onclick="pycmd(\'osr:tutor\')" title="Ask the tutor (T)" aria-label="Ask the tutor">' + ico("message-circle") + "</button>" +
+      '<button class="ba-rv-icon-btn ba-rv-hide" type="button" onclick="pycmd(\'hide\')" title="Hide this card (H)" aria-label="Hide this card" aria-haspopup="menu">' + ico("eye-off") + "</button>" +
+      '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'edit\')" title="Edit card (E)" aria-label="Edit card">' + ico("pencil") + "</button>" +
+      '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'more\')" title="More options (M)" aria-label="More options">' + ico("ellipsis") + "</button></div></header>";
   }
   var EASE = '<div class="ba-rv-ease" role="group" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
     return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" onclick="pycmd(\'ease' + e + '\')" data-ease="' + e + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
@@ -379,13 +378,13 @@
   // so Review doesn't parse Browse, Stats or Settings, and Congrats only tabs.js.
   var ASSETS = {
     home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js"] },
+      js: [O + "icons.js", O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js"] },
+      js: [O + "icons.js", O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "reviewer_extras.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "reviewer.js", O + "reviewer_extras.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-review.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
+      js: [O + "icons.js", O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "reviewer.js", O + "reviewer_extras.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-review.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
     congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", O + "notifications.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
+      js: [O + "icons.js", O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
   };
   Object.keys(ASSETS).forEach(function (key) { ASSETS[key].css.push("css/things.css"); });
   function home(col, c, theme) {

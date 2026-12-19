@@ -241,7 +241,7 @@
       var list = C.d.tasks || [], ul = $('[data-x="tl"]', tasksPanel);
       if (!list.length) { ul.innerHTML = '<li class="dim small">No tasks yet.</li>'; return; }
       ul.innerHTML = list.map(function (t) {
-        return '<li class="' + (t.done ? "done" : "") + '"><label><input type="checkbox" data-tid="' + esc(t.id) + '"' + (t.done ? " checked" : "") + '> <span>' + esc(t.text) + '</span></label><button type="button" class="osr-link small" data-tdel="' + esc(t.id) + '" aria-label="Remove">×</button></li>';
+        return '<li class="' + (t.done ? "done" : "") + '"><label><input type="checkbox" data-tid="' + esc(t.id) + '"' + (t.done ? " checked" : "") + '> <span>' + esc(t.text) + '</span></label><button type="button" class="osr-link small" data-tdel="' + esc(t.id) + '" aria-label="Remove">' + W.OSRIcon("x") + '</button></li>';
       }).join("");
       $$("[data-tid]", ul).forEach(function (cb) { cb.onchange = function () { O.cmd("task-toggle:" + cb.dataset.tid); renderHomeTasks(); }; });
       $$("[data-tdel]", ul).forEach(function (b) { b.onclick = function () { O.cmd("task-remove:" + b.dataset.tdel); renderHomeTasks(); }; });

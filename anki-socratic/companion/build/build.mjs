@@ -524,7 +524,7 @@ const svgDataUrls = {};
 
 // Encode only sidebar/deck SVG icons as eager boot data URLs (keep oni/assets/**/*.svg lazy in oniLazyBlocks!)
 for (const [rel, u8] of Object.entries(allFiles)) {
-  if (rel.endsWith(".svg") && (rel.startsWith("oni/icons/") || rel.startsWith("oni/deck-icons/"))) {
+  if (rel.endsWith(".svg") && rel.startsWith("oni/deck-icons/")) {
     const b64 = Buffer.from(u8).toString("base64");
     svgDataUrls[rel] = "data:image/svg+xml;base64," + b64;
   }
@@ -556,8 +556,8 @@ for (const rel of Object.keys(allFiles).filter((f) => /^b\/.*\.js$/.test(f))) {
 }
 {
   const all = Object.values(assetJs).join("\n");
-  if (!all.includes("oni/icons/fa-") || !all.includes("oni/deck-icons/")) {
-    throw new Error("b/*.js lost the __OSR_SVGS__ icon lookups (oni/sidebar.js, oni/decklist.js): the single file would show broken icons");
+  if (!all.includes("oni/deck-icons/")) {
+    throw new Error("b/*.js lost the __OSR_SVGS__ deck icon lookup (oni/decklist.js): the single file would show broken icons");
   }
 }
 
@@ -695,7 +695,9 @@ const singleHtmlBytes = Buffer.byteLength(singleHtml, "utf8");
 const appBundleBytes = Buffer.byteLength(appBundle, "utf8");
 console.log("Wrote single self-contained HTML:", outHtmlPath, "(" + (singleHtmlBytes / 1024).toFixed(0) + " KB; app.bundle.js " + (appBundleBytes / 1024).toFixed(0) + " KB)");
 const maxHtmlBytes = Number(process.env.OSR_MAX_HTML_BYTES || (4 * 1024 * 1024));
-const maxBundleBytes = Number(process.env.OSR_MAX_BUNDLE_BYTES || (400 * 1024));
+// 416 KB: 400 KB plus the shared icon set (oni/icons.js, ~16 KB minified),
+// which Settings, the tour and the review header draw from in this window.
+const maxBundleBytes = Number(process.env.OSR_MAX_BUNDLE_BYTES || (416 * 1024));
 if (singleHtmlBytes > maxHtmlBytes) {
   throw new Error(`Build size guard failed: Socratic Review.html is ${(singleHtmlBytes / (1024 * 1024)).toFixed(2)} MB (limit ${(maxHtmlBytes / (1024 * 1024)).toFixed(2)} MB)`);
 }

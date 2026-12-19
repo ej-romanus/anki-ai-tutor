@@ -17,100 +17,31 @@
     try { if (typeof pycmd === "function") pycmd("ba:" + cmd); } catch (e) {}
   }
 
-  // ---- icons (inline SVG, stroke uses currentColor) -------------------- //
-  // Lightweight stroke set tuned to feel editorial, not iconographic.
-  // Each icon is structured so the parts most worth animating on hover are
-  // wrapped in groups with stable class hooks (see sidebar.css).
+  // ---- icons (oni/icons.js: one Lucide set, 1.75 stroke) ---------------- //
+  // Each row names a Lucide glyph. Parts worth animating on hover get class
+  // hooks (see sidebar.css): `parts` names each child of the glyph in order,
+  // `wrap` puts one <g> round the whole glyph.
   var ICONS = {
-    reading:
-      '<path d="M3 5.5C5.5 4.3 8.5 4.3 12 6.5c3.5-2.2 6.5-2.2 9-1v13c-2.5-1.2-5.5-1.2-9 1-3.5-2.2-6.5-2.2-9-1z"/><path d="M12 6.5v13"/>',
-    exam:
-      '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5"/><path d="M9.5 2.5h5"/><path d="M12 2.5v3.5"/>',
-    decks:
-      '<g class="ba-i-decks-top"><path d="M3 7l9-4 9 4-9 4-9-4z"/></g>' +
-      '<g class="ba-i-decks-mid"><path d="M3 12l9 4 9-4"/></g>' +
-      '<g class="ba-i-decks-bot"><path d="M3 17l9 4 9-4"/></g>',
-    add:
-      '<g class="ba-i-plus">' +
-        '<path d="M12 5v14"/><path d="M5 12h14"/>' +
-      '</g>',
-    browse:
-      '<g class="ba-i-search-lens">' +
-        '<circle cx="11" cy="11" r="6.5"/>' +
-      '</g>' +
-      '<g class="ba-i-search-handle">' +
-        '<path d="M20 20l-4.3-4.3"/>' +
-      '</g>',
-    stats:
-      '<g class="ba-i-bars">' +
-        '<path class="ba-i-bar ba-i-bar-1" d="M4 19V9"/>' +
-        '<path class="ba-i-bar ba-i-bar-2" d="M10 19V5"/>' +
-        '<path class="ba-i-bar ba-i-bar-3" d="M16 19v-8"/>' +
-      '</g>' +
-      '<path d="M22 19h-22"/>',
-    create:
-      '<g class="ba-i-plus">' +
-        '<path d="M12 5v14"/><path d="M5 12h14"/>' +
-      '</g>',
-    submit:
-      '<g class="ba-i-submit">' +
-        '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>' +
-      '</g>',
-    "import":
-      '<g class="ba-i-import">' +
-        '<path class="ba-i-import-stem"  d="M12 4v12"/>' +
-        '<path class="ba-i-import-head"  d="M6 10l6-6 6 6"/>' +
-      '</g>' +
-      '<path d="M4 20h16"/>',
-    sync:
-      '<g class="ba-i-sync">' +
-        '<path d="M21 12a9 9 0 1 1-3-6.7"/>' +
-        '<path d="M21 4v5h-5"/>' +
-      '</g>',
-    settings:
-      '<g class="ba-i-gear">' +
-        '<circle cx="12" cy="12" r="3"/>' +
-        '<path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h0a1.6 1.6 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5h0a1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v0a1.6 1.6 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>' +
-      '</g>',
+    reading: { n: "book-open" },
+    exam: { n: "timer" },
+    decks: { n: "layers", parts: ["ba-i-decks-top", "ba-i-decks-mid", "ba-i-decks-bot"] },
+    add: { n: "plus", wrap: "ba-i-plus" },
+    browse: { n: "search", parts: ["ba-i-search-handle", "ba-i-search-lens"] },
+    stats: { n: "chart-column", parts: ["", "ba-i-bar ba-i-bar-3", "ba-i-bar ba-i-bar-2", "ba-i-bar ba-i-bar-1"] },
+    create: { n: "folder-plus", wrap: "ba-i-plus" },
+    submit: { n: "arrow-right", wrap: "ba-i-submit" },
+    "import": { n: "download", wrap: "ba-i-import" },
+    sync: { n: "refresh-cw", wrap: "ba-i-sync" },
+    settings: { n: "settings", wrap: "ba-i-gear" },
+    ready_inbox: { n: "inbox" },
+    ready_warm_up: { n: "sun" },
+    ready_today: { n: "calendar-check" },
+    ready_cool_down: { n: "moon" }
   };
-  // Kome deliberately uses the fixed Font Awesome Solid set. Unlike
-  // Classic's settings-backed Lucide icons, these are part of its visual
-  // language and are not individually customizable.
-  var FONT_AWESOME_ICONS = {
-    decks: "layer-group",
-    add: "circle-plus",
-    browse: "magnifying-glass",
-    stats: "chart-column",
-    create: "folder-plus",
-    "import": "file-import",
-    ready_inbox: "inbox",
-    ready_warm_up: "sun",
-    ready_today: "calendar-check",
-    ready_cool_down: "moon"
-  };
-  // The single-file build carries the icons as data: URLs in
-  // window.__OSR_SVGS__ (keyed by their path in the app); elsewhere they load
-  // from the icon folder.
-  function inlineIcon(rel, url) {
-    var svgs = window.__OSR_SVGS__;
-    return (svgs && svgs[rel]) || url;
-  }
   function iconSVG(name, extraClass) {
-    var fontAwesome = FONT_AWESOME_ICONS[name];
-    if (fontAwesome) {
-      var assetBase = (window.__baOpts && window.__baOpts.assetBase)
-        || "/_addons/1011095603/things_theme/web/icons";
-      var iconCls = "ba-side-icon ba-side-icon--fa" + (extraClass ? " " + extraClass : "");
-      return '<i class="' + iconCls + '" style="--rf-side-icon-url:url(\''
-        + inlineIcon('oni/icons/fa-' + fontAwesome + '.svg', assetBase + '/fa-' + fontAwesome + '.svg') + '\')" aria-hidden="true"></i>';
-    }
-    var body = ICONS[name];
-    if (!body) return "";
-    var cls = "ba-side-icon" + (extraClass ? " " + extraClass : "");
-    return '<svg class="' + cls + '" viewBox="0 0 24 24" width="14" height="14" '
-         + 'fill="none" stroke="currentColor" stroke-width="1.7" '
-         + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-         + body + '</svg>';
+    var it = ICONS[name];
+    if (!it || !window.OSRIcon) return "";
+    return window.OSRIcon(it.n, { cls: "ba-side-icon" + (extraClass ? " " + extraClass : ""), parts: it.parts, wrap: it.wrap });
   }
 
   // ---- nav rows -------------------------------------------------------- //
@@ -118,12 +49,7 @@
   // in over the cloud icon when a sync completes with real changes. Both
   // glyphs live in a positioned wrapper so we can cross-fade them without
   // shifting the row layout.
-  var SYNC_CHECK_SVG =
-    '<svg class="ba-sync-check" viewBox="0 0 24 24" width="14" height="14" ' +
-      'fill="none" stroke="currentColor" stroke-width="2.2" ' +
-      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M5 12.5l4.5 4.5L19 7"/>' +
-    '</svg>';
+  var SYNC_CHECK_SVG = window.OSRIcon ? window.OSRIcon("check", { cls: "ba-sync-check" }) : "";
 
   function makeRow(it) {
     var b = document.createElement("button");
@@ -444,11 +370,7 @@
       '<div class="ba-side-section-title">' +
         window.onigiriTemplate('<span>Tasks</span>') +
         window.onigiriTemplate('<button type="button" class="ba-side-tasks-add-btn" aria-label="Add task">') +
-          '<svg class="ba-side-tasks-add-icon" viewBox="0 0 24 24" fill="none" ' +
-            'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
-            'stroke-linejoin="round" aria-hidden="true">' +
-            '<path d="M5 12h14"/><path d="M12 5v14"/>' +
-          '</svg>' +
+          window.OSRIcon("plus", { cls: "ba-side-tasks-add-icon" }) +
         '</button>' +
       '</div>' +
       '<form class="ba-side-tasks-form" style="display:none;">' +
@@ -618,12 +540,7 @@
         del.type = "button";
         del.className = "ba-side-task-del";
         del.setAttribute("aria-label", window.onigiriText("Remove task"));
-        del.innerHTML =
-          '<svg class="ba-side-task-del-icon" viewBox="0 0 24 24" fill="none" ' +
-            'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
-            'stroke-linejoin="round" aria-hidden="true">' +
-            '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>' +
-          '</svg>';
+        del.innerHTML = window.OSRIcon("x", { cls: "ba-side-task-del-icon" });
         del.addEventListener("click", function () { send("task-remove:" + t.id); });
 
         li.appendChild(box);
@@ -674,15 +591,11 @@
     cmdk.className = "ba-side-cmdk";
     cmdk.setAttribute("aria-label", window.onigiriText("Open command palette"));
     // Mac users see ⌘K; everyone else sees Ctrl+K (both bindings fire).
-    var modGlyph = /Mac|iPod|iPhone|iPad/i.test(navigator.platform || "")
+    var modGlyph = window.OSRIcon.apple
       ? '<span class="ba-side-cmdk-key">⌘</span>'
       : '<span class="ba-side-cmdk-key ba-side-cmdk-key--w">Ctrl</span>';
     cmdk.innerHTML =
-      '<svg class="ba-side-cmdk-ico" viewBox="0 0 24 24" width="14" height="14" ' +
-        'fill="none" stroke="currentColor" stroke-width="1.7" ' +
-        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>' +
-      '</svg>' +
+      window.OSRIcon("search", { cls: "ba-side-cmdk-ico" }) +
       window.onigiriTemplate('<span class="ba-side-cmdk-l">Search anything…</span>') +
       '<span class="ba-side-cmdk-kbd">' +
         modGlyph +
@@ -874,16 +787,14 @@
       else aside.appendChild(hub);
     }
 
-    function lineIco(d) {
-      return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;vertical-align:-2px">' + d + '</svg>';
-    }
-    var ICO_NOOK = lineIco('<path d="M3 10h18l-1.5 9a2 2 0 0 1-2 1.7h-11a2 2 0 0 1-2-1.7L3 10Z"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>');
-    var ICO_HEX = lineIco('<polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/>');
-    var ICO_MON = lineIco('<circle cx="12" cy="12" r="9"/><path d="M3 12h6m6 0h6"/><circle cx="12" cy="12" r="3"/>');
-    var ICO_POMO = lineIco('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/>');
-    var ICO_KIT = lineIco('<path d="M4 11h16v2a8 8 0 0 1-16 0v-2Z"/><path d="M6 11V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3"/>');
-    var ICO_HASHI = lineIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>');
-    var ICO_ADDON = lineIco('<path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><rect x="6" y="6" width="12" height="12" rx="2"/>');
+    function lineIco(n) { return window.OSRIcon(n, { size: 14 }); }
+    var ICO_NOOK = lineIco("shopping-basket");
+    var ICO_HEX = lineIco("hexagon");
+    var ICO_MON = lineIco("circle-dot");
+    var ICO_POMO = lineIco("timer");
+    var ICO_KIT = lineIco("cooking-pot");
+    var ICO_HASHI = lineIco("notebook-pen");
+    var ICO_ADDON = lineIco("puzzle");
 
     // The games (and their level line) come with the optional games pack.
     var games = !!(Oni.pack && Oni.pack.on() && Oni.nook);

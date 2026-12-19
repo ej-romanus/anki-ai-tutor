@@ -279,7 +279,7 @@
               { id: "heatmap_particles", type: "toggle", label: "Interactive heatmap particle physics", path: "things_theme.heatmap_particles", defaultVal: true },
               { id: "show_review_chart", type: "toggle", label: "Show review forecast / summary widget", path: "things_theme.show_review_chart" },
               { id: "deck_drag_move", type: "toggle", label: "Allow deck drag-and-drop reordering", path: "things_theme.deck_drag_move", advanced: true },
-              { id: "cmdk", type: "toggle", label: "Enable Command Palette (Cmd/Ctrl + K)", path: "things_theme.cmdk", advanced: true }
+              { id: "cmdk", type: "toggle", label: "Enable Command Palette (" + (window.OSRIcon ? window.OSRIcon.keys("Mod+K") : "Cmd/Ctrl+K") + ")", path: "things_theme.cmdk", advanced: true }
             ]
           },
           {

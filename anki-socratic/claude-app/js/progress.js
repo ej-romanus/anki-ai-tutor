@@ -209,7 +209,7 @@
       var a = g.acc, lvl = a == null ? "" : a >= 90 ? "hi" : a >= 75 ? "mid" : "lo";
       var name = g.own ? g.name + " (cards here)" : g.name;
       return '<li class="osr-pg-row">' +
-        (g.kids && !g.own ? '<button type="button" class="osr-pg-name drill" data-path="' + esc(g.key) + '"><span>' + esc(name) + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' : '<span class="osr-pg-name">' + esc(name) + "</span>") +
+        (g.kids && !g.own ? '<button type="button" class="osr-pg-name drill" data-path="' + esc(g.key) + '"><span>' + esc(name) + '</span>' + W.OSRIcon("chevron-right") + '</button>' : '<span class="osr-pg-name">' + esc(name) + "</span>") +
         '<span class="osr-pg-acc"><span class="osr-pg-meter" role="img" aria-label="' + (a == null ? "No reviews" : a + "% right") + '"><i class="' + lvl + '" style="width:' + (a == null ? 0 : a) + '%"></i></span><b>' + (a == null ? "—" : a + "%") + "</b></span>" +
         '<span class="osr-pg-meta">' + (a == null ? '<span class="dim">no reviews</span>' : trend(a, g.accPrev) + '<span class="dim">' + plural(g.cur[0], "review") + "</span>") + "</span>" +
         '<span class="osr-pg-act">' + (g.fix && g.did ? '<button type="button" class="osr-btn small" data-fix="' + g.did + '" title="Review the mistakes in this deck">Fix ' + g.fix + "</button>" : "") + "</span></li>";
