@@ -58,7 +58,7 @@
   box-sizing: border-box;
   display: block;
   width: 100%;
-  height: calc(100vh - 72px);
+  height: calc(100dvh - 72px);
   min-height: 540px;
   background: var(--rf-settings-outer);
   color: var(--rf-settings-fg);
