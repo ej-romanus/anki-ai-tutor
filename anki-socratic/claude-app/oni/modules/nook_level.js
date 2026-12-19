@@ -129,7 +129,6 @@
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
             '<button type="button" class="oni-m-btn is-ghost" id="oni-nook-toggle">' + (rl.enabled ? "Disable Nook" : "Enable Nook") + '</button>' +
             '<button type="button" class="oni-m-btn" id="oni-nook-store">Mr. Taiyaki\'s Store</button>' +
-            '<button type="button" class="oni-m-btn is-ghost" id="oni-nook-comms">Comms &amp; Mail</button>' +
           '</div>';
         m.body.appendChild(actionsCard);
 
@@ -150,7 +149,6 @@
         };
         doc.getElementById("oni-nook-toggle").onclick = function () { rl.enabled = !rl.enabled; O.save(); render(); };
         doc.getElementById("oni-nook-store").onclick = function () { m.close(); O.openStore(); };
-        doc.getElementById("oni-nook-comms").onclick = function () { m.close(); O.openCommunications(); };
       } else if (tab === "specials") {
         var fBar = doc.createElement("div");
         fBar.className = "oni-m-tabs";

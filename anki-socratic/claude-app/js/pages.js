@@ -378,8 +378,8 @@
   // tabs.js is what every screen shares; each tabs-*.js is one screen's code,
   // so Review doesn't parse Browse, Stats or Settings, and Congrats only tabs.js.
   var ASSETS = {
-    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", O + "advanced_stats.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", O + "advanced_stats.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/exam.js", "js/sandbox.js"] },
+    home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
+      js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/exam.js", "js/sandbox.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
       js: [O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/exam.js", "js/sandbox.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "reviewer_extras.css", OSR_CSS]),

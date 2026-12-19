@@ -1,7 +1,7 @@
 /* Onigiri Core Runtime for Socrates HTML App
    1:1 port of Onigiri (by Peace) v2.0.3-Bento config, Nook Level, Hexagon Land,
-   Onigimon, Focus Dango, Mochi Messages, Communications, Pomodoro (7 tone pairs),
-   Hashi Notes, Prep Station FSRS math, Immersion Modes, and 8-language localization. */
+   Onigimon, Focus Dango, Mochi Messages, Pomodoro (7 tone pairs), Hashi Notes,
+   Immersion Modes, and 8-language localization. */
 (function (G) {
   "use strict";
 
@@ -442,7 +442,6 @@
           deck: { opacity: 100, blur: 0 },
           widgets: { opacity: 100, blur: 0 }
         },
-        advanced_stats: false,
         deck_tree_startup: "remember",
         deck_drag_move: true,
         skip_overview: false,
@@ -590,14 +589,6 @@
         sort: "updated",
         view: "grid"
       },
-      prep_station: {
-        plans: []
-      },
-      communications: {
-        read_ids: [],
-        redeemed_codes: [],
-        last_birthday_year: 0
-      },
       addons: {
         installed: {}
       },
@@ -661,6 +652,12 @@
     var m = String(now.getMonth() + 1).padStart(2, "0");
     var d = String(now.getDate()).padStart(2, "0");
     return y + "-" + m + "-" + d;
+  }
+
+  // The optional games pack's birthday card opens once a year on this date.
+  function isBirthdayToday() {
+    var m = /^(?:\d{4}-)?(\d{2}-\d{2})$/.exec(String(ensureStore().userBirthday || "").trim());
+    return !!m && m[1] === todayIso().slice(5);
   }
 
   function notify(payload) {
@@ -818,70 +815,6 @@
         return this.triggerMessage(false);
       }
       return null;
-    }
-  };
-
-  // ============================================================
-  // 5. COMMUNICATIONS & BIRTHDAY + REWARDS
-  // ============================================================
-  var BUILTIN_ANNOUNCEMENTS = [
-    {
-      id: "onigiri-socrates-welcome",
-      title: "Welcome to Onigiri inside Neurogenesis",
-      category: "Release",
-      date: "2026-12-15",
-      body: "All Onigiri features — Nook Level, Hexagon Land, Onigimon, Focus Dango, Mochi Messages, Pomodoro, Hashi Notes, Prep Station, and Onigiri Settings — now run natively in the Neurogenesis HTML app."
-    },
-    {
-      id: "ankimon-bridge-hint",
-      title: "Unlock Onigimon & Onigiri Kitchen via Add-ons",
-      category: "Extensions",
-      date: "2026-12-15",
-      body: "Open Settings > Add-ons & Extensions to import your real Ankimon collection from Anki, upload an .ankiaddon zip, or install the compatible Starter Pack directly."
-    }
-  ];
-  var REWARD_CODES = {
-    "ONIGIRI-WELCOME": { taiyaki_coins: 150, hex_coins: 120, label: "Welcome Bento Gift" },
-    "TAIYAKI-100": { taiyaki_coins: 100, hex_coins: 50, label: "Warm Taiyaki Bundle" },
-    "HEXAGON-ISLE": { taiyaki_coins: 50, hex_coins: 200, label: "Explorer Compass Gift" }
-  };
-
-  var comms = {
-    list: function () {
-      var readSet = new Set(ensureStore().communications.read_ids || []);
-      return BUILTIN_ANNOUNCEMENTS.map(function (a) {
-        return Object.assign({}, a, { read: readSet.has(a.id) });
-      });
-    },
-    unreadCount: function () {
-      return this.list().filter(function (a) { return !a.read; }).length;
-    },
-    markRead: function (id) {
-      var c = ensureStore().communications;
-      if (c.read_ids.indexOf(id) < 0) c.read_ids.push(id);
-      touchAndSave(true);
-    },
-    redeem: function (code) {
-      var clean = String(code || "").trim().toUpperCase();
-      if (!clean) return { ok: false, error: "Enter a reward code." };
-      var reward = REWARD_CODES[clean];
-      if (!reward) return { ok: false, error: "Unrecognized reward code. Try ONIGIRI-WELCOME." };
-      var s = ensureStore();
-      if ((s.communications.redeemed_codes || []).indexOf(clean) >= 0) {
-        return { ok: false, error: "This code has already been redeemed." };
-      }
-      s.communications.redeemed_codes.push(clean);
-      s.restaurant_level.taiyaki_coins = (s.restaurant_level.taiyaki_coins || 0) + (reward.taiyaki_coins || 0);
-      s.hexagon_land.hex_coins = (s.hexagon_land.hex_coins || 0) + (reward.hex_coins || 0);
-      touchAndSave(true);
-      return { ok: true, reward: reward };
-    },
-    isBirthdayToday: function () {
-      var bday = String(ensureStore().userBirthday || "").trim();
-      var m = /^(?:\d{4}-)?(\d{2}-\d{2})$/.exec(bday);
-      if (!m) return false;
-      var today = todayIso();
-      return m[1] === today.slice(5);
     }
   };
 
@@ -1098,81 +1031,6 @@
     remove: function (id) {
       var hn = ensureStore().hashi_notes;
       hn.items = hn.items.filter(function (x) { return x.id !== id; });
-      touchAndSave(true);
-    }
-  };
-
-  // ============================================================
-  // 8. PREP STATION FSRS MATH (1:1 study_tools/prep_station_math.py)
-  // ============================================================
-  var DEFAULT_FSRS_DECAY = 0.1542;
-  var DEFAULT_FSRS_W = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, DEFAULT_FSRS_DECAY];
-
-  function projectDeck(did, targetDateStr, desiredRetention) {
-    var col = G.OSR && G.OSR.col;
-    var rTarget = Math.max(0.70, Math.min(0.99, Number(desiredRetention || 0.90)));
-    var targetMs = Date.parse(targetDateStr + "T23:59:59");
-    var daysLeft = Number.isFinite(targetMs) ? Math.max(1, Math.ceil((targetMs - Date.now()) / 86400000)) : 30;
-    if (!col) return { daysLeft: daysLeft, total: 0, mature: 0, newCards: 0, dueReviews: 0, reviewsNeeded: 0, dailyPace: 0 };
-    var sub = did ? col.subtreeIds(Number(did)) : null;
-    var cards = col.d.cards.filter(function (c) { return !sub || sub[c.did] || (c.odid && sub[c.odid]); });
-    var total = cards.length, mature = 0, newCards = 0, young = 0;
-    var reviewsNeeded = 0;
-    var factor = 1 / rTarget;
-    cards.forEach(function (c) {
-      if (c.queue === -1) return;
-      if (c.type === 0) {
-        newCards++;
-        // Approximate FSRS Good-path steps to reach >= 21d maturity: ~3.2 successful reviews scaled by 1/R
-        reviewsNeeded += 3.2 * factor;
-      } else if ((c.ivl || 0) >= 21) {
-        mature++;
-        var estMaint = Math.max(0, Math.floor(daysLeft / Math.max(21, c.ivl || 21)));
-        reviewsNeeded += estMaint * factor;
-      } else {
-        young++;
-        var ivl = Math.max(1, Number(c.ivl || 1));
-        var steps = ivl >= 21 ? 0 : Math.max(1, Math.ceil(Math.log(21 / ivl) / Math.log(2.2)));
-        reviewsNeeded += steps * factor;
-      }
-    });
-    var dailyPace = Math.ceil(reviewsNeeded / daysLeft);
-    return {
-      daysLeft: daysLeft,
-      total: total,
-      mature: mature,
-      young: young,
-      newCards: newCards,
-      reviewsNeeded: Math.round(reviewsNeeded),
-      dailyPace: dailyPace,
-      newPerDay: Math.ceil(newCards / Math.max(1, Math.floor(daysLeft * 0.75)))
-    };
-  }
-
-  var prep = {
-    projectDeck: projectDeck,
-    listPlans: function () {
-      return ensureStore().prep_station.plans || [];
-    },
-    savePlan: function (plan) {
-      var ps = ensureStore().prep_station;
-      var id = plan.id || ("prep_" + Date.now());
-      var idx = ps.plans.findIndex(function (x) { return x.id === id; });
-      var rec = Object.assign({ id: id, title: "Study Plan", did: 1, targetDate: "", retention: 0.90, coverImage: "" }, plan, { id: id, updatedAt: Date.now() });
-      if (idx >= 0) ps.plans[idx] = rec; else ps.plans.unshift(rec);
-      // Mirror examDate into Socrates collection examDates if deck linked
-      var col = G.OSR && G.OSR.col;
-      if (col && rec.did && rec.targetDate) {
-        col.d.settings = col.d.settings || {};
-        col.d.settings.examDates = col.d.settings.examDates || {};
-        col.d.settings.examDates[rec.did] = rec.targetDate;
-      }
-      touchAndSave(true);
-      return rec;
-    },
-    deletePlan: function (id) {
-      var ps = ensureStore().prep_station;
-      ps.plans = ps.plans.filter(function (x) { return x.id !== id; });
       touchAndSave(true);
     }
   };
@@ -1458,9 +1316,17 @@
         ? w.OnigiriNotifications.positionCssFor(s.onigiri_reviewer_notification_position || "top-center")
         : "";
       applyTranslations(doc);
+      // First-run tour, once, for a collection with no reviews yet. Automated
+      // browsers skip it (OSR_FORCE_TOUR shows it anyway) so tests aren't blocked.
+      if (!s.tourSeen && G.OSR && G.OSR.col && !(G.OSR.col.d.revlog || []).length &&
+          (!G.navigator.webdriver || G.OSR_FORCE_TOUR)) {
+        s.tourSeen = true;
+        touchAndSave();
+        setTimeout(function () { openModalModule("oni/modules/tour.js", "openTour"); }, 900);
+      }
       // Birthday toast check once per calendar year
       var yr = String(new Date().getFullYear());
-      if (pack.on() && comms.isBirthdayToday() && s._bdayNotifiedYear !== yr) {
+      if (pack.on() && isBirthdayToday() && s._bdayNotifiedYear !== yr) {
         s._bdayNotifiedYear = yr;
         touchAndSave();
         setTimeout(function () { openModalModule("oni/modules/birthday.js", "openBirthday"); }, 600);
@@ -1592,6 +1458,9 @@
     }
     closeBtn.onclick = function () { close(); };
     back.addEventListener("mousedown", function (e) { if (e.target === back) close(); });
+    // Keys typed in the window stay in it: Enter on a button must not also
+    // start a study session (or any other app shortcut) behind it.
+    ["keydown", "keyup", "keypress"].forEach(function (t) { back.addEventListener(t, function (e) { e.stopPropagation(); }); });
     doc.addEventListener("keydown", onKey, true);
     doc.body.appendChild(back);
     setTimeout(function () { if (!back.parentNode) return; var f = focusables(); (f[1] || f[0] || closeBtn).focus(); }, 0);
@@ -1729,10 +1598,8 @@
     kitchen: null,
     focusDango: focusDango,
     mochi: mochi,
-    comms: comms,
     pomodoro: pomodoro,
     hashi: hashi,
-    prep: prep,
     themes: themes,
     gallery: gallery,
     openSettingsUI: openSettingsUI,
@@ -1740,13 +1607,11 @@
     showModal: showModal,
     openNook: function () { return openModalModule("oni/modules/nook_level.js", "openNook"); },
     openStore: function () { return openModalModule("oni/modules/taiyaki_store.js", "openStore"); },
-    openCommunications: function () { return openModalModule("oni/modules/communications.js", "openCommunications"); },
     openHexagon: function () { return openModalModule("oni/modules/hexagon_land.js", "openHexagon"); },
     openOnigimon: function () { return ensureAddons().then(function () { return openModalModule("oni/modules/onigimon.js", "openOnigimon"); }); },
     openHashiNotes: function (a) { return openModalModule("oni/modules/hashi.js", "openNotes", a); },
     openHashiGallery: function () { return openModalModule("oni/modules/hashi.js", "openGallery"); },
     toggleHashiDrawer: function () { return openModalModule("oni/modules/hashi.js", "toggleDrawer"); },
-    openPrepStation: function () { return openModalModule("oni/modules/prep_station.js", "openPrep"); },
     openKitchen: function () { return ensureAddons().then(function () { return openModalModule("oni/modules/onigiri_kitchen.js", "openKitchen"); }); },
     openFocusDangoGuard: function (onAllowExit) {
       return loadModule("oni/modules/focus_dango_modal.js").then(function () {
@@ -1757,8 +1622,7 @@
     },
     openBentoGame: function (id) { return openModalModule("oni/modules/bento_mini.js", "openBentoGame", { id: id }); },
     openBirthday: function () { return openModalModule("oni/modules/birthday.js", "openBirthday"); },
-    openGuide: function () { return openModalModule("oni/modules/guide.js", "openGuide"); },
-    openProfileDrawer: function () { return openModalModule("oni/modules/profile_drawer.js", "openProfileDrawer"); },
+    openTour: function () { return openModalModule("oni/modules/tour.js", "openTour"); },
     exportSyncSnapshot: function () {
       var s = ensureStore();
       if (s.ankiweb_sync_enabled === false) return { enabled: false, categories: {}, data: {} };
@@ -1778,7 +1642,7 @@
         });
       }
       if (cats.games) { data.restaurant_level = clone(s.restaurant_level); data.hexagon_land = clone(s.hexagon_land); data.onigimon = clone(s.onigimon); }
-      if (cats.study_tools) { data.pomodoro = clone(s.pomodoro); data.focus_dango = clone(s.focus_dango); data.mochi_messages = clone(s.mochi_messages); data.hashi_notes = clone(s.hashi_notes); data.prep_station = clone(s.prep_station); }
+      if (cats.study_tools) { data.pomodoro = clone(s.pomodoro); data.focus_dango = clone(s.focus_dango); data.mochi_messages = clone(s.mochi_messages); data.hashi_notes = clone(s.hashi_notes); }
       if (cats.assets) { data.gallery = clone(s.gallery); data.profilePictureDataLight = s.profilePictureDataLight; data.profilePictureDataDark = s.profilePictureDataDark; data.profileBgImage = s.profileBgImage; }
       if (cats.layout) { ["sidebarPosition", "sidebarCollapsed", "hideNativeHeaderAndBottomBar", "flowMode", "maxHide", "fullHideMode", "hideMacTitleBar", "language", "showOverviewProfileBar", "showCongratsProfileBar"].forEach(function (k) { if (s[k] !== undefined) data[k] = clone(s[k]); }); }
       return { enabled: true, preset: s.ankiweb_sync_preset || "all", categories: cats, exportedAt: new Date().toISOString(), data: data };

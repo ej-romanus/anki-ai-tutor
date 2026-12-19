@@ -291,7 +291,7 @@ test("Add-on gating & installation: Starter Pack, real .ankiaddon sqlite DB impo
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test("Focus Dango, Mochi Messages, Communications, Pomodoro (7 tones), Hashi Notes & Prep Station", () => {
+test("Focus Dango, Mochi Messages, Pomodoro (7 tones) & Hashi Notes", () => {
   const win = createWindowHarness();
   loadScriptInto(win, "oni/onigiri_core.js");
   const Oni = win.OSROnigiri;
@@ -317,12 +317,10 @@ test("Focus Dango, Mochi Messages, Communications, Pomodoro (7 tones), Hashi Not
   assert.ok(Oni.mochi.onReview());
   assert.equal(Oni.getConfig().mochi_messages.history.length, 1);
 
-  // Communications birthday & reward codes
-  const today = new Date();
-  Oni.getConfig().userBirthday = String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
-  assert.equal(Oni.comms.isBirthdayToday(), true);
-  assert.equal(Oni.comms.redeem("ONIGIRI-WELCOME").ok, true);
-  assert.equal(Oni.comms.redeem("ONIGIRI-WELCOME").ok, false); // non-repeatable
+  // Communications (fake reward codes) and Prep Station were cut (blueprint 3B).
+  assert.equal(Oni.comms, undefined);
+  assert.equal(Oni.prep, undefined);
+  assert.equal(Oni.openCommunications, undefined);
 
   // Pomodoro: 7 tone pairs + tick/phase transitions
   assert.equal(Oni.pomodoro.TONE_PAIRS.length, 7);
@@ -341,26 +339,20 @@ test("Focus Dango, Mochi Messages, Communications, Pomodoro (7 tones), Hashi Not
   assert.equal(Oni.hashi.list({ trash: true }).length, 1);
   Oni.hashi.restore(n1.id);
   assert.equal(Oni.hashi.list({ trash: false }).length, 1);
-
-  // Prep Station FSRS projection
-  const futureDate = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
-  const proj = Oni.prep.projectDeck(2, futureDate, 0.90);
-  assert.equal(proj.total, 3);
-  assert.equal(proj.mature, 1);
-  assert.equal(proj.newCards, 1);
-  assert.ok(proj.dailyPace >= 1);
 });
 
-test("Settings schema covers all 6 groups with valid toneOptions and excludes Classic/Qt items", () => {
+test("Settings schema has the 7 sections in order, valid toneOptions, no Classic/Qt items", () => {
   const win = createWindowHarness();
   loadScriptInto(win, "oni/onigiri_core.js");
   loadScriptInto(win, "oni/modules/settings_schema.js");
 
   const pages = win.OSROnigiriSettingsSchema.buildPages();
-  const groupIds = new Set(pages.map((p) => p.group));
-  for (const g of ["general", "menu", "study", "tools", "games", "socrates"]) {
-    assert.ok(groupIds.has(g), "Missing settings group: " + g);
-  }
+  const sections = Array.from(win.OSROnigiriSettingsSchema.GROUPS, (g) => g.id);
+  assert.equal(sections.length, 7);
+  const order = [...new Set(pages.map((p) => p.group))];
+  assert.deepEqual(order, sections, "pages come grouped, in section order");
+  for (const p of pages) assert.ok(sections.includes(p.group), p.id + " is in a section");
+  assert.ok(!pages.some((p) => p.id === "prep_station"), "Prep Station is cut");
   const pomo = pages.find((p) => p.id === "pomodoro");
   const audioSec = pomo.sections.find((s) => s.id === "pomo_audio");
   const startField = audioSec.fields.find((f) => f.id === "pomo_start_tone");

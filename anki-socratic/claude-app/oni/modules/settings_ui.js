@@ -124,15 +124,13 @@
       var map = {
         nook: "openNook",
         store: "openStore",
-        communications: "openCommunications",
         hexagon: "openHexagon",
         onigimon: "openOnigimon",
         hashi: "openHashiNotes",
         hashi_gallery: "openHashiGallery",
-        prep: "openPrepStation",
         kitchen: "openKitchen",
         birthday: "openBirthday",
-        guide: "openGuide"
+        tour: "openTour"
       };
       if (parts[1] === "bento" && O.openBentoGame) {
         O.openBentoGame(parts[2] || "516325516");
@@ -315,9 +313,7 @@
     rail.appendChild(navEl);
 
     var navBtns = {};
-    const priority = ["socrates", "general", "study", "menu"];
-    const order = id => priority.includes(id) ? priority.indexOf(id) : 10;
-    S.GROUPS.slice().sort((a,b) => order(a.id)-order(b.id)).forEach(function (grp) {
+    S.GROUPS.forEach(function (grp) {
       var grpPages = pages.filter(function (p) { return p.group === grp.id; });
       if (!grpPages.length) return;
       var grpLbl = el(doc, "div", "osw-nav-group-label", O.tr ? O.tr(grp.id, grp.label) : grp.label);
@@ -348,13 +344,6 @@
       });
     });
 
-    var railBottom = el(doc, "div", "osw-rail-bottom");
-    var commsBtn = el(doc, "button", "osw-rail-action");
-    commsBtn.type = "button";
-    commsBtn.innerHTML = SVG_ICONS.message + '<span class="osw-rail-action-label">Mail &amp; Rewards</span>';
-    commsBtn.onclick = function () { O.openCommunications(); };
-    railBottom.appendChild(commsBtn);
-    rail.appendChild(railBottom);
 
     // ── Main ──
     var main = el(doc, "section", "osw-main osw-panel");

@@ -576,12 +576,9 @@ const SINGLE_FILE_ONI_KEEP = new Set([
   "oni/modules/settings_schema.js",
   "oni/modules/settings_ui.js",
   "oni/modules/settings_ui.css",
-  "oni/modules/profile_drawer.js",
   "oni/modules/hashi.js",
-  "oni/modules/prep_station.js",
   "oni/modules/focus_dango_modal.js",
-  "oni/modules/guide.js",
-  "oni/modules/communications.js",
+  "oni/modules/tour.js",
 ]);
 const oniLazyBlocks = [];
 for (const rel of Object.keys(allFiles).sort()) {

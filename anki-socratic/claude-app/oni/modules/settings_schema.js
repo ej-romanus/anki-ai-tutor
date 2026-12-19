@@ -4,14 +4,26 @@
 (function (G) {
   "use strict";
 
+  // Seven sections, in this order (blueprint 3B). SECTION_PAGES puts every page
+  // in one of them; a page missing from it lands in Optional extras.
   var GROUPS = [
-    { id: "general", label: "General" },
-    { id: "menu", label: "Menu" },
-    { id: "study", label: "Study pages" },
-    { id: "tools", label: "Study tools" },
-    { id: "games", label: "Games" },
-    { id: "socrates", label: "Neurogenesis" }
+    { id: "sec_general", label: "General & Profile" },
+    { id: "sec_appearance", label: "Appearance & Themes" },
+    { id: "sec_study", label: "Studying & FSRS" },
+    { id: "sec_tutor", label: "AI Tutor & Voice" },
+    { id: "sec_sync", label: "Sync & Backup" },
+    { id: "sec_focus", label: "Focus & Reminders" },
+    { id: "sec_extras", label: "Optional extras" }
   ];
+  var SECTION_PAGES = {
+    sec_general: ["profile", "languages", "main_menu", "sidebar"],
+    sec_appearance: ["themes", "appearance", "gallery", "modes"],
+    sec_study: ["studying_fsrs", "reviewer", "overviewer", "hashi_notes"],
+    sec_tutor: ["ai_tutor"],
+    sec_sync: ["sync", "data_backup", "app_updates"],
+    sec_focus: ["pomodoro", "focus_dango", "mochi_messages"],
+    sec_extras: ["gamification", "nook_level", "onigimon", "hexagon_land", "bento_games", "addons"]
+  };
 
   var LANGUAGES = [
     { id: "English (Default)", flag: "🇬🇧", greeting: "Welcome back!", nativeName: "English (Default)", sub: "ENGLISH", code: "en",
@@ -74,7 +86,7 @@
     var lang = cfg.language || "English (Default)";
     var tMode = (O && O.tr) ? function (k, d) { return O.tr(k, d); } : function (k, d) { return d; };
 
-    return [
+    var list = [
       // ── GENERAL ───────────────────────────────────────────────────────
       {
         id: "profile", group: "general", navGroup: "General", title: tMode("nav.profile", "Profile"), icon: "user",
@@ -160,9 +172,8 @@
               { id: "profileLevelSize", type: "number", label: "Level Font Size (px)", path: "profileLevelSize", min: 9, max: 20, advanced: true },
               { id: "g_nook_profile_bar", type: "toggle", label: "Show profile bar on decks & study screens", path: "g_nook_profile_bar" },
               { id: "g_nook_profile_page", type: "toggle", label: "Show sidebar profile level widget", path: "g_nook_profile_page" },
-              { id: "open_profile_stats", type: "action", label: "Milestones & Study Life", desc: "View announcements, redeem codes, or preview Birthday mail.", buttonText: "Open Comms", action: "open:communications" },
               { id: "open_bday_preview", needsPack: true, type: "action", label: "Birthday Celebration Preview", desc: "Preview the interactive birthday celebration confetti card.", buttonText: "Preview Birthday", action: "open:birthday" },
-              { id: "open_guide_btn", type: "action", label: "Onigiri Guide & Feature Tour", desc: "Interactive 4-step walkthrough of every game and study tool.", buttonText: "Open Guide", action: "open:guide" }
+              { id: "open_tour_btn", type: "action", label: "Quick tour", desc: "A one-minute walk through studying, the tutor and sync.", buttonText: "Show the tour", action: "open:tour" }
             ]
           }
         ]
@@ -176,7 +187,7 @@
             id: "sync_categories", title: "Onigiri Collection Sync Categories",
             fields: [
               { id: "sync_include_games", type: "toggle", label: "Sync Onigiri games state (Nook, Hexagon, Onigimon, Kitchen)", path: "syncCategories.games", defaultVal: true },
-              { id: "sync_include_tools", type: "toggle", label: "Sync Hashi Notes, Prep Station plans, & Pomodoro prefs", path: "syncCategories.tools", defaultVal: true },
+              { id: "sync_include_tools", type: "toggle", label: "Sync Hashi Notes and Pomodoro settings", path: "syncCategories.tools", defaultVal: true },
               { id: "sync_include_looks", type: "toggle", label: "Sync Things layout, custom flags, & notifications", path: "syncCategories.appearance", defaultVal: true }
             ]
           }
@@ -266,7 +277,6 @@
               { id: "show_heatmap", type: "toggle", label: "Show activity heatmap", path: "things_theme.show_heatmap" },
               { id: "heatmap_particles", type: "toggle", label: "Interactive heatmap particle physics", path: "things_theme.heatmap_particles", defaultVal: true },
               { id: "show_review_chart", type: "toggle", label: "Show review forecast / summary widget", path: "things_theme.show_review_chart" },
-              { id: "advanced_stats", type: "toggle", label: "Things Advanced Stats card on Home", desc: "Detailed retention, forecast, velocity, and maturity breakdown.", path: "things_theme.advanced_stats" },
               { id: "deck_drag_move", type: "toggle", label: "Allow deck drag-and-drop reordering", path: "things_theme.deck_drag_move", advanced: true },
               { id: "cmdk", type: "toggle", label: "Enable Command Palette (Cmd/Ctrl + K)", path: "things_theme.cmdk", advanced: true }
             ]
@@ -377,18 +387,6 @@
 
       // ── STUDY TOOLS ───────────────────────────────────────────────────
       {
-        id: "prep_station", group: "tools", navGroup: "Study tools", title: tMode("nav.prep_station", "Prep Station"), icon: "target",
-        desc: "Exam readiness planner powered by FSRS workload & retention projections.",
-        sections: [
-          {
-            id: "prep_actions", title: "Exam & Deck Readiness",
-            fields: [
-              { id: "open_prep_btn", type: "action", label: "Launch Prep Station", desc: "Project daily review load and retention toward an exam date.", buttonText: "Open Prep Station", action: "open:prep" }
-            ]
-          }
-        ]
-      },
-      {
         id: "hashi_notes", group: "tools", navGroup: "Study tools", title: tMode("nav.hashi_notes", "Hashi Notes"), icon: "fileText",
         desc: "Fast study scratchpad, card-linked notes, and filterable Hashi Gallery.",
         sections: [
@@ -452,8 +450,7 @@
             id: "games_gallery_sec", subtab: "select_games", title: "Games & Store",
             fields: [
               { id: "games_launcher", type: "games_launcher" },
-              { id: "open_store_row", needsPack: true, type: "action", label: "Mr. Taiyaki's Store", desc: "Spend Taiyaki Coins on characters, badges, and Onigiri-san items.", buttonText: "Open Store", action: "open:store" },
-              { id: "open_comms_row", type: "action", label: "Communications & Reward Codes", desc: "Read Onigiri mail, Birthday greetings, and redeem gift codes.", buttonText: "Open Mail", action: "open:communications" }
+              { id: "open_store_row", needsPack: true, type: "action", label: "Mr. Taiyaki's Store", desc: "Spend Taiyaki Coins on characters, badges, and Onigiri-san items.", buttonText: "Open Store", action: "open:store" }
             ]
           },
           {
@@ -667,6 +664,19 @@
         ]
       }
     ];
+    return sectioned(list);
+  }
+
+  function sectioned(list) {
+    var rank = {}, n = 0;
+    GROUPS.forEach(function (g) { (SECTION_PAGES[g.id] || []).forEach(function (id) { rank[id] = { g: g, i: n++ }; }); });
+    var extras = GROUPS[GROUPS.length - 1];
+    list.forEach(function (p) {
+      var r = rank[p.id] || (rank[p.id] = { g: extras, i: n++ });
+      p.group = r.g.id;
+      p.navGroup = r.g.label;
+    });
+    return list.sort(function (a, b) { return rank[a.id].i - rank[b.id].i; });
   }
 
   G.OSROnigiriSettingsSchema = {

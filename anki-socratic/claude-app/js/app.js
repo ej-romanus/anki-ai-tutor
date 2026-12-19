@@ -497,7 +497,6 @@
     w.scrollTo(0, pos ? pos.y : 0);
     if (page === "home") {
       if (w.__osrRows) w.__osrRows();
-      if (w.__baRefreshAdvancedStats) w.__baRefreshAdvancedStats();
       var source = app.col;
       var job = ++warmGeneration;
       idle(function warm() {
