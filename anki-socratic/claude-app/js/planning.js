@@ -74,6 +74,9 @@
   S.visibleDue = function (col) {
     var t = K.today(), now = K.nowS(), hid = col.hiddenDeckIds(), out = [];
     var tree = col.treeCounts ? col.treeCounts() : null, left = {};
+    var roots = Object.create(null), cached = col._visibleDue, until = Infinity;
+    if (tree && cached && cached.tree === tree && now >= cached.at && now < cached.until)
+      return cached.cards.slice();
     function rootOf(dk) {
       var top = dk.name.split("::")[0].toLowerCase(), r = col.deckByName[top];
       return r ? r.id : dk.id;
@@ -85,7 +88,7 @@
       if (c.queue === 0) {
         if (tree) {
           // the limits of the card's own deck and of its top-level deck both apply
-          var own = c.did, root = rootOf(dk);
+          var own = c.did, root = roots[own] || (roots[own] = rootOf(dk));
           if (!(own in left)) left[own] = tree[own] ? tree[own].new : Infinity;
           if (!(root in left)) left[root] = tree[root] ? tree[root].new : Infinity;
           if (left[own] <= 0 || left[root] <= 0) return;
@@ -93,7 +96,11 @@
         }
         out.push(c);
       } else if ((c.queue === 1 && c.due <= now + 1200) || (c.queue === 3 && c.due <= t) || (c.queue === 2 && c.due <= t)) out.push(c);
+      else if (c.queue === 1 && c.due > now + 1200) until = Math.min(until, c.due - 1200);
     });
+    // treeCounts invalidates on a collection change or rollover. Learning
+    // cards also become available when they enter the learn-ahead window.
+    if (tree) col._visibleDue = { tree: tree, cards: out.slice(), at: now, until: until };
     return out;
   };
   // How many cards fit in N minutes, without ordering them: Home's summary.

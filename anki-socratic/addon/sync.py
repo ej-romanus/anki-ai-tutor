@@ -445,9 +445,11 @@ def _insert_revlog(col: Any, cid: int, r: dict[str, Any]) -> bool:
     rid = _int(r.get("id"))
     if rid <= 0:
         return False
-    if col.db.scalar("select 1 from revlog where id = ? and cid = ?", rid, cid):
-        return False  # already pushed
-    while col.db.scalar("select 1 from revlog where id = ?", rid):
+    # A collision with another card shifts the ID. A retry must find the
+    # previously shifted review before it allocates another ID.
+    while (owner := col.db.scalar("select cid from revlog where id = ?", rid)) is not None:
+        if owner == cid:
+            return False
         rid += 1
     col.db.execute("insert into revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type) values (?,?,?,?,?,?,?,?,?)",
                    rid, cid, col.usn(), max(1, min(4, _int(r.get("ease"), 3))), _int(r.get("ivl")),
@@ -561,14 +563,36 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
         except Exception:
             out["missing"].append(nid)
             continue
-        if since and note.mod > since and note.mod > _int(n.get("mod")):
-            out["conflicts"].append({"note": nid, "kept": "anki"})
-            continue
+        newer = since and note.mod > since and note.mod > _int(n.get("mod"))
         fields = list(n.get("f") or [])
-        for i in range(min(len(fields), len(note.fields))):
-            note.fields[i] = str(fields[i])
-        if isinstance(n.get("tags"), list):
-            note.tags = [str(t) for t in n["tags"]]
+        base = n.get("base")
+        if (isinstance(base, dict) and isinstance(base.get("fields"), list)
+                and len(base["fields"]) == len(fields) == len(note.fields)
+                and isinstance(base.get("tags"), list) and isinstance(n.get("tags"), list)):
+            # Only send the local delta over the current Anki state. Independent
+            # edits commute, retries are idempotent, same-field conflicts are reported.
+            for i, old in enumerate(base["fields"]):
+                value = str(fields[i])
+                if value == old or value == note.fields[i]:
+                    continue
+                if note.fields[i] != old:
+                    out["conflicts"].append({"note": nid, "field": i, "kept": "anki" if newer else "app"})
+                    if newer:
+                        continue
+                note.fields[i] = value
+            old_tags = {str(t).casefold() for t in base["tags"]}
+            local = {str(t).casefold(): str(t) for t in n["tags"]}
+            merged = {t.casefold(): t for t in note.tags if t.casefold() not in old_tags - local.keys()}
+            merged.update({key: value for key, value in local.items() if key not in old_tags})
+            note.tags = list(merged.values())
+        else:
+            if newer:
+                out["conflicts"].append({"note": nid, "kept": "anki"})
+                continue
+            for i in range(min(len(fields), len(note.fields))):
+                note.fields[i] = str(fields[i])
+            if isinstance(n.get("tags"), list):
+                note.tags = [str(t) for t in n["tags"]]
         col.update_note(note, skip_undo_entry=True)
         out["notesEdited"] += 1
 
@@ -610,6 +634,7 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
         # schedule and come over either way.
         keep_anki = conflict and (not reviews or last_anki > last_local)
         st = c.get("state")
+        previous_queue = card.queue
         if keep_anki:
             if isinstance(st, dict) and _int(st.get("queue")) < 0:
                 card.queue = _int(st.get("queue"))
@@ -617,7 +642,17 @@ def push(col: Any, args: dict[str, Any]) -> dict[str, Any]:
             _apply_state(col, card, st)
         if c.get("did") is not None:
             card.did = deck_of(c["did"])
-        if "flags" in c:
+        if conflict and previous_queue < 0 and not c.get("queueEdited"):
+            card.queue = previous_queue
+        elif keep_anki and c.get("queueEdited") and isinstance(st, dict):
+            card.queue = _int(st.get("queue"))
+        if conflict and last_anki > since * 1000 and reviews and col.get_config("fsrs", False) and hasattr(col, "compute_memory_state"):
+            # Replay both devices' reviews with Anki's own scheduler and preset.
+            state = col.compute_memory_state(cid)
+            if state.stability and state.difficulty:
+                from anki.cards import FSRSMemoryState
+                card.memory_state = FSRSMemoryState(stability=state.stability, difficulty=state.difficulty)
+        if "flags" in c and (not conflict or c.get("flagEdited", True)):
             card.flags = max(0, min(7, _int(c["flags"])))
         col.update_card(card, skip_undo_entry=True)
         out["cardsChanged"] += 1

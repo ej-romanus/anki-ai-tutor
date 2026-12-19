@@ -105,6 +105,12 @@
       '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and the tutor’s own knowledge + Wikimedia Commons images</option></select></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card<span class='osr-kbd-hint'> (otherwise press T)</span></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="tutorOffline"' + (s.tutorOffline ? " checked" : "") + "> Offline tutor: check my answers against the card’s key terms and give step-by-step hints, without any AI (also used whenever no AI can be reached)</label>" +
+      (O.localModel ? '<fieldset><legend>Local AI on this computer</legend>' +
+        '<p class="dim small">Use a running local server for AI requests on this device. No cloud fallback. Offline hints still take priority when selected.</p>' +
+        '<label class="osr-field">Server<select data-local-server><option value="">Use standard providers</option><option value="ollama">Ollama · 11434</option><option value="studio">LM Studio · 1234</option></select></label>' +
+        '<label class="osr-field">Installed model ID<input data-local-model maxlength="160"></label>' +
+        '<label class="osr-field">Time limit<select data-local-time>' + [15,30,60,120].map(function (t) { return '<option value="' + t + '">' + t + ' seconds</option>'; }).join("") +
+        '</select></label><button type="button" class="osr-btn" data-save-local>Save provider</button><p role="status" data-local-status></p></fieldset>' : "") +
       tutorRulesHtml(s) + "</section>" +
       voiceSettings(s) +
 
@@ -131,8 +137,8 @@
       '<label class="osr-field"><span>New day starts at</span><select data-x="rollover">' + Array.apply(null, Array(24)).map(function (_, h) { return '<option value="' + h + '"' + ((C.d.conf.rollover == null ? 4 : C.d.conf.rollover) === h ? " selected" : "") + ">" + (h < 10 ? "0" : "") + h + ":00</option>"; }).join("") + "</select></label></section>" +
 
       '<section class="osr-card-panel"><h3>Your data</h3><p><span id="osr-store-note"></span>. ' + plural(C.d.notes.length, "note") + ", " + plural(C.d.cards.length, "card") + ", " + plural(C.d.revlog.length, "review") + ".</p>" +
-      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="apkg">Export for Anki (.apkg)…</button><button type="button" class="osr-btn" data-x="backup">Download a backup</button><button type="button" class="osr-btn" data-x="restore">Restore a backup…</button><button type="button" class="osr-btn danger" data-x="reset">Start over…</button></div></section>' +
-      '<section class="osr-card-panel osr-credits"><h3>About</h3><p class="dim small">The deck list, sidebar, reviewer and congratulations screens are Onigiri’s “Things” theme by Noah Lloyd Robson (MIT licence), running here as it does in Anki. Type is Poppins (SIL Open Font Licence); sidebar icons are Font Awesome Free (CC BY 4.0). Scheduling is FSRS-6, matching Anki’s.</p></section>';
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="apkg">Export for Anki (.apkg)…</button><button type="button" class="osr-btn" data-x="backup">Download a backup</button><button type="button" class="osr-btn" data-x="diagnostics">Download diagnostics</button><button type="button" class="osr-btn" data-x="restore">Restore a backup…</button><button type="button" class="osr-btn danger" data-x="reset">Start over…</button></div></section>' +
+      '<section class="osr-card-panel osr-credits"><h3>About</h3><p class="dim small">The deck list, sidebar, reviewer and congratulations screens are Onigiri’s “Things” theme by Noah Lloyd Robson (MIT licence), running here as it does in Anki. Type is Poppins (SIL Open Font Licence); icons are Lucide (ISC). Scheduling is FSRS-6, matching Anki’s.</p></section>';
     $$('input[name="model"]', body).forEach(function (r) {
       r.onchange = function () {
         s.model = r.value; C.touch(); save();
@@ -153,6 +159,21 @@
     $('[data-x="profpage"]', body).onclick = function () { O.go("profile", {}); };
     $('[data-x="dyn"]', body).onclick = function () { if (T.filteredDialog) T.filteredDialog(null); };
     $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
+    if (O.localModel) {
+      var local = O.localModel() || {server:"", model:"", timeout:60};
+      var server = $("[data-local-server]",body), model = $("[data-local-model]",body);
+      var timeout = $("[data-local-time]",body), status = $("[data-local-status]",body);
+      server.value = local.server; model.value = local.model; timeout.value = String(local.timeout);
+      $("[data-save-local]",body).onclick = function () {
+        if (server.value && !model.value.trim()) { status.textContent = "Enter the model ID shown by your local server."; return; }
+        try {
+          var storage = (W.OSRHostWin || W).localStorage;
+          if (server.value) storage.setItem("osr.localModel", JSON.stringify({server:server.value,model:model.value.trim(),timeout:+timeout.value}));
+          else storage.removeItem("osr.localModel");
+          status.textContent = server.value ? "Local model selected on this device." : "Standard providers selected.";
+        } catch (_) { status.textContent = "Could not save on this device."; }
+      };
+    }
     bind("tutorMode", function (v) { s.tutorMode = v; });
     bind("tutorAuto", function (v) { s.tutorAuto = v; });
     bind("tutorOffline", function (v) { s.tutorOffline = v; });
@@ -171,7 +192,9 @@
       bind("voiceLang", function (v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; fillVoices(body, s); });
       $('[data-x="voiceTest"]', body).onclick = function () { O.voice.unlock(); O.voice.say("Here's how I'll sound. What does the mitochondrion do, and why does a muscle cell need so many?"); };
       fillVoices(body, s);
-      var HW = W.OSRHostWin || W.parent; if (HW.speechSynthesis && !listeningForVoices) { listeningForVoices = true; try { HW.speechSynthesis.addEventListener("voiceschanged", function () { fillVoices(D, O.settings()); }); } catch (e) {} }
+      var HW = W.OSRHostWin || W.parent; if (HW.speechSynthesis && !listeningForVoices) { listeningForVoices = true; var onVoices = function () { fillVoices(D, O.settings()); };
+        HW.speechSynthesis.addEventListener("voiceschanged", onVoices);
+        if (W.osrDispose) W.osrDispose(function () { HW.speechSynthesis.removeEventListener("voiceschanged", onVoices); }); }
     }
     bind("dailyGoal", function (v) { s.dailyGoal = Math.max(1, Math.min(2000, Math.round(+v) || 50)); });
     bind("autoSync", function (v) { s.autoSync = v; });
@@ -182,6 +205,22 @@
     bind("rollover", function (v) { C.d.conf.rollover = +v; K.clock.rollover = +v; });
     $('[data-x="syncnow"]', body).onclick = function () { O.runSync({ ankiweb: s.ankiweb }); };
     $('[data-x="connect"]', body).onclick = function () { if (O.sync) O.sync.connect().then(function () { T.refreshSettings(); }); };
+    $('[data-x="diagnostics"]', body).onclick = function () {
+      // Allowlist metadata. Never serialize the collection, URLs, trace text or settings.
+      var host = W.OSRHostWin || W, sync = O.sync || {};
+      var info = {
+        format: 1, exportedAt: new Date().toISOString(),
+        build: /^[0-9a-f. -]{1,40}$/i.test(host.OSR_BUILD) ? host.OSR_BUILD : "local",
+        counts: { decks: C.d.decks.length, notes: C.d.notes.length, cards: C.d.cards.length, reviews: C.d.revlog.length },
+        storage: { indexedDB: !!host.indexedDB, worker: !!(O.jobs && O.jobs.active()) },
+        sync: { busy: !!sync.busy, connected: !!sync.mcp, lastAt: Number(C.d.sync.lastAt) || null },
+        events: (host.OSRTrace || []).slice(-50).map(function (entry) {
+          return { ms: Number(entry[0]) || 0, kind: /rejected:/.test(entry[1]) ? "rejection" :
+            /error:/.test(entry[1]) ? "error" : /could not load/.test(entry[1]) ? "resource" : "startup" };
+        })
+      };
+      download("neurogenesis-diagnostics.json", JSON.stringify(info, null, 2));
+    };
     $('[data-x="backup"]', body).onclick = function () {
       O.save(true);
       var data = { kind: "osr-backup", ver: 1, at: Date.now(), col: C.d };

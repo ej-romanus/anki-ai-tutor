@@ -69,7 +69,7 @@
       return G.claudeUse("mcp").then(function (m) {
         self.mcp = m;
         if (!m) { self.state = "off"; self.note = "This link only works inside a Claude chat with the Anki connector. Use AnkiWeb, AnkiConnect or a .colpkg file in Settings > Sync instead."; self.app.changed(); return false; }
-        return self.call("pull_meta", { decks: self.app.col.d.settings.syncDecks || [] }).then(function (meta) {
+        return self.call("pull_meta", { decks: (self.app.col.d.settings || {}).syncDecks || [] }).then(function (meta) {
           self.state = "on"; self.meta = meta; self.note = ""; self.app.changed(); return true;
         }, function (e) {
           // An older connector setup offers the reviewing tools but not the sync ones.
@@ -112,10 +112,11 @@
         if (!n.anki) {
           notesNew.push({ id: n.id, guid: K.guid(n), kind: m.anki ? null : (K.NOTETYPES[n.mid] ? n.mid : null), modelKey: m.anki || K.NOTETYPES[n.mid] ? null : n.mid, ankiMid: m.anki || null, did: deckRef(cs[0] ? (cs[0].odid || cs[0].did) : 1), f: n.f, tags: n.tags,
             cards: cs.map(function (c) { return { id: c.id, ord: c.ord, did: deckRef(c.odid || c.did) }; }) });
-        } else if (n.fdirty) notesEdit.push({ anki: n.anki, f: n.f, tags: n.tags, mod: n.mod });
+        } else if (n.fdirty) notesEdit.push({ anki: n.anki, f: n.f.slice(), tags: n.tags.slice(), mod: n.mod, base: n.baseEdit });
         cs.forEach(function (c) {
           if (!c.dirty && !localRev[c.id]) return;
           var e = { id: c.id, anki: c.anki || null, flags: c.flags || 0, did: deckRef(c.odid || c.did) };
+          e.flagEdited = !!c.flagEdited; e.queueEdited = !!c.queueEdited;
           if (!c.anki) { e.new = true; if (n.anki) { e.nid = n.anki; e.ord = c.ord; } }
           if (localRev[c.id]) e.reviews = localRev[c.id];
           if (localRev[c.id] || c.forgot || c.manual || c.queue < 0 || c.wasSuspended || !c.anki) e.state = state(c);
@@ -292,7 +293,20 @@
       });
       // what Anki couldn't find stays waiting: it isn't marked as sent
       var missing = {}; (out.missing || []).forEach(function (x) { missing[String(x)] = 1; });
-      b.notesEdit.forEach(function (e) { if (missing[String(e.anki)]) return; var note = col.d.notes.find(function (n) { return n.anki === e.anki; }); if (note) { delete note.fdirty; delete note.dirty; col.dirty.notes[note.k || 0] = 1; } });
+      if (b.notesEdit.length) {
+        var byRemote = new Map(col.d.notes.map(function (n) { return [n.anki, n]; }));
+        b.notesEdit.forEach(function (e) {
+          var note = byRemote.get(e.anki);
+          if (!note || missing[String(e.anki)]) return;
+          // An edit made while this batch was in flight belongs to the next batch.
+          if (JSON.stringify([note.f, note.tags]) !== JSON.stringify([e.f, e.tags])) {
+            note.baseEdit = { fields: e.f, tags: e.tags };
+            return;
+          }
+          delete note.baseEdit; delete note.fdirty; delete note.dirty;
+          col.dirty.notes[note.k || 0] = 1;
+        });
+      }
       // Only what this batch carried is marked as sent: the reviews it listed
       // (not ones made while it was on its way), and a card's other changes
       // unless the sender could only send part of them (keepDirty).
@@ -308,6 +322,9 @@
           if (c.reviews && c.reviews.length) card.manual = 1;
           return;
         }
+        if (card.flagEdited && (card.flags || 0) !== c.flags) return;
+        if (card.queueEdited && (!c.state || c.state.queue !== card.queue)) return;
+        delete card.flagEdited; delete card.queueEdited;
         delete card.dirty; delete card.forgot; delete card.manual; delete card.wasSuspended;
         var n = col.note[card.nid]; if (n) { if (!n.fdirty) delete n.dirty; col.dirty.notes[n.k || 0] = 1; }
       });
@@ -324,7 +341,7 @@
     // Bring Anki's state in: decks, presets, note types, notes and cards, history.
     pull(progress) {
       var self = this, col = this.app.col, d = col.d, started = Math.floor(Date.now() / 1000) - 5;
-      var decks = d.settings.syncDecks || [];
+      var decks = (d.settings || {}).syncDecks || [];
       return this.call("pull_meta", { decks: decks }).then(function (meta) {
         self.meta = meta;
         // "changed since" is compared with Anki's mod times, so take it from Anki's clock
@@ -385,7 +402,7 @@
     }
     pullNotes(meta, progress) {
       var self = this, col = this.app.col, d = col.d, since = d.sync.last || 0, t = K.today();
-      var decks = d.settings.syncDecks || [], got = 0;
+      var decks = (d.settings || {}).syncDecks || [], got = 0;
       var byAnkiNote = {}, byAnkiCard = {};
       d.notes.forEach(function (n) { if (n.anki) byAnkiNote[n.anki] = n; });
       d.cards.forEach(function (c) { if (c.anki) byAnkiCard[c.anki] = c; });
@@ -424,12 +441,15 @@
           });
           got += r.notes.length;
           if (progress) progress("Getting your cards from Anki… " + got.toLocaleString());
-          col.reindex();
+          // Reindex once after the final page, avoiding quadratic work.
           // by note id when Anki offers it (older add-ons: by offset)
           return r.after != null ? page(0, r.after) : r.next != null ? page(r.next) : null;
         });
       }
       return page(0).then(function () {
+        col.reindex();
+        // Absence of a live-ID snapshot never authorizes deleting the local collection.
+        if (!Array.isArray(meta.noteIds)) return;
         // notes deleted in Anki
         var live = {}; (meta.noteIds || []).forEach(function (id) { live[id] = 1; });
         var syncAll = !decks.length;
@@ -448,18 +468,23 @@
     pullRevlog(progress) {
       var self = this, col = this.app.col, d = col.d;
       var days = d.sync.last ? Math.min(365, Math.ceil((Date.now() / 1000 - d.sync.last) / 86400) + 2) : 365;
-      var have = {}; d.revlog.forEach(function (r) { have[r.id + ":" + r.cid] = 1; have["id:" + r.id] = 1; });
+      var have = new Set(), aliases = new Map();
+      d.cards.forEach(function (card) { if (card.anki) aliases.set(card.anki, card.id); });
+      function key(id, cid) { return id + ":" + (aliases.get(cid) || cid); }
+      d.revlog.forEach(function (r) { have.add(key(r.id, r.cid)); });
       function page(offset) {
         return self.call("pull_revlog", { days: days, offset: offset }).then(function (r) {
           r.revlog.forEach(function (a) {
-            if (have[a[0] + ":" + a[1]] || have["id:" + a[0]]) return;
-            d.revlog.push({ id: a[0], cid: a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] });
+            var event = key(a[0], a[1]);
+            if (have.has(event)) return;
+            have.add(event);
+            d.revlog.push({ id: a[0], cid: aliases.get(a[1]) || a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] });
           });
           if (progress) progress("Getting your review history…");
           return r.next != null ? page(r.next) : null;
         });
       }
-      return page(0).then(function () { d.revlog.sort(function (a, b) { return a.id - b.id; }); col.dirty.revlog = true; col.dirty.allMonths = true; });
+      return page(0).then(function () { d.revlog.sort(function (a, b) { return a.id - b.id || a.cid - b.cid; }); col.dirty.revlog = true; col.dirty.allMonths = true; });
     }
 
     run(opts) {
@@ -482,7 +507,7 @@
         .then(function () { self.busy = false; self.pendCache = null; self.app.changed(); return report; },
           function (e) { self.busy = false; self.pendCache = null; self.app.changed(); throw e; });
     }
-    media(name) { return this.call("media", { name: name }); };
+    media(name) { return this.call("media", { name: name }); }
   }
 
   K.installSync = installSync;

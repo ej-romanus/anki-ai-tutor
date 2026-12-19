@@ -170,19 +170,22 @@
               '<option value="notetype"' + (tgt === "notetype" ? " selected" : "") + ">Note type</option>",
             ]);
           return "<tr><td>" + (i + 1) + '</td><td class="q">' + esc(K.stripHtml(rows[0][i] || "").slice(0, 80)) + '</td><td><select data-col="' + i + '">' + opts.join("") + "</select></td></tr>";
-        }).join("") + '</tbody></table><label class="osr-check"><input type="checkbox" data-x="html"' + (p.html ? " checked" : "") + '> Fields contain HTML</label><label class="osr-check"><input type="checkbox" data-x="dupe" checked> Skip notes whose first field is already in the deck</label>' +
+        }).join("") + '</tbody></table><label class="osr-check"><input type="checkbox" data-x="html"' + (p.html ? " checked" : "") + '> Fields contain HTML</label><label class="osr-field">Matching first field in this deck<select data-x="dupe"><option value="skip">Skip existing notes</option><option value="merge">Update matching notes with non-empty fields and add tags</option><option value="add">Add duplicates</option></select></label>' +
         '<div class="osr-actions"><button type="button" class="osr-btn primary" data-x="go">Import</button></div></div>';
       $('[data-x="mid"]', out).onchange = function (e) { mid = e.target.value; draw(); };
       $('[data-x="go"]', out).onclick = function () {
-        var baseDid = +$('[data-x="did"]', out).value, html = $('[data-x="html"]', out).checked, dupe = $('[data-x="dupe"]', out).checked;
-        var map = $$("[data-col]", out).map(function (s) { return s.value; }), haveByDeck = {}, added = 0, skipped = 0;
-        var getHave = function (d) {
-          if (!haveByDeck[d]) {
-            haveByDeck[d] = {};
-            if (dupe) C.d.cards.forEach(function (c) { if (c.did === d && C.note[c.nid]) haveByDeck[d][K.stripHtml(C.note[c.nid].f[0]).trim().toLowerCase()] = 1; });
-          }
-          return haveByDeck[d];
-        };
+        var baseDid = +$('[data-x="did"]', out).value, html = $('[data-x="html"]', out).checked, dupe = $('[data-x="dupe"]', out).value;
+        var map = $$("[data-col]", out).map(function (s) { return s.value; }), updated = 0, added = 0, skipped = 0;
+        // Index each note only once per home deck, including filtered and sibling cards.
+        var existing = new Map();
+        function remember(did, note) {
+          var key = did + ":" + K.stripHtml(note.f[0]).trim().toLowerCase();
+          if (!existing.has(key)) existing.set(key, note);
+          else if (existing.get(key) !== note) existing.set(key, null);
+        }
+        if (dupe !== "add") C.d.cards.forEach(function (c) {
+          if (C.note[c.nid]) remember(c.odid || c.did, C.note[c.nid]);
+        });
         rows.forEach(function (r) {
           var rowDid = baseDid, rowMid = mid, tags = [];
           map.forEach(function (to, i) {
@@ -211,13 +214,28 @@
             });
           }
           var key = K.stripHtml(f[0]).trim().toLowerCase();
-          var have = getHave(rowDid);
-          if (!key || (dupe && have[key])) { skipped++; return; }
-          have[key] = 1; var n = C.addNote(rowMid, f, rowDid, tags);
+          if (!key) { skipped++; return; }
+          var index = rowDid + ":" + key;
+          if (dupe !== "add" && existing.has(index)) {
+            var note = existing.get(index);
+            // Never guess between duplicate notes or cross note types.
+            if (!note || dupe !== "merge" || note.mid !== rowMid) { skipped++; return; }
+            var fields = note.f.map(function (v,i) { return i && f[i] && f[i].trim() ? f[i] : v; });
+            var tagSet = new Set(note.tags.map(function (t) { return t.toLowerCase(); }));
+            var merged = note.tags.slice();
+            tags.forEach(function (t) {
+              if (!tagSet.has(t.toLowerCase())) { merged.push(t); tagSet.add(t.toLowerCase()); }
+            });
+            C.updateNote(note, fields, merged); note.fdirty = 1;
+            updated++;
+            return;
+          }
+          var n = C.addNote(rowMid, f, rowDid, tags);
           if (!C.cardsOf[n.id].length) { C.deleteNote(n.id, true); skipped++; return; }
+          if (dupe !== "add") remember(rowDid, n);
           added++;
         });
-        save(); T.toast(plural(added, "note") + " imported" + (skipped ? ", " + skipped + " skipped" : "") + "."); O.go("home", {});
+        save(); T.toast(plural(added, "note") + " imported" + (updated ? ", " + updated + " updated" : "") + (skipped ? ", " + skipped + " skipped" : "") + "."); O.go("home", {});
       };
     }
     draw();

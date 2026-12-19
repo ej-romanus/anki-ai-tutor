@@ -298,3 +298,35 @@ def test_push_conflicts_use_latest_review_and_keep_card_edits():
         assert a.ivl == 9 and a.due == col.sched.today + 9
         b = col.get_card(b.id)
         assert b.due == b_due and b.flags == 3 and b.did == other
+
+
+def test_independent_field_and_tag_edits_survive_retry():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        nid = col.find_notes(f"did:{did}")[0]
+        n = col.get_note(nid)
+        base = {"fields": list(n.fields), "tags": ["old"]}
+        n.fields[1] = "Changed on computer"
+        n.tags = ["old", "computer"]
+        col.update_note(n)
+        payload = {"lastPull": 1, "notesEdit": [{
+            "anki": nid, "base": base, "f": ["Changed offline", *base["fields"][1:]],
+            "tags": ["phone"], "mod": 1,
+        }]}
+        for _ in range(2):
+            assert call(col, "push", payload)["conflicts"] == []
+            result = col.get_note(nid)
+            assert result.fields[:2] == ["Changed offline", "Changed on computer"]
+            assert set(result.tags) == {"phone", "computer"}
+        col.close()
+
+
+def test_review_id_collision_retry():
+    with tempfile.TemporaryDirectory() as tmp:
+        col, did = make_collection(tmp)
+        ids = col.find_cards(f"did:{did}")[:2]
+        now = int(time.time() * 1000)
+        payload = {"cards": [{"id": cid, "anki": cid, "reviews": [{"id": now, "ease": 3}]} for cid in ids]}
+        assert call(col, "push", payload)["reviews"] == 2
+        assert call(col, "push", payload)["reviews"] == 0
+        col.close()

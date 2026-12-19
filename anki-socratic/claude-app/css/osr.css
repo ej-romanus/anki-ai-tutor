@@ -1393,3 +1393,31 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
     }
   }
 }
+
+/* Keep the question in view while either tutor is active. */
+#osr-divider { display: none; }
+@media (min-width: 960px) {
+  body.osr-tutoring { grid-template-columns: calc(100vw - var(--rf-tutor-width, 50vw)); justify-content: start; }
+  body.osr-tutoring #osr-tutor { left: auto; width: var(--rf-tutor-width, 50vw); box-sizing: border-box; border-left: 1px solid var(--rf-line); container-type: inline-size; }
+  body.osr-tutoring #osr-divider { display: grid; place-items: center; position: fixed; inset-block: 0; right: calc(var(--rf-tutor-width, 50vw) - 8px); width: 16px; cursor: col-resize; z-index: 65; touch-action: none; }
+  #osr-divider::after { content: ""; width: 5px; height: 48px; background: var(--rf-ink-dim); border-radius: 8px; }
+  #osr-divider:is(:hover,:focus-visible)::after { background: var(--rf-accent); }
+  .osr-tutoring #qa img { max-width: 100%; height: auto; }
+  .osr-tutoring .ba-rv-header { min-width: 0; }
+  @container (max-width: 630px) {
+    #osr-tutor .osr-tt-title, #osr-tutor .osr-tt-prog-track, #osr-tutor .osr-tt-model { display: none; }
+    #osr-tutor .osr-tt-top { grid-template-columns: auto 1fr; gap: 4px; }
+    #osr-tutor .osr-tt-top-right { flex-wrap: wrap; }
+    #osr-tutor .osr-tt-ratebar { flex-wrap: wrap; }
+  }
+}
+.osr-icon-settings input[type=color] { min-height: 44px; width: 84px; cursor: pointer; }
+@media (prefers-contrast: more) {
+  :is(.osr-btn,.osr-seg button,.osr-card-panel,.osr-field input,.ba-rv-ease-key) { border: 2px solid currentColor; }
+  :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+}
+@media (forced-colors: active) {
+  :is(button, input, select, textarea, [role=switch], .ba-rv-ease-key) { border: 1px solid ButtonText; }
+  :is([aria-selected=true], [aria-pressed=true], [role=switch][aria-checked=true]) { outline: 2px solid Highlight; }
+  :focus-visible { outline: 3px solid Highlight; outline-offset: 3px; }
+}

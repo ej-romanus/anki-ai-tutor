@@ -10,23 +10,7 @@ name: Web app tests
 on:
   push:
     branches: ["main", "claude/**", "codex/**"]
-    paths:
-      - "anki-socratic/claude-app/**"
-      - "anki-socratic/types/**"
-      - "anki-socratic/tsconfig*.json"
-      - "anki-socratic/companion/**"
-      - "anki-socratic/tests/**"
-      - "anki-socratic/tools/**"
-      - ".github/workflows/web-app-tests.yml"
   pull_request:
-    paths:
-      - "anki-socratic/claude-app/**"
-      - "anki-socratic/types/**"
-      - "anki-socratic/tsconfig*.json"
-      - "anki-socratic/companion/**"
-      - "anki-socratic/tests/**"
-      - "anki-socratic/tools/**"
-      - ".github/workflows/web-app-tests.yml"
   workflow_dispatch:
 
 permissions:
@@ -119,10 +103,18 @@ jobs:
           node tests/screens.browser.cjs companion/dist/web
           node tests/tour.browser.cjs "$html"
           node tests/notebook.browser.cjs "$html"
+          node tests/roadmap.browser.cjs "$html"
           node tests/languages.browser.cjs "$html"
           node tests/a11y.browser.cjs "$html"
           CHECK=1 node tools/perf/measure.cjs "$html" 4
           CHECK=1 node tools/perf/measure.cjs companion/dist/web 4
+
+      - name: Check 50 navigation cycles and a 50,000-card collection
+        if: matrix.browser == 'chromium'
+        run: |
+          html="$PWD/companion/dist/Socratic Review.html"
+          node tests/soak.browser.cjs "$html"
+          CARDS=50000 CHECK=1 node tools/perf/measure.cjs "$html" 4
 
       - name: Time opening to Home (${{ matrix.browser }})
         env:

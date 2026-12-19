@@ -434,7 +434,13 @@
     }
     return out;
   };
+  // The first edit records the common ancestor, persisted with its note chunk.
+  P.beforeEdit = function (note) {
+    if (note.anki && !note.fdirty && !note.baseEdit)
+      note.baseEdit = { fields: note.f.slice(), tags: note.tags.slice() };
+  };
   P.updateNote = function (note, fields, tags) {
+    this.beforeEdit(note);
     var self = this;
     if (fields) note.f = note.f.map(function (v, i) { return fields[i] != null ? String(fields[i]) : v; });
     if (tags) note.tags = tags;
@@ -919,13 +925,22 @@
     if (!hid[root]) Object.keys(hid).forEach(function (k) { delete ids[k]; });
     var learn = [], dayLearn = [], rev = [], neu = [];
     var cut = now + 20 * 60;
+    var deckOrder = cf.newGather === "deck" || cf.newGather === "deckRandom";
+    var buckets = new Map();
     this.d.cards.forEach(function (c) {
       if (!ids[c.did] || c.queue < 0 || isBuried(c, t)) return;
       var dk = self.deck[c.did]; if (!dk || dk.dyn) return;
       if (c.queue === 1) { if (c.due <= cut) learn.push(c); }
       else if (c.queue === 3) { if (c.due <= t) dayLearn.push(c); }
       else if (c.queue === 2) { if (c.due <= t) rev.push(c); }
-      else if (c.queue === 0) neu.push(c);
+      else if (c.queue === 0) {
+        if (!deckOrder) neu.push(c);
+        else {
+          var bucket = buckets.get(c.did);
+          if (!bucket) buckets.set(c.did, bucket = []);
+          bucket.push(c);
+        }
+      }
     });
     learn.sort(function (a, b) { return a.due - b.due; });
     function H(c) { return hash(c.id, t); }
@@ -990,21 +1005,22 @@
       randomNotes: function (a, b) { return hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
       randomCards: function (a, b) { return H(a) - H(b); }
     };
-    // Deck order compares names, not individual cards. Bucket equal
-    // names together, preserving the original due/ordinal tie-breakers.
-    if (cf.newGather === "deck" || cf.newGather === "deckRandom") {
-      var groups = new Map(), cmp = G[cf.newGather];
-      neu.forEach(function (c) {
-        var key = dn(c).normalize();
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(c);
+    // Visit deck buckets in display order. Once the parent quota is full,
+    // later decks cannot contribute, so don't sort their cards.
+    var newOut = [];
+    if (deckOrder) {
+      var groups = new Map();
+      buckets.forEach(function (cards, id) {
+        var name = self.deck[id].name.normalize();
+        if (!groups.has(name)) groups.set(name, cards);
+        else cards.forEach(function (card) { groups.get(name).push(card); });
       });
-      neu = [];
-      Array.from(groups.keys()).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (name) {
-        groups.get(name).sort(cmp).forEach(function (c) { neu.push(c); });
-      });
-    } else neu.sort(G[cf.newGather] || G.deck);
-    var newOut = []; take(neu, "new", newOut);
+      var names = Array.from(groups.keys()).sort(function (a, b) { return a.localeCompare(b); });
+      var compare = cf.newGather === "deck" ? G.posAsc : G.randomNotes;
+      for (var index = 0; index < names.length && newOut.length < lim[root].new; index++) {
+        take(groups.get(names[index]).sort(compare), "new", newOut);
+      }
+    } else take(neu.sort(G[cf.newGather] || G.deck), "new", newOut);
     var gi = {}; newOut.forEach(function (c, i) { gi[c.id] = i; });
     var NS = {
       template: function (a, b) { return a.ord - b.ord || gi[a.id] - gi[b.id]; },
@@ -1309,7 +1325,7 @@
   // ------------------------------------------------------------ card ops
   P.suspend = function (cids, on) {
     var self = this;
-    cids.forEach(function (id) { var c = self.card[id]; if (!c) return; c.queue = on ? -1 : restoreQueue(c); c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); });
+    cids.forEach(function (id) { var c = self.card[id]; if (!c) return; c.queue = on ? -1 : restoreQueue(c); c.queueEdited = true; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); });
   };
   P.bury = function (cids) {
     var self = this, t = today();
@@ -1332,7 +1348,7 @@
     var self = this, n = 0;
     cids.forEach(function (id) {
       var c = self.card[id]; if (!c || c.queue >= 0) return;
-      c.queue = restoreQueue(c); delete c.buriedDay; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); n++;
+      c.queue = restoreQueue(c); c.queueEdited = true; delete c.buriedDay; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); n++;
     });
     return n;
   };
@@ -1359,7 +1375,7 @@
   };
   P.flag = function (cids, n) {
     var self = this;
-    cids.forEach(function (id) { var c = self.card[id]; if (!c) return; c.flags = c.flags === n ? 0 : n; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); });
+    cids.forEach(function (id) { var c = self.card[id]; if (!c) return; c.flags = c.flags === n ? 0 : n; c.flagEdited = true; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); });
   };
 
   // ------------------------------------------------------------ search

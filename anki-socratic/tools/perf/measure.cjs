@@ -41,14 +41,15 @@ async function measure(browser) {
   await page.addInitScript(() => { window.OSR_NO_AUTOSYNC = true; });
   await page.goto(origin);
   await page.waitForFunction(() => window.OSR && OSR.mounts);
-  await page.evaluate(() => {
+  const cardCount = Number(process.env.CARDS || 20000);
+  await page.evaluate(cardCount => {
     const C = new OSR.K.Col();
     const ids = Array.from({ length: 529 }, (_, i) => C.deckId("Default::Deck " + i, true));
-    for (let i = 0; i < 20000; ++i) C.addNote("basic", ["Question " + i, "Answer " + i], i ? ids[i % ids.length] : 1);
+    for (let i = 0; i < cardCount; ++i) C.addNote("basic", ["Question " + i, "Answer " + i], i ? ids[i % ids.length] : 1);
     C.d.conf.curDeck = 1;
     C.d.settings = { autoSync: false };
     OSR.restore(C.d);
-  });
+  }, cardCount);
   await page.waitForFunction(() => OSR.mounts >= 2);
   if (process.env.STARTUP) return startup(page, errors);
   await throttle(page);
@@ -88,14 +89,14 @@ async function measure(browser) {
     }
     return Math.round(performance.now() - start);
   });
-  console.log(JSON.stringify({ rate, ...results, grade }));
+  console.log(JSON.stringify({ rate, cardCount, ...results, grade }));
   if (process.env.CHECK) {
     assert.ok(results.sameSidebar);
     assert.ok(results.rows > 1 && results.rows < 90, "Home should only mount the visible window");
     await page.waitForTimeout(300);
     await page.reload();
     await page.waitForFunction(() => OSR.mounts);
-    assert.deepEqual(await page.evaluate(() => [OSR.col.d.cards.length, OSR.col.d.revlog.length, OSR.col.revToday().n]), [20000, 1, 1]);
+    assert.deepEqual(await page.evaluate(() => [OSR.col.d.cards.length, OSR.col.d.revlog.length, OSR.col.revToday().n]), [cardCount, 1, 1]);
     await page.evaluate(() => {
       const d = OSR.win.document;
       d.querySelector("button.ad-list-chev").click();
@@ -178,7 +179,7 @@ async function measure(browser) {
         await done();
         root.scrollTop = root.scrollHeight;
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        if (!root.querySelector('tr[aria-rowindex="20001"]')) throw Error("Final row unreachable");
+        if (!root.querySelector('tr[aria-rowindex="' + (C.d.cards.length + 1) + '"]')) throw Error("Final row unreachable");
         async function openPanel(name, selector) {
           OSR.go(name);
           const start = performance.now();

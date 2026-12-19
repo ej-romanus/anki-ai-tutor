@@ -32,7 +32,14 @@
   G.OSROnigiriUI.openTour = function () {
     var O = G.OSROnigiri;
     if (!O) return null;
-    var idx = 0;
+    var idx = 0, app = G.OSR;
+    // A disposable collection lets people try the actual scheduler without
+    // adding sample reviews to their history or changing their rollover.
+    var data = app.K.emptyCol();
+    data.conf.rollover = app.col.d.conf.rollover;
+    var demo = new app.K.Col(data);
+    var note = demo.addNote("basic", ["Which city is the capital of Japan?", "Tokyo"], 1, []);
+    var card = demo.cardsOf[note.id][0];
     var m = O.showModal({ title: "Welcome to Neurogenesis", subtitle: "A one-minute tour" });
     if (!m) return null;
     m.box.style.width = "min(520px, 96vw)";
@@ -44,6 +51,11 @@
           '<div style="color:var(--rf-link,var(--rf-accent,#0077c8));margin-bottom:10px;">' + s.icon + "</div>" +
           '<h3 style="margin:0 0 8px;font-size:17px;font-weight:600;">' + s.title + "</h3>" +
           '<p style="margin:0 auto 18px;max-width:42ch;font-size:14px;line-height:1.55;">' + s.body + "</p>" +
+          (idx === 1 ? '<form data-demo><label>Which city is the capital of Japan?<input type="text" autocomplete="off" style="display:block;margin:8px auto;padding:8px"></label><button type="submit" class="oni-m-btn is-ghost">Check answer</button><p role="status"></p></form>' : "") +
+          (idx === 2 ? '<div data-demo><p>Tokyo · Try a practice grade</p>' +
+            ["Again", "Hard", "Good", "Easy"].map(function (label, i) {
+              return '<button type="button" class="oni-m-btn is-ghost" data-grade="' + (i+1) + '">' + label + '</button>';
+            }).join(" ") + '<p role="status"></p></div>' : "") +
           '<p class="oni-tour-step" style="margin:0 0 16px;font-size:12px;color:var(--rf-ink-dim,inherit);">Step ' + (idx + 1) + " of " + STEPS.length + "</p>" +
           '<div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">' +
             (idx ? '<button type="button" class="oni-m-btn is-ghost" data-tour="back">Back</button>' : '<button type="button" class="oni-m-btn is-ghost" data-tour="skip">Skip</button>') +
@@ -51,6 +63,19 @@
             '<button type="button" class="oni-m-btn" data-tour="next">' + (last ? "Start studying" : "Next") + "</button>" +
           "</div>" +
         "</div>";
+      var practice = m.body.querySelector("[data-demo]");
+      if (idx === 1) practice.onsubmit = function (e) {
+        e.preventDefault();
+        var check = app.studyLab.keywordCheck(note.f[1], practice.querySelector("input").value);
+        practice.querySelector("[role=status]").textContent = check.hit.length ?
+          "Correct. Tokyo is the capital. Can you name the island it lies on?" : "Hint: the name starts with T and ends in o. Try again.";
+      };
+      if (idx === 2) practice.onclick = function (e) {
+        var grade = +e.target.dataset.grade;
+        if (!grade) return;
+        var state = demo.nextStates(card)[grade];
+        practice.querySelector("[role=status]").textContent = "Next review in " + state.label + ". Your real cards are unchanged.";
+      };
       function on(k, fn) { var b = m.body.querySelector('[data-tour="' + k + '"]'); if (b) b.onclick = fn; }
       on("back", function () { idx--; render(); });
       on("skip", function () { m.close(); });

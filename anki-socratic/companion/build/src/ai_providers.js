@@ -2,6 +2,7 @@
 // Tracks which providers the user has set up (greying out the rest), prompts for setup
 // on first use in Settings or in the flashcard Tutor, and embeds Socratic Bridge downloads.
 
+import { localModel, askLocal } from "./local_model.js";
 import { bridgeFetch, pairBridge, forgetBridge, getBridgeToken } from "./bridge_auth.js";
 import { isNativeApp, directModels, directHealth, askDirect } from "./native_app.js";
 
@@ -62,7 +63,7 @@ export function getEnabledProviders(settings) {
 }
 
 export function isAISetup(settings) {
-  if (isInClaudeHost()) return true;
+  if (isInClaudeHost() || (!isNativeApp() && localModel())) return true;
   const s = settings || {};
   return !!(s.aiSetupDone && (getEnabledProviders(s).length > 0 || s.aiPhoneHandoffOnly));
 }
@@ -235,6 +236,7 @@ export function installAIProviders() {
   app.__aiProvidersInstalled = true;
 
   const origAsk = app.ask;
+  if (!isNativeApp()) app.localModel = localModel;
   const origBoot = app.boot;
   const origTutorPrompt = app.tutorPrompt;
 
@@ -285,6 +287,15 @@ export function installAIProviders() {
     opts = opts || {};
     const s = (app.col && app.col.d && app.col.d.settings) || {};
 
+    const local = app.localModel && app.localModel();
+    if (local) {
+      const start = Date.now();
+      return askLocal(local, prompt, opts.signal).then(text => {
+        const result = extractJsonReply(text);
+        app.lastModel = local.model + " · local · " + ((Date.now()-start)/1000).toFixed(1) + "s";
+        return result;
+      });
+    }
     // If AI hasn't been set up yet outside claude.ai, prompt to set it up right here or jump to Settings!
     if (!isAISetup(s)) {
       if (!opts._retried && app.win && app.win.OSRTabs && app.win.OSRTabs.aiSetupDialog) {

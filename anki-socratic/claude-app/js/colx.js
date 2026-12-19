@@ -277,6 +277,7 @@
     return list;
   };
   P.setTags = function (note, tags) {
+    this.beforeEdit(note);
     var seen = {}, out = [];
     tags.forEach(function (t) { t = String(t).trim().replace(/\s+/g, "_"); if (t && !seen[t.toLowerCase()]) { seen[t.toLowerCase()] = 1; out.push(t); } });
     note.tags = out; note.mod = K.nowS(); note.fdirty = 1; this.touch(note);

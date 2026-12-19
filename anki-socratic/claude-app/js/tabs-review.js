@@ -14,6 +14,33 @@
   // T.mount's part for the review page: focus mode, text selection, image zoom.
   H.mountReview = function () {
     D.body.classList.toggle("osr-focus", !!O.settings().focusMode);
+    var pane = $("#osr-tutor");
+    if (pane && !$("#osr-divider")) {
+      var divider = el('<div id="osr-divider" role="separator" aria-label="Tutor width" aria-orientation="vertical" tabindex="0" aria-controls="osr-tutor" aria-valuemin="40" aria-valuemax="60"></div>');
+      pane.before(divider);
+      function resize(value, persist) {
+        var size = Math.round(Math.max(40, Math.min(60, value || 50)));
+        D.body.style.setProperty("--rf-tutor-width", size + "vw");
+        divider.setAttribute("aria-valuenow", String(size));
+        divider.setAttribute("aria-valuetext", size + "% tutor");
+        if (persist) { O.settings().tutorWidth = size; col().touch(); save(); }
+      }
+      resize(+O.settings().tutorWidth, false);
+      divider.onpointerdown = function (e) { divider.setPointerCapture(e.pointerId); };
+      divider.onpointermove = function (e) {
+        if (divider.hasPointerCapture(e.pointerId)) resize(100 - e.clientX * 100 / W.innerWidth, false);
+      };
+      divider.onpointerup = function () { resize(+divider.getAttribute("aria-valuenow"), true); };
+      divider.onkeydown = function (e) {
+        var size = +divider.getAttribute("aria-valuenow");
+        if (e.key === "Home") size = 40;
+        else if (e.key === "End") size = 60;
+        else if (e.key === "ArrowLeft") size += 2;
+        else if (e.key === "ArrowRight") size -= 2;
+        else return;
+        e.preventDefault(); e.stopPropagation(); resize(size, true);
+      };
+    }
     var qa = $("#qa");
     if (qa && !qa._zoom) {
       qa._zoom = true;
@@ -105,16 +132,18 @@
       bar.style.top = Math.max(8, Math.min(y, W.innerHeight - bar.offsetHeight - 8)) + "px";
     }
     function schedule() { clearTimeout(timer); timer = setTimeout(show, 120); }
-    D.addEventListener("selectionchange", schedule);
-    D.addEventListener("scroll", function () { if (current) { bar.hidden = true; schedule(); } }, true);
-    W.addEventListener("resize", hide);
-    D.addEventListener("pointerdown", function (e) { if (!bar.contains(e.target)) hide(); }, true);
+    var listeners = new W.AbortController();
+    var capture = { capture: true, signal: listeners.signal };
+    D.addEventListener("selectionchange", schedule, { signal: listeners.signal });
+    D.addEventListener("scroll", function () { if (current) { bar.hidden = true; schedule(); } }, capture);
+    W.addEventListener("resize", hide, { signal: listeners.signal });
+    D.addEventListener("pointerdown", function (e) { if (!bar.contains(e.target)) hide(); }, capture);
     D.addEventListener("keydown", function (e) {
       if (!bar.hidden && e.key === "Escape") {
         e.preventDefault(); e.stopImmediatePropagation(); hide(); W.getSelection().removeAllRanges();
       }
-    }, true);
-    if (W.osrDispose) W.osrDispose(function () { hide(); bar.remove(); });
+    }, capture);
+    if (W.osrDispose) W.osrDispose(function () { listeners.abort(); clearTimeout(timer); hide(); bar.remove(); });
     bar.onmousedown = function (e) { e.preventDefault(); };
     bar.onclick = function (e) {
       var pick = current, action = e.target.dataset.action;

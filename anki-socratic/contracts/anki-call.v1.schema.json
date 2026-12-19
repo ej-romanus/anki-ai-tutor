@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:neurogenesis:anki-call:1",
+  "title": "Authenticated POST /api/anki/call",
+  "description": "Mac, Windows and Node run the headless worker. iOS is a bridge client. Login and logout use dedicated routes.",
+  "type": "object",
+  "required": ["tool", "input"],
+  "additionalProperties": false,
+  "properties": {
+    "tool": {"enum": ["status","sync_down","pull_meta","pull_notes","pull_revlog","push","media","sync","sync_media"]},
+    "input": {"type":"object"}
+  },
+  "$defs": {
+    "addonSync": {"enum":["pull_meta","pull_notes","pull_revlog","push","media"]},
+    "iosNativeOperation": {"enum":["http","keys","ankimcp"]}
+  }
+}

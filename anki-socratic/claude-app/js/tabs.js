@@ -657,6 +657,8 @@
     return MAC ? k.replace(/Ctrl\+/g, "\u2318").replace(/Shift\+/g, "\u21E7").replace(/Alt\+/g, "\u2325").replace(/Backspace/g, "\u232B").replace(/\bDel(ete)?\b/g, "\u2326") : k;
   }
   function modelLabel() {
+    var local = O.localModel && O.localModel();
+    if (local) return local.model + " · local";
     var s = O.settings(), m = O.MODELS.filter(function (x) { return x.id === s.model; })[0];
     var ai = (W.OSRHostWin || W.parent).OSRAI;
     if (ai) {

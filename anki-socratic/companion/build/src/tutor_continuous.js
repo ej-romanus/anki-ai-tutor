@@ -95,6 +95,8 @@
   }
 
   function activeModelLabel() {
+    const local = app.localModel && app.localModel();
+    if (local) return local.model + " · local";
     var ai = host.OSRAI;
     var st = app.settings();
     if (ai && ai.getSelection) {

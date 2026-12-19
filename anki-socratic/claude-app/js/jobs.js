@@ -4,10 +4,20 @@
   "use strict";
   var K = G.OSRCore, thread, disabled, seq = 0, pending = new Map(), owner, gen, crashes = 0;
   function runner() {
-    var data, C;
+    var data, C, cancelled = new Set();
     self.onmessage = function (ev) {
       var x = ev.data, out;
       try {
+        if (x.kind === "cancel") { cancelled.add(x.id); return; }
+        if (x.kind === "fit") {
+          self.OSRCore.fsrsOptimize(x.value.seqs, x.value.weights,
+            function (progress) { self.postMessage({ id: x.id, progress: progress }); },
+            function () { return cancelled.has(x.id); }
+          ).then(function (value) { self.postMessage({ id: x.id, out: value }); },
+            function (e) { self.postMessage({ id: x.id, error: e.message }); }
+          ).finally(function () { cancelled.delete(x.id); });
+          return;
+        }
         if (x.kind === "begin") { data = x.value; C = null; return; }
         if (x.kind === "part") { data[x.name].push.apply(data[x.name], x.value); return; }
         if (x.kind === "rows") {
@@ -40,6 +50,11 @@
         thread = new Worker(url); thread.onerror = function () { stop(); };
         thread.onmessage = function (ev) {
           var x = ev.data, p = pending.get(x.id); if (!p) return;
+          if ("progress" in x) {
+            if (p.progress) p.progress(x.progress);
+            if (p.cancel && p.cancel()) thread.postMessage({ kind: "cancel", id: x.id });
+            return;
+          }
           pending.delete(x.id);
           if (x.error) p.reject(Error(x.error)); else p.resolve(x.out);
         };
@@ -48,14 +63,25 @@
     }
     return thread;
   }
-  function task(kind, value, fallback) {
+  function task(kind, value, fallback, progress, cancel) {
     return new Promise(function (resolve, reject) {
       if (!start()) return reject(Error("Local"));
       var id = ++seq;
       thread.postMessage({ id: id, kind: kind, value: value });
-      pending.set(id, { resolve: resolve, reject: reject });
+      pending.set(id, { resolve: resolve, reject: reject, progress: progress, cancel: cancel });
     }).catch(fallback);
   }
+  // Only replace the host entry point. The worker installs the pure optimizer.
+  var fit = K.fsrsOptimize;
+  if (fit) K.fsrsOptimize = function (seqs, weights, progress, cancel) {
+    return task("fit", { seqs: seqs, weights: weights }, function (err) {
+      if (err.message === "cancelled" || (cancel && cancel())) throw Error("cancelled");
+      return fit(seqs, weights, progress, cancel);
+    }, progress, cancel).then(function (value) {
+      if (cancel && cancel()) throw Error("cancelled");
+      return value;
+    });
+  };
   var ticket = 0;
   async function rows(C, args) {
     var id = ++ticket, v = C.gen;

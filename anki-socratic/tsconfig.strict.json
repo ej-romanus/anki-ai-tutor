@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {"strict": true, "skipLibCheck": false},
+  "include": ["companion/build/src/local_model.js"]
+}

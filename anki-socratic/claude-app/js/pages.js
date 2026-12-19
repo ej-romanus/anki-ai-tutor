@@ -172,7 +172,7 @@
     if (c.density === "compact") decl.push("--rf-row-height:36px!important;--rf-gap:8px!important;");
     if (c.density === "roomy") decl.push("--rf-row-height:52px!important;--rf-gap:18px!important;");
     ["sidebar", "decks", "widgets"].forEach(function (s) {
-      var o = sf[s] || {}, op = c.image && o.opacity != null ? Math.max(0, Math.min(100, +o.opacity)) : 100, bl = c.image && o.blur != null ? Math.max(0, Math.min(40, +o.blur)) : 0;
+      var o = sf[s] || {}, op = c.image && o.opacity != null ? Math.max(65, Math.min(100, +o.opacity || 0)) : 100, bl = c.image && o.blur != null ? Math.max(0, Math.min(40, +o.blur)) : 0;
       decl.push("--rf-" + s + "-filter:" + (bl > 0 ? "blur(" + bl + "px)" : "none") + ";");
       decl.push("--rf-" + s + "-opacity:" + op + "%;--rf-" + s + "-blur:" + bl + "px;");
     });

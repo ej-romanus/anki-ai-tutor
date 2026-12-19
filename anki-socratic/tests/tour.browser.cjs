@@ -27,6 +27,16 @@ const target = path.resolve(process.argv[2] || "companion/dist/Socratic Review.h
     const nextFocused = () => page.waitForFunction(() => document.activeElement && document.activeElement.dataset.tour === "next");
     for (let i = 1; i <= 4; i++) {
       await nextFocused();
+      if (i === 2) {
+        await page.locator('[data-demo] input').fill("Tokyo");
+        await page.locator('[data-demo] button').click();
+        assert.match(await modal(), /Correct. Tokyo/);
+      }
+      if (i === 3) {
+        await page.locator('[data-grade="3"]').click();
+        assert.match(await modal(), /Next review in/);
+      }
+      await page.locator('[data-tour="next"]').focus();
       if (i < 4) { await page.keyboard.press("Enter"); await page.waitForFunction(n => /Step (\d) of 4/.exec(document.getElementById("oni-active-modal").textContent)[1] == n, i + 1); }
       else await page.keyboard.press("Enter");
     }

@@ -1161,6 +1161,11 @@
     }
 
     function renderUI() {
+      var local = app.localModel && app.localModel();
+      if (local) {
+        wrap.innerHTML = '<p class="dim">Using ' + esc(local.model) + ' locally. Change the server below to switch providers.</p>';
+        return;
+      }
       var isSetup = ai.isAISetup(st);
       var enabled = ai.getEnabledProviders(st);
       var sel = ai.getSelection(st);
