@@ -260,12 +260,6 @@
     var fn = build(tree);
     return this.d.cards.filter(function (c) { var n = self.note[c.nid]; return !!n && fn(c, n); });
   };
-  P.searchNotes = function (q) {
-    var seen = {}, out = [], self = this;
-    this.search(q).forEach(function (c) { if (!seen[c.nid]) { seen[c.nid] = 1; out.push(self.note[c.nid]); } });
-    return out;
-  };
-
   // ================================================================ tags
   var tagsOrder = new Intl.Collator(undefined, { sensitivity: "base" });
   P.allTags = function () {
@@ -815,6 +809,25 @@
       self.touch(self.note[c.nid]); n++;
     });
     this._dbd = null;
+    return n;
+  };
+
+  // Memory states of cards from their merged review logs (sync calls this
+  // after pulling another device's reviews), where Anki's own replay can't be
+  // used: cards with reviews of their own still waiting to go, and cards Anki
+  // keeps no FSRS state for. Only the memory state changes; the schedule stays
+  // whichever side Anki kept. Returns how many changed.
+  P.replayCards = function (ids) {
+    var self = this, n = 0;
+    ids.forEach(function (id) {
+      var c = self.card[id], l = self.revByCard[id] || [], m;
+      if (!c || !c.type || (c.s && !l.some(function (r) { return r.local; }))) return;
+      if (!(m = K.replayMemory(l, self.cconf(c).w)) || (c.s === m.s && c.d === m.d)) return;
+      c.s = m.s; c.d = m.d;
+      if (!(c.lastReview > m.lastReview)) c.lastReview = m.lastReview;
+      self.touch(self.note[c.nid]); n++;
+    });
+    if (n) this._dbd = null;
     return n;
   };
 
