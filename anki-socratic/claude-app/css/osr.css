@@ -1404,12 +1404,30 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
   #osr-divider:is(:hover,:focus-visible)::after { background: var(--rf-accent); }
   .osr-tutoring #qa img { max-width: 100%; height: auto; }
   .osr-tutoring .ba-rv-header { min-width: 0; }
+  /* The centred "Tutor" title only fits when the right-hand controls fit
+     beside it twice over; narrower panes drop it before anything overlaps. */
+  @container (max-width: 940px) {
+    #osr-tutor .osr-tt-title { display: none; }
+    #osr-tutor .osr-tt-top { grid-template-columns: auto minmax(0, 1fr); }
+    #osr-tutor .osr-tt-top-right { min-width: 0; }
+  }
   @container (max-width: 630px) {
-    #osr-tutor .osr-tt-title, #osr-tutor .osr-tt-prog-track, #osr-tutor .osr-tt-model { display: none; }
-    #osr-tutor .osr-tt-top { grid-template-columns: auto 1fr; gap: 4px; }
+    #osr-tutor .osr-tt-prog-track, #osr-tutor .osr-tt-model { display: none; }
+    #osr-tutor .osr-tt-top { gap: 4px; }
     #osr-tutor .osr-tt-top-right { flex-wrap: wrap; }
     #osr-tutor .osr-tt-ratebar { flex-wrap: wrap; }
   }
+}
+/* The reviewer header can be half a window wide (split tutor) or less:
+   the deck name gives way first, then the count words, so the counts never
+   slide over the deck name. */
+.ba-rv-head { container: rvhead / inline-size; }
+@container rvhead (max-width: 640px) {
+  .ba-rv-head-left { flex: 1 1 auto; min-width: 0; }
+  .ba-rv-head-right { flex: none; gap: 6px; }
+  .ba-rv-deck { max-width: none; }
+  .ba-rv-count i { display: none; }
+  .ba-rv-counts { gap: 8px; }
 }
 .osw-host .osr-card-panel.osr-live { position: static; }
 .osr-icon-settings [data-icon-preview] > svg.osr-i { width: 64px; height: 64px; }
