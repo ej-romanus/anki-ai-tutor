@@ -89,21 +89,14 @@
   // the same state, so two devices' merged logs agree. null when the log
   // doesn't start at the card's first learning review.
   function replayMemory(rows, w) {
-    var seen = {}, list = [];
-    (rows || []).forEach(function (r) {
-      if (!r || !r.ease || r.type === 4 || (r.type === 3 && r.ivl === 0) || seen[r.id]) return;
-      seen[r.id] = 1; list.push(r);
-    });
-    if (!list.length) return null;
-    list.sort(function (a, b) { return a.id - b.id; });
-    if (list[0].type !== 0) return null;
-    var F = fsrs(w), mem = F.init(list[0].ease), prev = dayKey(list[0].id);
-    for (var i = 1; i < list.length; i++) {
-      var day = dayKey(list[i].id);
-      mem = F.next(mem, list[i].ease, day - prev);
-      prev = day;
-    }
-    return { s: Math.round(mem.s * 10000) / 10000, d: Math.round(mem.d * 10000) / 10000, lastReview: Math.floor(list[list.length - 1].id / 1000), reviews: list.length };
+    var seen = {}, l = (rows || []).filter(function (r) {
+      return r && r.ease && r.type !== 4 && !(r.type === 3 && !r.ivl) && !seen[r.id] && (seen[r.id] = 1);
+    }).sort(function (a, b) { return a.id - b.id; });
+    if (!l[0] || l[0].type) return null;
+    var F = fsrs(w), m = F.init(l[0].ease), i = 1;
+    for (; i < l.length; i++) m = F.next(m, l[i].ease, dayKey(l[i].id) - dayKey(l[i - 1].id));
+    function r4(x) { return Math.round(x * 1e4) / 1e4; }
+    return { s: r4(m.s), d: r4(m.d), lastReview: Math.floor(l[i - 1].id / 1000) };
   }
 
   // Anki's interval fuzz, seeded per card and review so a preview and the
@@ -1379,10 +1372,6 @@
     return n;
   };
   P.isHidden = function (c) { return c.queue === -1 || c.queue === -2 || c.queue === -3; };
-  P.hiddenIn = function (did) {
-    var ids = this.subtreeIds(did), self = this;
-    return this.d.cards.filter(function (c) { return ids[c.did] && self.isHidden(c); });
-  };
   P.forget = function (cids) {
     var self = this;
     cids.forEach(function (id) { var c = self.card[id]; if (!c) return;

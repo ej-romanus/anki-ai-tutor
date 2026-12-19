@@ -67,6 +67,7 @@ function twoDevices(reviews, split, { localFirst = true, anki = 9000 } = {}) {
   const all = rows(reviews, card.id);
   const mine = all.filter((_, i) => split[i]), theirs = all.filter((_, i) => !split[i]);
   mine.forEach((x) => col.d.revlog.push({ ...x, local: 1 }));
+  col.reindex(); // as the app's own answer() keeps revByCard
   card.dirty = mine.length ? 1 : 0;
   const remote = theirs.map((x) => [x.id, anki, x.ease, x.ivl, x.lastIvl, x.time, x.type]);
   sync.call = async (_, args) => ({ revlog: args.offset ? [] : remote, next: null });

@@ -478,8 +478,8 @@
             var event = key(a[0], a[1]);
             if (have.has(event)) return;
             have.add(event);
-            var cid = aliases.get(a[1]) || a[1];
-            d.revlog.push({ id: a[0], cid: cid, ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] });
+            var cid = aliases.get(a[1]) || a[1], row = { id: a[0], cid: cid, ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] };
+            d.revlog.push(row); (col.revByCard[cid] = col.revByCard[cid] || []).push(row);
             grew[cid] = 1;
           });
           if (progress) progress("Getting your review history…");
@@ -488,12 +488,9 @@
       }
       return page(0).then(function () {
         d.revlog.sort(function (a, b) { return a.id - b.id || a.cid - b.cid; }); col.dirty.revlog = true; col.dirty.allMonths = true;
-        // Another device's reviews arrived: recompute memory from the merged log
-        // where Anki didn't (cards with reviews of their own waiting to go, and
-        // cards Anki keeps no FSRS state for). Same reviews, same state, in any order.
-        var local = {}; d.revlog.forEach(function (r) { if (r.local) local[r.cid] = 1; });
-        var redo = Object.keys(grew).filter(function (cid) { var c = col.card[cid]; return c && (local[cid] || !c.s); });
-        if (redo.length && col.replayCards) col.replayCards(redo);
+        // Another device's reviews arrived: memory from the merged log (same
+        // reviews, same state, in any order).
+        col.replayCards(Object.keys(grew));
       });
     }
 
