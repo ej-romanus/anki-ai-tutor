@@ -30,12 +30,11 @@
   // Depth of understanding the tutor judged: 1 recall only, 2 explained why, 3 applied or defended.
   var DEPTH = ["", "Recall only: knew the fact, not yet why it holds", "Explained why in own words", "Applied to a new case or defended it"];
 
-  var MIC_SVG =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-  var SPEAKER_SVG =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
-  var SEND_SVG =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  // Icons from oni/icons.js, the app's one Lucide set (1.75 stroke).
+  var MIC_SVG = win.OSRIcon("mic");
+  var SPEAKER_SVG = win.OSRIcon("volume-2", { parts: ["", "w1", "w2"] });
+  var SEND_SVG = win.OSRIcon("arrow-up");
+  var CLOSE_SVG = win.OSRIcon("x");
 
   function fmtMd(text) {
     return esc(String(text || ""))
@@ -242,7 +241,7 @@
     el.innerHTML =
       '<header class="osr-tt-top">' +
         '<div class="osr-tt-top-left">' +
-          '<button type="button" class="osr-tt-back" data-x="close" title="Back to card (Esc)" aria-label="Back to card"><span aria-hidden="true">\u2039</span> Card</button>' +
+          '<button type="button" class="osr-tt-back" data-x="close" title="Back to card (Esc)" aria-label="Back to card">' + win.OSRIcon("chevron-left") + ' Card</button>' +
         '</div>' +
         '<span class="osr-tt-title">Tutor</span>' +
         '<div class="osr-tt-top-right">' +
@@ -617,7 +616,7 @@
                   (nDeck && nDeck !== curDeck ? '<span class="osr-q-deck">' + esc(nDeck) + '</span>' : '') +
                 '</span>' +
               '</span>' +
-              '<span class="osr-q-chev" aria-hidden="true">' + (isExp ? "\u25BE" : "\u203A") + '</span>' +
+              '<span class="osr-q-chev" aria-hidden="true">' + win.OSRIcon(isExp ? "chevron-down" : "chevron-right") + '</span>' +
             '</button>' +
             (isExp
               ? '<div class="osr-q-item-exp">' +
@@ -652,7 +651,7 @@
             '<i class="c-lrn">' + (counts.learn || 0) + '</i>' +
             '<i class="c-rev">' + (counts.review || 0) + '</i>' +
           '</span>' +
-          '<button type="button" class="osr-fb-close" data-x="closeQ" aria-label="Close cards panel">&times;</button>' +
+          '<button type="button" class="osr-fb-close" data-x="closeQ" aria-label="Close cards panel">' + CLOSE_SVG + '</button>' +
         '</div>' +
       '</div>' +
       '<div class="osr-fb-body">' +
@@ -787,7 +786,7 @@
               '<small>Open feedback breakdown</small>' +
             '</span>' +
           '</button>' +
-          '<button type="button" class="osr-fb-corner-x" data-x="dismissNotif" aria-label="Dismiss">&times;</button>';
+          '<button type="button" class="osr-fb-corner-x" data-x="dismissNotif" aria-label="Dismiss">' + CLOSE_SVG + '</button>';
         corner.hidden = false;
         $('[data-x="openNotif"]', corner).onclick = function () {
           tt.drawerOpen = true;
@@ -832,11 +831,11 @@
             '</div>' +
             '<div class="osr-fb-head-r">' +
               (total > 1
-                ? '<button type="button" class="osr-fb-nav" data-x="prev"' + (tt.drawerIdx <= 0 ? " disabled" : "") + ' aria-label="Previous card feedback">\u2039</button>' +
+                ? '<button type="button" class="osr-fb-nav" data-x="prev"' + (tt.drawerIdx <= 0 ? " disabled" : "") + ' aria-label="Previous card feedback">' + win.OSRIcon("chevron-left") + '</button>' +
                   '<span class="osr-fb-pager">' + (tt.drawerIdx + 1) + '/' + total + '</span>' +
-                  '<button type="button" class="osr-fb-nav" data-x="next"' + (tt.drawerIdx >= total - 1 ? " disabled" : "") + ' aria-label="Next card feedback">\u203A</button>'
+                  '<button type="button" class="osr-fb-nav" data-x="next"' + (tt.drawerIdx >= total - 1 ? " disabled" : "") + ' aria-label="Next card feedback">' + win.OSRIcon("chevron-right") + '</button>'
                 : '') +
-              '<button type="button" class="osr-fb-close" data-x="closeDrawer" aria-label="Close feedback">&times;</button>' +
+              '<button type="button" class="osr-fb-close" data-x="closeDrawer" aria-label="Close feedback">' + CLOSE_SVG + '</button>' +
             '</div>' +
           '</div>' +
           '<div class="osr-fb-body">' +

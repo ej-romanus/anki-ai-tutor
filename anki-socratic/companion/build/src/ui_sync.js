@@ -1315,7 +1315,7 @@
             ((st.customModels || []).filter(function (cm) { return cm.provider === sel.provider; }).length
               ? '<div class="dim small">' +
                   (st.customModels || []).filter(function (cm) { return cm.provider === sel.provider; }).map(function (cm) {
-                    return '<span style="display:inline-flex;align-items:center;gap:4px;margin-right:8px;">' + esc(cm.label) + ' <button type="button" data-del-cm="' + esc(cm.id) + '" style="border:0;background:none;color:inherit;cursor:pointer;font-weight:700;">&times;</button></span>';
+                    return '<span style="display:inline-flex;align-items:center;gap:4px;margin-right:8px;">' + esc(cm.label) + ' <button type="button" data-del-cm="' + esc(cm.id) + '" aria-label="Remove ' + esc(cm.label) + '" style="border:0;background:none;color:inherit;cursor:pointer;display:inline-flex;">' + (win.OSRIcon ? win.OSRIcon("x") : "&times;") + '</button></span>';
                   }).join("") +
                 '</div>'
               : '') +
