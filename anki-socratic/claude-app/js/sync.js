@@ -468,7 +468,7 @@
     pullRevlog(progress) {
       var self = this, col = this.app.col, d = col.d;
       var days = d.sync.last ? Math.min(365, Math.ceil((Date.now() / 1000 - d.sync.last) / 86400) + 2) : 365;
-      var have = new Set(), aliases = new Map();
+      var have = new Set(), aliases = new Map(), grew = {};
       d.cards.forEach(function (card) { if (card.anki) aliases.set(card.anki, card.id); });
       function key(id, cid) { return id + ":" + (aliases.get(cid) || cid); }
       d.revlog.forEach(function (r) { have.add(key(r.id, r.cid)); });
@@ -478,13 +478,23 @@
             var event = key(a[0], a[1]);
             if (have.has(event)) return;
             have.add(event);
-            d.revlog.push({ id: a[0], cid: aliases.get(a[1]) || a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] });
+            var cid = aliases.get(a[1]) || a[1];
+            d.revlog.push({ id: a[0], cid: cid, ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] });
+            grew[cid] = 1;
           });
           if (progress) progress("Getting your review history…");
           return r.next != null ? page(r.next) : null;
         });
       }
-      return page(0).then(function () { d.revlog.sort(function (a, b) { return a.id - b.id || a.cid - b.cid; }); col.dirty.revlog = true; col.dirty.allMonths = true; });
+      return page(0).then(function () {
+        d.revlog.sort(function (a, b) { return a.id - b.id || a.cid - b.cid; }); col.dirty.revlog = true; col.dirty.allMonths = true;
+        // Another device's reviews arrived: recompute memory from the merged log
+        // where Anki didn't (cards with reviews of their own waiting to go, and
+        // cards Anki keeps no FSRS state for). Same reviews, same state, in any order.
+        var local = {}; d.revlog.forEach(function (r) { if (r.local) local[r.cid] = 1; });
+        var redo = Object.keys(grew).filter(function (cid) { var c = col.card[cid]; return c && (local[cid] || !c.s); });
+        if (redo.length && col.replayCards) col.replayCards(redo);
+      });
     }
 
     run(opts) {

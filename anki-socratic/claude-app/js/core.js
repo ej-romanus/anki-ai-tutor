@@ -82,6 +82,30 @@
     return f;
   }
 
+  // FSRS memory state from a card's review log, the way Anki and the optimizer
+  // read it: graded reviews only (no manual reschedules, no cramming), each
+  // review once (the same id twice counts once), in time order, with elapsed
+  // whole study days between them. The same rows in any order or repeated give
+  // the same state, so two devices' merged logs agree. null when the log
+  // doesn't start at the card's first learning review.
+  function replayMemory(rows, w) {
+    var seen = {}, list = [];
+    (rows || []).forEach(function (r) {
+      if (!r || !r.ease || r.type === 4 || (r.type === 3 && r.ivl === 0) || seen[r.id]) return;
+      seen[r.id] = 1; list.push(r);
+    });
+    if (!list.length) return null;
+    list.sort(function (a, b) { return a.id - b.id; });
+    if (list[0].type !== 0) return null;
+    var F = fsrs(w), mem = F.init(list[0].ease), prev = dayKey(list[0].id);
+    for (var i = 1; i < list.length; i++) {
+      var day = dayKey(list[i].id);
+      mem = F.next(mem, list[i].ease, day - prev);
+      prev = day;
+    }
+    return { s: Math.round(mem.s * 10000) / 10000, d: Math.round(mem.d * 10000) / 10000, lastReview: Math.floor(list[list.length - 1].id / 1000), reviews: list.length };
+  }
+
   // Anki's interval fuzz, seeded per card and review so a preview and the
   // answer agree.
   function rng(seed) {
@@ -1535,7 +1559,7 @@
     return res.replace(/,(\s*[}\]])/g, "$1");
   }
 
-  G.OSRCore = { summary: summary, install: installCore, idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, params: params, W6: W6, fuzz: fuzz,
+  G.OSRCore = { summary: summary, install: installCore, idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, replayMemory: replayMemory, params: params, W6: W6, fuzz: fuzz,
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,

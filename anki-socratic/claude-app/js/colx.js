@@ -818,6 +818,25 @@
     return n;
   };
 
+  // Memory states of these cards from their merged review logs (sync calls this
+  // after pulling another device's reviews). Only the memory state changes; the
+  // schedule stays whichever side Anki kept. Returns how many changed.
+  P.replayCards = function (cids) {
+    var self = this, want = {}, rows = {}, n = 0;
+    (cids || []).forEach(function (id) { want[id] = 1; });
+    this.d.revlog.forEach(function (r) { if (want[r.cid]) (rows[r.cid] = rows[r.cid] || []).push(r); });
+    Object.keys(rows).forEach(function (cid) {
+      var c = self.card[cid]; if (!c || c.type === 0) return;
+      var m = K.replayMemory(rows[cid], self.cconf(c).w); if (!m) return;
+      if (c.s === m.s && c.d === m.d) return;
+      c.s = m.s; c.d = m.d;
+      if (!c.lastReview || m.lastReview > c.lastReview) c.lastReview = m.lastReview;
+      self.touch(self.note[c.nid]); n++;
+    });
+    if (n) this._dbd = null;
+    return n;
+  };
+
   // ================================================================ FSRS Helper tools
   function reviewCardsIn(self, did) {
     var ids = did ? self.subtreeIds(did) : null;
