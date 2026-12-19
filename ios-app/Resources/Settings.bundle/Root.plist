@@ -8,7 +8,7 @@
     <dict>
       <key>Type</key><string>PSGroupSpecifier</string>
       <key>Title</key><string>Server</string>
-      <key>FooterText</key><string>Off (the default): Socrates runs on its own, with no server or Tailscale. The tutor uses your own API key and sync signs in to AnkiMCP from this device. On: it opens the page from your Socratic Review bridge (the Tailscale cloud VM) at the address below, as before; Tailscale must be connected. Each mode keeps its own saved cards.</string>
+      <key>FooterText</key><string>Off (the default): Neurogenesis runs on its own, with no server or Tailscale. The tutor uses your own API key and sync signs in to AnkiMCP from this device. On: it opens the page from your Socratic Review bridge (the Tailscale cloud VM) at the address below, as before; Tailscale must be connected. Each mode keeps its own saved cards.</string>
     </dict>
     <dict>
       <key>Type</key><string>PSToggleSwitchSpecifier</string>

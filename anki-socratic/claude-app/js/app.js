@@ -404,7 +404,7 @@
   // opens, and gets its page once the collection has loaded.
   function warmFrame() {
     var host = document.getElementById("views"), f = document.createElement("iframe");
-    f.className = "view"; f.title = "Socratic Review"; f.setAttribute("aria-hidden", "true");
+    f.className = "view"; f.title = "Neurogenesis"; f.setAttribute("aria-hidden", "true");
     app.warmFrame = app.pendingFrame = f; app.pendingSpec = null;
     f.addEventListener("load", function () { T("first frame loaded: " + frameState(f)); });
     f.src = "view.html";
@@ -467,7 +467,7 @@
       return;
     }
     var next = document.createElement("iframe");
-    next.className = "view"; next.title = "Socratic Review";
+    next.className = "view"; next.title = "Neurogenesis";
     next.setAttribute("aria-hidden", "true");
     app.pendingSpec = spec; app.pendingFrame = next;
     next.src = "view.html";

@@ -43,3 +43,9 @@ Local builds are `<VERSION>-dev`. Bump `VERSION` for a bigger release.
 anki-socratic/tools/build_release.sh /tmp/socrates-release
 OSR_PREBUILT_WEB=/tmp/socrates-release/web mac-app/build.sh --install   # Mac, same page
 ```
+
+## App name
+
+The app is called **Neurogenesis** everywhere a person sees it: page title, Home Screen name, Mac menu bar/Finder/Dock (via `en.lproj/InfoPlist.strings`, written by `mac-app/build.sh`), iPad/iPhone home screen (`CFBundleDisplayName`), Windows window and taskbar (`AssemblyTitle`), release titles and the bridge's messages.
+
+File and asset names keep the old names on purpose, because installed copies look for them when they update: `Socrates.app`, `Socrates.exe`, `Socrates-Mac.zip`, `Socrates-Windows.zip`, `Socrates.ipa`, `Socratic-Bridge.zip`, `Socratic Review.html`, the bundle id, and the data folders (`~/Documents/Socrates Study Data`, `%LOCALAPPDATA%\Socrates`). Renaming any of these needs a migration step first.

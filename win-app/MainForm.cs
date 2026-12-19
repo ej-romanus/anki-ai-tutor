@@ -25,7 +25,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "Socrates";
+        Text = "Neurogenesis";
         MinimumSize = new Size(420, 500);
         Size = new Size(1240, 840);
         StartPosition = FormStartPosition.CenterScreen;
@@ -151,10 +151,10 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             MessageBox.Show(
-                "Could not start Socrates WebView2.\n\n" +
+                "Could not start Neurogenesis (WebView2).\n\n" +
                 "Make sure Microsoft Edge WebView2 Runtime is installed (included on Windows 10/11).\n\n" +
                 ex.Message,
-                "Socrates",
+                "Neurogenesis",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }

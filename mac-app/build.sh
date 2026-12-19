@@ -17,6 +17,10 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" \
   build/main.swift Bridge.swift HeadlessAnki.swift Updater.swift \
   -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications -lsqlite3
 [ -x "$APP/Contents/MacOS/Socrates" ] || { echo "Build failed"; exit 1; }
+# The bundle keeps the file name Socrates.app so the auto-updater of every
+# installed copy still finds it; Finder, the Dock and Spotlight show this name.
+mkdir -p "$APP/Contents/Resources/en.lproj"
+printf '"CFBundleDisplayName" = "Neurogenesis";\n"CFBundleName" = "Neurogenesis";\n' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
 
 swift make-icon.swift build/icon-1024.png
 for s in 16 32 128 256 512; do

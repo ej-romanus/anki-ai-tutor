@@ -10,7 +10,7 @@
     { id: "study", label: "Study pages" },
     { id: "tools", label: "Study tools" },
     { id: "games", label: "Games" },
-    { id: "socrates", label: "Socrates" }
+    { id: "socrates", label: "Neurogenesis" }
   ];
 
   var LANGUAGES = [
@@ -33,7 +33,7 @@
   ];
 
   var IMMERSION_STEPS = [
-    { id: "off", label: "Standard", subtitle: "All bars visible", caption: "Full workspace with sidebar, welcome card, and deck counts visible.", notes: ["All toolbars stay visible", "Standard Socrates & Anki layout"] },
+    { id: "off", label: "Standard", subtitle: "All bars visible", caption: "Full workspace with sidebar, welcome card, and deck counts visible.", notes: ["All toolbars stay visible", "Standard Neurogenesis & Anki layout"] },
     { id: "focus", label: "Focus", subtitle: "Hide native Anki bars", caption: "Replaces top bar with a calm streamlined header during study.", notes: ["Replaces top bar by a modern one", "The best Onigiri experience"] },
     { id: "flow", label: "Flow", subtitle: "Everything in focus", caption: "Conceals deck bars and peripheral counts so only your active focus remains.", notes: ["Hides Onigiri top bar & side distractions", "Clean distraction-free desk"] },
     { id: "zen", label: "Zen Mode", subtitle: "Everything in flow", caption: "Pure card canvas: hides every chrome bar and distraction until you leave review.", notes: ["Hides reviewer bottom bar & chrome", "Pure card-and-canvas focus"] }
@@ -78,7 +78,7 @@
       // ── GENERAL ───────────────────────────────────────────────────────
       {
         id: "profile", group: "general", navGroup: "General", title: tMode("nav.profile", "Profile"), icon: "user",
-        desc: "Live preview your Profile Bar, Ring, Picture Mode, Sidebar modules, Level bar styling, and Socrates milestones.",
+        desc: "Live preview your Profile Bar, Ring, Picture Mode, Sidebar modules, Level bar styling, and Neurogenesis milestones.",
         subtabs: [
           { id: "picture", label: "Profile Picture" },
           { id: "sidebar", label: "Profile Sidebar" },
@@ -171,7 +171,7 @@
         id: "sync", group: "general", navGroup: "General", dataGroup: "Sync", title: tMode("nav.sync", "Sync"), icon: "refresh",
         desc: "Headless AnkiWeb Cloud VM sync, AnkiConnect, AnkiMCP, .colpkg packages, and Onigiri sync categories.",
         sections: [
-          { id: "sync_socrates", title: "Socrates Sync & AnkiWeb Bridge", type: "socrates_slot", bundle: "sync" },
+          { id: "sync_socrates", title: "Neurogenesis Sync & AnkiWeb Bridge", type: "socrates_slot", bundle: "sync" },
           {
             id: "sync_categories", title: "Onigiri Collection Sync Categories",
             fields: [
@@ -196,7 +196,7 @@
             id: "modes_independent", title: "Independent",
             fields: [
               { id: "fullHideMode", type: "mode_card", icon: "cup", label: "Full", desc: "Hide the top menu bar", notes: ["Focused deck & reviewer top bar dimmer", "Hover top edge to reveal anytime"], path: "fullHideMode" },
-              { id: "hideMacTitleBar", type: "mode_card", icon: "window", label: "Seamless", desc: "Hide the window title bar", notes: ["Close, minimise and zoom buttons stay", "Works on macOS & Socrates Desktop"], path: "hideMacTitleBar" }
+              { id: "hideMacTitleBar", type: "mode_card", icon: "window", label: "Seamless", desc: "Hide the window title bar", notes: ["Close, minimise and zoom buttons stay", "Works on macOS & Neurogenesis Desktop"], path: "hideMacTitleBar" }
             ]
           }
         ]
@@ -344,7 +344,7 @@
       },
       {
         id: "reviewer", group: "study", navGroup: "Study pages", title: tMode("nav.reviewer", "Reviewer"), icon: "bookOpen",
-        desc: "Card canvas styling, 7 Custom Flags, progress & bottom bar colors, and Socrates tutoring.",
+        desc: "Card canvas styling, 7 Custom Flags, progress & bottom bar colors, and Neurogenesis tutoring.",
         sections: [
           {
             id: "reviewer_canvas", title: "Card Canvas & Controls",
@@ -618,7 +618,7 @@
 
       // ── SOCRATES ──────────────────────────────────────────────────────
       {
-        id: "ai_tutor", group: "socrates", navGroup: "Socrates", dataGroup: "AI", title: "AI & Tutor", icon: "sparkles",
+        id: "ai_tutor", group: "socrates", navGroup: "Neurogenesis", dataGroup: "AI", title: "AI & Tutor", icon: "sparkles",
         desc: "Zero-API local CLI sign-in providers, model & thinking effort, voice mode, and Tutor rules.",
         sections: [
           { id: "ai_tutor_slots", title: "AI Tutor & Voice", type: "socrates_slot", bundle: "ai_tutor" },
@@ -634,14 +634,14 @@
         ]
       },
       {
-        id: "studying_fsrs", group: "socrates", navGroup: "Socrates", dataGroup: "Studying", title: "Studying & FSRS", icon: "chart",
+        id: "studying_fsrs", group: "socrates", navGroup: "Neurogenesis", dataGroup: "Studying", title: "Studying & FSRS", icon: "chart",
         desc: "FSRS-6 scheduling, Daily Plan, Backlog Rescue, Review Report, Spec Coverage, and Note Types.",
         sections: [
           { id: "studying_slots", title: "Studying & Collection Tools", type: "socrates_slot", bundle: "studying_fsrs" }
         ]
       },
       {
-        needsPack: true, id: "addons", group: "socrates", navGroup: "Socrates", title: "Add-ons & Extensions", icon: "plug",
+        needsPack: true, id: "addons", group: "socrates", navGroup: "Neurogenesis", title: "Add-ons & Extensions", icon: "plug",
         desc: "Install real Anki add-ons (Ankimon, Onigiri Kitchen, Focumon, Lofi Town, Senchado) directly into Socrates.",
         sections: [
           {
@@ -653,15 +653,15 @@
         ]
       },
       {
-        id: "data_backup", group: "socrates", navGroup: "Socrates", dataGroup: "Data", title: "Data & Backup", icon: "database",
+        id: "data_backup", group: "socrates", navGroup: "Neurogenesis", dataGroup: "Data", title: "Data & Backup", icon: "database",
         desc: "Export .apkg packages, download JSON collection backups, restore backups, or reset.",
         sections: [
           { id: "data_slots", title: "Collection Data & Backups", type: "socrates_slot", bundle: "data_backup" }
         ]
       },
       {
-        id: "app_updates", group: "socrates", navGroup: "Socrates", title: "App Updates & About", icon: "download",
-        desc: "Check for Socrates desktop updates, build info, and credits.",
+        id: "app_updates", group: "socrates", navGroup: "Neurogenesis", title: "App Updates & About", icon: "download",
+        desc: "Check for Neurogenesis desktop updates, build info, and credits.",
         sections: [
           { id: "updates_slots", title: "Updates & Credits", type: "socrates_slot", bundle: "app_updates" }
         ]

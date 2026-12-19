@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Socrates</string>
-  <key>CFBundleDisplayName</key><string>Socrates</string>
+  <key>CFBundleName</key><string>Neurogenesis</string>
+  <key>CFBundleDisplayName</key><string>Neurogenesis</string>
+  <key>LSHasLocalizedDisplayName</key><true/>
   <key>CFBundleIdentifier</key><string>com.socraticreview.mac</string>
   <key>CFBundleExecutable</key><string>Socrates</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -14,9 +15,9 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>Socrates transcribes spoken answers on this device when you tap the microphone.</string>
-  <key>NSMicrophoneUsageDescription</key><string>Socrates records your spoken answers when you use voice answers.</string>
-  <key>NSCameraUsageDescription</key><string>Socrates only uses the camera if a page feature asks for it.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Neurogenesis transcribes spoken answers on this device when you tap the microphone.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Neurogenesis records your spoken answers when you use voice answers.</string>
+  <key>NSCameraUsageDescription</key><string>Neurogenesis only uses the camera if a page feature asks for it.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>UTImportedTypeDeclarations</key>
   <array>
