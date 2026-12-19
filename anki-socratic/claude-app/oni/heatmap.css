@@ -86,7 +86,10 @@
   font-size: 10px;
   color: var(--rf-text-dim, #9aa0ad);
 }
-.rf-hm-mon { flex: none; white-space: nowrap; line-height: 15px; }
+.rf-hm-mon { flex: none; white-space: nowrap; line-height: 15px; overflow: clip; }
+/* The label rides along the left edge while its month is still on screen,
+   so a scrolled heatmap never shows half a month name. */
+.rf-hm-mon > span { position: sticky; left: 0; display: inline-block; padding-right: 4px; }
 
 .rf-hm-grid { display: flex; }
 .rf-hm-col {

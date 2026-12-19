@@ -741,7 +741,9 @@
       }
       if (field.type === "profile_preview") {
         var ppWrap = el(doc, "div", "osw-pcard");
-        var previewDark = !!cfg._previewDark;
+        // The preview starts in the app's own light/dark mode; the moon button flips it.
+        var appDark = (function () { var t = doc.documentElement.dataset.rfTheme; var w = doc.defaultView || window; return t ? t === "dark" : !!(w.matchMedia && w.matchMedia("(prefers-color-scheme: dark)").matches); })();
+        var previewDark = cfg._previewDark === undefined ? appDark : !!cfg._previewDark;
         function drawPreview() {
           ppWrap.innerHTML = "";
           var top = el(doc, "div", "osw-pcard-top");

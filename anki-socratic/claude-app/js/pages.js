@@ -314,7 +314,7 @@
       '<div class="rf-hm-body"><div class="rf-hm-wds"><span class="rf-hm-mon-spacer"></span>' +
       [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<span class="rf-hm-wd">' + (i % 2 ? WD[i] : "") + "</span>"; }).join("") +
       '</div><div class="rf-hm-scroll"><div class="rf-hm-months">' +
-      spans.map(function (s) { return '<span class="rf-hm-mon" style="width:' + s[1] * 14 + 'px">' + (s[1] >= 4 ? s[0] : "") + "</span>"; }).join("") +
+      spans.map(function (s) { return '<span class="rf-hm-mon" style="width:' + s[1] * 14 + 'px">' + (s[1] >= 2 ? "<span>" + s[0] + "</span>" : "") + "</span>"; }).join("") +
       '</div><div class="rf-hm-grid">' + cells.join("") + "</div></div></div></div>";
   }
   function weeklyChart(col, days) {
