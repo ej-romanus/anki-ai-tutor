@@ -310,7 +310,7 @@
         '<div class="osr-exam-elig" data-x="elig" hidden></div>' +
         '<div class="osr-actions"><span class="dim small" data-x="sum"></span><button type="button" class="osr-btn primary" data-x="go">Write my paper</button></div>' +
         '<div class="osr-exam-gen" data-x="gen" hidden></div>' +
-      "</section>" + past(X) + weak(X);
+      "</section>" + past(X) + weak();
     // a past paper opens its marked results
     $$(".osr-exam-pastrow[data-id]", body).forEach(function (b) { b.onclick = function () { again({ result: b.dataset.id }); }; });
     wireTrends(body);
