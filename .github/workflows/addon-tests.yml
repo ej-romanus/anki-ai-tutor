@@ -1,0 +1,45 @@
+# The Anki add-on's Python tests, against the real `anki` wheel from PyPI:
+# session engine and FSRS grading, sync server side, bridge, card maker,
+# headless AnkiWeb auth. (test_windows_close needs a desktop Qt and is left
+# to Windows machines.)
+name: Add-on tests
+
+on:
+  push:
+    branches: ["main", "claude/**", "codex/**"]
+    paths:
+      - "anki-socratic/addon/**"
+      - "anki-socratic/cloud/**"
+      - "anki-socratic/companion/dist/anki-headless.py"
+      - "anki-socratic/tests/*.py"
+      - ".github/workflows/addon-tests.yml"
+  pull_request:
+    paths:
+      - "anki-socratic/addon/**"
+      - "anki-socratic/cloud/**"
+      - "anki-socratic/companion/dist/anki-headless.py"
+      - "anki-socratic/tests/*.py"
+      - ".github/workflows/addon-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install Anki and pytest
+        run: pip install -q anki pytest
+      - name: Add-on tests
+        working-directory: anki-socratic
+        run: python -m pytest tests -q --ignore=tests/test_windows_close.py

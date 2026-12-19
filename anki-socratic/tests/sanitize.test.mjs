@@ -155,6 +155,20 @@ if (audit.mathImg) fail('\\mathcal text became markup');
 if (!/data-cloze="\\\(x\\\)"/.test(audit.attr) || !/var s="\\\(z\\\)"/.test(audit.attr) || !/<math/.test(audit.attr)) fail('mathify touched attributes/scripts or skipped text: ' + audit.attr);
 if (audit.pwn) fail('an audit payload ran');
 
+// Stage 2C fuzzer find: a formula that ended inside a <style> body or an
+// attribute ate that tag, and the text after it became live markup
+const mx = await page.evaluate(async () => {
+  const K = window.OSRCore, X = window.OSRCardX, host = document.getElementById('host'), out = [];
+  for (const src of ['\\(<style>\\)<img src=x onerror="window.__pwn4=1"></style>', '\\(<span title="\\)<img src=x onerror=window.__pwn4=1>">q</span>']) {
+    host.innerHTML = K.sanitize(src);
+    X.enhance(host, { side: 'q', focus: false });
+    out.push(!!host.querySelector('img'));
+  }
+  await new Promise((res) => setTimeout(res, 300));
+  return { img: out.some(Boolean), pwn: !!window.__pwn4 };
+});
+if (mx.img || mx.pwn) fail('math pass turned <style>/attribute text into markup');
+
 if (errors.length) fail('page errors: ' + errors.join(' | '));
 await browser.close();
 console.log(fails ? `${fails} failed` : `ok: ${BAD.length} bypasses blocked, ${GOOD.length} cards unchanged, render checks passed`);

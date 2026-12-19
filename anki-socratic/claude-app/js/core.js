@@ -63,7 +63,8 @@
         var nd = clampD(w[7] * d0(4) + (1 - w[7]) * (d + (-w[6] * (g - 3)) * (10 - d) / 9));
         if (elapsed < 1) {
           var inc = Math.exp(w[17] * (g - 3 + w[18])) * Math.pow(s, -w[19]);
-          if (g >= 3) inc = Math.max(inc, 1);
+          // same-day Hard, Good and Easy never lower stability (fsrs-rs / Anki)
+          if (g >= 2) inc = Math.max(inc, 1);
           ns = s * inc;
         } else {
           var r = f.R(elapsed, s);
@@ -673,7 +674,7 @@
   function cssBad(css) {
     var d = cssDecoded(css), bad = false;
     if (/expression\s*\(|@import|behavior\s*:|-moz-binding|<\/style|(java|vb|live)script\s*:/i.test(d)) return true;
-    d.replace(/url\s*\(([^)]*)\)/gi, function (a, u) { if (!cssUrlOk(u)) bad = true; });
+    d.replace(/url\s*\(([^)]*)\)/gi, function (a, u) { if (!cssUrlOk(u)) bad = true; return a; });
     return bad;
   }
   function cleanCss(css) {
