@@ -889,7 +889,16 @@ main.osr-tab > * { animation: osr-rise .15s cubic-bezier(.2,.8,.2,1) both; }
   .osr-look-head, .osr-look-row { grid-template-columns: minmax(0, 1fr) 46px 46px 28px; gap: 8px; }
   .osr-csw { width: 46px; height: 34px; }
 }
-:root[data-rf-background="image"] .osr-todaycard { background: color-mix(in srgb, var(--rf-panel) var(--rf-widgets-opacity, 100%), transparent); -webkit-backdrop-filter: var(--rf-widgets-filter, none); backdrop-filter: var(--rf-widgets-filter, none); }
+/* Wallpaper glass: one recipe for the sidebar, deck list and widgets, with
+   the 65% opacity floor clamped in pages.js and the prefixed filter. */
+:root[data-rf-background="image"] .ba-side { --rf-glass-bg: var(--rf-sidebar-bg, var(--rf-paper)); --rf-glass-o: var(--rf-sidebar-opacity, 100%); --rf-glass-f: var(--rf-sidebar-filter, none); }
+:root[data-rf-background="image"] .ad-list--home { --rf-glass-o: var(--rf-decks-opacity, 100%); --rf-glass-f: var(--rf-decks-filter, none); padding: 10px; border-radius: 14px; }
+:root[data-rf-background="image"] :is(.ba-review-chart, .ba-heatmap-card, .osr-todaycard) { --rf-glass-o: var(--rf-widgets-opacity, 100%); --rf-glass-f: var(--rf-widgets-filter, none); }
+:root[data-rf-background="image"] :is(.ba-side, .ad-list--home, .ba-review-chart, .ba-heatmap-card, .osr-todaycard) {
+  background: color-mix(in srgb, var(--rf-glass-bg, var(--rf-panel)) var(--rf-glass-o), transparent);
+  -webkit-backdrop-filter: var(--rf-glass-f);
+  backdrop-filter: var(--rf-glass-f);
+}
 .osr-look-colors .osr-sub > span { display: block; font-weight: 400; margin-top: 2px; }
 .osr-look-head { border-bottom: 1px solid var(--rf-line); }
 .osr-leech { width: 100%; }
@@ -1000,6 +1009,25 @@ body.ba-editing .osr-show { display: none; }
   body.osr-labels .ba-rv-ease-1::before { content: "Again"; } body.osr-labels .ba-rv-ease-2::before { content: "Hard"; }
   body.osr-labels .ba-rv-ease-3::before { content: "Good"; } body.osr-labels .ba-rv-ease-4::before { content: "Easy"; }
   body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { font-size: calc(12.5px * var(--rf-chrome-scale, 1)); font-weight: 500; color: var(--rf-ink-dim, var(--rf-ink-faint)); }
+  /* Tactile pills: a colour-tinted surface, the interval under the label and
+     the 1-4 keycap beside it, like the Show answer [Space] pill. */
+  body.osr-labels .ba-rv-ease { gap: 10px; }
+  body.osr-labels .ba-rv-ease-key {
+    display: inline-grid; grid-template-columns: auto auto; grid-template-areas: "label key" "int int"; align-items: center; justify-items: center; column-gap: 8px; row-gap: 7px;
+    background: color-mix(in oklab, var(--rf-key) 7%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rf-key) 26%, transparent);
+    border-radius: 12px;
+  }
+  body.osr-labels .ba-rv-ease-key::before { grid-area: label; }
+  body.osr-labels .ba-rv-ease-key::after {
+    grid-area: key; content: attr(data-ease); min-width: 1.6em; box-sizing: border-box; text-align: center;
+    font: 500 calc(11px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--rf-ink-faint);
+    padding: 3px 5px; border-radius: 5px; background: var(--rf-row-hover);
+  }
+  body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { grid-area: int; }
+  body.osr-labels .ba-rv-ease-key[data-default] { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--rf-key) 55%, transparent); }
+  body.osr-labels .ba-rv-ease-key.ba-rv-ease-key:hover { background: color-mix(in oklab, var(--rf-key) 14%, transparent); }
+  body.osr-labels .ba-rv-ease-key:active { transform: scale(.97); }
   body.osr-labels .ba-rv-ease[hidden] + .osr-show {
     display: inline-flex; align-items: center; justify-content: center; gap: 12px; grid-row: 3; justify-self: center; align-self: center;
     margin: 23px auto 31px; min-height: calc(46px * var(--rf-chrome-scale, 1)); box-sizing: border-box;
@@ -1241,11 +1269,16 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
   @keyframes sr-enter { from { opacity:0; transform:translateY(6px); } }
 }
 .sr-confidence { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; padding:8px 0 4px; }
-.sr-confidence .osr-btn { font:500 13px/1.2 var(--rf-sans); min-height:30px; padding:4px 12px; border-radius:999px; border:1px solid transparent; background:transparent; color:var(--rf-ink-dim); box-shadow:none; }
+.sr-confidence .osr-btn { --sr-c: var(--rf-ink-dim); display:inline-flex; align-items:center; gap:7px; font:500 13px/1.2 var(--rf-sans); min-height:32px; padding:4px 14px 4px 11px; border-radius:999px; border:1px solid var(--rf-line-2, var(--rf-line)); background:transparent; color:var(--rf-ink-dim); box-shadow:none; }
+.sr-confidence .osr-btn::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--sr-c); flex:none; }
+.sr-confidence [data-level=sure] { --sr-c: var(--rf-good); }
+.sr-confidence [data-level=unsure] { --sr-c: var(--rf-hard); }
+.sr-confidence [data-level=guess] { --sr-c: var(--rf-again); }
 @media (hover: hover) and (pointer: fine) {
-  .sr-confidence .osr-btn:hover { background:var(--rf-row-hover, rgba(127,127,127,.08)); color:var(--rf-ink); }
+  .sr-confidence .osr-btn:hover { background:color-mix(in oklab, var(--sr-c) 8%, transparent); color:var(--rf-ink); }
 }
-.sr-confidence button[aria-pressed=true] { background:color-mix(in srgb, var(--rf-accent, #0077c8) 12%, transparent); color:var(--rf-ink); border-color:color-mix(in srgb, var(--rf-accent, #0077c8) 32%, transparent); box-shadow:none; }
+.sr-confidence .osr-btn:active { transform:scale(.97); }
+.sr-confidence button[aria-pressed=true] { background:color-mix(in oklab, var(--sr-c) 14%, transparent); color:var(--rf-ink); border-color:color-mix(in oklab, var(--sr-c) 50%, transparent); box-shadow:none; }
 .sr-chart { border-top:1px solid var(--rf-line); padding-top:12px; }
 .sr-chart h3 { margin:0; }
 .sr-chart>div { display:grid; grid-template-columns:62px minmax(30px,1fr) 86px; align-items:center; gap:10px; margin-top:8px; font:13px var(--rf-sans); }
@@ -1396,20 +1429,43 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 
 /* Keep the question in view while either tutor is active. */
 #osr-divider { display: none; }
+.osr-tt-layout { display: none; }
+@media (min-width: 960px) { .osr-tt-layout { display: grid; } }
 @media (min-width: 960px) {
-  body.osr-tutoring { grid-template-columns: calc(100vw - var(--rf-tutor-width, 50vw)); justify-content: start; }
-  body.osr-tutoring #osr-tutor { left: auto; width: var(--rf-tutor-width, 50vw); box-sizing: border-box; border-left: 1px solid var(--rf-line); container-type: inline-size; }
-  body.osr-tutoring #osr-divider { display: grid; place-items: center; position: fixed; inset-block: 0; right: calc(var(--rf-tutor-width, 50vw) - 8px); width: 16px; cursor: col-resize; z-index: 65; touch-action: none; }
+  body.osr-split.osr-tutoring { grid-template-columns: calc(100vw - var(--rf-tutor-width, 50vw)); justify-content: start; }
+  body.osr-split.osr-tutoring #osr-tutor { left: auto; width: var(--rf-tutor-width, 50vw); box-sizing: border-box; border-left: 1px solid var(--rf-line); container-type: inline-size; }
+  body.osr-split.osr-tutoring #osr-divider { display: grid; place-items: center; position: fixed; inset-block: 0; right: calc(var(--rf-tutor-width, 50vw) - 8px); width: 16px; cursor: col-resize; z-index: 65; touch-action: none; }
   #osr-divider::after { content: ""; width: 5px; height: 48px; background: var(--rf-ink-dim); border-radius: 8px; }
   #osr-divider:is(:hover,:focus-visible)::after { background: var(--rf-accent); }
-  .osr-tutoring #qa img { max-width: 100%; height: auto; }
-  .osr-tutoring .ba-rv-header { min-width: 0; }
+  .osr-split.osr-tutoring #qa img { max-width: 100%; height: auto; }
+  .osr-split.osr-tutoring .ba-rv-header { min-width: 0; }
+  /* Side by side the card shows only its question: the answer and the grade
+     row stay hidden until you leave the tutor, so nothing gives it away. */
+  .osr-split.osr-tutoring :is(.ba-rv-answer, hr#answer, .ba-rv-ease, .osr-show) { display: none !important; }
+  /* The centred "Tutor" title only fits when the right-hand controls fit
+     beside it twice over; narrower panes drop it before anything overlaps. */
+  @container (max-width: 940px) {
+    #osr-tutor .osr-tt-title { display: none; }
+    #osr-tutor .osr-tt-top { grid-template-columns: auto minmax(0, 1fr); }
+    #osr-tutor .osr-tt-top-right { min-width: 0; }
+  }
   @container (max-width: 630px) {
-    #osr-tutor .osr-tt-title, #osr-tutor .osr-tt-prog-track, #osr-tutor .osr-tt-model { display: none; }
-    #osr-tutor .osr-tt-top { grid-template-columns: auto 1fr; gap: 4px; }
+    #osr-tutor .osr-tt-prog-track, #osr-tutor .osr-tt-model { display: none; }
+    #osr-tutor .osr-tt-top { gap: 4px; }
     #osr-tutor .osr-tt-top-right { flex-wrap: wrap; }
     #osr-tutor .osr-tt-ratebar { flex-wrap: wrap; }
   }
+}
+/* The reviewer header can be half a window wide (split tutor) or less:
+   the deck name gives way first, then the count words, so the counts never
+   slide over the deck name. */
+.ba-rv-head { container: rvhead / inline-size; }
+@container rvhead (max-width: 640px) {
+  .ba-rv-head-left { flex: 1 1 auto; min-width: 0; }
+  .ba-rv-head-right { flex: none; gap: 6px; }
+  .ba-rv-deck { max-width: none; }
+  .ba-rv-count i { display: none; }
+  .ba-rv-counts { gap: 8px; }
 }
 .osw-host .osr-card-panel.osr-live { position: static; }
 .osr-icon-settings [data-icon-preview] > svg.osr-i { width: 64px; height: 64px; }

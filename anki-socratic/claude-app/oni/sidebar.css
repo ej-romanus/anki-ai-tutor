@@ -80,15 +80,6 @@ body.ba-with-side.ba-side-right {
 }
 .ba-side-oni-pill:hover { background: var(--rf-row-hover); color: var(--rf-ink); }
 .ba-side-oni-pill.is-on { border-color: var(--rf-accent, #2386d8); color: var(--rf-link); }
-:root[data-rf-background="image"] .ba-side {
-  background: color-mix(
-    in srgb,
-    var(--rf-sidebar-bg, var(--rf-paper)) var(--rf-sidebar-opacity, 100%),
-    transparent
-  );
-  -webkit-backdrop-filter: var(--rf-sidebar-filter, none);
-  backdrop-filter: var(--rf-sidebar-filter, none);
-}
 .ba-side, .ba-side * {
   box-sizing: border-box;
   min-width: 0;

@@ -18,6 +18,7 @@
         r.confidence = level;
         container.ownerDocument.querySelectorAll(".sr-confidence button").forEach(x => x.setAttribute("aria-pressed",String(x.textContent === level)));
       });
+      b.dataset.level = level.toLowerCase();
       b.setAttribute("aria-pressed",String(r.confidence === level));
     });
     if (container.id === "qa") container.appendChild(bar); else container.before(bar);
