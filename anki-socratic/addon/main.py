@@ -373,10 +373,11 @@ def _confirm_download(question: str) -> bool:
 
 
 def _speech_model() -> None:
-    """Windows: the whisper model in the config (base.en, or the larger small.en)."""
+    """The whisper model (base.en, or the larger small.en) and the spoken language in the config."""
     model = str(config().get("whisper_model") or "base.en")
     if model in transcribe.WHISPER_MODELS:
         transcribe.shared().model = model
+    transcribe.shared().language = transcribe.language_code(str(config().get("transcribe_language") or "en"))
 
 
 _speech_model()

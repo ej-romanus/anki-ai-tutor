@@ -19,5 +19,6 @@
   "phone_port": 27701,
   "phone_token": "",
   "sync_after_phone_session": true,
-  "whisper_model": "base.en"
+  "whisper_model": "base.en",
+  "transcribe_language": "en"
 }
