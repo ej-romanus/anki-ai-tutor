@@ -38,7 +38,7 @@
       (rel ? ' &middot; <span class="rf-hm-tip-rel">' + rel + "</span>" : "") +
       "</div>";
     if (peak && n > 0)
-      html += window.onigiriTemplate('<div class="rf-hm-tip-peak">★ Best day so far</div>');
+      html += '<div class="rf-hm-tip-peak">' + (window.OSRIcon ? window.OSRIcon("star") + " " : "") + window.onigiriTemplate("<span>Best day so far</span>") + "</div>";
 
     var t = tipEl();
     t.innerHTML = html;

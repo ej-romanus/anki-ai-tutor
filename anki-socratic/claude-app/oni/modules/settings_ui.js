@@ -10,33 +10,17 @@
     });
   }
 
-  var SVG_ICONS = {
-    collapse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
-    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
-    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
-    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>',
-    sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>',
-    globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>',
-    palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="13" cy="8.5" r="1.2" fill="currentColor"/><circle cx="16" cy="12" r="1.2" fill="currentColor"/></svg>',
-    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
-    sidebar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
-    checkCircle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>',
-    bookOpen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>',
-    target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>',
-    fileText: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
-    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-    gamepad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M8 10v4M6 12h4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="17.5" cy="13" r="1" fill="currentColor"/></svg>',
-    sparkles: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>',
-    paw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="7" cy="9" r="1.5"/><circle cx="12" cy="7" r="1.5"/><circle cx="17" cy="9" r="1.5"/><path d="M12 12c-3.5 0-5.5 2.4-5.5 4.5 0 1.4 1.3 2.5 2.8 2.5h5.4c1.5 0 2.8-1.1 2.8-2.5 0-2.1-2-4.5-5.5-4.5z"/></svg>',
-    hexagon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/></svg>',
-    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>',
-    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/></svg>',
-    message: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-    chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-3"/></svg>',
-    plug: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5M9 8V2M15 8V2M7 8h10v4a5 5 0 0 1-10 0z"/></svg>',
-    database: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"/><path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/></svg>',
-    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>'
+  // Settings page icons: Lucide names from oni/icons.js, the app's one set.
+  var ICON_NAMES = {
+    collapse: "panel-left", search: "search", user: "user", refresh: "refresh-cw", sliders: "sliders-horizontal",
+    globe: "globe", palette: "palette", home: "house", sidebar: "panel-left", checkCircle: "circle-check",
+    bookOpen: "book-open", target: "target", fileText: "file-text", clock: "clock", gamepad: "gamepad-2",
+    sparkles: "sparkles", paw: "paw-print", hexagon: "hexagon", grid: "layout-grid", shield: "shield",
+    message: "message-square", chart: "chart-column", plug: "plug", database: "database", download: "download"
   };
+  var SVG_ICONS = {};
+  Object.keys(ICON_NAMES).forEach(function (k) { SVG_ICONS[k] = G.OSRIcon(ICON_NAMES[k]); });
+
 
   function el(doc, tag, cls, text) {
     var node = doc.createElement(tag);
@@ -155,15 +139,15 @@
       if (parts[1] === "test") {
         var tone = O.getConfig().pomodoro.end_sound || "soft_bell";
         O.pomodoro.playTone(tone, O.getConfig().pomodoro.volume);
-        O.notify({ title: "Pomodoro Chime", body: "Playing " + tone, emoji: "⏱️", badge: "Tone" });
+        O.notify({ title: "Pomodoro Chime", body: "Playing " + tone, iconName: "timer", badge: "Tone" });
       } else if (parts[1] === "start") {
         O.pomodoro.start("work");
-        O.notify({ title: "Pomodoro Started", body: O.getConfig().pomodoro.work_minutes + " min focus session running.", emoji: "🍅", badge: "Focus" });
+        O.notify({ title: "Pomodoro Started", body: O.getConfig().pomodoro.work_minutes + " min focus session running.", iconName: "timer", badge: "Focus" });
       }
       return;
     }
     if (parts[0] === "notif" && parts[1] === "test") {
-      O.notify({ title: "Reviewer Toast Preview", body: "Notifications appear cleanly at this anchor.", emoji: "🍙", badge: "Preview" });
+      O.notify({ title: "Reviewer Toast Preview", body: "Notifications appear cleanly at this anchor.", iconName: "brain", badge: "Preview" });
       return;
     }
     if (parts[0] === "mochi" && parts[1] === "test") {
@@ -174,14 +158,14 @@
     if (parts[0] === "hex" && parts[1] === "keys") {
       var hx = O.hexagon.getState();
       if (hx.keys_of_the_island) {
-        O.notify({ title: "Keys Already Unlocked", body: "Earning +" + O.hexagon.coinRate() + " Hexagon Coins per review.", emoji: "🔑", badge: "Unlocked" });
+        O.notify({ title: "Keys Already Unlocked", body: "Earning +" + O.hexagon.coinRate() + " Hexagon Coins per review.", iconName: "key-round", badge: "Unlocked" });
       } else {
         var r = O.hexagon.buyKeys();
         if (r && r.ok) {
-          O.notify({ title: "Keys of the Island Unlocked!", body: "You now earn 1.5 Hexagon Coins per review and can rename your island.", emoji: "🔑", badge: "Unlocked" });
+          O.notify({ title: "Keys of the Island Unlocked!", body: "You now earn 1.5 Hexagon Coins per review and can rename your island.", iconName: "key-round", badge: "Unlocked" });
           rerenderFn && rerenderFn();
         } else {
-          O.notify({ title: "Need More Hexagon Coins", body: (hx.hex_coins || 0) + " / " + O.hexagon.KEYS_COST + " Hexagon Coins.", emoji: "⬡", badge: "Hexagon" });
+          O.notify({ title: "Need More Hexagon Coins", body: (hx.hex_coins || 0) + " / " + O.hexagon.KEYS_COST + " Hexagon Coins.", iconName: "hexagon", badge: "Hexagon" });
         }
       }
       return;
@@ -196,19 +180,19 @@
       var aid = parts[2];
       if (parts[1] === "bridge") {
         A.importFromBridge(aid).then(function () {
-          O.notify({ title: "Add-on Imported", body: "Installed via local Anki Bridge.", emoji: "🧩", badge: "Ready" });
+          O.notify({ title: "Add-on Imported", body: "Installed via local Anki Bridge.", iconName: "puzzle", badge: "Ready" });
           rerenderFn && rerenderFn();
         }, function (e) {
-          O.notify({ title: "Bridge Import Failed", body: (e && e.message) || "Start Anki or connect Neurogenesis Bridge.", emoji: "⚠️", badge: "Notice" });
+          O.notify({ title: "Bridge Import Failed", body: (e && e.message) || "Start Anki or connect Neurogenesis Bridge.", iconName: "triangle-exclamation-point", badge: "Notice" });
         });
       } else if (parts[1] === "starter") {
         A.installStarterPack(aid, parts[3] || 25).then(function () {
-          O.notify({ title: "Starter Pack Installed", body: "Compatible add-on unlocked inside Socrates.", emoji: "✨", badge: "Installed" });
+          O.notify({ title: "Starter Pack Installed", body: "Compatible add-on unlocked inside Socrates.", iconName: "sparkles", badge: "Installed" });
           rerenderFn && rerenderFn();
         });
       } else if (parts[1] === "remove") {
         A.uninstall(aid).then(function () {
-          O.notify({ title: "Add-on Removed", body: "Game add-on uninstalled.", emoji: "🗑️", badge: "Removed" });
+          O.notify({ title: "Add-on Removed", body: "Game add-on uninstalled.", iconName: "trash", badge: "Removed" });
           rerenderFn && rerenderFn();
         });
       }
@@ -271,7 +255,7 @@
     backBtn.type = "button";
     backBtn.title = "Back to decks";
     backBtn.setAttribute("aria-label", "Back to decks");
-    backBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+    backBtn.innerHTML = G.OSRIcon("chevron-left");
     backBtn.onclick = function () {
       var hw = G.OSRHostWin || G.parent || G;
       if (hw.OSR && typeof hw.OSR.go === "function") hw.OSR.go("home");
@@ -466,7 +450,7 @@
         bar.hidden = false; fill.style.width = "4%";
         desc.textContent = "Downloading the games pack…";
         work(function (f) { fill.style.width = Math.round(Math.max(.04, f) * 100) + "%"; }).then(function () {
-          O.notify({ title: doneMsg, body: "", emoji: "🎮", badge: "Games" });
+          O.notify({ title: doneMsg, body: "", iconName: "gamepad-2", badge: "Games" });
           reopen();
         }, function (err) {
           busy(false);
@@ -749,7 +733,8 @@
           });
           rCtl.appendChild(segP);
 
-          var moonBtn = el(doc, "button", "osw-btn is-neutral", previewDark ? "☀️" : "🌙");
+          var moonBtn = el(doc, "button", "osw-btn is-neutral");
+          moonBtn.innerHTML = G.OSRIcon(previewDark ? "sun" : "moon");
           moonBtn.type = "button"; moonBtn.title = "Toggle preview Light/Dark";
           moonBtn.onclick = function () { cfg._previewDark = !previewDark; previewDark = cfg._previewDark; drawPreview(); };
           rCtl.appendChild(moonBtn);
@@ -783,7 +768,7 @@
           } else if (ct === "letter") {
             av.textContent = ((cfg.profilePictureLetter || cfg.userName || "U")[0]).toUpperCase();
           } else if (ct === "icon") {
-            av.textContent = "🍙";
+            av.innerHTML = G.OSRIcon("brain");
           }
           var meta = el(doc, "div", "osw-pcard-meta");
           meta.appendChild(el(doc, "div", "osw-pcard-name", (cfg.userName && cfg.userName !== "USER" ? cfg.userName : "Your profile")));
@@ -820,7 +805,7 @@
           rdr.readAsDataURL(f);
         };
         var chooseBtn = el(doc, "button", "osw-picdrop-btn"); chooseBtn.type = "button";
-        chooseBtn.innerHTML = '<span style="opacity:.75;">🖼</span> <span>' + escH(cfg.profilePictureFileName || "Click to choose profile image…") + '</span>';
+        chooseBtn.innerHTML = '<span style="opacity:.75;">' + G.OSRIcon("image") + '</span> <span>' + escH(cfg.profilePictureFileName || "Click to choose profile image…") + '</span>';
         chooseBtn.onclick = function () { fileInpP.click(); };
         rowP.appendChild(fileInpP);
         rowP.appendChild(chooseBtn);
@@ -851,18 +836,18 @@
           var f = impInp.files && impInp.files[0]; if (!f) return;
           f.arrayBuffer().then(function (buf) {
             var res = O.themes.importOnigiriBytes(new Uint8Array(buf), f.name);
-            if (!res.ok) O.notify({ title: "Theme Import Error", body: res.error, emoji: "⚠️" });
-            else { O.notify({ title: "Theme Imported", body: "Applied " + res.theme.name, emoji: "🎨" }); selectPage(pageId); }
+            if (!res.ok) O.notify({ title: "Theme Import Error", body: res.error, iconName: "triangle-exclamation-point" });
+            else { O.notify({ title: "Theme Imported", body: "Applied " + res.theme.name, iconName: "palette" }); selectPage(pageId); }
           });
         };
         var impB = el(doc, "button", "osw-btn is-neutral", "Import Theme"); impB.type = "button"; impB.onclick = function () { impInp.click(); };
         var expB = el(doc, "button", "osw-btn is-neutral", "Export Current Theme"); expB.type = "button";
         expB.onclick = function () {
           O.themes.exportOnigiriFile(cfg.activeThemeName || "My theme");
-          O.notify({ title: "Theme Exported", body: "Downloaded .onigiri theme bundle.", emoji: "📦" });
+          O.notify({ title: "Theme Exported", body: "Downloaded .onigiri theme bundle.", iconName: "package" });
         };
         var rstB = el(doc, "button", "osw-btn is-neutral", "Reset Theme to Default"); rstB.type = "button";
-        rstB.onclick = function () { O.themes.resetTheme(); O.notify({ title: "Theme Reset", body: "Restored default Neurogenesis colors.", emoji: "🍙" }); selectPage(pageId); };
+        rstB.onclick = function () { O.themes.resetTheme(); O.notify({ title: "Theme Reset", body: "Restored default Neurogenesis colors.", iconName: "brain" }); selectPage(pageId); };
         ytActs.appendChild(impInp); ytActs.appendChild(impB); ytActs.appendChild(expB); ytActs.appendChild(rstB);
         ytHead.appendChild(ytActs);
         tg.appendChild(ytHead);
@@ -982,7 +967,7 @@
                 cfg.profileBgMode = "image";
               }
               O.save(); O.applyChrome && O.applyChrome(G); flashSaved();
-              O.notify({ title: "Image Applied", body: item.name, emoji: "🖼️" });
+              O.notify({ title: "Image Applied", body: item.name, iconName: "image" });
             };
             card.appendChild(im); card.appendChild(cap); card.appendChild(delB);
             gGrid.appendChild(card);
@@ -1079,7 +1064,8 @@
         var bodyNp = el(doc, "div", "osw-notifpos-body");
         var pad = el(doc, "div", "osw-notifpos-pad");
         var stage = el(doc, "div", "osw-notif-stage");
-        var mock = el(doc, "div", "osw-notif-mock", "🍙 +5 XP · Streak!");
+        var mock = el(doc, "div", "osw-notif-mock");
+        mock.innerHTML = G.OSRIcon("flame") + " +5 XP · Streak!";
         stage.appendChild(mock);
         function placeMock(pos) {
           var map = {
@@ -1132,7 +1118,9 @@
             ? (mon ? (mon.nickname || mon.name) + " Lv " + (mon.level || 1) : "Onigimon Companion")
             : ((cfg.restaurant_level.name || "Nook Level") + " Lv " + nook.level);
         var cp = el(doc, "div", "osw-chip-preview");
-        cp.appendChild(el(doc, "span", "", curSrc === "hexagon" ? "⬡" : curSrc === "onigimon" ? "🐾" : "🍙"));
+        var cpIco = el(doc, "span", "");
+        cpIco.innerHTML = G.OSRIcon(curSrc === "hexagon" ? "hexagon" : curSrc === "onigimon" ? "paw-print" : "shopping-basket");
+        cp.appendChild(cpIco);
         var ctext = el(doc, "div");
         ctext.appendChild(el(doc, "b", "", descTxt));
         var bar = el(doc, "div", "osw-chip-preview-bar");
@@ -1144,15 +1132,17 @@
         chipPlate.appendChild(cp);
         pw.appendChild(chipPlate);
         var opts = [
-          { id: "nook", emoji: "🍙", label: "Nook Level", sub: "XP & Taiyaki progression" },
-          { id: "hexagon", emoji: "⬡", label: "Hexagon Land", sub: "Island level & tiles" },
-          { id: "onigimon", emoji: "🐾", label: "Onigimon", sub: "Companion level & mood" }
+          { id: "nook", icon: "shopping-basket", label: "Nook Level", sub: "XP & Taiyaki progression" },
+          { id: "hexagon", icon: "hexagon", label: "Hexagon Land", sub: "Island level & tiles" },
+          { id: "onigimon", icon: "paw-print", label: "Onigimon", sub: "Companion level & mood" }
         ];
         var gridP = el(doc, "div", "osw-choice-grid");
         opts.forEach(function (o) {
           var b = el(doc, "button", "osw-choice" + (curSrc === o.id ? " is-selected" : ""));
           b.type = "button";
-          b.appendChild(el(doc, "span", "osw-choice-emoji", o.emoji));
+          var oIco = el(doc, "span", "osw-choice-emoji");
+          oIco.innerHTML = G.OSRIcon(o.icon);
+          b.appendChild(oIco);
           var t = el(doc, "div", "osw-choice-text");
           t.appendChild(el(doc, "div", "osw-choice-label", o.label));
           t.appendChild(el(doc, "div", "osw-choice-sub", o.sub));
@@ -1387,10 +1377,10 @@
           f.arrayBuffer().then(function (buf) {
             return A.installFromArchiveBytes(new Uint8Array(buf), f.name);
           }).then(function (rec) {
-            O.notify({ title: "Add-on Installed!", body: (rec.name || rec.id) + " installed from archive.", emoji: "📦", badge: "Installed" });
+            O.notify({ title: "Add-on Installed!", body: (rec.name || rec.id) + " installed from archive.", iconName: "package", badge: "Installed" });
             selectPage(pageId);
           }).catch(function (err) {
-            O.notify({ title: "Archive Error", body: (err && err.message) || "Could not parse add-on zip.", emoji: "⚠️", badge: "Error" });
+            O.notify({ title: "Archive Error", body: (err && err.message) || "Could not parse add-on zip.", iconName: "triangle-exclamation-point", badge: "Error" });
           });
         };
         var upBtn = el(doc, "button", "osw-btn", "Upload .ankiaddon…");
@@ -1401,7 +1391,7 @@
         scanBtn.onclick = function () {
           A.probeLocalAnki().then(function (res) {
             var found = (res && res.addons) ? res.addons.filter(function (x) { return x.present; }).length : 0;
-            O.notify({ title: "Local Anki Scan", body: found ? ("Found " + found + " add-on(s) in Anki2/addons21.") : "No local Anki add-ons detected (connect Neurogenesis Bridge).", emoji: "🔍", badge: "Bridge" });
+            O.notify({ title: "Local Anki Scan", body: found ? ("Found " + found + " add-on(s) in Anki2/addons21.") : "No local Anki add-ons detected (connect Neurogenesis Bridge).", iconName: "search", badge: "Bridge" });
           });
         };
         uploadRow.appendChild(fileInp);

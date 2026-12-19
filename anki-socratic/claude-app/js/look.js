@@ -201,7 +201,7 @@
     var p = profile(), photo = O.image("avatar"), ini = initials(p.name), r = 47, c = 2 * Math.PI * r;
     var ring = pct == null ? "" : !(pct > 0) ? '<svg class="osr-av-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="' + r + '" class="bg"/></svg>' : '<svg class="osr-av-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="' + r + '" class="bg"/><circle cx="50" cy="50" r="' + r + '" class="fg" stroke-dasharray="' + (c * Math.max(0.02, Math.min(1, pct))).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 50 50)"/></svg>';
     var face = photo ? '<img src="' + esc(photo) + '" alt="">' : ini ? "<b>" + esc(ini) + "</b>" :
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
+      W.OSRIcon("user");
     return '<span class="osr-av" style="--av-size:' + size + "px;--av:" + esc(p.color || AV_COLORS[0]) + '">' + ring + '<span class="osr-av-face">' + face + "</span></span>";
   }
 
@@ -238,7 +238,7 @@
     var key = [dispName, p.color, O.image("avatar").length, sub, Math.round(pct * 50)].join("|");
     if (b.dataset.k === key) return;
     b.dataset.k = key;
-    b.innerHTML = avatar(40, pct) + '<span class="osr-prof-t"><b>' + esc(dispName) + "</b><span>" + esc(sub) + '</span></span><svg class="osr-prof-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    b.innerHTML = avatar(40, pct) + '<span class="osr-prof-t"><b>' + esc(dispName) + "</b><span>" + esc(sub) + '</span></span>' + W.OSRIcon("chevron-right", { cls: "osr-prof-go" });
     b.classList.toggle("on", T.page === "profile");
     if (host && !side._osrProfWired) {
       side._osrProfWired = true;
@@ -278,7 +278,7 @@
       "</div></section>" +
       '<section class="osr-card-panel"><h3>Milestones <span class="dim small">' + got + " of " + ms.length + '</span></h3><div class="osr-badges">' + ms.map(function (m) {
         var done = m[2] >= m[3], pct = Math.min(1, m[2] / m[3]);
-        return '<div class="osr-badge' + (done ? " got" : "") + '"><span class="osr-badge-i" style="--p:' + Math.round(pct * 100) + '%">' + (done ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : Math.round(pct * 100) + "%") + '</span><span><b>' + esc(m[0]) + "</b><span>" + esc(m[1]) + (done ? "" : " · " + Math.max(0, m[2]).toLocaleString() + " of " + m[3].toLocaleString()) + "</span></span></div>";
+        return '<div class="osr-badge' + (done ? " got" : "") + '"><span class="osr-badge-i" style="--p:' + Math.round(pct * 100) + '%">' + (done ? W.OSRIcon("check") : Math.round(pct * 100) + "%") + '</span><span><b>' + esc(m[0]) + "</b><span>" + esc(m[1]) + (done ? "" : " · " + Math.max(0, m[2]).toLocaleString() + " of " + m[3].toLocaleString()) + "</span></span></div>";
       }).join("") + "</div></section>" +
       '<section class="osr-card-panel"><h3>Make it yours</h3><p class="dim small">Colours for every part of the app, in light and dark, a wallpaper behind your decks, and the type.</p><div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="look">Appearance…</button></div></section>';
     function tile(v, l) { return '<div class="osr-tile"><b>' + (typeof v === "number" ? v.toLocaleString() : v) + "</b><span>" + l + "</span></div>"; }

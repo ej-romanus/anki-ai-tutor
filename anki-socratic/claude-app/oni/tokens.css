@@ -1,5 +1,9 @@
 @layer oni, app, card, ui;
 @layer oni {
+/* One icon set (oni/icons.js, Lucide at a 1.75 stroke). :where() keeps this
+   at zero specificity so each component's own size rules still win; the
+   -0.125em drop lines a glyph up with the cap height of the text beside it. */
+:where(svg.osr-i) { width: 1em; height: 1em; flex: none; vertical-align: -0.125em; overflow: visible; }
 /* Anki Design — design tokens.
    Anki 25.x colors every built-in component (deck browser, toolbar, bottom
    bars, overview, reviewer chrome) through these CSS custom properties.

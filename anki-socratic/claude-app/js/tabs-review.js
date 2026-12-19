@@ -275,26 +275,11 @@
   function playVoice() { if (!O.playVoice()) T.toast("Nothing recorded yet. Press Shift+V to record."); }
 
   // The More panel, as Onigiri's: flags, toggles, card actions and audio.
-  var ICON = {
-    flag: '<path d="M4 22V4c4-2 8 2 12 0v10c-4 2-8-2-12 0" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/>',
-    star: '<path d="M12 2.8l2.85 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.4l-5.72 3 1.1-6.37-4.63-4.5 6.4-.93z"/>',
-    zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
-    sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
-    info: '<circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4.5M12 8h.01"/>',
-    bury: '<path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M4 20h16"/>',
-    pause: '<circle cx="12" cy="12" r="9.5"/><path d="M10 9v6M14 9v6"/>',
-    cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-    reset: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 3.5V8H8"/>',
-    copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>',
-    trash: '<path d="M4 6.5h16M9.5 6.5V4h5v2.5M6 6.5l1 14h10l1-14M10 11v6M14 11v6"/>',
-    back: '<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>',
-    fwd: '<path d="M13 17l5-5-5-5M6 17l5-5-5-5"/>',
-    replay: '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6M20.5 3.5V8H16"/>',
-    pz: '<path d="M9 6v12M15 6v12"/>',
-    mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/>',
-    vol: '<path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'
-  };
-  function ic(name) { return '<svg class="om-ic" viewBox="0 0 24 24" aria-hidden="true">' + ICON[name] + "</svg>"; }
+  // Lucide names from oni/icons.js, the app's one icon set.
+  var ICON = { flag: "flag", star: "star", zap: "zap", sliders: "sliders-horizontal", info: "info", bury: "arrow-down-to-line",
+    pause: "circle-pause", cal: "calendar", reset: "rotate-ccw", copy: "copy", trash: "trash", back: "chevrons-left",
+    fwd: "chevrons-right", replay: "rotate-cw", pz: "pause", mic: "mic", vol: "volume-2" };
+  function ic(name) { return W.OSRIcon(ICON[name], { cls: "om-ic" }); }
   var FLAG_NAMES = ["", "Red", "Orange", "Green", "Blue", "Pink", "Turquoise", "Purple"];
   T.moreMenu = function () {
     var c = rc(); if (!c) return;
@@ -425,9 +410,9 @@
   T.answerShown = function () { if (tutor.open) syncChat(); };
   T.tutorOpen = function () { return tutor.open; };
   function focusTutor() { if (W.matchMedia("(pointer: coarse)").matches || tutor.view !== "chat") return; var i = $("#osr-tutor textarea"); if (i && !tutor.busy) try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } }
-  var SPEAKER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
-  var MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-  var SEND_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  var SPEAKER_SVG = W.OSRIcon("volume-2");
+  var MIC_SVG = W.OSRIcon("mic");
+  var SEND_SVG = W.OSRIcon("arrow-up");
   function shell(p) {
     if (p.querySelector(".osr-tt-top")) { $(".osr-tt-model", p).textContent = modelLabel(); return; }
     p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Tutor");

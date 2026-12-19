@@ -111,7 +111,7 @@
           card.className = "oni-m-card";
           card.style.cssText = "margin:0;cursor:pointer;background:" + co.hex + ";color:" + co.ink + ";";
           card.innerHTML =
-            '<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><b>' + (n.pinned ? "📌 " : "") + esc(n.title || "Untitled") + '</b></div>' +
+            '<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><b>' + (n.pinned ? G.OSRIcon("pin") + " " : "") + esc(n.title || "Untitled") + '</b></div>' +
             (n.tags && n.tags.length ? '<div style="font-size:10.5px;opacity:.75;margin-top:3px;">' + n.tags.map(function (t) { return "#" + esc(t); }).join(" ") + '</div>' : '') +
             '<p style="font-size:12px;opacity:.88;margin:6px 0 0;white-space:pre-wrap;max-height:84px;overflow:hidden;">' + esc(n.body || "Empty note") + '</p>';
           card.onclick = function () { activeId = n.id; view = "notes"; render(); };
@@ -132,7 +132,7 @@
         b.type = "button";
         b.className = "oni-m-card";
         b.style.cssText = "margin:0;padding:10px 12px;text-align:left;cursor:pointer;border-left:5px solid " + co.hex + ";border-color:" + (cur && cur.id === n.id ? "var(--rf-accent,#2386d8)" : "rgba(127,127,127,.14)");
-        b.innerHTML = '<div style="font-weight:600;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (n.pinned ? "📌 " : "") + esc(n.title || "Untitled") + '</div>' +
+        b.innerHTML = '<div style="font-weight:600;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (n.pinned ? G.OSRIcon("pin") + " " : "") + esc(n.title || "Untitled") + '</div>' +
           '<div style="font-size:11px;opacity:.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(n.body || "…") + '</div>';
         b.onclick = function () { activeId = n.id; render(); };
         listCol.appendChild(b);
@@ -159,7 +159,7 @@
             '<span style="width:1px;height:16px;background:rgba(127,127,127,.3);margin:0 4px;"></span>' +
             '<button type="button" class="oni-m-btn is-ghost" style="height:26px;padding:0 8px;font-size:11.5px;" data-h-fmt="bold"><b>B</b></button>' +
             '<button type="button" class="oni-m-btn is-ghost" style="height:26px;padding:0 8px;font-size:11.5px;" data-h-fmt="italic"><i>I</i></button>' +
-            '<button type="button" class="oni-m-btn is-ghost" style="height:26px;padding:0 8px;font-size:11.5px;" data-h-fmt="check">☑ Checklist</button>' +
+            '<button type="button" class="oni-m-btn is-ghost" style="height:26px;padding:0 8px;font-size:11.5px;" data-h-fmt="check">' + G.OSRIcon("square-check") + ' Checklist</button>' +
             '<input type="text" id="oni-h-tags" value="' + esc((cur.tags || []).join(", ")) + '" placeholder="Tags (comma-separated)" style="flex:1;min-width:130px;height:28px;padding:0 8px;border-radius:8px;border:1px solid rgba(127,127,127,.26);background:rgba(255,255,255,.35);color:inherit;font-size:11.5px;">' +
           '</div>' +
           '<textarea id="oni-h-body" placeholder="Write your study note… Use - [ ] for interactive checklists" style="flex:1;min-height:200px;padding:10px;border-radius:12px;border:1px solid rgba(127,127,127,.26);background:rgba(255,255,255,.28);color:inherit;font:inherit;resize:vertical;"></textarea>';
@@ -216,7 +216,7 @@
     var deckName = (card && G.OSR.col && G.OSR.col.deck[card.did] && G.OSR.col.deck[card.did].name) || "";
     var cur = (O.hashi.list({}) || [])[0] || O.hashi.save({ title: "Quick Scratchpad", body: "", deck: deckName, color: COLORS[0].hex });
     d.innerHTML =
-      '<div style="display:flex;justify-content:space-between;align-items:center;"><b>📝 Hashi Drawer</b><div style="display:flex;gap:6px;"><button type="button" class="oni-m-btn is-ghost" id="oni-hd-full" style="height:26px;padding:0 8px;font-size:11px;">All Notes</button><button type="button" class="oni-m-btn is-ghost" id="oni-hd-x" style="height:26px;padding:0 8px;">×</button></div></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;"><b>' + G.OSRIcon("notebook-pen") + ' Hashi Drawer</b><div style="display:flex;gap:6px;"><button type="button" class="oni-m-btn is-ghost" id="oni-hd-full" style="height:26px;padding:0 8px;font-size:11px;">All Notes</button><button type="button" class="oni-m-btn is-ghost" id="oni-hd-x" style="height:26px;padding:0 8px;">×</button></div></div>' +
       '<input type="text" id="oni-hd-t" value="' + esc(cur.title || "") + '" style="height:32px;padding:0 10px;border-radius:9px;border:1px solid rgba(127,127,127,.22);background:transparent;color:inherit;font-weight:600;">' +
       '<textarea id="oni-hd-b" placeholder="Jot quick notes during review…" style="flex:1;padding:10px;border-radius:10px;border:1px solid rgba(127,127,127,.22);background:transparent;color:inherit;font:inherit;resize:none;"></textarea>';
     doc.body.appendChild(d);

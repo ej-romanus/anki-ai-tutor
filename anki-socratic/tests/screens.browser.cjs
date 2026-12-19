@@ -35,9 +35,12 @@ const hosted = fs.statSync(target).isDirectory();
       assert.equal(await page.evaluate(() => OSR.K.clock.msIds), true, "single file uses Anki's millisecond ids");
       const id = await page.evaluate(() => OSR.col.addNote("basic", ["ms id", "back"], OSR.col.d.decks[0].id, []).id);
       assert.ok(id > 1e12 && id < 1e14, "note id " + id + " is in milliseconds");
-      const icons = await page.evaluate(() => [...OSR.win.document.querySelectorAll(".ba-side-icon--fa")].map(i => i.getAttribute("style")));
-      assert.ok(icons.length, "sidebar has icons");
-      for (const s of icons) assert.match(s, /url\('data:image\/svg\+xml/, "sidebar icon is inlined: " + s.slice(0, 80));
+      // sidebar icons are inline Lucide SVGs at one stroke; deck icons are inlined data: URLs
+      const icons = await page.evaluate(() => [...OSR.win.document.querySelectorAll(".ba-side svg.ba-side-icon")].map(i => i.classList.contains("osr-i") && getComputedStyle(i).strokeWidth));
+      assert.ok(icons.length >= 6, "sidebar has icons");
+      for (const w of icons) assert.equal(w, "1.75px", "sidebar icon is from the one icon set");
+      const decks = await page.evaluate(() => [...OSR.win.document.querySelectorAll(".ad-list-deck-icon")].map(i => i.getAttribute("style") || ""));
+      for (const s of decks) assert.match(s, /data:image\/svg\+xml/, "deck icon is inlined: " + s.slice(0, 80));
     }
 
     // Which screen files a page ran, read from what they register.

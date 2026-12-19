@@ -49,7 +49,7 @@
       (io ? '<div data-x="io"></div>' : "") +
       editorToolbar() + '<div data-x="fields">' + fieldsHtml(m, addState.sticky[addState.mid], pins) + "</div>" +
       '<label class="osr-field"><span>Tags</span><input type="text" data-x="tags" value="' + esc(addState.tags) + '" placeholder="space-separated" autocomplete="off"></label>' +
-      '<div class="osr-actions"><span class="dim small" data-x="hint">' + (m.cloze && !io ? "Select text and press Ctrl+Shift+C to hide it." : "") + '</span><span class="osr-dupe" data-x="dupe" role="status"></span><button type="button" class="osr-btn primary" data-x="add">Add <kbd>Ctrl+Enter</kbd></button></div></div>' +
+      '<div class="osr-actions"><span class="dim small" data-x="hint">' + (m.cloze && !io ? "Select text and press " + esc(H.keyLabel("Ctrl+Shift+C")) + " to hide it." : "") + '</span><span class="osr-dupe" data-x="dupe" role="status"></span><button type="button" class="osr-btn primary" data-x="add">Add <kbd>Ctrl+Enter</kbd></button></div></div>' +
       '<section class="osr-card-panel"><h3>Added just now</h3><ul class="osr-recent" data-x="recent"><li class="dim">Nothing yet.</li></ul></section>';
     wireEditor(body);
     tagBox($('[data-x="tags"]', body));

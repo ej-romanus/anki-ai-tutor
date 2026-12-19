@@ -694,15 +694,6 @@ body.ba-with-side.ba-side-right {
    overlays it when you start typing a name. */
 .ba-side-actions-grid .ba-side-newdeck-swap { height: auto; min-height: 14px; }
 .ba-side-actions-grid .ba-side-newdeck[data-state="idle"] .ba-side-newdeck-label { position: relative; }
-.ba-side-icon--fa {
-  display: block;
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
-  background-color: currentColor;
-  -webkit-mask: var(--rf-side-icon-url) no-repeat center / contain;
-  mask: var(--rf-side-icon-url) no-repeat center / contain;
-}
 
 /* ---------------------------- READY TO GO ----------------------------- */
 .ba-side-ready-block {
@@ -721,16 +712,16 @@ body.ba-with-side.ba-side-right {
   padding: 8px 7px;
 }
 .ba-side-ready-actions .ba-side-key { display: none; }
-.ba-side-ready-actions .ba-side-item[data-cmd="ready:inbox"] .ba-side-icon--fa {
+.ba-side-ready-actions .ba-side-item[data-cmd="ready:inbox"] .ba-side-icon {
   color: var(--rf-active-new, #55a8ee);
 }
-.ba-side-ready-actions .ba-side-item[data-cmd="ready:warm_up"] .ba-side-icon--fa {
+.ba-side-ready-actions .ba-side-item[data-cmd="ready:warm_up"] .ba-side-icon {
   color: var(--rf-active-learning, #ffd33d);
 }
-.ba-side-ready-actions .ba-side-item[data-cmd="ready:today"] .ba-side-icon--fa {
+.ba-side-ready-actions .ba-side-item[data-cmd="ready:today"] .ba-side-icon {
   color: var(--rf-active-young, #6fc66f);
 }
-.ba-side-ready-actions .ba-side-item[data-cmd="ready:cool_down"] .ba-side-icon--fa {
+.ba-side-ready-actions .ba-side-item[data-cmd="ready:cool_down"] .ba-side-icon {
   color: var(--rf-active-relearning, #eb3f70);
 }
 .ba-side-foot {
@@ -790,7 +781,7 @@ body.ba-with-side.ba-side-right {
 .ba-side-item .ba-side-l { flex: 1; }
 .ba-side-icon {
   flex: none;
-  width: 14px; height: 14px;
+  width: 16px; height: 16px;
   color: var(--rf-ink-faint);
   transition: color 110ms ease;
 }
@@ -1157,15 +1148,15 @@ body.ba-with-side.ba-side-right {
 }
 
 /* Icon wrap — stacks the cloud-spinner and the success-check in the same
-   14px box so they can cross-fade in place during the reveal. */
+   16px box so they can cross-fade in place during the reveal. */
 .ba-side-item[data-cmd="sync"] .ba-sync-iconwrap {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
 }
 .ba-side-item[data-cmd="sync"] .ba-sync-iconwrap > .ba-side-icon {
   position: absolute;

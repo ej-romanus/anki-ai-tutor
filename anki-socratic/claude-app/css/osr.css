@@ -211,7 +211,7 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-cards tr.susp td { color: var(--rf-ink-faint); font-style: italic; }
 .osr-cards tr.flag1 td.ck { box-shadow: inset 3px 0 var(--rf-flag1, #d64545); } .osr-cards tr.flag2 td.ck { box-shadow: inset 3px 0 var(--rf-flag2, #e8913a); }
 .osr-cards tr.flag3 td.ck { box-shadow: inset 3px 0 var(--rf-flag3, #4caf50); } .osr-cards tr.flag4 td.ck { box-shadow: inset 3px 0 var(--rf-flag4, #3b7fc4); }
-.osr-cards tr.marked td.q::after { content: " ★"; color: #d9a52e; }
+.osr-cards tr.marked td.q::after { content: ""; display: inline-block; width: .95em; height: .95em; margin-left: .3em; vertical-align: -0.12em; background: #d9a52e; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22%23000%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M11.525%202.295a.53.53%200%200%201%20.95%200l2.31%204.679a2.12%202.12%200%200%200%201.595%201.16l5.166.756a.53.53%200%200%201%20.294.904l-3.736%203.638a2.12%202.12%200%200%200-.611%201.878l.882%205.14a.53.53%200%200%201-.771.56l-4.618-2.428a2.12%202.12%200%200%200-1.973%200L6.396%2021.01a.53.53%200%200%201-.77-.56l.881-5.139a2.12%202.12%200%200%200-.611-1.879L2.16%209.795a.53.53%200%200%201%20.294-.906l5.165-.755a2.12%202.12%200%200%200%201.597-1.16z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22%23000%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M11.525%202.295a.53.53%200%200%201%20.95%200l2.31%204.679a2.12%202.12%200%200%200%201.595%201.16l5.166.756a.53.53%200%200%201%20.294.904l-3.736%203.638a2.12%202.12%200%200%200-.611%201.878l.882%205.14a.53.53%200%200%201-.771.56l-4.618-2.428a2.12%202.12%200%200%200-1.973%200L6.396%2021.01a.53.53%200%200%201-.77-.56l.881-5.139a2.12%202.12%200%200%200-.611-1.879L2.16%209.795a.53.53%200%200%201%20.294-.906l5.165-.755a2.12%202.12%200%200%200%201.597-1.16z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
 td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td.g4 { color: #3b7fc4; }
 .osr-info { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0 0 14px; font-size: 14px; }
 .osr-info dt { color: var(--rf-ink-dim); }
@@ -539,7 +539,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     font: 400 12px/1.35 var(--rf-sans); color: var(--rf-ink-dim);
   }
   .osr-cards.osr-cards-mobile tr.marked td.q::after { content: none; }
-  .osr-cards.osr-cards-mobile tr.marked .osr-q-text::after { content: " ★"; color: #d9a52e; }
+  .osr-cards.osr-cards-mobile tr.marked .osr-q-text::after { content: ""; display: inline-block; width: .95em; height: .95em; margin-left: .3em; vertical-align: -0.12em; background: #d9a52e; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22%23000%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M11.525%202.295a.53.53%200%200%201%20.95%200l2.31%204.679a2.12%202.12%200%200%200%201.595%201.16l5.166.756a.53.53%200%200%201%20.294.904l-3.736%203.638a2.12%202.12%200%200%200-.611%201.878l.882%205.14a.53.53%200%200%201-.771.56l-4.618-2.428a2.12%202.12%200%200%200-1.973%200L6.396%2021.01a.53.53%200%200%201-.77-.56l.881-5.139a2.12%202.12%200%200%200-.611-1.879L2.16%209.795a.53.53%200%200%201%20.294-.906l5.165-.755a2.12%202.12%200%200%200%201.597-1.16z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22%23000%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M11.525%202.295a.53.53%200%200%201%20.95%200l2.31%204.679a2.12%202.12%200%200%200%201.595%201.16l5.166.756a.53.53%200%200%201%20.294.904l-3.736%203.638a2.12%202.12%200%200%200-.611%201.878l.882%205.14a.53.53%200%200%201-.771.56l-4.618-2.428a2.12%202.12%200%200%200-1.973%200L6.396%2021.01a.53.53%200%200%201-.77-.56l.881-5.139a2.12%202.12%200%200%200-.611-1.879L2.16%209.795a.53.53%200%200%201%20.294-.906l5.165-.755a2.12%202.12%200%200%200%201.597-1.16z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
   .osr-actions { flex-wrap: wrap; }
   .osr-actions .osr-btn { flex: 1 1 auto; }
   /* Appearance preview bar: the screen picker gets its own line, so the
@@ -663,7 +663,7 @@ body.osr-auto .ba-rv-counts::after { content: "AUTO"; font: 700 9px/1 var(--rf-s
 .om-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--f); }
 .om-flagrow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .osr-more .om-flag { aspect-ratio: 1; display: grid; place-items: center; border-radius: 12px; color: var(--f); border: 2px solid transparent; }
-.om-flag .om-ic { width: 22px; height: 22px; stroke-width: 1.2; }
+.om-flag .om-ic { width: 22px; height: 22px; fill: currentColor; }
 .osr-more .om-flag:focus-visible { background: var(--rf-menu-btn); outline: none; }
 @media (hover: hover) and (pointer: fine) {
 .osr-more .om-flag:hover { background: var(--rf-menu-btn); outline: none; }
@@ -958,7 +958,6 @@ body.ba-with-side .ba-side { padding-top: calc(24px + env(safe-area-inset-top, 0
 /* Phones: the tab bar's More button and its sheet (New deck, Import,
    Settings, Sync and the pages that otherwise sit at the end of home). */
 .osr-more-tab { display: none; }
-.osr-more-ico { fill: currentColor; stroke: none; }
 .osr-sheet-title { margin-bottom: 6px; }
 .osr-sheet-list { display: flex; flex-direction: column; margin: 0 -10px; padding: 4px 0; }
 .osr-sheet-list + .osr-sheet-list { border-top: 1px solid var(--rf-line); margin-top: 4px; padding-top: 8px; }

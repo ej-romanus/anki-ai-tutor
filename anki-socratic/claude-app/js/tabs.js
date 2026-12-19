@@ -214,7 +214,7 @@
     var m = el('<div class="osr-menu" role="menu"></div>');
     items.forEach(function (it) {
       if (it === "-") { m.appendChild(el('<hr>')); return; }
-      var b = el('<button type="button" role="menuitem" class="' + (it.danger ? "danger" : "") + '"><span>' + esc(it.label) + "</span>" + (it.key ? "<kbd>" + esc(it.key) + "</kbd>" : "") + "</button>");
+      var b = el('<button type="button" role="menuitem" class="' + (it.danger ? "danger" : "") + '"><span>' + esc(it.label) + "</span>" + (it.key ? "<kbd>" + esc(keyLabel(it.key)) + "</kbd>" : "") + "</button>");
       b.onclick = function () { closeMenu(); it.fn(); };
       m.appendChild(b);
     });
@@ -500,7 +500,7 @@
     var bar = $(".ba-side-actions-grid");
     if (bar && !$(".osr-more-tab", bar)) {
       var b = el('<button type="button" class="ba-side-item osr-more-tab" aria-haspopup="dialog">' +
-        '<svg class="ba-side-icon osr-more-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="19" cy="12" r="2.3"/></svg>' +
+        W.OSRIcon("ellipsis", { cls: "ba-side-icon osr-more-ico" }) +
         '<span class="ba-side-l"><span class="ba-side-l-text">More</span></span></button>');
       b.onclick = function (e) { e.preventDefault(); moreSheet(); };
       bar.appendChild(b);
@@ -508,17 +508,9 @@
   }
 
   // ---- phones: the More sheet. Everything the tab bar has no room for.
-  var MORE_ICONS = {
-    newdeck: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/><path d="M12 10.5v5M9.5 13h5"/>',
-    import: '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 20h16"/>',
-    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3 1.6 1.6 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8 1.6 1.6 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
-    sync: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
-    exam: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5"/><path d="M9.5 2.5h5"/><path d="M12 2.5v3.5"/>',
-    profile: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
-    appearance: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5C21 6.3 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
-    reading: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 0 4 23V5.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v18h5.5a2.5 2.5 0 0 1 2.5 2V5.5z"/>',
-    notetypes: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>'
-  };
+  var MORE_ICONS = { newdeck: "folder-plus", "import": "download", settings: "settings", sync: "refresh-cw", exam: "timer",
+    profile: "user", appearance: "palette", reading: "book-open", notetypes: "file-text" };
+
   function syncLine() {
     var s = O.sync;
     if (!s) return "";
@@ -533,7 +525,7 @@
     var d = modal('<h2 class="osr-sheet-title">More</h2>' + groups.map(function (g) {
       return '<div class="osr-sheet-list" role="list">' + g.map(function (it) {
         return '<button type="button" role="listitem" class="osr-sheet-row' + (T.page === it[0] ? " on" : "") + '" data-go="' + it[0] + '"' + (T.page === it[0] ? ' aria-current="page"' : "") + '>' +
-          '<svg viewBox="0 0 24 24" aria-hidden="true">' + MORE_ICONS[it[0]] + "</svg><span>" + esc(it[1]) + "</span>" + (it[2] ? '<small>' + esc(it[2]) + "</small>" : "") + "</button>";
+          W.OSRIcon(MORE_ICONS[it[0]]) + "<span>" + esc(it[1]) + "</span>" + (it[2] ? '<small>' + esc(it[2]) + "</small>" : "") + "</button>";
       }).join("") + "</div>";
     }).join(""));
     d.classList.add("osr-sheet");
@@ -656,10 +648,13 @@
       '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>', { wide: true });
   }
   T.close = closeModal;
-  var MAC = /Mac|iPhone|iPad|iPod/.test(W.navigator.platform || W.navigator.userAgent || "");
+  // Shortcuts are written "Ctrl+Shift+D" in the code and shown the way this
+  // device spells them: ⌘⇧D on a Mac, iPad or iPhone, Ctrl+Shift+D on
+  // Windows and Linux. Works on any text holding one or more shortcuts.
+  var MAC = W.OSRIcon ? W.OSRIcon.apple : /Mac|iPhone|iPad|iPod/.test(W.navigator.platform || W.navigator.userAgent || "");
   function keyLabel(k) {
-    return MAC ? k.replace(/Ctrl\+/g, "⌘").replace(/Shift\+/g, "⇧").replace(/Alt\+/g, "⌥").replace("Backspace", "⌫")
-      : k.replace(/Shift\+/g, "⇧").replace("Backspace", "⌫");
+    k = String(k);
+    return MAC ? k.replace(/Ctrl\+/g, "\u2318").replace(/Shift\+/g, "\u21E7").replace(/Alt\+/g, "\u2325").replace(/Backspace/g, "\u232B").replace(/\bDel(ete)?\b/g, "\u2326") : k;
   }
   function modelLabel() {
     var s = O.settings(), m = O.MODELS.filter(function (x) { return x.id === s.model; })[0];

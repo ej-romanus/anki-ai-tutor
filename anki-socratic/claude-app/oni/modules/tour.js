@@ -4,28 +4,26 @@
   "use strict";
   G.OSROnigiriUI = G.OSROnigiriUI || {};
 
-  function icon(path) {
-    return '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + "</svg>";
-  }
+  function icon(name) { return G.OSRIcon(name, { size: 40 }); }
   var STEPS = [
     {
       title: "Study what's due",
-      icon: icon('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5Z"/>'),
+      icon: icon("book-open"),
       body: "Pick a deck on Home and press Study. FSRS brings each card back just before you'd forget it, so a short daily session is enough."
     },
     {
       title: "Explain it to the tutor",
-      icon: icon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/><path d="M9 10h6M9 13.5h4"/>'),
+      icon: icon("message-circle"),
       body: "On a card, answer in your own words. The tutor asks direct follow-up questions until it can tell whether you really understand, then suggests a grade."
     },
     {
       title: "Grade honestly",
-      icon: icon('<rect x="3" y="14" width="4" height="6" rx="1"/><rect x="10" y="10" width="4" height="10" rx="1"/><rect x="17" y="5" width="4" height="15" rx="1"/>'),
+      icon: icon("chart-no-axes-column"),
       body: "Press Again, Hard, Good or Easy (keys 1 to 4). The button you press is what schedules the card, so pick the one that matches how well you recalled it."
     },
     {
       title: "Keep Anki in sync",
-      icon: icon('<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/>'),
+      icon: icon("refresh-cw"),
       body: "Settings > Sync links AnkiWeb, AnkiConnect or a .colpkg file, so your reviews and new cards reach Anki on your other devices.",
       action: ["Open Sync settings", function (O) { O.openSettingsPage && O.openSettingsPage("sync"); }]
     }

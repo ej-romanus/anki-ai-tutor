@@ -206,7 +206,7 @@
       var soon = (OSR.col.d.cards || []).filter(function (c) { return (c.queue === 1 || c.queue === 3) && c.due > nowSec && c.due - nowSec < 86400; }).sort(function (a, b) { return a.due - b.due; })[0];
       if (soon) {
         var mins = Math.max(1, Math.round((soon.due - nowSec) / 60));
-        learnNoticeHtml = '<div class="ba-cg-learn-notice">⏱ Next learning card due in <b>' + mins + ' min</b>.</div>';
+        learnNoticeHtml = '<div class="ba-cg-learn-notice">' + (window.OSRIcon ? window.OSRIcon("timer") + " " : "") + 'Next learning card due in <b>' + mins + ' min</b>.</div>';
       }
     }
     wrap.innerHTML = ''
