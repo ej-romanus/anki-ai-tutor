@@ -512,9 +512,11 @@
       }
     }
     text(txt.slice(last));
-    while (stack.length > 1) { // unclosed: back to plain text
-      var un = stack.pop(), parent = stack[stack.length - 1];
-      parent.kids.push(un.open); un.kids.forEach(function (k) { parent.kids.push(k); });
+    // unclosed: back to plain text, each level's marker then its contents, in
+    // one pass (folding them into each parent in turn was quadratic)
+    for (var u = 1; u < stack.length; u++) {
+      root.kids.push(stack[u].open);
+      for (var j = 0; j < stack[u].kids.length; j++) root.kids.push(stack[u].kids[j]);
     }
     return root.kids;
   }
