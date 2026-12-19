@@ -713,15 +713,102 @@
       loadedLangs[code] = true;
       return translationsData;
     }).catch(function () {
-      return loadJson("oni/assets/translations.json").then(function (d) {
-        translationsData = d;
-        if (G.OSRHostWin) G.OSRHostWin.__osrTranslationsData = translationsData;
-        loadedLangs[code] = true;
-        return d;
-      }).catch(function () {
-        return translationsData;
+      return translationsData;
+    });
+  }
+
+  // ── Whole-interface translation ─────────────────────────────────────────
+  // Each oni/assets/i18n/<code>.json may carry "__ui": { English phrase: translation }.
+  // Phrases match whole text nodes (and title / placeholder / aria-label) after
+  // trimming; "{n}"-style placeholders match any text, e.g. "{n} cards". User
+  // content (cards, deck and note text, the tutor chat, anything inside
+  // [data-no-tr]) is never touched. English puts the original text back.
+  var UI_ATTRS = ["placeholder", "title", "aria-label"];
+  var UI_SKIP = "script, style, textarea, [contenteditable], [data-no-tr], .card, #qa, .osr-preview, .osr-msg, .osr-tt-log, " +
+    ".ad-list-name, .ba-rv-deck, .ba-rv-deck-leaf, td.q, .osr-cards td, .osr-editor .osr-fld, .osr-passage, .osr-sample";
+  var uiCompiled = Object.create(null);
+  function uiTable(code) {
+    if (code === "en") return null;
+    if (uiCompiled[code]) return uiCompiled[code];
+    var raw = (translationsData && translationsData.translations && translationsData.translations[code] || {}).__ui;
+    if (!raw) return null;
+    var exact = Object.create(null), pats = [];
+    Object.keys(raw).forEach(function (k) {
+      if (k.indexOf("{") < 0) { exact[k] = raw[k]; return; }
+      var names = [];
+      var re = "^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, function (m, n) { names.push(n); return "(.+?)"; }) + "$";
+      pats.push({ re: new RegExp(re), names: names, out: raw[k] });
+    });
+    return (uiCompiled[code] = function (text) {
+      if (exact[text] != null) return exact[text];
+      for (var i = 0; i < pats.length; i++) {
+        var m = pats[i].re.exec(text);
+        if (m) {
+          var vals = {}; pats[i].names.forEach(function (n, j) { vals[n] = m[j + 1]; });
+          return pats[i].out.replace(/\{(\w+)\}/g, function (all, n) { return vals[n] != null ? vals[n] : all; });
+        }
+      }
+      return null;
+    });
+  }
+  var uiOrig = new WeakMap(), uiWrote = new WeakMap();
+  function uiText(node, t) {
+    var cur = node.nodeValue;
+    if (uiWrote.has(node) && uiWrote.get(node) !== cur) uiOrig.delete(node); // the app changed it since
+    var orig = uiOrig.has(node) ? uiOrig.get(node) : cur;
+    var key = orig.trim();
+    var out = key && t ? t(key) : null;
+    var next = out == null ? orig : orig.replace(key, out);
+    if (out != null) uiOrig.set(node, orig); else uiOrig.delete(node);
+    if (next !== cur) { node.nodeValue = next; }
+    uiWrote.set(node, next);
+  }
+  function uiAttrs(el, t) {
+    UI_ATTRS.forEach(function (a) {
+      if (!el.hasAttribute(a)) return;
+      var store = el.__osrTrOrig || (el.__osrTrOrig = {});
+      var cur = el.getAttribute(a);
+      if (store[a] && store[a].wrote !== cur) delete store[a];
+      var orig = store[a] ? store[a].orig : cur;
+      var out = t ? t(orig.trim()) : null;
+      var next = out == null ? orig : out;
+      if (out != null) store[a] = { orig: orig, wrote: next }; else delete store[a];
+      if (next !== cur) el.setAttribute(a, next);
+    });
+  }
+  function uiWalk(root, t) {
+    var doc = root.ownerDocument || root;
+    var start = root.nodeType === 3 ? root.parentElement : root;
+    if (!start || (start.closest && start.closest(UI_SKIP))) return;
+    if (root.nodeType === 3) { uiText(root, t); return; }
+    var w = doc.createTreeWalker(root, 5 /* elements + text */, {
+      acceptNode: function (n) { return n.nodeType === 1 && n.matches(UI_SKIP) ? 2 /* reject subtree */ : 1; }
+    });
+    var n = root.nodeType === 1 ? root : w.nextNode();
+    for (; n; n = w.nextNode()) {
+      if (n.nodeType === 3) uiText(n, t);
+      else if (n.nodeType === 1) uiAttrs(n, t);
+    }
+  }
+  function translateUi(doc) {
+    if (!doc || !doc.body) return;
+    var t = uiTable(LANG_CODES[ensureStore().language] || "en");
+    var win = doc.defaultView;
+    if (!t && !doc.__osrTrOn) return;
+    doc.__osrTrOn = !!t;
+    uiWalk(doc.body, t);
+    if (doc.__osrTrObs) return;
+    if (!t || !win || !win.MutationObserver) return;
+    doc.__osrTrObs = new win.MutationObserver(function (recs) {
+      var tt = uiTable(LANG_CODES[ensureStore().language] || "en");
+      if (!tt) return;
+      recs.forEach(function (r) {
+        if (r.type === "childList") r.addedNodes.forEach(function (n) { if (n.nodeType === 1 || n.nodeType === 3) uiWalk(n, tt); });
+        else if (r.type === "characterData") { if (uiWrote.get(r.target) !== r.target.nodeValue) uiWalk(r.target, tt); }
+        else if (r.type === "attributes") { var st = r.target.__osrTrOrig; if (!st || !st[r.attributeName] || st[r.attributeName].wrote !== r.target.getAttribute(r.attributeName)) { if (!r.target.closest(UI_SKIP)) uiAttrs(r.target, tt); } }
       });
     });
+    doc.__osrTrObs.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: UI_ATTRS });
   }
 
   function tr(key, fallback) {
@@ -1253,6 +1340,10 @@
           var fb = el.getAttribute("data-oni-tr-fallback") || el.textContent;
           if (key) el.textContent = tr(key, fb);
         });
+        translateUi(d);
+        // The open screen lives in its own document: switch it too.
+        var sw = G.OSR && G.OSR.win;
+        if (sw && sw.document && sw.document !== d) translateUi(sw.document);
       } catch (e) {}
     });
   }
