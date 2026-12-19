@@ -208,8 +208,12 @@
   function mathify(html) {
     if (html.indexOf("\\(") < 0 && html.indexOf("\\[") < 0) return html;
     // tags (with their attributes) and script/style bodies are skipped whole,
-    // so math is only ever made from text the card shows
-    return html.replace(/(<(script|style|textarea)\b[\s\S]*?<\/\2\s*>)|(<(?:[^>"']|"[^"]*"|'[^']*')*>)|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)/gi, function (all, skip, n, tag, d, inl) {
+    // so math is only ever made from text the card shows. A formula may span
+    // ordinary tags (\(a<br>b\)), each taken whole with its quoted attributes,
+    // but never the start of a script, style or textarea: a formula ending
+    // inside an attribute or a <style> would turn the text after it into live
+    // markup (found by tests/xss_fuzz.browser.cjs).
+    return html.replace(/(<(script|style|textarea)\b[\s\S]*?<\/\2\s*>)|(<(?:[^>"']|"[^"]*"|'[^']*')*>)|\\\[((?:<(?!(?:script|style|textarea)\b)(?:[^>"']|"[^"]*"|'[^']*')*>|[^<])*?)\\\]|\\\(((?:<(?!(?:script|style|textarea)\b)(?:[^>"']|"[^"]*"|'[^']*')*>|[^<])*?)\\\)/gi, function (all, skip, n, tag, d, inl) {
       if (skip || tag) return all;
       var m = texToMathml(d != null ? d : inl, d != null);
       return m == null ? all : m;

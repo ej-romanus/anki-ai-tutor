@@ -1,0 +1,78 @@
+// The app's shared globals: every name the 20-odd claude-app/js scripts pass
+// to each other through window. This is the contract the move to ES modules
+// (blueprint Stage 2C) replaces one name at a time; until then tsc checks every
+// script against it (tsconfig.json, `npm run typecheck` in tools/).
+// Add a name here when a script starts sharing it, and say who owns it.
+
+/** Loosely typed module object: a script's public functions by name. */
+type OSRModule = { [name: string]: any };
+
+interface Window {
+  // ---- engines (pure logic)
+  /** core.js: collection, FSRS-6, cloze, sanitizer */
+  OSRCore: OSRModule;
+  /** cardx.js: MathJax→MathML, image occlusion, TTS */
+  OSRCardX: OSRModule;
+  /** store.js: IndexedDB persistence */
+  OSRStore: OSRModule;
+  /** sync.js: sync backends and the sync worker */
+  OSRSync: OSRModule;
+  OSRSyncEnums: OSRModule;
+  /** apkg.js / colpkg: Anki package import and export */
+  OSRApkg: OSRModule;
+  OSRColpkg: OSRModule;
+  /** lazy PDF / Word text extractors (sandbox, coverage) */
+  OSRPdfText: OSRModule;
+  OSRDocText: OSRModule;
+  /** inbox.js, jobs.js */
+  OSRInbox: OSRModule;
+  OSRJobs: OSRModule;
+  /** tools/diag (Stage 2C): redacted diagnostic export */
+  OSRDiag: OSRModule;
+  /** core/oplog (Stage 2C): op-log revlog merge */
+  OSROplog: OSRModule;
+
+  // ---- app shell and screens
+  /** app.js: the running app (collection, settings, ask, tutor) */
+  OSR: OSRModule;
+  /** pages.js: routes and per-page asset lists */
+  OSRPages: OSRModule;
+  /** view.js: the screen host */
+  OSRView: OSRModule;
+  /** tabs*.js: screen code (review, browse, add, stats, settings, ...) */
+  OSRTabs: OSRModule;
+  /** the host window when a screen runs in an iframe */
+  OSRHostWin: Window & typeof globalThis;
+  /** oni/: the Onigiri-derived theme layer */
+  OSROnigiri: OSRModule;
+  OSRBundles: { [page: string]: string | string[] };
+  OSRTrace: any;
+  osrTrace: (...args: any[]) => void;
+  osrDispose: any;
+  osrHostListen: (...args: any[]) => any;
+  __osrView: any;
+  __osrRows: any;
+  __osrExamKeys: any;
+  __baOpts: any;
+  __baSetActive: (...args: any[]) => any;
+  __baSetEase: (...args: any[]) => any;
+  __baEnterEdit: (...args: any[]) => any;
+
+  // ---- build flags (set by companion/build/build.mjs)
+  OSR_BUILD: any;
+  OSR_INLINE: any;
+  OSR_NO_AUTOSYNC: boolean;
+  OSR_MS_IDS: boolean;
+  __OSR_CSS__: any;
+
+  // ---- hosts
+  /** a Claude artifact host (window.claude) and its AI hook */
+  claude: any;
+  claudeUse: any;
+  /** Anki's webview bridge (add-on) */
+  pycmd: (cmd: string, cb?: (r: any) => void) => any;
+  webkit: any;
+  chrome: any;
+  SpeechRecognition: any;
+  webkitSpeechRecognition: any;
+}

@@ -1,0 +1,18 @@
+{
+  // Type checks the app's plain JavaScript (no build step changes):
+  //   npx -p typescript@7.1.2 tsc -p anki-socratic        (CI: web-app-tests.yml)
+  // Every claude-app script is checked against types/globals.d.ts with the
+  // default rules; tsconfig.strict.json adds strict mode for the files that
+  // already pass it. Move a file over when it does.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "skipLibCheck": true,
+    "strict": false,
+    "types": []
+  },
+  "include": ["types/*.d.ts", "claude-app/js/*.js"]
+}
