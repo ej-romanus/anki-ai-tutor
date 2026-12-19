@@ -147,7 +147,7 @@
   caret-color: var(--rf-ink-strong, var(--rf-ink));
 }
 .ba-home input.ad-deck-rename.filtered {
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
   font-style: italic;
 }
 .ba-home input.ad-deck-rename:disabled {
@@ -273,5 +273,10 @@
 .ad-menu .ad-menu-picker-list::-webkit-scrollbar-thumb {
   background: var(--rf-line-2, #cfc8b6);
   border-radius: 3px;
+}
+
+/* Reduced motion: no slides, fades or springs here either. */
+@media (prefers-reduced-motion: reduce) {
+  .ad-menu, .ad-menu * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 }

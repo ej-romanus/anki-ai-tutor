@@ -9,15 +9,17 @@
 :root[data-oni-mode="flow"] .ba-rv-counts { opacity: 0.45; }
 
 /* Optional Onigiri Reviewer card width / text scale / custom bar colors */
+:root[data-oni-prog-colored="1"] #reforge-progress,
 :root[data-oni-prog-colored="1"] .ba-rv-progress {
   background: var(--rf-prog-bg, var(--rf-line, rgba(127, 127, 127, .16)));
 }
+:root[data-oni-prog-colored="1"] #reforge-progress-fill,
 :root[data-oni-prog-colored="1"] .ba-rv-progress-fill,
 :root[data-oni-prog-colored="1"] .ba-rv-progress > span {
   background: var(--rf-prog-fg, var(--rf-accent, #2386d8));
 }
-:root[data-oni-bar-colored="1"] .ba-rv-foot,
-:root[data-oni-bar-colored="1"] .ba-rv-actions {
+:root[data-oni-bar-colored="1"] .ba-rv-ease,
+:root[data-oni-bar-colored="1"] .ba-rv-answer {
   background: var(--rf-rv-bar-bg);
   color: var(--rf-rv-bar-fg);
 }

@@ -114,6 +114,9 @@
 
     function shadowCssText() {
         return `
+            @media (prefers-reduced-motion: reduce) {
+                *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+            }
             :host {
                 --rf-notify-max-width: min(360px, calc(100vw - 32px));
                 --rf-notify-bg-light: #ffffff;
@@ -332,7 +335,7 @@
         const data = payload || {};
         const variant = notificationVariant(data);
 
-        if (mode === "mini") {
+        if ((mode === "mini" || mode === "minimal")) {
             const card = document.createElement("div");
             card.className = "onigiri-mini-notification";
             if (data.textColorLight) card.style.setProperty("--rf-notify-text-light", data.textColorLight);
@@ -415,7 +418,7 @@
             window.OnigiriReviewerIsland.notify(data);
             return;
         }
-        if (mode === "mini") {
+        if ((mode === "mini" || mode === "minimal")) {
             let headerBtnContainer = document.querySelector(".onigiri-reviewer-header-buttons, .ba-rv-top-right, .ba-rv-bar");
             if (headerBtnContainer) {
                 const existing = headerBtnContainer.querySelector(".onigiri-mini-notification");
@@ -456,7 +459,7 @@
             }
         },
         createElement(payload, mode) {
-            return createNotificationElement(payload || {}, mode === "mini" ? "mini" : "classic");
+            return createNotificationElement(payload || {}, (mode === "mini" || mode === "minimal") ? "mini" : "classic");
         },
         positionCssFor: positionCssFor,
     };

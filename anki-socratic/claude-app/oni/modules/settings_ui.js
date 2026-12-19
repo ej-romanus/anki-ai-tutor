@@ -415,6 +415,14 @@
       btn.setAttribute("aria-checked", String(!!val));
       var sw = el(doc, "span", "osw-switch" + (val ? " is-on" : ""));
       btn.appendChild(sw);
+      // Name the switch after the row or card it sits in, once it is placed.
+      setTimeout(function () {
+        if (btn.getAttribute("aria-label")) return;
+        var host = btn.closest(".osw-row, .osw-modecard, .osw-gamecard, [class*=\"card\"]");
+        var lab = host && host.querySelector(".osw-row-label, .osw-modecard-label, .osw-gamecard-title, strong, b, h3, h4");
+        var t = lab && lab.textContent.trim();
+        if (t) btn.setAttribute("aria-label", t);
+      }, 0);
       btn.onclick = function () {
         var next = btn.getAttribute("aria-checked") !== "true";
         btn.setAttribute("aria-checked", String(next));
@@ -720,6 +728,7 @@
         var ctlC = el(doc, "div", "osw-row-control");
         var cp = el(doc, "input", "osw-color");
         cp.type = "color";
+        cp.setAttribute("aria-label", field.label || "Colour");
         cp.value = /^#[0-9a-f]{6}$/i.test(val || "") ? val : "#2386d8";
         cp.oninput = function () { setFieldVal(field, cp.value); flashSaved(); };
         var clr = el(doc, "button", "osw-btn is-neutral", "Reset");
@@ -1351,9 +1360,11 @@
           var rowF = el(doc, "div", "osw-flag-row");
           var dot = el(doc, "input", "osw-color");
           dot.type = "color";
+          dot.setAttribute("aria-label", "Flag " + d.num + " colour");
           dot.value = /^#[0-9a-f]{6}$/i.test(curF.color || d.color) ? (curF.color || d.color) : d.color;
           var inpF = el(doc, "input", "osw-input");
           inpF.value = curF.label || ("Flag " + d.num + " · " + d.name);
+          inpF.setAttribute("aria-label", "Flag " + d.num + " name");
           function saveFlag() {
             if (!cfg.onigiri_reviewer_flag_icons) cfg.onigiri_reviewer_flag_icons = {};
             cfg.onigiri_reviewer_flag_icons[d.num] = { label: inpF.value, color: dot.value };

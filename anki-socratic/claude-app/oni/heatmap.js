@@ -129,6 +129,7 @@
     var days = Array.from(scroll.querySelectorAll(".rf-hm-cell:not(.rf-hm-empty)"));
     days.forEach(function (day, i) {
       day.tabIndex = i === days.length - 1 ? 0 : -1;
+      day.setAttribute("role", "img");
       day.setAttribute("aria-label", day.dataset.human + ", " + day.dataset.count + " reviews");
     });
     scroll.addEventListener("keydown", function (e) {

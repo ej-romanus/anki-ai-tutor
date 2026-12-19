@@ -37,7 +37,7 @@
   --rf-settings-hairline-soft: rgba(18, 48, 52, 0.05);
   --rf-settings-fg: #1d1d1f;
   --rf-settings-fg-muted: #5c5c64;
-  --rf-settings-fg-faint: #8a8a93;
+  --rf-settings-fg-faint: #6a6a73;
   --rf-settings-accent: var(--rf-accent, #2386d8);
   --rf-settings-accent-wash: color-mix(in srgb, var(--rf-settings-accent) 9%, transparent);
   --rf-settings-accent-wash-strong: color-mix(in srgb, var(--rf-settings-accent) 14%, transparent);
@@ -81,7 +81,7 @@
   --rf-settings-hairline-soft: rgba(255, 255, 255, 0.05);
   --rf-settings-fg: #f2f2f7;
   --rf-settings-fg-muted: #a8a8b2;
-  --rf-settings-fg-faint: #787882;
+  --rf-settings-fg-faint: #9a9aa4;
   --rf-settings-shadow: rgba(0, 0, 0, 0.45);
 }
 @media(prefers-color-scheme:dark){:root:not([data-rf-theme="light"]) .osw-host {
@@ -95,7 +95,7 @@
   --rf-settings-hairline-soft: rgba(255, 255, 255, 0.05);
   --rf-settings-fg: #f2f2f7;
   --rf-settings-fg-muted: #a8a8b2;
-  --rf-settings-fg-faint: #787882;
+  --rf-settings-fg-faint: #9a9aa4;
   --rf-settings-shadow: rgba(0, 0, 0, 0.45);
 }}
 
@@ -282,9 +282,8 @@
 .osw-host .osw-nav-label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   font-size: 12.5px;
 }
 .osw-host .osw-nav-badge {
@@ -1078,7 +1077,7 @@
  .osw-host .osw-page-head-row {flex-wrap:wrap}
  .osw-host .osw-row.osw-row-seg { flex-direction: column; align-items: stretch; gap: 10px; }
  .osw-host .osw-row.osw-row-seg .osw-seg { width: 100%; box-sizing: border-box; display: flex; }
- .osw-host .osw-row.osw-row-seg .osw-seg button { flex: 1 1 0; min-width: 0; padding: 0 8px; height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ .osw-host .osw-row.osw-row-seg .osw-seg button { flex: 1 1 0; min-width: 0; padding: 4px 6px; min-height: 34px; height: auto; white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
  .osw-host {--rf-settings-gutter:14px}
 }
 
@@ -1136,4 +1135,9 @@
 .osw-host .osw-pack-bar[hidden] { display: none; }
 .osw-host .osw-pack-bar i { display: block; height: 100%; width: 0; background: var(--rf-settings-accent); transition: width 160ms ease; }
 @media (max-width: 700px) { .osw-host .osw-pack-btns { justify-content: flex-start; } }
+
+/* Reduced motion: no slides, fades or springs here either. */
+@media (prefers-reduced-motion: reduce) {
+  .osw-host, .osw-host * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
 }

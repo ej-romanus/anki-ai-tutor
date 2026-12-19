@@ -1201,6 +1201,13 @@
         dark: clone(themeObj.dark || {})
       };
       s.activeThemeName = String(name || themeObj.name || "Custom Theme");
+      // A new palette replaces the custom background and chart colours too,
+      // otherwise an old custom background hides the theme (the theme's own
+      // customization below can set them again).
+      if (s.things_theme) {
+        ["heatmap_color", "weekly_reviews_color", "progress_color", "background_light", "background_dark",
+         "sidebar_background_light", "sidebar_background_dark"].forEach(function (k) { s.things_theme[k] = ""; });
+      }
       var custom = themeObj.customization && themeObj.customization.addon_config;
       if (custom && typeof custom === "object") {
         if (custom.things_theme && typeof custom.things_theme === "object") mergeDeep(s.things_theme, custom.things_theme);
@@ -1260,7 +1267,7 @@
       var s = ensureStore();
       var colLook = (G.OSR && G.OSR.col && G.OSR.col.d && G.OSR.col.d.settings && G.OSR.col.d.settings.look) || {};
       var l = Object.assign({
-        "--bg": "#eeeeee", "--canvas-inset": "#ffffff", "--fg": "#212121", "--fg-subtle": "#6b6b6b", "--border": "#e0e0e0", "--accent-color": "#0077c8"
+        "--bg": "#eeeeee", "--canvas-inset": "#ffffff", "--fg": "#212121", "--fg-subtle": "#5f5f5f", "--border": "#e0e0e0", "--accent-color": "#0077c8"
       }, (s.colors && s.colors.light) || {}, colLook.light || {});
       var d = Object.assign({
         "--bg": "#171717", "--canvas-inset": "#2c2c2c", "--fg": "#e0e0e0", "--fg-subtle": "#9e9e9e", "--border": "#424242", "--accent-color": "#0077c8"
@@ -1433,7 +1440,15 @@
         var side = doc.querySelector(".ba-side");
         if (side) {
           side.classList.toggle("is-right", isRight);
-          if (s.sidebarCollapsed) side.classList.add("is-collapsed");
+          // "Collapse sidebar" drives the app's own icon rail; it follows the
+          // switch only when the switch changes, so the rail's own button still works.
+          var wantRail = !!s.sidebarCollapsed;
+          if (w.__oniRailSetting !== wantRail) {
+            if (w.__oniRailSetting !== undefined && G.OSR && G.OSR.settings) {
+              try { G.OSR.settings().rail = wantRail; doc.body.classList.toggle("osr-rail-on", wantRail); if (G.OSR.save) G.OSR.save(); } catch (e) {}
+            }
+            w.__oniRailSetting = wantRail;
+          }
         }
       }
       w.onigiriNotificationMode = s.onigiri_reviewer_notification_mode || "classic";
@@ -1513,13 +1528,16 @@
         ".oni-m-tab.on{background:var(--rf-accent,#2386d8);border-color:transparent;color:#fff;}";
       doc.head.appendChild(st);
     }
+    // Replacing an open window closes it properly, so its onClose stops its timers and audio.
     var prev = doc.getElementById("oni-active-modal");
-    if (prev) prev.remove();
+    if (prev) { if (prev.__oniClose) prev.__oniClose(true); else prev.remove(); }
+    var opener = doc.activeElement;
     var back = doc.createElement("div");
     back.id = "oni-active-modal";
     back.className = "oni-m-back";
     back.setAttribute("role", "dialog");
     back.setAttribute("aria-modal", "true");
+    back.setAttribute("aria-labelledby", "oni-active-modal-title");
     var box = doc.createElement("div");
     box.className = "oni-m-box" + (opts.wide ? " is-wide" : "");
     var head = doc.createElement("div");
@@ -1527,7 +1545,8 @@
     var ht = doc.createElement("div");
     ht.className = "oni-m-head-t";
     var h2 = doc.createElement("h2");
-    h2.textContent = opts.title || "Onigiri";
+    h2.id = "oni-active-modal-title";
+    h2.textContent = opts.title || "Neurogenesis";
     ht.appendChild(h2);
     if (opts.subtitle) {
       var sub = doc.createElement("p");
@@ -1546,16 +1565,36 @@
     box.appendChild(head);
     box.appendChild(body);
     back.appendChild(box);
-    function close() {
-      doc.removeEventListener("keydown", onKey);
+    var closed = false;
+    function close(replaced) {
+      if (closed) return; closed = true;
+      doc.removeEventListener("keydown", onKey, true);
       if (back.parentNode) back.remove();
-      opts.onClose && opts.onClose();
+      try { opts.onClose && opts.onClose(); } catch (e) {}
+      // Focus goes back where it was, unless another window is taking over.
+      if (replaced !== true && opener && opener.focus && doc.contains(opener)) { try { opener.focus(); } catch (e) {} }
     }
-    function onKey(e) { if (e.key === "Escape") close(); }
-    closeBtn.onclick = close;
+    back.__oniClose = close;
+    function focusables() {
+      return Array.prototype.filter.call(box.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'), function (el) {
+        return !el.disabled && el.offsetParent !== null;
+      });
+    }
+    function onKey(e) {
+      if (!back.parentNode) return;
+      if (e.key === "Escape") { e.stopPropagation(); close(); return; }
+      if (e.key !== "Tab") return;
+      // Keep Tab inside the window.
+      var f = focusables(); if (!f.length) { e.preventDefault(); return; }
+      var first = f[0], last = f[f.length - 1], at = doc.activeElement;
+      if (e.shiftKey && (at === first || !box.contains(at))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (at === last || !box.contains(at))) { e.preventDefault(); first.focus(); }
+    }
+    closeBtn.onclick = function () { close(); };
     back.addEventListener("mousedown", function (e) { if (e.target === back) close(); });
-    doc.addEventListener("keydown", onKey);
+    doc.addEventListener("keydown", onKey, true);
     doc.body.appendChild(back);
+    setTimeout(function () { if (!back.parentNode) return; var f = focusables(); (f[1] || f[0] || closeBtn).focus(); }, 0);
     return { back: back, box: box, body: body, doc: doc, close: close, setSubtitle: function (s) { if (sub) sub.textContent = s; } };
   }
 

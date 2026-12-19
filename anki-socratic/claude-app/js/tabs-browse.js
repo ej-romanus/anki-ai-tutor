@@ -42,7 +42,7 @@
     if (args.edit) { br.active = args.edit; br.sel = {}; br.sel[args.edit] = 1; }
     var s = O.settings();
     tools.innerHTML = '<input type="search" id="osr-search" class="osr-search" placeholder="Search cards or notes" aria-label="Search" value="' + esc(br.q) + '">' +
-      '<div class="osr-seg small" role="tablist" aria-label="Show"><button type="button" data-mode="cards" class="' + (s.browseNotes ? "" : "on") + '">Cards</button><button type="button" data-mode="notes" class="' + (s.browseNotes ? "on" : "") + '">Notes</button></div>' +
+      '<div class="osr-seg small" role="group" aria-label="Show"><button type="button" data-mode="cards" class="' + (s.browseNotes ? "" : "on") + '">Cards</button><button type="button" data-mode="notes" class="' + (s.browseNotes ? "on" : "") + '">Notes</button></div>' +
       '<button type="button" class="osr-btn icon" data-x="tools" title="Browser tools" aria-label="Browser tools">&hellip;</button>';
     body.innerHTML = '<div class="osr-browse' + (br.side ? " with-side" : "") + '"><nav class="osr-bside" data-x="side" aria-label="Filters"></nav><div class="osr-bulk" data-x="bulk"></div><div class="osr-tablewrap" data-x="tw"></div><aside class="osr-editor" data-x="ed"></aside></div>';
     var q = $("#osr-search", tools);

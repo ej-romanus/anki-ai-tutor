@@ -631,7 +631,7 @@
       app.go(app.page === "congrats" ? "home" : app.page, app.args); return true;
     }
     if ((m = /^deck:(rename|options|export|delete|change-icon|addon-actions|rebuild|empty|move|hidden|hide-deck|unhide-deck|exam):(\d+)$/.exec(cmd))) { app.deckAction(m[1], +m[2]); return true; }
-    if (cmd.indexOf("onigiri_ctx_change_icon:") === 0) { app.toast("Deck icons are set in Onigiri in Anki."); return true; }
+    if (cmd.indexOf("onigiri_ctx_change_icon:") === 0) return true;
     if ((m = /^cmdk-search:(\d+):(.*)$/.exec(cmd))) { app.cmdkSearch(+m[1], decodeURIComponent(m[2]), w); return true; }
     if ((m = /^cmdk-do:(.*)$/.exec(cmd))) { app.cmdkDo(m[1]); return true; }
     if (cmd === "cmdk-open") { if (w.__baCmdkOpen) w.__baCmdkOpen(); return true; }

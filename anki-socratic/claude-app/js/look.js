@@ -356,6 +356,7 @@
       undo.disabled = !history.length; again.disabled = !redo.length;
       sample.style.backgroundColor = color("bg"); sample.style.color = color("fg");
       sample.style.setProperty("--sample-accent", color("accent"));
+      sample.style.setProperty("--sample-link", "color-mix(in srgb, " + color("accent") + (m === "dark" ? " 62%, #fff)" : " 80%, #000)"));
       sample.style.setProperty("--sample-panel", color("inset"));
       sample.innerHTML = previewPage === "Review" ?
         '<b>What powers the cell?</b><span>Mitochondria</span><div>' + ["again", "hard", "good", "easy"].map(function (key) { return '<strong style="color:' + color(key) + '">' + key + '</strong>'; }).join("") + '</div>' :

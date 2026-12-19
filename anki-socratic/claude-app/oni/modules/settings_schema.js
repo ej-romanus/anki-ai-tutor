@@ -292,7 +292,7 @@
             id: "sidebar_layout", title: "Placement & Appearance",
             fields: [
               { id: "sidebarPosition", type: "segmented", label: "Sidebar side", path: "sidebarPosition", options: [["left", "Left"], ["right", "Right"]] },
-              { id: "sidebarCollapsed", type: "toggle", label: "Start sidebar collapsed", path: "sidebarCollapsed" },
+              { id: "sidebarCollapsed", type: "toggle", label: "Collapse the sidebar to icons", path: "sidebarCollapsed" },
               { id: "sidebar_hero", type: "toggle", label: "Show Hero Standing counter", path: "things_theme.sidebar_hero" },
               { id: "sidebar_hero_stat", type: "segmented", label: "Hero stat focus", path: "things_theme.sidebar_hero_stat", options: [["all", "To Study"], ["due", "Due"], ["new", "New"], ["learn", "Learning"]], advanced: true }
             ]

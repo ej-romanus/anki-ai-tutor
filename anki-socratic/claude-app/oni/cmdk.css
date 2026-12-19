@@ -11,8 +11,8 @@
   z-index: 9000;
   opacity: 0;
   background: rgba(8, 8, 12, 0.42);
-  backdrop-filter: var(--rf-widgets-filter, none);
   -webkit-backdrop-filter: var(--rf-widgets-filter, none);
+  backdrop-filter: var(--rf-widgets-filter, none);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -243,7 +243,7 @@
   stroke-linejoin: round;
 }
 .ba-cmdk-item[data-active="true"] .ba-cmdk-ico {
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
 }
 
 .ba-cmdk-body {
@@ -262,7 +262,7 @@
 }
 .ba-cmdk-title em {
   font-style: normal;
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
   font-weight: 700;
 }
 .ba-cmdk-sub {

@@ -469,7 +469,7 @@ body::before {
 .ba-home a.deck:hover { color: var(--rf-ink-strong); text-decoration: none; }
 }
 .ba-home a.deck.filtered {
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
   font-style: italic;
 }
 
@@ -1223,7 +1223,7 @@ body::before {
   text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
-.ba-over .smallLink:hover { color: var(--rf-accent, #0077c8); }
+.ba-over .smallLink:hover { color: var(--rf-link); }
 }
 .ba-over .descfont,
 .ba-over .description {
@@ -1343,13 +1343,16 @@ body::before {
 :root[data-oni-full="1"] .ba-rv-head { opacity: 0.08; transition: opacity 160ms; }
 :root[data-oni-full="1"] .ba-rv-head:hover { opacity: 1; }
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-side {
-  opacity: var(--rf-side-op, 1);
+  /* The sidebar's surface goes see-through, never its text. */
+  background: color-mix(in srgb, var(--rf-sidebar-bg, var(--rf-paper)) calc(var(--rf-side-op, 1) * 100%), transparent);
+  -webkit-backdrop-filter: blur(var(--rf-side-blur, 0px));
   backdrop-filter: blur(var(--rf-side-blur, 0px));
 }
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-home .ad-list-wrap,
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-heatmap-card,
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-practice .ba-review-chart,
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-as-card {
+  -webkit-backdrop-filter: blur(var(--rf-deck-blur, 0px));
   backdrop-filter: blur(var(--rf-deck-blur, 0px));
 }
 
@@ -1383,7 +1386,7 @@ body.card {
 }
 .oni-rv-pomo-chip.is-running {
   border-color: var(--rf-accent, #0077c8);
-  color: var(--rf-accent, #0077c8);
+  color: var(--rf-link);
 }
 
 /* Congrats / Overview profile strip & next-learning-card notice */

@@ -15,7 +15,7 @@
   function assetUrl(dir) { try { return new URL(O + dir, G.document.baseURI).href; } catch (e) { return dir; } }
 
   var DEF = {
-    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#6b6b6b", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
+    light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#5f5f5f", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
     dark: { bg: "#171717", inset: "#2c2c2c", fg: "#e0e0e0", subtle: "#9e9e9e", border: "#424242", accent: "#0077c8", new: "#68a0d9", learn: "#d96868", review: "#68d98a" }
   };
   var MAP = { bg: "--bg", inset: "--canvas-inset", fg: "--fg", subtle: "--fg-subtle", border: "--border", accent: "--accent-color", new: "--new-count-bubble-bg", learn: "--learn-count-bubble-bg", review: "--review-count-bubble-bg" };

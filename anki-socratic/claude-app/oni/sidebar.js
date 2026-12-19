@@ -294,12 +294,12 @@
             '<strong data-donut-total>—</strong>' +
           '</div>' +
         '</div>' +
-        '<ul class="ba-side-donut-legend"></ul>' +
+        '<div class="ba-side-donut-legend" role="group" aria-label="Active cards by state"></div>' +
       '</div>';
     var legend = wrap.querySelector(".ba-side-donut-legend");
     for (var i = 0; i < DONUT_STATES.length; i++) {
       var s = DONUT_STATES[i];
-      var li = document.createElement("li");
+      var li = document.createElement("div");
       li.className = "ba-side-donut-item ba-side-donut-item--" + s.cls;
       li.setAttribute("role", "button");
       li.setAttribute("tabindex", "0");

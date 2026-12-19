@@ -535,7 +535,7 @@
                 '</div>';
               }).join("") : '<p class="dim small">No sources added yet. Paste a website link, drop any file, or paste notes below.</p>') +
             '</div>' +
-            '<div class="osr-seg small" role="tablist" aria-label="Add source type">' +
+            '<div class="osr-seg small" role="group" aria-label="Add source type">' +
               [["link", "Website link"], ["file", "Files & images"], ["paste", "Paste text"]].map(p =>
                 '<button type="button" role="tab" data-atab="' + p[0] + '" class="' + (state.addTab === p[0] ? "on" : "") + '">' + p[1] + '</button>'
               ).join("") +

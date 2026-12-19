@@ -303,7 +303,7 @@
     return bars(counts.map(function (v, i) { return { v: v, label: labels[i] }; }), color, [labels[0], "", labels[labels.length - 1]]);
   }
   function svgWrap(Wd, H, marks, axis, rows, heads) {
-    return '<div class="osr-plot' + (/<rect (?!class="hit")|<path /.test(marks) ? "" : " is-empty") + '"><svg viewBox="0 0 ' + Wd + " " + H + '" preserveAspectRatio="none" role="img"><line class="base" x1="0" x2="' + Wd + '" y1="' + (H - 0.5) + '" y2="' + (H - 0.5) + '"/>' + marks + '</svg><div class="osr-axis">' + (axis || []).map(function (a) { return "<span>" + esc(a) + "</span>"; }).join("") + '</div><div class="osr-tip" hidden></div></div>' +
+    return '<div class="osr-plot' + (/<rect (?!class="hit")|<path /.test(marks) ? "" : " is-empty") + '"><svg viewBox="0 0 ' + Wd + " " + H + '" preserveAspectRatio="none" role="group" aria-label="Chart (arrow keys step through the bars; the Table link shows the numbers)"><line class="base" x1="0" x2="' + Wd + '" y1="' + (H - 0.5) + '" y2="' + (H - 0.5) + '"/>' + marks + '</svg><div class="osr-axis">' + (axis || []).map(function (a) { return "<span>" + esc(a) + "</span>"; }).join("") + '</div><div class="osr-tip" hidden></div></div>' +
       '<table class="osr-table compact osr-datatable" hidden><thead><tr><th>' + esc(heads[0]) + "</th><th>" + esc(heads[1]) + "</th></tr></thead><tbody>" + rows.map(function (r) { return "<tr><td>" + esc(r[0]) + '</td><td class="num">' + esc(String(r[1])) + "</td></tr>"; }).join("") + "</tbody></table>";
   }
   function wireCharts(root) {
@@ -311,7 +311,7 @@
       var tip = $(".osr-tip", p);
       var bars = $$(".osr-bar", p);
       bars.forEach(function (bar, i) {
-        bar.tabIndex = i ? -1 : 0; bar.setAttribute("aria-label", bar.dataset.tip);
+        bar.tabIndex = i ? -1 : 0; bar.setAttribute("role", "img"); bar.setAttribute("aria-label", bar.dataset.tip);
         bar.onkeydown = function (e) {
           if (!/^Arrow(Left|Right)$/.test(e.key)) return;
           var next = bars[i + (e.key === "ArrowLeft" ? -1 : 1)];

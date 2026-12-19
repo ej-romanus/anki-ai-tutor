@@ -534,7 +534,7 @@
       panel.innerHTML = formHtml;
       body.prepend(panel);
     } else {
-      panel.innerHTML = '<details class="sr-exam-collapse"><summary style="cursor:pointer;font-weight:600;color:var(--rf-ink-dim);list-style:none;display:flex;align-items:center;justify-content:space-between;"><span>Set an exam date</span><span style="font-weight:400;font-size:12px;opacity:.75;">Exam preparation ›</span></summary><div style="margin-top:12px;">' + formHtml + '</div></details>';
+      panel.innerHTML = '<details class="sr-exam-collapse"><summary style="cursor:pointer;font-weight:600;color:var(--rf-ink-dim);list-style:none;display:flex;align-items:center;justify-content:space-between;"><span>Set an exam date</span><span style="font-weight:400;font-size:12px;">Exam preparation ›</span></summary><div style="margin-top:12px;">' + formHtml + '</div></details>';
       body.appendChild(panel);
     }
     const tickBox = panel.querySelector('[data-x="dtick"]'), input = panel.querySelector('input[type="date"]');

@@ -427,7 +427,7 @@ html:not([data-rf-cardstyle="native"]) :not(body).card {
   color: var(--rf-key, var(--rf-ink-faint));
   background: transparent;
   border-radius: 10px;
-  opacity: 0.8;
+  opacity: 1;
   /* Only color these on hover — no transform, no padding change. */
   transition: background-color 110ms ease, opacity 160ms ease;
 }
