@@ -1,12 +1,11 @@
 @layer oni, app, card, ui;
 @layer oni {
-/* Onigiri Reviewer Immersion Modes & Custom Bar Styling */
-:root[data-oni-mode="zen"] .ba-rv-head {
-  opacity: 0.14;
-  transition: opacity 160ms ease;
-}
-:root[data-oni-mode="zen"] .ba-rv-head:hover { opacity: 1; }
-:root[data-oni-mode="flow"] .ba-rv-counts { opacity: 0.45; }
+/* Study focus (Settings > Modes). Calm fades counts and progress back; Zen
+   hides the top bar and progress until you point at (or tab into) the bar. */
+:root[data-oni-mode="flow"] :is(.ba-rv-counts, #reforge-progress, .ba-rv-progress) { opacity: 0.35; transition: opacity 160ms ease; }
+:root[data-oni-mode="zen"] :is(.ba-rv-head, #reforge-progress, .ba-rv-progress) { opacity: 0; transition: opacity 160ms ease; }
+:root[data-oni-mode="zen"] .ba-rv-head:is(:hover, :focus-within) { opacity: 1; }
+@media (hover: none) { :root[data-oni-mode="zen"] .ba-rv-head { opacity: 0.3; } }
 
 /* Optional Onigiri Reviewer card width / text scale / custom bar colors */
 :root[data-oni-prog-colored="1"] #reforge-progress,

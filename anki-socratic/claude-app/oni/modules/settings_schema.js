@@ -44,11 +44,13 @@
       pairs: [["Study Now", "지금 학습"], ["Decks", "덱"], ["Congratulations!", "축하합니다!"]] }
   ];
 
+  // Study focus levels (Settings > Modes). What each one does is in
+  // oni/reviewer_extras.css (data-oni-mode). "focus" is the everyday default;
+  // the old "off" level looked the same, so it shows as Standard too.
   var IMMERSION_STEPS = [
-    { id: "off", label: "Standard", subtitle: "All bars visible", caption: "Full workspace with sidebar, welcome card, and deck counts visible.", notes: ["All toolbars stay visible", "Standard Neurogenesis & Anki layout"] },
-    { id: "focus", label: "Focus", subtitle: "Hide native Anki bars", caption: "Replaces top bar with a calm streamlined header during study.", notes: ["Replaces top bar by a modern one", "The best Onigiri experience"] },
-    { id: "flow", label: "Flow", subtitle: "Everything in focus", caption: "Conceals deck bars and peripheral counts so only your active focus remains.", notes: ["Hides Onigiri top bar & side distractions", "Clean distraction-free desk"] },
-    { id: "zen", label: "Zen Mode", subtitle: "Everything in flow", caption: "Pure card canvas: hides every chrome bar and distraction until you leave review.", notes: ["Hides reviewer bottom bar & chrome", "Pure card-and-canvas focus"] }
+    { id: "focus", label: "Standard", desc: "Everything on the review screen stays in view." },
+    { id: "flow", label: "Calm", desc: "Counts and the progress bar fade back so the card stands out." },
+    { id: "zen", label: "Zen", desc: "Only the card and your answer. The top bar returns when you point at it." }
   ];
 
   var SCENARIOS = [
@@ -195,19 +197,18 @@
       },
       {
         id: "modes", group: "general", navGroup: "General", title: tMode("nav.modes", "Modes"), icon: "sliders",
-        desc: "Choose your immersion level and toggle independent Full or Seamless macOS window modes.",
+        desc: "How much of the review screen stays on show while you study.",
         sections: [
           {
-            id: "immersion_ladder", title: "",
+            id: "focus_levels", title: "Study focus",
             fields: [
-              { id: "immersionMode", type: "immersion_ladder", steps: IMMERSION_STEPS }
+              { id: "immersionMode", type: "focus_levels", steps: IMMERSION_STEPS }
             ]
           },
           {
-            id: "modes_independent", title: "Independent",
+            id: "modes_window", title: "Window", macOnly: true,
             fields: [
-              { id: "fullHideMode", type: "mode_card", icon: "cup", label: "Full", desc: "Hide the top menu bar", notes: ["Focused deck & reviewer top bar dimmer", "Hover top edge to reveal anytime"], path: "fullHideMode" },
-              { id: "hideMacTitleBar", type: "mode_card", icon: "window", label: "Seamless", desc: "Hide the window title bar", notes: ["Close, minimise and zoom buttons stay", "Works on macOS & Neurogenesis Desktop"], path: "hideMacTitleBar" }
+              { id: "hideMacTitleBar", type: "toggle", label: "Hide the window title bar", desc: "The close, minimise and zoom buttons stay in the corner.", path: "hideMacTitleBar" }
             ]
           }
         ]

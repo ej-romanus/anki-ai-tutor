@@ -1340,8 +1340,6 @@ body::before {
 :root[data-oni-hide-today="1"] .ba-side-today,
 :root[data-oni-hide-streak="1"] .ba-side-streak { display: none; }
 :root[data-oni-seamless="1"] .ba-side { padding-top: 34px; }
-:root[data-oni-full="1"] .ba-rv-head { opacity: 0.08; transition: opacity 160ms; }
-:root[data-oni-full="1"] .ba-rv-head:hover { opacity: 1; }
 :root[data-rf-background="image"][data-oni-kome-surface="1"] .ba-side {
   /* The sidebar's surface goes see-through, never its text. */
   background: color-mix(in srgb, var(--rf-sidebar-bg, var(--rf-paper)) calc(var(--rf-side-op, 1) * 100%), transparent);

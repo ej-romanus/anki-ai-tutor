@@ -115,6 +115,12 @@
     }
   }
 
+  function macApp() {
+    var w = G;
+    try { if (!(w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.socrates) && w.parent) w = w.parent; } catch (e) {}
+    try { return !!(w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.socrates) && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1); } catch (e) { return false; }
+  }
+
   function triggerAction(act, rerenderFn) {
     var O = G.OSROnigiri;
     var A = G.OSRAddons;
@@ -218,6 +224,8 @@
     var pages = S.buildPages().filter(function (p) { return !p.needsPack || packOn; });
     pages.forEach(function (p) {
       (p.sections || []).forEach(function (sec) { if (sec.fields) sec.fields = sec.fields.filter(function (f) { return !f.needsPack || packOn; }); });
+      // Window options only mean something inside the Mac app.
+      if (!macApp()) p.sections = (p.sections || []).filter(function (sec) { return !sec.macOnly; });
     });
     var pageMap = {};
     pages.forEach(function (p) { pageMap[p.id] = p; });
@@ -407,8 +415,8 @@
       // Name the switch after the row or card it sits in, once it is placed.
       setTimeout(function () {
         if (btn.getAttribute("aria-label")) return;
-        var host = btn.closest(".osw-row, .osw-modecard, .osw-gamecard, [class*=\"card\"]");
-        var lab = host && host.querySelector(".osw-row-label, .osw-modecard-label, .osw-gamecard-title, strong, b, h3, h4");
+        var host = btn.closest(".osw-row, .osw-gamecard, [class*=\"card\"]");
+        var lab = host && host.querySelector(".osw-row-label, .osw-gamecard-title, strong, b, h3, h4");
         var t = lab && lab.textContent.trim();
         if (t) btn.setAttribute("aria-label", t);
       }, 0);
@@ -634,78 +642,58 @@
         hero.appendChild(hc);
         return hero;
       }
-      if (field.type === "immersion_ladder") {
-        var wrap = el(doc, "div", "osw-ladder");
-        var curStep = cfg.maxHide ? "zen" : cfg.flowMode ? "flow" : cfg.hideNativeHeaderAndBottomBar === false ? "off" : "focus";
-        var activeIdx = Math.max(0, field.steps.findIndex(function (x) { return x.id === curStep; }));
-        var activeObj = field.steps[activeIdx] || field.steps[0];
-        if (curStep === "off") wrap.classList.add("is-off");
-
-        var headTop = el(doc, "div", "osw-ladder-head-top");
-        var headText = el(doc, "div", "osw-ladder-head-text");
-        headText.appendChild(el(doc, "div", "osw-ladder-eyebrow", "IMMERSION"));
-        var stateTitle = el(doc, "div", "osw-ladder-state", activeObj.label);
-        var stateCap = el(doc, "div", "osw-ladder-caption", activeObj.subtitle || activeObj.caption);
-        headText.appendChild(stateTitle);
-        headText.appendChild(stateCap);
-        headTop.appendChild(headText);
-
-        var notesUl = el(doc, "ul", "osw-ladder-notes");
-        (activeObj.notes || []).forEach(function (n) {
-          notesUl.appendChild(el(doc, "li", "", n));
+      if (field.type === "focus_levels") {
+        // Older settings: "Full" faded the review bar like Zen does now.
+        if (cfg.fullHideMode && !cfg.maxHide) { cfg.maxHide = true; cfg.flowMode = true; cfg.fullHideMode = false; O.save(); }
+        var cur = cfg.maxHide ? "zen" : cfg.flowMode ? "flow" : "focus";
+        var grid = el(doc, "div", "osw-focus");
+        grid.setAttribute("role", "radiogroup");
+        grid.setAttribute("aria-label", "Study focus");
+        var opts = field.steps.map(function (st) {
+          var on = st.id === cur;
+          var b = el(doc, "button", "osw-focus-opt" + (on ? " is-on" : ""));
+          b.type = "button";
+          b.setAttribute("role", "radio");
+          b.setAttribute("aria-checked", on ? "true" : "false");
+          b.tabIndex = on ? 0 : -1;
+          b.dataset.level = st.id;
+          // A small picture of the review screen at this level.
+          b.innerHTML =
+            '<span class="osw-focus-pic" aria-hidden="true"><i class="pic-bar"></i><i class="pic-prog"></i><i class="pic-card"></i><i class="pic-btns"><i></i><i></i><i></i><i></i></i></span>' +
+            '<span class="osw-focus-txt"><span class="osw-focus-name"></span><span class="osw-focus-desc"></span></span>' +
+            '<span class="osw-focus-check" aria-hidden="true"></span>';
+          b.querySelector(".osw-focus-name").textContent = st.label;
+          b.querySelector(".osw-focus-desc").textContent = st.desc;
+          b.onclick = function () { choose(st.id, false); };
+          grid.appendChild(b);
+          return b;
         });
-        headTop.appendChild(notesUl);
-        wrap.appendChild(headTop);
-
-        // Capsule horizontal ladder slider matching Onigiri WebUI Modes screenshot
-        var slCard = el(doc, "div", "osw-ladder-capsule");
-        var marks = el(doc, "div", "osw-ladder-marks");
-        field.steps.forEach(function (st, idx) {
-          var tick = el(doc, "button", "osw-ladder-tick" + (idx === activeIdx ? " is-active" : ""));
-          tick.type = "button";
-          tick.title = st.label;
-          tick.setAttribute("aria-label", st.label);
-          tick.onclick = function () {
-            cfg.maxHide = st.id === "zen";
-            cfg.flowMode = st.id === "flow" || st.id === "zen";
-            cfg.hideNativeHeaderAndBottomBar = st.id !== "off";
-            O.save();
-            O.applyChrome && O.applyChrome(G);
-            flashSaved();
-            selectPage(pageId);
-          };
-          marks.appendChild(tick);
-        });
-        var thumbPct = (activeIdx / Math.max(1, field.steps.length - 1)) * 100;
-        var fillBar = el(doc, "div", "osw-ladder-cap-fill");
-        fillBar.style.width = Math.max(8, thumbPct) + "%";
-        var thumb = el(doc, "div", "osw-ladder-cap-thumb");
-        thumb.style.left = "calc(" + thumbPct + "% - 4px)";
-        slCard.appendChild(fillBar);
-        slCard.appendChild(marks);
-        slCard.appendChild(thumb);
-        wrap.appendChild(slCard);
-        return wrap;
-      }
-      if (field.type === "mode_card") {
-        var onVal = !!val;
-        var mc = el(doc, "div", "osw-modecard" + (onVal ? " is-on" : ""));
-        var badge = el(doc, "div", "osw-modecard-ico", field.icon === "cup" ? "☕" : "▭");
-        mc.appendChild(badge);
-        var txtM = el(doc, "div", "osw-modecard-body");
-        txtM.appendChild(el(doc, "div", "osw-row-label", field.label));
-        if (field.desc) txtM.appendChild(el(doc, "div", "osw-row-desc", field.desc));
-        if (field.notes && field.notes.length) {
-          var ul = el(doc, "ul", "osw-modecard-notes");
-          field.notes.forEach(function (nt) { ul.appendChild(el(doc, "li", "", nt)); });
-          txtM.appendChild(ul);
+        function choose(id, focus) {
+          cfg.maxHide = id === "zen";
+          cfg.flowMode = id === "flow" || id === "zen";
+          cfg.hideNativeHeaderAndBottomBar = true;
+          O.save();
+          O.applyChrome && O.applyChrome(G);
+          var vw = G.OSR && G.OSR.win;
+          if (vw && vw !== G) { try { O.applyChrome(vw); } catch (e) {} }
+          opts.forEach(function (b) {
+            var on = b.dataset.level === id;
+            b.classList.toggle("is-on", on);
+            b.setAttribute("aria-checked", on ? "true" : "false");
+            b.tabIndex = on ? 0 : -1;
+            if (on && focus) b.focus();
+          });
+          flashSaved();
         }
-        mc.appendChild(txtM);
-        mc.appendChild(renderSwitch(onVal, function (nv) {
-          setFieldVal(field, nv);
-          mc.classList.toggle("is-on", !!nv);
-        }));
-        return mc;
+        grid.addEventListener("keydown", function (e) {
+          var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+          if (!step) return;
+          e.preventDefault();
+          var i = opts.findIndex(function (b) { return b.classList.contains("is-on"); });
+          var n = opts[(i + step + opts.length) % opts.length];
+          choose(n.dataset.level, true);
+        });
+        return grid;
       }
       if (field.type === "color") {
         var rowC = el(doc, "div", "osw-row");
