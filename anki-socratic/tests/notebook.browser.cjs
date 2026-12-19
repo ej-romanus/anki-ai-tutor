@@ -33,6 +33,9 @@ const shots = process.env.SHOTS || '';
     });
     const wait = fn => page.waitForFunction(fn, null, { timeout: 6000 });
     await wait(() => OSR.win.document.querySelector('.osr-nb-card'));
+    // Both the home and tab bundles need icons alongside the notebook.
+    const shortcut = await page.evaluate(() => OSR.win.OSRIcon.keys('Mod+Shift+D'));
+    assert.match(shortcut, /^(?:⌘⇧D|Ctrl\+Shift\+D)$/);
     const info = await page.evaluate(() => {
       const d = OSR.win.document;
       return { cards: d.querySelectorAll('.osr-nb-card').length, concepts: [...d.querySelectorAll('.osr-nb-clist b')].map(b => b.textContent), over: d.querySelector('[data-drill="confident"]').textContent };

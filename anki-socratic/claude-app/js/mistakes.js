@@ -124,7 +124,7 @@
     // a word in every card is no concept; prefer words the tutor named and words that span decks
     var total = (list || []).length || 1;
     groups = groups.filter(function (g) { return g.n < Math.max(3, total * 0.6); });
-    groups.sort(function (a, b) { return (b.decks > 1) - (a.decks > 1) || (b.gap - a.gap) || (b.n - a.n) || a.label.localeCompare(b.label); });
+    groups.sort(function (a, b) { return Number(b.decks > 1) - Number(a.decks > 1) || (b.gap - a.gap) || (b.n - a.n) || a.label.localeCompare(b.label); });
     var used = {}, out = [];
     groups.forEach(function (g) {
       if (out.length >= (max || 8)) return;

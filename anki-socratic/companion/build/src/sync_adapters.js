@@ -1496,7 +1496,14 @@ export const OSRAnkiMCP = {
       if (globalThis.OSRStore) globalThis.OSRStore.saveAll(col);
       const LIMIT = opts.ankiwebTimeoutMs || 45000;
       const started = Date.now();
-      const timed = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: "ankiweb-timeout" }), Math.max(1, LIMIT - (Date.now() - started))))]);
+      // Each poll shares the original deadline. Release its timer as soon as it settles.
+      const timed = (p) => {
+        let timer;
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => reject({ code: "ankiweb-timeout" }), Math.max(1, LIMIT - (Date.now() - started)));
+        });
+        return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+      };
       try {
         let syncRes = await timed(this.call(mcp, serverName, "sync", {}));
         // Poll while AnkiMCP reports an async job still running

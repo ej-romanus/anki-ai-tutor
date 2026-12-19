@@ -24,6 +24,7 @@ const SCREENS = [
   ["review-front", "OSR.study(" + CELL + ")"],
   ["review-back", "OSR.study(" + CELL + ")", "OSR.win.pycmd('ans')"],
   ["add", "OSR.go('add', {})"], ["browse", "OSR.go('browse', {})"], ["stats", "OSR.go('stats', {})"],
+  ["notebook", "OSR.go('stats', {view: 'notebook'})"],
   ["import", "OSR.go('import', {})"], ["notetypes", "OSR.go('notetypes', {})"], ["exam", "OSR.go('exam', {})"],
   ["reading", "OSR.go('reading', {})"], ["options", "OSR.go('options', {did: " + CELL + "})"],
   ["settings", "OSR.go('settings', {})"], ["profile", "OSR.go('profile', {})"], ["appearance", "OSR.go('appearance', {})"],

@@ -22,7 +22,12 @@ if (!tsc) { console.error('typescript is not installed (npm i typescript@7.1.2, 
 
 function run(project) {
   try { execFileSync(process.execPath, [tsc, '-p', project, '--pretty', 'false'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return []; }
-  catch (e) { return String(e.stdout || '').split('\n').filter((l) => /error TS\d+/.test(l)); }
+  catch (e) {
+    const errors = String(e.stdout || '').split('\n').filter((l) => /error TS\d+/.test(l));
+    // A compiler crash or configuration failure must never look like a clean run.
+    if (e.signal || !errors.length || errors.some(l => !/\(\d+,\d+\): error TS/.test(l))) throw e;
+    return errors;
+  }
 }
 const count = (lines) => lines.reduce((m, l) => { const f = l.replace(/\(\d+,\d+\).*$/, ''); m[f] = (m[f] || 0) + 1; return m; }, {});
 

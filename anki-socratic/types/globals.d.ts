@@ -45,6 +45,20 @@ interface Window {
   OSRHostWin: Window & typeof globalThis;
   /** oni/: the Onigiri-derived theme layer */
   OSROnigiri: OSRModule;
+  /** oni/icons.js provides SVG markup and platform-specific shortcut labels. */
+  OSRIcon: {
+    (name: string, options?: {
+      size?: number | string, stroke?: number | string, label?: string,
+      parts?: string[], wrap?: string, cls?: string, style?: string
+    }): string;
+    has(name: string): boolean;
+    body(name: string, parts?: string[]): string;
+    names(): string[];
+    url(name: string, color?: string): string;
+    apple: boolean;
+    mod: string;
+    keys(spec: string): string;
+  };
   OSRBundles: { [page: string]: string | string[] };
   OSRTrace: any;
   osrTrace: (...args: any[]) => void;
