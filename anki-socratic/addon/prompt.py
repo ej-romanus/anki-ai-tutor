@@ -80,7 +80,7 @@ class TutorConfig:
             f"- PROBE_FREQUENCY: {self.probe_frequency}\n"
             "- MAX_SCAFFOLD_TURNS: 3\n"
             f"- ALLOW_DECK_MUTATIONS: {str(self.deck_changes).lower()}\n"
-            "- OUTPUT_MODE: DUAL_USER_AND_JSON (the JSON goes to the app, as described below)"
+            "- OUTPUT_MODE: APP_TOOL (each card's anki_update payload goes to the app through grade_card or the grades field, as described below; never a fenced ANKI_UPDATE_PAYLOAD block in the message)"
         )
 
 

@@ -129,7 +129,8 @@ class Controller:
         if self.busy:
             return "The tutor is still answering."
         self.emit("message", role="student", text=text)
-        self.session.add_student_message(text)
+        note, self.pending_note = getattr(self, "pending_note", ""), ""
+        self.session.add_student_message((note + "\n\n" + text) if note else text)
         self._call_model()
         return None
 
@@ -146,6 +147,21 @@ class Controller:
         """The deck's sources were edited: the tutor gets them afresh."""
         self.session.refresh_sources()
         self.emit("sources", count=len(self.session.deck_sources()))
+
+    def undo_grade(self, dispute: str = "") -> Optional[str]:
+        """Take back the tutor's last grade (the student disagrees, or tapped by
+        mistake). The tutor hears about it with the student's next message."""
+        if self.busy:
+            return "Wait for the tutor to finish, then undo."
+        ok, msg = self.session.undo_last_grade()
+        if not ok:
+            return msg
+        why = f' The student disputes it: "{dispute.strip()[:300]}".' if dispute.strip() else ""
+        self.pending_note = ("[App note: the student undid your last grade; the card is back in the working set "
+                             "and unscheduled." + why + " Re-check it and grade it again when you return to it.]")
+        self.emit("ungraded", text=msg)
+        self.emit("stats", tally=dict(self.session.tally), counts=self.session.counts())
+        return None
 
     def apply_mutation(self, mutation_id: str) -> Optional[str]:
         """Apply one of the tutor's suggested deck changes (main thread)."""

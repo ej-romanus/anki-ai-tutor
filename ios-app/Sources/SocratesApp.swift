@@ -171,7 +171,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func migrationFailed(_ note: String) {
         showMessage("Moving your cards", detail: "Your cards are safe on the server's copy.")
         let a = UIAlertController(title: "Couldn't move your cards into the app",
-                                  message: "\(note)\n\nThey're still saved in the server version. Try again, or turn on Settings › Socrates › Use a server to use that version.",
+                                  message: "\(note)\n\nThey're still saved in the server version. Try again, or turn on Settings › Neurogenesis › Use a server to use that version.",
                                   preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "Try Again", style: .default) { _ in self.load() })
         a.addAction(UIAlertAction(title: "Open Without Them", style: .destructive) { _ in
@@ -374,11 +374,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if e.code == NSURLErrorCancelled || e.code == 102 { return }  // 102: interrupted by a download
         if migrating { return migration.abandon("export page failed: \(e.localizedDescription)") }
         if builtIn {
-            showMessage("Couldn't open Socrates", detail: e.localizedDescription)
+            showMessage("Couldn't open Neurogenesis", detail: e.localizedDescription)
             return
         }
         if loadFromCache() { return }
-        showMessage("Can't reach your Socratic Review server",
+        showMessage("Can't reach your Neurogenesis server",
                     detail: "Check that Tailscale is connected on this device, then try again. (\(e.localizedDescription))")
     }
 

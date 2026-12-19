@@ -333,7 +333,7 @@ export function installAIProviders() {
         if (isNetworkErr && !(opts.signal && opts.signal.aborted) && app.win && app.win.OSRTabs && app.win.OSRTabs.aiHandoffDialog) {
           return app.win.OSRTabs.aiHandoffDialog(
             prompt,
-            "Socratic Bridge isn't reachable (" + bridgeUrl + "). Start it on your computer, or copy this prompt into Claude, Gemini, or ChatGPT and paste the reply below."
+            "Neurogenesis Bridge isn't reachable (" + bridgeUrl + "). Start it on your computer, or copy this prompt into Claude, Gemini, or ChatGPT and paste the reply below."
           ).then((text) => {
             app.lastModel = sel.model.label + " (handoff)";
             return extractJsonReply(text);

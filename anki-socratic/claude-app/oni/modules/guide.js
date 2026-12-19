@@ -32,7 +32,7 @@
     var idx = 0;
     var m = O.showModal({
       title: "Onigiri Guide & Features",
-      subtitle: "Explore every feature ported inside Socrates"
+      subtitle: "Explore every feature ported inside Neurogenesis"
     });
     if (!m) return;
 

@@ -447,7 +447,7 @@ final class AppUpdater: @unchecked Sendable {
         try verify.run()
         verify.waitUntilExit()
         guard verify.terminationStatus == 0 else {
-            let msg = "The downloaded Socrates.app's code signature didn't verify, so it wasn't installed."
+            let msg = "The downloaded update's code signature didn't verify, so it wasn't installed."
             locked { _lastError = msg }
             throw NSError(domain: "SocratesUpdater", code: 16, userInfo: [NSLocalizedDescriptionKey: msg])
         }

@@ -25,7 +25,7 @@
       var r = col.d.revlog[i];
       if (r.id < since) break;
       if (r.ease !== 1 || (r.type === 0 && r.confidence !== "Sure") || r.type > 3) continue;
-      var m = rec(r.cid); if (r.confidence === "Sure") m.confident = true; m.n++; if (r.id > m.last) m.last = r.id;
+      var m = rec(r.cid); if (!m.n) m.confident = r.confidence === "Sure"; m.n++; if (r.id > m.last) m.last = r.id;  // the newest mistake decides "confident"
     }
     (col.d.tutorLog || []).forEach(function (x) {
       if (x.t < since || !(x.g === 1 || x.g === 2)) return;
@@ -49,6 +49,7 @@
         var dk = K.dayKey(r.id); if (dk === t) passedToday = true; if (dk > mDay) passDays[dk] = 1;
       });
       if (Object.keys(passDays).length >= 2) return;
+      if (Object.keys(passDays).length) m.confident = false;  // passed on a later day: no longer a confident error
       m.did = c.odid || c.did; m.passedToday = passedToday; m.gaps = m.gaps.slice(-3);
       out.push(m);
     });

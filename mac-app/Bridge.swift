@@ -472,7 +472,7 @@ final class CompanionServer:@unchecked Sendable {
     }
     private func route(_ req:HTTPRequest) async -> HTTPResponse {
         guard Self.hostAllowed(req.header("host")) else { return .json(421,["error":"Unknown host name."]) }
-        guard Self.originAllowed(req.header("origin")) else { return .json(403,["error":"Requests from this page are not allowed. Open Socratic Review from the companion's own address."]) }
+        guard Self.originAllowed(req.header("origin")) else { return .json(403,["error":"Requests from this page are not allowed. Open Neurogenesis from the companion's own address."]) }
         if req.method == "OPTIONS" { return HTTPResponse(status:204) }
         let path = req.path
         if path.hasPrefix("/api/") {

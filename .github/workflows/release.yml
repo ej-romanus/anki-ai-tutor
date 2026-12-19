@@ -287,11 +287,11 @@ jobs:
         run: |
           short="${GITHUB_SHA::7}"
           cat > notes.md <<EOF
-          One build of Socrates $VERSION for every device, from commit $short ($GITHUB_REF_NAME).
+          One build of Neurogenesis $VERSION for every device, from commit $short ($GITHUB_REF_NAME).
 
           - **Mac**: Socrates-Mac.zip. The Mac app updates itself from here.
           - **iPad / iPhone**: Socrates.ipa (placeholder signature) or Socrates-unsigned.ipa; re-sign before installing (ios-app/README.md).
-          - **Windows**: Socrates-Windows.zip. Extract and run Socrates.exe; it tells you when a newer one is here.
+          - **Windows**: Socrates-Windows.zip. Extract and run Socrates.exe (the app is called Neurogenesis); it tells you when a newer one is here.
           - **Cloud VM (Tailscale)**: Socratic-Bridge.zip, then \`./deploy-to-cloud-vm.sh --update user@host\` from inside it. Socratic-Review.html alone is the same page.
           - **Web folder**: Socratic-Review-Web.zip.
           - **Games pack** (optional): Settings > Games downloads it for you. Socrates-Games-Pack.osrpack is the same pack to import by hand on a device that is offline.
@@ -300,9 +300,9 @@ jobs:
           EOF
           sed -i 's/^          //' notes.md
           gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --latest \
-            --title "Socrates $VERSION" --notes-file notes.md
+            --title "Neurogenesis $VERSION" --notes-file notes.md
           # Keep the older iPad link working.
           gh release delete ios-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create ios-latest out/Socrates.ipa out/Socrates-unsigned.ipa --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Socrates for iPad (latest build)" \
-            --notes "Socrates $VERSION, built from $GITHUB_SHA. The same build is in release v$VERSION with the Mac, Windows and VM files. Re-sign with Signulous, Sideloadly, AltStore or Xcode before installing."
+            --title "Neurogenesis for iPad (latest build)" \
+            --notes "Neurogenesis $VERSION, built from $GITHUB_SHA. The same build is in release v$VERSION with the Mac, Windows and VM files. Re-sign with Signulous, Sideloadly, AltStore or Xcode before installing."

@@ -164,7 +164,7 @@
 
     var html =
       '<h2>Sync with an Anki file (.colpkg)</h2>' +
-      '<p class="dim small">Export your whole collection from Anki (<b>File &rarr; Export &rarr; Anki Collection Package (.colpkg)</b>, or pick an Anki backup). Socratic Review merges in your reviews, new cards, edits, presets and images, pulls Anki\u2019s changes, and gives you an updated <b>.colpkg</b> to import back into Anki.</p>' +
+      '<p class="dim small">Export your whole collection from Anki (<b>File &rarr; Export &rarr; Anki Collection Package (.colpkg)</b>, or pick an Anki backup). Neurogenesis merges in your reviews, new cards, edits, presets and images, pulls Anki\u2019s changes, and gives you an updated <b>.colpkg</b> to import back into Anki.</p>' +
       (pending
         ? '<p class="small"><b>' + esc(plural(pending, "local change")) + '</b> waiting to merge into Anki.</p>'
         : '<p class="dim small">No local changes waiting; opening a <b>.colpkg</b> will pull your latest Anki collection here.</p>') +
@@ -246,7 +246,7 @@
       return new Promise(function (resolve) {
         var when = info.lastAt ? new Date(info.lastAt).toLocaleString() : "";
         statusEl.innerHTML =
-          '<div role="alert"><b>This file is older than the last one Socratic Review made</b>' +
+          '<div role="alert"><b>This file is older than the last one Neurogenesis made</b>' +
           (info.lastName ? ' (<b>' + esc(info.lastName) + '</b>' + (when ? ", " + esc(when) : "") + ')' : "") +
           '. Syncing it would bring back an older state of Anki. Import the newer file in Anki and export again, or continue anyway.</div>' +
           '<div class="osr-actions left" style="margin-top:8px;">' +
@@ -913,11 +913,11 @@
             '</div>'
           : '') +
         (nat ? '' : '<div style="border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;">' +
-          '<div style="font-weight:600;font-size:13px;margin-bottom:4px;">Socratic Bridge (Mac &amp; Windows &mdash; No API key)</div>' +
+          '<div style="font-weight:600;font-size:13px;margin-bottom:4px;">Neurogenesis Bridge (Mac &amp; Windows &mdash; No API key)</div>' +
           '<p class="dim small" style="margin:0 0 8px;">Runs your signed-in Claude, Gemini, or ChatGPT CLI in the background on your computer (and over Wi-Fi / Tailscale for iPhone).</p>' +
-          '<div data-x="bridgeStat" class="small" style="margin-bottom:8px;">Checking Socratic Bridge\u2026</div>' +
+          '<div data-x="bridgeStat" class="small" style="margin-bottom:8px;">Checking Neurogenesis Bridge\u2026</div>' +
           '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;">' +
-            '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>' +
+            '<button type="button" class="osr-btn" data-x="dlBridge">Download Neurogenesis Bridge (.zip)</button>' +
             '<button type="button" class="osr-btn" data-x="recheck">Check connection</button>' +
           '</div>' +
         '</div>') +
@@ -966,7 +966,7 @@
           });
           return;
         }
-        statEl.textContent = "Checking Socratic Bridge\u2026";
+        statEl.textContent = "Checking Neurogenesis Bridge\u2026";
         ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(
           function (h) {
             bridgeHealth = h;
@@ -1139,11 +1139,11 @@
           });
           statusEl.textContent = nat
             ? (readyNames.length ? "Using your own API key on this iPad \xB7 " + readyNames.join(", ") + " ready" : "No API key saved for the providers you picked. Tap Edit AI setup to add one.")
-            : "Socratic Bridge connected (zero API)" + (readyNames.length ? " \xB7 " + readyNames.join(", ") + " ready" : "");
+            : "Neurogenesis Bridge connected (zero API)" + (readyNames.length ? " \xB7 " + readyNames.join(", ") + " ready" : "");
         } else if (!st.aiPhoneHandoffOnly) {
           statusEl.textContent = bridgeNeedsPairing
-            ? "Socratic Bridge found but this device isn't paired. Press Test and enter the pairing code shown in the bridge's window."
-            : "Socratic Bridge not detected on " + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + ".";
+            ? "Neurogenesis Bridge found but this device isn't paired. Press Test and enter the pairing code shown in the bridge's window."
+            : "Neurogenesis Bridge not detected on " + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + ".";
         }
       }
       var setupNote = $('[data-x="setupBridgeNote"]', wrap);
@@ -1151,8 +1151,8 @@
         setupNote.textContent = nat
           ? "Uses your own API key for each provider, kept in this iPad\u2019s Keychain. Tap Enable, then paste your keys."
           : bridgeHealthCache
-          ? "Socratic Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone."
-          : "Runs without API keys via Socratic Bridge on Mac or Windows (download above and double-click Start Socratic Review).";
+          ? "Neurogenesis Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone."
+          : "Runs without API keys via Neurogenesis Bridge on Mac or Windows (download above and double-click Start Socratic Review).";
       }
       [].slice.call(wrap.querySelectorAll("[data-ready-dot]")).forEach(function (dot) {
         var pid = dot.getAttribute("data-ready-dot");
@@ -1185,12 +1185,12 @@
             '</div>' +
             '<div class="osr-actions left" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
               '<button type="button" class="osr-btn primary" data-x="finishSetup">Enable selected AI</button>' +
-              (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>') +
+              (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Neurogenesis Bridge (.zip)</button>') +
             '</div>' +
             '<div data-x="setupBridgeNote" class="dim small">' +
               (bridgeHealthCache
-                ? 'Socratic Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone.'
-                : 'Runs without API keys via Socratic Bridge on Mac or Windows (download above and double-click Start Socratic Review).') +
+                ? 'Neurogenesis Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone.'
+                : 'Runs without API keys via Neurogenesis Bridge on Mac or Windows (download above and double-click Start Socratic Review).') +
             '</div>' +
           '</div>' +
           '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;" aria-disabled="true">' +
@@ -1245,7 +1245,7 @@
         '</div>';
 
       var cardsHtml = st.aiPhoneHandoffOnly && !enabled.length
-        ? '<p class="dim small" style="margin:0 0 10px;">Using <b>Copy &amp; Paste phone mode</b> (no bridge needed). Click <b>Edit AI setup</b> below to enable Claude, Gemini, or ChatGPT via Socratic Bridge.</p>'
+        ? '<p class="dim small" style="margin:0 0 10px;">Using <b>Copy &amp; Paste phone mode</b> (no bridge needed). Click <b>Edit AI setup</b> below to enable Claude, Gemini, or ChatGPT via Neurogenesis Bridge.</p>'
         : '<div class="osr-models" role="radiogroup" aria-label="' + esc(provMeta.label) + ' models">' +
           models.map(function (m) {
             var on = m.id === sel.model.id;
@@ -1278,16 +1278,16 @@
         });
         statusText = nat
           ? (readyNames.length ? 'Using your own API key on this iPad \xB7 ' + readyNames.join(", ") + ' ready' : 'No API key saved for the providers you picked. Tap Edit AI setup to add one.')
-          : 'Socratic Bridge connected (zero API)' + (readyNames.length ? ' \xB7 ' + readyNames.join(", ") + " ready" : "");
+          : 'Neurogenesis Bridge connected (zero API)' + (readyNames.length ? ' \xB7 ' + readyNames.join(", ") + " ready" : "");
       } else if (!st.aiPhoneHandoffOnly) {
-        statusText = 'Socratic Bridge not detected on ' + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + '.';
+        statusText = 'Neurogenesis Bridge not detected on ' + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + '.';
       }
 
       var footerHtml =
         '<div data-x="aiStatus" class="dim small" style="margin:4px 0 8px;">' + esc(statusText) + '</div>' +
         '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;margin:6px 0 8px;">' +
           '<button type="button" class="osr-btn" data-x="editSetup">' + (nat ? 'API keys &amp; providers\u2026' : 'Edit AI setup\u2026') + '</button>' +
-          (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Socratic Bridge (.zip)</button>') +
+          (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Neurogenesis Bridge (.zip)</button>') +
         '</div>' +
         '<details style="margin-top:4px;">' +
           '<summary class="dim small" style="cursor:pointer;">' + (nat ? 'Custom models' : 'Phone / remote address &amp; custom models') + '</summary>' +
@@ -1509,8 +1509,8 @@
           checkBtn.disabled = true; checkBtn.textContent = "Checking…";
           api("/api/app/update/check", "POST", {}).then(function (r) {
             draw(r.data || d);
-            if (r.data && r.data.available) tabs.toast("Update available: " + (r.data.latest && r.data.latest.title || "Socrates"));
-            else if (r.data && !r.data.error) tabs.toast("Socrates is up to date.");
+            if (r.data && r.data.available) tabs.toast("Update available: " + (r.data.latest && r.data.latest.title || "Neurogenesis"));
+            else if (r.data && !r.data.error) tabs.toast("Neurogenesis is up to date.");
           }, function (err) {
             d.error = (err && err.message) || "Check failed.";
             draw(d);
@@ -1520,7 +1520,7 @@
         if (instBtn) instBtn.onclick = function () {
           instBtn.disabled = true; instBtn.textContent = "Installing…";
           var stEl = $('[data-x="ustatus"]', sec);
-          if (stEl) stEl.innerHTML = "<b>Downloading and verifying update… Socrates will relaunch automatically.</b>";
+          if (stEl) stEl.innerHTML = "<b>Downloading and verifying update… Neurogenesis will relaunch automatically.</b>";
           api("/api/app/update/install", "POST", {}).catch(function (err) {
             tabs.toast((err && err.message) || "Update failed.", "error");
             draw(d);

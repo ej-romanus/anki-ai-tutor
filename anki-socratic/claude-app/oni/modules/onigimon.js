@@ -75,7 +75,7 @@
       card.innerHTML =
         '<img src="' + O.assetUrl("oni/assets/pokesprite/items/ball-poke.png") + '" alt="" style="width:58px;height:58px;image-rendering:pixelated;">' +
         '<h3 style="margin:10px 0 6px;">Ankimon Add-on (1908235722) Required</h3>' +
-        '<p style="font-size:13px;opacity:.75;max-width:54ch;margin:0 auto 16px;">Onigimon syncs directly with your Ankimon companion collection. Import your Ankimon folder via Socratic Bridge, upload an .ankiaddon / .zip / .json save, or choose a Starter Partner below to begin!</p>';
+        '<p style="font-size:13px;opacity:.75;max-width:54ch;margin:0 auto 16px;">Onigimon syncs directly with your Ankimon companion collection. Import your Ankimon folder via Neurogenesis Bridge, upload an .ankiaddon / .zip / .json save, or choose a Starter Partner below to begin!</p>';
 
       var bridgeRow = doc.createElement("div");
       bridgeRow.style.cssText = "display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:18px;";
@@ -588,7 +588,7 @@
         };
         doc.getElementById("oni-save-bridge").onclick = function () {
           A.importFromBridge("1908235722").then(function () { render(); }, function (e) {
-            O.notify({ title: "Bridge Notice", body: (e && e.message) || "Start Socratic Bridge on Anki desktop.", emoji: "⚠️" });
+            O.notify({ title: "Bridge Notice", body: (e && e.message) || "Start Neurogenesis Bridge on Anki desktop.", emoji: "⚠️" });
           });
         };
       }

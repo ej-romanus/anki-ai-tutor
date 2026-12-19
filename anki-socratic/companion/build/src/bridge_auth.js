@@ -66,7 +66,7 @@ function promptForCode(baseUrl) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const code = window.prompt(
         note +
-          "Pair this device with the Socratic Bridge.\n\n" +
+          "Pair this device with the Neurogenesis Bridge.\n\n" +
           "Enter the pairing code shown in the bridge's window (like ABCD-EFGH). It works once, for 10 minutes."
       );
       if (!code) {
@@ -110,7 +110,7 @@ export async function bridgeFetch(url, init, opts) {
   if (now && now !== sent) return fetch(url, withToken(url, init));
   forgetBridge(url);
   if (!interactive || !(await promptForCode(url))) {
-    const err = new Error("This device isn't paired with the Socratic Bridge yet. Enter the pairing code shown in the bridge's window.");
+    const err = new Error("This device isn't paired with the Neurogenesis Bridge yet. Enter the pairing code shown in the bridge's window.");
     err.code = "pairing_required";
     throw err;
   }

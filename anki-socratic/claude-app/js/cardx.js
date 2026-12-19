@@ -237,7 +237,7 @@
       if (!W || !H) return;
       var old = box.querySelector("svg.osr-io-masks"); if (old) old.remove();
       var parts = [];
-      shapes.forEach(function (el) {
+      shapes.forEach(function (el, idx) {
         var d = el.dataset, cls = el.className, active = /\bcloze\b/.test(cls) && !/inactive/.test(cls), hl = /cloze-highlight/.test(cls);
         var hideAll = d.oi === "1";
         var shown = d.shape === "text" || active || (!hl && !active && hideAll) || hl;
@@ -245,7 +245,7 @@
         var keys = ["left", "top", "width", "height", "rx", "ry"], frac = keys.every(function (k) { return d[k] == null || num(d[k]) <= 1; });
         var sx = frac ? W : 1, sy = frac ? H : 1;
         var fill = hl ? colors.highlight : active ? colors.active : colors.inactive, b = border(hl ? colors.highlightBorder : active ? colors.activeBorder : colors.inactiveBorder);
-        var common = ' fill="' + esc(fill) + '" stroke="' + esc(b.c) + '" stroke-width="' + b.w * Math.max(W, H) / 600 + '"';
+        var common = ' data-i="' + idx + '" fill="' + esc(fill) + '" stroke="' + esc(b.c) + '" stroke-width="' + b.w * Math.max(W, H) / 600 + '"';
         var left = num(d.left) * sx, top = num(d.top) * sy, rot = d.angle ? ' transform="rotate(' + num(d.angle) + " " + left + " " + top + ')"' : "";
         if (d.shape === "rect") parts.push('<rect x="' + left + '" y="' + top + '" width="' + num(d.width) * sx + '" height="' + num(d.height) * sy + '"' + common + rot + "/>");
         else if (d.shape === "ellipse") { var rx = (d.rx != null ? num(d.rx) : num(d.width) / 2) * sx, ry = (d.ry != null ? num(d.ry) : num(d.height) / 2) * sy; parts.push('<ellipse cx="' + (left + rx) + '" cy="' + (top + ry) + '" rx="' + rx + '" ry="' + ry + '"' + common + rot + "/>"); }

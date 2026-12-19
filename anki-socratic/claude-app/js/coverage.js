@@ -128,9 +128,14 @@
     clean(text).split(" ").forEach(w => { if (w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w)) out.add(stem(w)); });
     return out;
   }
-  S.coverage = function (col,cards,points) {
-    const matches = new Map(), byStem = new Map();
+  // A card covers a point when its Spec field names the point, when AI matching
+  // linked it (settings.specLinks), or when it shares most of the point's
+  // content words, each word weighted by how rare it is across these cards
+  // (TF-IDF style): "membrane" counts for more than "cell" in a biology deck.
+  S.coverage = function (col,cards,points,did) {
+    const matches = new Map(), byStem = new Map(), byId = new Map();
     cards.forEach(c => {
+      byId.set(c.id, c);
       const n = col.note[c.nid], m = col.d.models[n.mid];
       const spec = clean(K.stripHtml(n.f[m.fields.indexOf("Spec")] || ""));
       if (spec) {
@@ -143,21 +148,61 @@
         byStem.get(w).add(c);
       });
     });
+    const N = Math.max(1, cards.length);
+    const idf = w => Math.log((N + 1) / ((byStem.get(w) || new Set()).size + 1)) + 1;
+    const links = (((col.d.settings || {}).specLinks || {})[did || 0]) || {};
     return points.map(point => {
       const key = clean(point);
       const found = new Set(matches.get(key) || []);
-      // A card covers a point when it shares most of the point's content words
-      // (all of them for a point with one or two).
+      // spec codes like "2.1.1(a)" are labels, not content
       const kw = [...keywords(point.replace(/^\s*(?=[\d(])[\d.()a-z]{1,12}\s+(?=\S)/i,""))];
       if (kw.length) {
-        const need = kw.length <= 2 ? kw.length : Math.ceil(kw.length * 0.6), hits = new Map();
-        kw.forEach(w => (byStem.get(w) || []).forEach(c => hits.set(c,(hits.get(c) || 0) + 1)));
+        const weight = new Map(kw.map(w => [w, idf(w)])), total = [...weight.values()].reduce((x,y) => x + y, 0);
+        const need = kw.length <= 2 ? total - 1e-9 : total * 0.6, hits = new Map();
+        kw.forEach(w => (byStem.get(w) || []).forEach(c => hits.set(c,(hits.get(c) || 0) + weight.get(w))));
         hits.forEach((n,c) => { if (n >= need) found.add(c); });
       }
+      (links[S.specKey(point)] || []).forEach(id => { const c = byId.get(id); if (c) found.add(c); });
       let sum = 0;
       found.forEach(c => { sum += S.prediction(col,c,(S.plan(col,c) || {}).days || 0); });
       return {point,count:found.size,recall:found.size ? Math.round(sum*100/found.size) : null};
     });
+  };
+
+  // Ask the AI which cards test each uncovered point, in small batches, and
+  // keep only ids that were offered. Links are saved per deck and point.
+  S.matchSpecWithAI = async function (col,did,cards,gaps,progress) {
+    const settings = col.d.settings || (col.d.settings = {});
+    const store = (settings.specLinks || (settings.specLinks = {}));
+    const bucket = store[did || 0] || (store[did || 0] = {});
+    const fronts = cards.map(c => {
+      const n = col.note[c.nid];
+      return { c, text: K.stripHtml((n.f[0] || "") + " — " + (n.f[1] || "")).replace(/\s+/g," ").slice(0, 160), kw: keywords(K.stripHtml((n.f[0] || "") + " " + (n.f[1] || ""))) };
+    });
+    let linked = 0;
+    for (let i = 0; i < gaps.length; i += 12) {
+      const batch = gaps.slice(i, i + 12);
+      if (progress) progress(i, gaps.length);
+      // candidates: the cards sharing the most content words with any point in the batch
+      const want = new Set(); batch.forEach(p => keywords(p).forEach(w => want.add(w)));
+      const scored = fronts.map(f => { let n = 0; f.kw.forEach(w => { if (want.has(w)) n++; }); return [n, f]; })
+        .filter(x => x[0] > 0).sort((a,b) => b[0] - a[0]).slice(0, 80).map(x => x[1]);
+      if (!scored.length) continue;
+      const offered = new Set(scored.map(f => f.c.id));
+      const prompt = "Match exam specification points to the flashcards that test them. A card matches only if answering it requires knowing that point. " +
+        'Reply with JSON only: {"links":[{"point":1,"cards":[card ids]}]}. Leave a point out when no card matches.\n\nPOINTS\n' +
+        batch.map((p,j) => (j + 1) + ". " + p).join("\n") + "\n\nCARDS (id: front — back)\n" + scored.map(f => f.c.id + ": " + f.text).join("\n");
+      const res = await O.ask(prompt, "default");
+      (res && Array.isArray(res.links) ? res.links : []).forEach(l => {
+        const p = batch[(+l.point || 0) - 1]; if (!p || !Array.isArray(l.cards)) return;
+        const ids = l.cards.map(Number).filter(id => offered.has(id)).slice(0, 30);
+        if (!ids.length) return;
+        bucket[S.specKey(p)] = ids; linked++;
+      });
+    }
+    col.touch();
+    if (O && typeof O.save === "function") O.save();
+    return linked;
   };
 
   function ratingBadgeHtml(entry) {
@@ -177,7 +222,7 @@
     spec.topics.forEach(t => t.points.forEach(p => flatPoints.push(p.full)));
     const area = doc.createElement("section"); area.className = "sr-spec";
     panel.appendChild(area);
-    const covList = S.coverage(col, cards, flatPoints);
+    const covList = S.coverage(col, cards, flatPoints, did);
     const covByPoint = new Map(covList.map(x => [x.point, x]));
     const gaps = covList.filter(x => !x.count).length;
     const rated = flatPoints.map(p => S.getSpecRating(col, did, p)).filter(Boolean);
@@ -223,6 +268,21 @@
       }, true);
     }
 
+    if (gaps && cards.length) {
+      const mb = S.button(headBtns, "Match gaps with AI", async () => {
+        mb.disabled = true;
+        const gapPts = covList.filter(x => !x.count).map(x => x.point);
+        try {
+          const n = await S.matchSpecWithAI(col, did, cards, gapPts, (i, total) => { mb.textContent = "Matching " + Math.min(total, i + 12) + "/" + total + "…"; });
+          if (O.toast) O.toast(n ? "Linked cards to " + n + " more spec point" + (n === 1 ? "" : "s") + "." : "No cards matched the uncovered points.");
+          render();
+        } catch (e) {
+          mb.disabled = false; mb.textContent = "Match gaps with AI";
+          if (O.toast) O.toast(O.askError ? O.askError(e) : (e.message || "Couldn't match."));
+        }
+      });
+      mb.title = "Ask the AI which of your cards test the points shown as gaps";
+    }
     S.button(headBtns, flatPoints.length ? "Edit spec" : "Import spec", () => {
       const el = S.modal(doc,"Exam specification");
       el.innerHTML = '<label>One point per line (prefix # Topic name to group)<textarea rows="10"></textarea></label><input type="file" accept=".txt,.md,text/plain"><p role="status"></p>';
@@ -231,7 +291,7 @@
       el.querySelector("input").onchange = async e => {
         const file = e.target.files[0]; if (!file) return;
         if (file.size > 100000) { msg.textContent = "Choose a smaller text file."; return; }
-        try { field.value = await file.text(); } catch (_) { msg.textContent = "Could not read file."; }
+        try { field.value = await O.readTextFile(file); } catch (e) { msg.textContent = (e && e.message) || "Could not read file."; }
       };
       S.button(el,"Save spec",() => {
         const lines = field.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);

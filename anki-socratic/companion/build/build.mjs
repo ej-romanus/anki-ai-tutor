@@ -90,7 +90,7 @@ const bridgeFiles = {
   "anki-headless.py": fs.readFileSync(path.join(DIST_DIR, "anki-headless.py"), "utf8"),
   ...(fs.existsSync(path.join(DIST_DIR, "ankimcp-proxy.mjs"))
     ? { "ankimcp-proxy.mjs": fs.readFileSync(path.join(DIST_DIR, "ankimcp-proxy.mjs"), "utf8") } : {}),
-  "anki_addon/__init__.py": "# Headless Anki sync helpers for Socratic Bridge\n",
+  "anki_addon/__init__.py": "# Headless Anki sync helpers for Neurogenesis Bridge\n",
   "anki_addon/sync.py": fs.readFileSync(path.join(addonDir, "sync.py"), "utf8"),
   "anki_addon/cards.py": fs.readFileSync(path.join(addonDir, "cards.py"), "utf8"),
   "Start Socratic Review.command": fs.readFileSync(path.join(DIST_DIR, "Start Socratic Review.command"), "utf8"),
@@ -99,7 +99,7 @@ const bridgeFiles = {
   "setup-cloud-vm.sh": fs.readFileSync(path.join(DIST_DIR, "setup-cloud-vm.sh"), "utf8"),
   "CLOUD_VM_SETUP.md": fs.readFileSync(path.join(DIST_DIR, "CLOUD_VM_SETUP.md"), "utf8"),
   "README.txt": [
-    "Socratic Bridge — Zero-API Companion for Socratic Review (Mac, Windows, Linux Cloud VM & iOS)",
+    "Neurogenesis Bridge — Zero-API Companion for Neurogenesis (Mac, Windows, Linux Cloud VM & iOS)",
     "=============================================================================================",
     "",
     "Option A — Run on your Mac or Windows computer:",
@@ -111,7 +111,7 @@ const bridgeFiles = {
     "  3. Start the bridge:",
     "     - macOS:   Double-click 'Start Socratic Review.command' (or run: node socratic-bridge.mjs)",
     "     - Windows: Double-click 'Start Socratic Review.bat'     (or run: node socratic-bridge.mjs)",
-    "  4. Open Socratic Review at http://127.0.0.1:18765/ and enter the pairing code the bridge printed",
+    "  4. Open Neurogenesis at http://127.0.0.1:18765/ and enter the pairing code the bridge printed",
     "     (it works once, for 10 minutes; restart the bridge for a new one). Opening Socratic Review.html",
     "     straight from Finder/Explorer (file://) can't talk to the bridge.",
     "  5. iPhone / iPad on the same Wi-Fi: start the bridge with --lan (node socratic-bridge.mjs --lan),",
@@ -641,9 +641,9 @@ const singleHtml = `<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#eeeeee" media="(prefers-color-scheme: light)">
-<meta name="apple-mobile-web-app-title" content="Socratic Review">
-<title>Socratic Review</title>
-<meta name="description" content="Socratic Review — standalone offline flashcards with FSRS scheduling, Anki .colpkg two-way sync, AnkiConnect (localhost:8765) sync, and Onigiri UI.">
+<meta name="apple-mobile-web-app-title" content="Neurogenesis">
+<title>Neurogenesis</title>
+<meta name="description" content="Neurogenesis — standalone offline flashcards with FSRS scheduling, Anki .colpkg two-way sync, AnkiConnect (localhost:8765) sync, and Onigiri UI.">
 <style id="osr-host-css">
   html, body { margin: 0; height: 100%; background: #eeeeee; color: #212121; font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   @media (prefers-color-scheme: dark) { html:not([data-theme="light"]), html:not([data-theme="light"]) body { background: #171717; color: #e0e0e0; } }

@@ -73,7 +73,7 @@
     const name = file.name || "file";
     if (/\.pdf$/i.test(name) && host.OSRPdfText) return host.OSRPdfText(file);
     if (/\.docx$/i.test(name) && host.OSRDocText) return host.OSRDocText(new Uint8Array(await file.arrayBuffer()));
-    if (/\.html?$/i.test(name)) return O.K.stripHtml(await file.text());
+    if (/\.html?$/i.test(name)) return O.K.stripHtml(await O.readTextFile(file));
     if (/\.(png|jpe?g|webp|heic|gif|bmp|tiff?)$/i.test(name)) {
       if (O.studyLab && O.studyLab.importSourceFile) return O.studyLab.importSourceFile(file);
       return "[Image source attached: " + name + "]";
@@ -81,8 +81,9 @@
     if (/\.(txt|md|markdown|csv|tsv|srt|vtt)$/i.test(name) && O.studyLab && O.studyLab.importSourceFile) {
       return O.studyLab.importSourceFile(file);
     }
-    // Accept any other text-based file (JSON, XML, YAML, code, LaTeX, BibTeX, etc.)
-    const text = await file.text();
+    // Accept any other text-based file (JSON, XML, YAML, code, LaTeX, BibTeX, etc.),
+    // never a binary (a PDF or DOCX with no extractor on this host included)
+    const text = await O.readTextFile(file);
     const cleaned = text.replace(/\u0000/g, "").trim();
     if (!cleaned) throw Error("No readable text found in " + name + ".");
     return cleaned;
@@ -159,9 +160,37 @@
     return { refs, links: webLinks };
   }
 
+  // The chat survives a reload: a slim copy lives in localStorage.
+  const SPACE_KEY = "osr-tutor-space";
+  const SPACE_KEEP = ["phase", "open", "includeSubdecks", "style", "focus", "strict", "qNum", "currentPrompt", "currentTopic", "currentSpecPoint", "specDid", "specPointFilter", "sessionRatings", "askedQuestions", "draft"];
+  function loadSpace() {
+    try {
+      const x = JSON.parse(localStorage.getItem(SPACE_KEY) || "null");
+      if (!x || typeof x !== "object") return {};
+      const out = {};
+      SPACE_KEEP.forEach(k => { if (k in x) out[k] = x[k]; });
+      out.turns = Array.isArray(x.turns) ? x.turns : [];
+      out.decks = new Set(Array.isArray(x.decks) ? x.decks.map(Number) : []);
+      out.picked = new Set(Array.isArray(x.picked) ? x.picked : []);
+      if (!Array.isArray(out.sessionRatings)) out.sessionRatings = [];
+      if (!Array.isArray(out.askedQuestions)) out.askedQuestions = [];
+      return out;
+    } catch (e) { return {}; }
+  }
+  function saveSpace(st) {
+    try {
+      const x = {};
+      SPACE_KEEP.forEach(k => { x[k] = st[k]; });
+      x.turns = (st.turns || []).slice(-40);
+      x.askedQuestions = (st.askedQuestions || []).slice(-60);
+      x.decks = [...(st.decks || [])]; x.picked = [...(st.picked || [])];
+      localStorage.setItem(SPACE_KEY, JSON.stringify(x));
+    } catch (e) { /* storage full or blocked: the chat just isn't kept */ }
+  }
+
   T.sandbox = function (body, tools, args) {
     const C = O.col;
-    const state = C._tutorSpace ||= {
+    const state = C._tutorSpace ||= Object.assign({
       phase: "setup",
       open: false,
       decks: new Set(),
@@ -184,7 +213,7 @@
       askedQuestions: [],
       draft: "",
       error: ""
-    };
+    }, loadSpace());
     const availableSources = new Set((C.d.sources || []).map(x => x.id));
     state.picked = new Set([...state.picked].filter(id => availableSources.has(id)));
     state.decks = new Set([...state.decks].filter(id => C.deck[id] && !C.deck[id].dyn));
@@ -441,6 +470,7 @@
     }
 
     function draw() {
+      saveSpace(state);
       if (!box.isConnected) return;
       if (state.phase === "session") drawSession();
       else drawSetup();
@@ -776,6 +806,8 @@
 
       const ta = q("[data-ans]");
       ta.oninput = () => { state.draft = ta.value; };
+      const mic = O.voice && O.voice.micFor(ta, { toast: m => O.toast(m), send: () => q("form").requestSubmit() });
+      if (mic) q(".space-bar").insertBefore(mic, q(".space-bar").lastElementChild);
       ta.onkeydown = e => {
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();

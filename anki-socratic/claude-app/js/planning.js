@@ -68,13 +68,31 @@
     var med = recent[Math.floor(recent.length / 2)];
     return Math.min(90, Math.max(10, Math.round(med)));
   };
+  // What's due today across the visible decks, with new cards capped by each
+  // deck's remaining "new cards/day" (as the deck list counts them), so the
+  // plan never offers 2,000 new cards because the deck has them.
   S.visibleDue = function (col) {
     var t = K.today(), now = K.nowS(), hid = col.hiddenDeckIds(), out = [];
+    var tree = col.treeCounts ? col.treeCounts() : null, left = {};
+    function rootOf(dk) {
+      var top = dk.name.split("::")[0].toLowerCase(), r = col.deckByName[top];
+      return r ? r.id : dk.id;
+    }
     (col.d.cards || []).forEach(function (c) {
       var did = c.odid || c.did;
       if (hid[did] || c.queue < 0 || K.isBuried(c, t)) return;
       var dk = col.deck[c.did]; if (!dk || dk.dyn) return;
-      if ((c.queue === 1 && c.due <= now + 1200) || (c.queue === 3 && c.due <= t) || (c.queue === 2 && c.due <= t) || c.queue === 0) out.push(c);
+      if (c.queue === 0) {
+        if (tree) {
+          // the limits of the card's own deck and of its top-level deck both apply
+          var own = c.did, root = rootOf(dk);
+          if (!(own in left)) left[own] = tree[own] ? tree[own].new : Infinity;
+          if (!(root in left)) left[root] = tree[root] ? tree[root].new : Infinity;
+          if (left[own] <= 0 || left[root] <= 0) return;
+          left[own]--; if (root !== own) left[root]--;
+        }
+        out.push(c);
+      } else if ((c.queue === 1 && c.due <= now + 1200) || (c.queue === 3 && c.due <= t) || (c.queue === 2 && c.due <= t)) out.push(c);
     });
     return out;
   };
@@ -142,9 +160,11 @@
   S.applySpread = function (col, preview) {
     if (!preview || !preview.changes || !preview.changes.length) return 0;
     var applied = 0, now = K.nowS();
+    preview.undo = [];
     preview.changes.forEach(function (ch) {
       var c = col.card[ch.cid];
       if (!c || c.queue !== 2) return;
+      preview.undo.push({ cid: c.id, due: c.due, manual: c.manual, mod: c.mod, spread: ch.newDue });
       c.due = ch.newDue;
       c.manual = 1;
       c.dirty = 1;
@@ -153,6 +173,19 @@
     });
     if (applied) col.touch();
     return applied;
+  };
+  // Put spread cards back where they were, unless they've been studied or moved since.
+  S.undoSpread = function (col, preview) {
+    var n = 0, now = K.nowS();
+    ((preview && preview.undo) || []).forEach(function (u) {
+      var c = col.card[u.cid];
+      if (!c || c.queue !== 2 || c.due !== u.spread) return;
+      c.due = u.due; if (u.manual) c.manual = u.manual; else delete c.manual;
+      c.dirty = 1; c.mod = now; n++;
+    });
+    if (n) col.touch();
+    if (preview) preview.undo = [];
+    return n;
   };
 
   // ------------------------------------------------------------ Optimal retention per deck (CMRR)
@@ -392,9 +425,11 @@
     var passage = S.currentPassage(reading);
     var p = String(phrase || "").trim();
     if (!passage || !p) throw new Error("Enter part of this passage exactly as written.");
-    var idx = passage.toLowerCase().indexOf(p.toLowerCase());
-    if (idx < 0 || passage.length <= p.length) throw new Error("Enter part of this passage exactly as written.");
-    var exact = passage.slice(idx, idx + p.length);
+    // a selection may have different spacing or line breaks from the stored text
+    var re = new RegExp(p.split(/\s+/).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("\\s+"), "i");
+    var m = re.exec(passage);
+    if (!m || passage.length <= m[0].length) throw new Error("Enter part of this passage exactly as written.");
+    var idx = m.index, exact = m[0];
     var clozeText = passage.slice(0, idx) + "{{c1::" + exact + "}}" + passage.slice(idx + exact.length);
     var extra = reading.source ? reading.title + " · " + reading.source : reading.title;
     var note = col.addNote("cloze", [K.esc(clozeText), K.esc(extra)], reading.did || 1, ["reading"]);
@@ -413,18 +448,33 @@
     var ext = String(filename || "").split(".").pop().toLowerCase();
     var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); });
     if (ext === "txt" || ext === "md") return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-    // SRT / VTT caption cleanup: remove headers, cue indexes, timestamps, and inline tags.
-    var out = [];
+    // SRT / VTT captions: drop headers, cue numbers, timestamps and inline tags,
+    // then join the cues into paragraphs (Reading shows one paragraph at a time,
+    // and a two-second caption is not one): a new paragraph starts after a pause
+    // of 2 s or more, or at the end of a sentence once one runs past ~500 characters.
+    function secs(t) { var m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(t); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / 1000 : null; }
+    var paras = [], cur = [], len = 0, lastEnd = null, startNext = null, prev = "";
+    function close() { if (cur.length) paras.push(cur.join(" ").replace(/\s+/g, " ").trim()); cur = []; len = 0; }
     for (var i = 0; i < lines.length; i++) {
       var l = lines[i];
       if (!l) continue;
       if (/^WEBVTT\b|^NOTE\b|^STYLE\b|^Kind:|^Language:/i.test(l)) continue;
       if (/^\d+$/.test(l)) continue;
-      if (l.indexOf("-->") >= 0) continue;
-      var cleaned = l.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-      if (cleaned && out[out.length - 1] !== cleaned) out.push(cleaned);
+      if (l.indexOf("-->") >= 0) {
+        var ends = l.split("-->");
+        startNext = secs(ends[0]);
+        if (lastEnd != null && startNext != null && startNext - lastEnd >= 2) close();
+        lastEnd = secs(ends[1]);
+        continue;
+      }
+      var cleaned = l.replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "").replace(/\s+/g, " ").trim();
+      if (!cleaned || cleaned === prev) continue;
+      prev = cleaned;
+      cur.push(cleaned); len += cleaned.length + 1;
+      if (len >= 500 && /[.!?]["')\]]?$/.test(cleaned)) close();
     }
-    return out.join("\n");
+    close();
+    return paras.join("\n\n");
   };
   S.scanImageFile = function (file) {
     if (!file) return Promise.reject(new Error("No file selected."));
@@ -467,7 +517,7 @@
     if (!file) return Promise.reject(new Error("No file selected."));
     if (file.size > 12 * 1024 * 1024) return Promise.reject(new Error("Choose a file under 12 MB."));
     if (/^image\//.test(file.type) || /\.(png|jpe?g|webp|heic|gif)$/i.test(file.name)) return S.scanImageFile(file);
-    return file.text().then(function (raw) {
+    return (O.readTextFile ? O.readTextFile(file) : file.text()).then(function (raw) {
       var parsed = S.parseTranscript(raw, file.name);
       if (!parsed) throw new Error("No text found in that file.");
       return parsed;
@@ -515,7 +565,7 @@
   S.tutorGuard = {
     create: function (rules) {
       rules = rules || {};
-      return { assisted: false, steps: 0, revealed: false, closure: false, firstAttemptDone: false, capAssisted: rules.helpAsAgain !== false };
+      return { assisted: false, steps: 0, revealed: false, closure: false, firstAttemptDone: false, capAssisted: rules.helpAsAgain !== false, restate: rules.restate !== false };
     },
     onStudentTurn: function (state, text, cardRevealed) {
       if (!state) return;
@@ -528,6 +578,9 @@
         if (state.revealed || state.steps >= 3) state.closure = true;
       }
     },
+    // "Show image" / "Occlude" / "Web image" ask for a picture, not an answer:
+    // the reply that answers one must not count as a failed scaffold.
+    onVisualRequest: function (state) { if (state) state.visualPending = true; },
     onReveal: function (state) {
       if (!state) return;
       state.revealed = true;
@@ -535,21 +588,26 @@
     },
     applyReply: function (state, reply, cardAnswer) {
       if (!state || !reply) return reply;
-      var out = Object.assign({}, reply);
+      var out = Object.assign({}, reply), visual = !!state.visualPending;
+      state.visualPending = false;
       if (!out.done) {
         var v = String(out.verdict || "").toLowerCase();
-        if (state.firstAttemptDone) state.steps += v === "right" ? 0 : v === "wrong" ? 1 : 0.5;
+        if (state.firstAttemptDone && !visual) state.steps += v === "right" ? 0 : v === "wrong" ? 1 : 0.5;
         if (state.steps >= 3 && !state.closure) {
           state.assisted = true;
           state.revealed = true;
           state.closure = true;
-          out.message = "The reference answer is: " + cleanText(cardAnswer).slice(0, 600).replace(/\?/g, ".") + ". How would you explain it in your own words?";
+          var key = cleanText(cardAnswer);
+          // an image card with no text labels: point at the picture instead of quoting nothing
+          out.message = key && !/^\(see the picture/i.test(key)
+            ? "The reference answer is: " + key.slice(0, 600).replace(/\?/g, ".") + ". How would you explain it in your own words?"
+            : (out.message ? out.message + " " : "") + "Reveal the masks on the picture and check the labels. How would you explain them in your own words?";
           out.done = false;
           out.grade = null;
           return out;
         }
       } else {
-        if (state.revealed && !state.closure) {
+        if (state.revealed && !state.closure && state.restate !== false) {
           state.closure = true;
           out.done = false;
           out.grade = null;
@@ -568,13 +626,14 @@
   // ------------------------------------------------------------ Tutor vs self-rating audit
   S.tutorAudit = function (col, opts) {
     opts = opts || {};
-    var log = (col.d.tutorLog || []).slice();
+    var log = (opts.log || col.d.tutorLog || []).slice();
     var sub = opts.did && col.deck[opts.did] ? col.subtreeIds(opts.did) : null;
     if (sub) log = log.filter(function (e) { var c = col.card[e.cid]; return c && sub[c.odid || c.did]; });
     var total = log.length, assisted = 0, compared = 0, higher = 0, same = 0, lower = 0, sumT = 0, sumS = 0;
     var depth = [0, 0, 0, 0], kindRote = 0;
     log.forEach(function (e) {
-      if (e.assisted || e.g === 1) assisted++;
+      // help is what the guard recorded: an Again the student earned alone isn't help
+      if (e.assisted) assisted++;
       if (e.dp >= 1 && e.dp <= 3) { depth[e.dp]++; if (e.dp === 1 && e.self >= 3) kindRote++; }
       if (e.g >= 1 && e.g <= 4 && e.self >= 1 && e.self <= 4) {
         compared++;
@@ -667,26 +726,46 @@
     if (!force && !st.monthlyOptimize) return Promise.resolve(null);
     var now = Date.now(), THIRTY_DAYS = 30 * 86400000;
     if (!force && st.lastOptCheck && now - st.lastOptCheck < THIRTY_DAYS) return Promise.resolve(st.optSuggestion || null);
-    if (!K.fsrsOptimize || !col.trainingSet) return Promise.resolve(null);
-    var cf = col.d.dconf[0];
-    if (!cf) return Promise.resolve(null);
-    // trainingSet wants a map of deck id -> true, not a list
-    var dids = {}; col.d.decks.forEach(function (d) { if (!d.dyn && d.conf === cf.id) dids[d.id] = true; });
-    var set = col.trainingSet(dids);
+    if (!K.fsrsOptimize || !col.trainingSet || !(col.d.dconf || []).length) return Promise.resolve(null);
     st.lastOptCheck = now;
-    if (!set || set.items < 50) return Promise.resolve(null);
-    return K.fsrsOptimize(set.seqs, cf.w || K.W6).then(function (r) {
-      if (r && r.after && r.before && r.after.loss < r.before.loss - 0.00001) {
-        st.optSuggestion = {
-          at: now, confId: cf.id, confName: cf.name || "Default",
-          items: r.items, before: r.before.loss, after: r.after.loss, w: r.w
-        };
-        col.touch();
-        if (O.save) O.save();
-        return st.optSuggestion;
-      }
-      return null;
-    }).catch(function () { return null; });
+    // Every preset is fitted on its own decks' history: trainingSet wants a
+    // map of deck id -> true, and a deck belongs to the preset confFor gives it.
+    var found = [];
+    return col.d.dconf.reduce(function (p, cf) {
+      return p.then(function () {
+        var dids = {}, any = false;
+        col.d.decks.forEach(function (d) { if (!d.dyn && col.confFor(d.id) === cf) { dids[d.id] = true; any = true; } });
+        if (!any) return;
+        var set = col.trainingSet(dids);
+        if (!set || set.items < 50) return;
+        return K.fsrsOptimize(set.seqs, cf.w || K.W6).then(function (r) {
+          if (r && r.after && r.before && r.after.loss < r.before.loss - 0.00001) {
+            found.push({ at: now, confId: cf.id, confName: cf.name || "Default", items: r.items, before: r.before.loss, after: r.after.loss, w: r.w });
+          }
+        }).catch(function () {});
+      });
+    }, Promise.resolve()).then(function () {
+      st.optSuggestion = found[0] || null;
+      st.optQueue = found.slice(1);
+      if (!st.optSuggestion) delete st.optSuggestion;
+      if (!st.optQueue.length) delete st.optQueue;
+      col.touch();
+      if (O.save) O.save();
+      return st.optSuggestion || null;
+    });
+  };
+  // Apply (or skip) the suggestion on show and move to the next preset's, if any.
+  S.resolveOptSuggestion = function (col, apply) {
+    var st = settings(col), sg = st.optSuggestion;
+    if (sg && apply) {
+      var cf = col.d.dconf.filter(function (x) { return x.id === sg.confId; })[0];
+      if (cf) { cf.w = sg.w.slice(); cf.dirtyLocal = 1; }
+    }
+    var q = st.optQueue || [];
+    if (q.length) st.optSuggestion = q.shift(); else delete st.optSuggestion;
+    if (q.length) st.optQueue = q; else delete st.optQueue;
+    col.touch();
+    return st.optSuggestion || null;
   };
 
   // ------------------------------------------------------------ 5 Starter cards for Welcome Guide
@@ -753,7 +832,7 @@
       var body = due > 0 ? due + " card" + (due === 1 ? "" : "s") + " due for review today." : "All caught up for today!";
       S.reminders.notifyNative(col);
       if (typeof G.Notification === "function" && G.Notification.permission === "granted") {
-        try { new G.Notification("Socrates · Time to study", { body: body }); return true; } catch (e) {}
+        try { new G.Notification("Neurogenesis · Time to study", { body: body }); return true; } catch (e) {}
       }
       if (force && O.toast) O.toast("Study reminder: " + body);
       return false;

@@ -1,5 +1,5 @@
 /* Onigiri 1:1 Settings WebUI Renderer for Socrates HTML App
-   Declaratively renders every Onigiri & Socrates page in Onigiri's `.osw-*` design,
+   Declaratively renders every Onigiri & Neurogenesis page in Onigiri's `.osw-*` design,
    live-reparenting Socrates-native panels (AI, Sync, Data, Appearance, Profile, Updates)
    without detaching their live DOM event listeners. */
 (function (G) {
@@ -195,7 +195,7 @@
           O.notify({ title: "Add-on Imported", body: "Installed via local Anki Bridge.", emoji: "🧩", badge: "Ready" });
           rerenderFn && rerenderFn();
         }, function (e) {
-          O.notify({ title: "Bridge Import Failed", body: (e && e.message) || "Start Anki or connect Socratic Bridge.", emoji: "⚠️", badge: "Notice" });
+          O.notify({ title: "Bridge Import Failed", body: (e && e.message) || "Start Anki or connect Neurogenesis Bridge.", emoji: "⚠️", badge: "Notice" });
         });
       } else if (parts[1] === "starter") {
         A.installStarterPack(aid, parts[3] || 25).then(function () {
@@ -441,7 +441,7 @@
       txt.appendChild(el(doc, "div", "osw-row-label", "Games pack"));
       var status = P.on() ? (P.stale() ? "On. A newer version is available." : "On. Downloaded to this device.")
         : P.installed() ? "Off. Still downloaded to this device."
-        : "Off. Nook Level, Hexagon Land, Onigimon, Onigiri Kitchen, Bento games and the Taiyaki store are a separate " + (P.size() ? "download of about " + mb + " MB" : "download") + ", so Socrates opens quickly without them.";
+        : "Off. Nook Level, Hexagon Land, Onigimon, Onigiri Kitchen, Bento games and the Taiyaki store are a separate " + (P.size() ? "download of about " + mb + " MB" : "download") + ", so Neurogenesis opens quickly without them.";
       var desc = el(doc, "div", "osw-row-desc", status);
       desc.setAttribute("role", "status");
       txt.appendChild(desc);
@@ -874,7 +874,7 @@
           O.notify({ title: "Theme Exported", body: "Downloaded .onigiri theme bundle.", emoji: "📦" });
         };
         var rstB = el(doc, "button", "osw-btn is-neutral", "Reset Theme to Default"); rstB.type = "button";
-        rstB.onclick = function () { O.themes.resetTheme(); O.notify({ title: "Theme Reset", body: "Restored default Socrates colors.", emoji: "🍙" }); selectPage(pageId); };
+        rstB.onclick = function () { O.themes.resetTheme(); O.notify({ title: "Theme Reset", body: "Restored default Neurogenesis colors.", emoji: "🍙" }); selectPage(pageId); };
         ytActs.appendChild(impInp); ytActs.appendChild(impB); ytActs.appendChild(expB); ytActs.appendChild(rstB);
         ytHead.appendChild(ytActs);
         tg.appendChild(ytHead);
@@ -1411,7 +1411,7 @@
         scanBtn.onclick = function () {
           A.probeLocalAnki().then(function (res) {
             var found = (res && res.addons) ? res.addons.filter(function (x) { return x.present; }).length : 0;
-            O.notify({ title: "Local Anki Scan", body: found ? ("Found " + found + " add-on(s) in Anki2/addons21.") : "No local Anki add-ons detected (connect Socratic Bridge).", emoji: "🔍", badge: "Bridge" });
+            O.notify({ title: "Local Anki Scan", body: found ? ("Found " + found + " add-on(s) in Anki2/addons21.") : "No local Anki add-ons detected (connect Neurogenesis Bridge).", emoji: "🔍", badge: "Bridge" });
           });
         };
         uploadRow.appendChild(fileInp);

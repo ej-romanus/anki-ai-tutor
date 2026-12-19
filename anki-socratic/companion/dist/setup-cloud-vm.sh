@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Socratic Review — One-Command Always-On Cloud VM Setup (Ubuntu / Debian)
+# Neurogenesis — One-Command Always-On Cloud VM Setup (Ubuntu / Debian)
 # Runs Claude, Gemini, and/or ChatGPT via your signed-in subscriptions (zero API fees)
-# and serves Socratic Review privately to your iPhone over Tailscale HTTPS (no open ports!).
+# and serves Neurogenesis privately to your iPhone over Tailscale HTTPS (no open ports!).
 
 set -euo pipefail
 
@@ -9,7 +9,7 @@ APP_DIR="$HOME/socratic-bridge"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "======================================================================"
-echo "  Socratic Review — Cloud VM Setup (Always-On iPhone AI, Zero API)"
+echo "  Neurogenesis — Cloud VM Setup (Always-On iPhone AI, Zero API)"
 echo "======================================================================"
 echo ""
 
@@ -172,7 +172,7 @@ fi
 
 sudo tee "$SERVICE_FILE" >/dev/null <<EOF
 [Unit]
-Description=Socratic Review Zero-API AI & Headless AnkiWeb Bridge
+Description=Neurogenesis Zero-API AI & Headless AnkiWeb Bridge
 After=network-online.target tailscaled.service
 Wants=network-online.target
 
@@ -217,7 +217,7 @@ TS_IP="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
 
 echo ""
 echo "======================================================================"
-echo "  ALL SET! Socratic Bridge is running 24/7 on this Cloud VM."
+echo "  ALL SET! Neurogenesis Bridge is running 24/7 on this Cloud VM."
 echo "======================================================================"
 if [ -n "$TS_HTTPS" ]; then
   echo "  Open on your iPhone (with Tailscale app turned ON):"

@@ -200,6 +200,8 @@ def command(ctrl: Controller, name: str, arg: Any) -> Optional[str]:
         return None
     if name == "mutation":
         return ctrl.apply_mutation(str(arg or ""))
+    if name == "undo_grade":
+        return ctrl.undo_grade(str(arg or ""))
     if name == "make":  # the desktop window's link; the phone handles it itself
         open_make(ctrl.deck_id)
         return None

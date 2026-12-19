@@ -8,7 +8,7 @@ async function pdfModule(name) {
   let js;
   if (file) {
     const res = await fetch(new URL(file, location.href));
-    if (!res.ok) throw Error("Could not load the PDF reader. Open Socrates online once, then try again.");
+    if (!res.ok) throw Error("Could not load the PDF reader. Open Neurogenesis online once, then try again.");
     js = await res.arrayBuffer();
   } else {
     const data = atob(document.getElementById("osr-" + name).textContent.trim());

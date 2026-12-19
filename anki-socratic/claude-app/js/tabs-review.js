@@ -32,6 +32,10 @@
     }
   };
 
+  if (H.addKeys) H.addKeys("Reviewing", [["Space", "Show answer, then your grade"], ["1", "Again"], ["2", "Hard"], ["3", "Good"], ["4", "Easy"],
+    ["T", "Tutor"], ["E", "Edit card"], ["H", "Hide until tomorrow"], ["Shift+H", "Hide until you unhide"], ["*", "Mark note"], ["M", "More"],
+    ["I", "Card info"], ["R", "Replay audio"], ["O", "Deck options"], ["Shift+A", "Auto advance"], ["Ctrl+1", "Flag (Ctrl+1 to Ctrl+7)"],
+    ["Ctrl+Shift+D", "Set due date"], ["Ctrl+Alt+N", "Reset to new"], ["Ctrl+Backspace", "Delete note"], ["Z", "Undo"]], ["review"]);
   // The reviewer's keys (tabs.js's keydown hands them over on the review page).
   H.reviewModKey = function (e) {
     var code = e.code || "";
@@ -448,7 +452,10 @@
     function send(request) {
       var v = request || ta.value.trim(); if (!v || tutor.busy || !rc()) return;
       if (!request) { ta.value = ""; grow(); }
-      if (!request && O.studyLab && O.studyLab.tutorGuard) O.studyLab.tutorGuard.onStudentTurn(guard(), v, O.review && O.review.state === "answer");
+      if (O.studyLab && O.studyLab.tutorGuard) {
+        if (request) O.studyLab.tutorGuard.onVisualRequest(guard());
+        else O.studyLab.tutorGuard.onStudentTurn(guard(), v, O.review && O.review.state === "answer");
+      }
       tutor.turns.push({ who: "s", text: v, voice: !!(tutor.vc && tutor.vc.spoken()) }); tutorTurn();
     }
     $('[data-x="dunno"]', p).onclick = function () {
@@ -574,7 +581,7 @@
       tutor.busy = false;
       if (O.studyLab && O.studyLab.tutorGuard && !r.offline) {
         r = O.studyLab.tutorGuard.applyReply(tutor.guard, r, answerParts(c).a);
-      }
+      } else if (tutor.guard) tutor.guard.visualPending = false;
       tutor.turns.push({ who: "t", visual: O.tutorImages.reply(c, tutor.turns, r, tutor.guard), text: String(r.message || "").trim() || "…" });
       var finished = r.done && !tutor.done;
       if (tutor.vc) tutor.vc.reply(tutor.turns[tutor.turns.length - 1].text, !!r.done);

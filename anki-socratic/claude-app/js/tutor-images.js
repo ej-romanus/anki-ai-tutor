@@ -78,7 +78,8 @@
           (p.length === 5 || (typeof p[3] === "string" && p[3].length > 0 && p[3].length <= 80)) &&
           p.slice(1, p.length === 4 ? 3 : 5).every(function (n, i) { return Number.isFinite(n) && n >= 0 && n <= (i % 2 ? 320 : 600); });
       });
-      if (draw.length && draw.length === v.draw.length) return Object.assign(state, { draw: draw });
+      // a slip in one shape loses that shape, not the whole diagram
+      if (draw.length) return Object.assign(state, { draw: draw });
     }
     if (app.settings().tutorMode === "open" && typeof v.search === "string") {
       var query = v.search.trim();
@@ -128,10 +129,11 @@
           });
         }
       } else {
-        var hidden = type === "hide" && !v.revealed;
+        var n = type === "hide" ? ++number : 0;
+        var hidden = type === "hide" && !v.revealed && !(v.open && v.open[n]);
         if (hidden) { c.fillStyle = stroke; c.fillRect(x - 24, y - 16, 48, 32); }
         c.fillStyle = hidden ? onAccent : ink;
-        c.fillText(hidden ? String(++number) : a, x, y, 210);
+        c.fillText(hidden ? String(n) : a, x, y, 210);
         return;
       }
       c.stroke();
@@ -150,7 +152,7 @@
         credentials: "omit", referrerPolicy: "no-referrer", signal: controller.signal
       });
       if (!response.ok) throw Error();
-      var json = await response.json();
+      var json = await response.json(), found = [];
       for (var page of json.query.pages.sort(function (a, b) { return a.index - b.index; })) {
         var info = page.imageinfo && page.imageinfo[0];
         if (!info || !/^image\/(jpeg|png|webp|svg\+xml)$/.test(info.mime)) continue;
@@ -158,10 +160,11 @@
         if (!/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(url)) continue;
         var meta = info.extmetadata || {}, artist = document.createElement("template");
         artist.innerHTML = (meta.Artist || {}).value || "";
-        return { url: url, link: "https://commons.wikimedia.org/wiki/" + encodeURIComponent(page.title),
-          credit: ["Wikimedia Commons", artist.content.textContent.trim().slice(0, 100), (meta.LicenseShortName || {}).value].filter(Boolean).join(" · ") };
+        found.push({ url: url, link: "https://commons.wikimedia.org/wiki/" + encodeURIComponent(page.title),
+          credit: ["Wikimedia Commons", artist.content.textContent.trim().slice(0, 100), (meta.LicenseShortName || {}).value].filter(Boolean).join(" · ") });
       }
-      throw Error();
+      if (!found.length) throw Error();
+      return found;
     } finally { clearTimeout(timeout); }
   }
 
@@ -206,7 +209,7 @@
       paint();
     });
     edit.title = "Drag over the image to cover a label";
-    var undo = button("Undo mask", function () { v.boxes.pop(); paint(); });
+    var undo = button("Undo mask", function () { if (v.open) delete v.open["b" + (v.boxes.length - 1)]; v.boxes.pop(); paint(); });
     var zoom = button("Zoom", function () {
       var src = v.draw ? media.toDataURL("image/png") : media.currentSrc || media.src;
       if (!src) return;
@@ -243,16 +246,35 @@
       frame.querySelectorAll(".osr-tutor-mask, svg.osr-io-masks").forEach(function (m) { m.remove(); });
       if (v.draw) diagram(media, v);
       if (native) {
-        var shapes = v.pic.shapes.map(function (s) {
-          return v.revealed && s.className === "cloze" ? { dataset: s.dataset, className: "cloze-highlight" } : s;
+        var shapes = v.pic.shapes.map(function (s, i) {
+          return (v.revealed || (v.open && v.open["n" + i])) && s.className === "cloze" ? { dataset: s.dataset, className: "cloze-highlight" } : s;
         });
         window.OSRCardX.drawIO(frame, "q", frame, shapes);
       }
-      if (!v.revealed) v.boxes.forEach(box);
+      if (!v.revealed) v.boxes.forEach(function (r, i) { if (!(v.open && v.open["b" + i])) box(r).dataset.b = i; });
       toggle.hidden = !masked && !v.boxes.length;
       toggle.textContent = v.revealed ? "Hide again" : "Reveal";
       undo.hidden = !v.boxes.length;
     }
+    // Tap one mask to see just that label (a peek, as Reveal is for all of them).
+    function peek(key) {
+      v.open = v.open || {};
+      if (v.open[key]) return false;
+      v.open[key] = true; v.peeked = true;
+      if (app.studyLab && app.studyLab.tutorGuard) app.studyLab.tutorGuard.onReveal(v.guard);
+      paint(); return true;
+    }
+    frame.addEventListener("click", function (e) {
+      if (frame.classList.contains("drawing") || v.revealed) return;
+      var t = e.target, m = t.closest && t.closest(".osr-tutor-mask");
+      if (m && m.dataset.b != null) { peek("b" + m.dataset.b); return; }
+      var s = t.closest && t.closest("svg.osr-io-masks [data-i]");
+      if (s && v.pic && v.pic.shapes[+s.dataset.i] && v.pic.shapes[+s.dataset.i].className === "cloze") { peek("n" + s.dataset.i); return; }
+      if (v.draw && t === media) {
+        var r = media.getBoundingClientRect(), px = (e.clientX - r.left) * 600 / r.width, py = (e.clientY - r.top) * 320 / r.height, n = 0;
+        v.draw.forEach(function (p) { if (p[0] !== "hide") return; n++; if (Math.abs(px - p[1]) <= 26 && Math.abs(py - p[2]) <= 18) peek(n); });
+      }
+    });
     var start = null;
     function point(e) {
       var r = frame.getBoundingClientRect();
@@ -306,11 +328,21 @@
     if (v.search) {
       if (app.settings().tutorMode !== "open") return fail();
       if (!v.result) v.result = commons(v.search);
-      v.result.then(function (result) {
+      v.result.then(function (list) {
         if (app.settings().tutorMode !== "open") return fail();
-        var a = add(controls, "a", result.credit);
-        a.href = result.link; a.target = "_blank"; a.rel = "noopener noreferrer";
-        media.src = result.url;
+        var a = add(controls, "a", ""), next = null;
+        a.target = "_blank"; a.rel = "noopener noreferrer";
+        function show() {
+          var result = list[(v.idx || 0) % list.length];
+          a.textContent = result.credit; a.href = result.link;
+          media.src = result.url;
+        }
+        // Commons results are unseen: if one is unhelpful, try the next
+        if (list.length > 1) {
+          next = button("Next image", function () { v.idx = ((v.idx || 0) + 1) % list.length; media.style.visibility = "hidden"; show(); });
+          next.title = "Show another Wikimedia Commons result";
+        }
+        show();
       }).catch(fail);
     } else {
       var src = v.pic.src;

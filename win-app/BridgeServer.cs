@@ -590,7 +590,7 @@ public sealed class BridgeServer : IDisposable
         progress = "",
         available = _updateAvailable,
         // the page's Settings › App updates reads latest.title/tag (ui_sync.js)
-        latest = _latestTag == null ? null : new { tag = _latestTag, title = "Socrates " + _latestTag },
+        latest = _latestTag == null ? null : new { tag = _latestTag, title = "Neurogenesis " + _latestTag },
         latestTag = _latestTag,
         downloadUrl = _latestDownloadUrl,
         lastChecked = _lastUpdateCheckMs,

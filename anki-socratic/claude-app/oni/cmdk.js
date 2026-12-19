@@ -372,6 +372,8 @@
   document.addEventListener("keydown", function (e) {
     var mod = e.metaKey || e.ctrlKey;
     if (!mod) return;
+    // the palette is turned off in Settings: leave the keys to the page
+    if (window.__baOpts && window.__baOpts.cmdk === false) return;
     var k = (e.key || "").toLowerCase();
     // Browse keeps Anki's own Ctrl/Cmd+K (mark) and Ctrl/Cmd+Shift+P (preview).
     var host = window.OSRHostWin || window.parent || window, page = "";
