@@ -1429,14 +1429,19 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 
 /* Keep the question in view while either tutor is active. */
 #osr-divider { display: none; }
+.osr-tt-layout { display: none; }
+@media (min-width: 960px) { .osr-tt-layout { display: grid; } }
 @media (min-width: 960px) {
-  body.osr-tutoring { grid-template-columns: calc(100vw - var(--rf-tutor-width, 50vw)); justify-content: start; }
-  body.osr-tutoring #osr-tutor { left: auto; width: var(--rf-tutor-width, 50vw); box-sizing: border-box; border-left: 1px solid var(--rf-line); container-type: inline-size; }
-  body.osr-tutoring #osr-divider { display: grid; place-items: center; position: fixed; inset-block: 0; right: calc(var(--rf-tutor-width, 50vw) - 8px); width: 16px; cursor: col-resize; z-index: 65; touch-action: none; }
+  body.osr-split.osr-tutoring { grid-template-columns: calc(100vw - var(--rf-tutor-width, 50vw)); justify-content: start; }
+  body.osr-split.osr-tutoring #osr-tutor { left: auto; width: var(--rf-tutor-width, 50vw); box-sizing: border-box; border-left: 1px solid var(--rf-line); container-type: inline-size; }
+  body.osr-split.osr-tutoring #osr-divider { display: grid; place-items: center; position: fixed; inset-block: 0; right: calc(var(--rf-tutor-width, 50vw) - 8px); width: 16px; cursor: col-resize; z-index: 65; touch-action: none; }
   #osr-divider::after { content: ""; width: 5px; height: 48px; background: var(--rf-ink-dim); border-radius: 8px; }
   #osr-divider:is(:hover,:focus-visible)::after { background: var(--rf-accent); }
-  .osr-tutoring #qa img { max-width: 100%; height: auto; }
-  .osr-tutoring .ba-rv-header { min-width: 0; }
+  .osr-split.osr-tutoring #qa img { max-width: 100%; height: auto; }
+  .osr-split.osr-tutoring .ba-rv-header { min-width: 0; }
+  /* Side by side the card shows only its question: the answer and the grade
+     row stay hidden until you leave the tutor, so nothing gives it away. */
+  .osr-split.osr-tutoring :is(.ba-rv-answer, hr#answer, .ba-rv-ease, .osr-show) { display: none !important; }
   /* The centred "Tutor" title only fits when the right-hand controls fit
      beside it twice over; narrower panes drop it before anything overlaps. */
   @container (max-width: 940px) {

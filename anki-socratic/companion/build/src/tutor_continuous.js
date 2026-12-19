@@ -249,6 +249,7 @@
             '<div class="osr-tt-prog-track"><div class="osr-tt-prog-fill" data-x="ttProgFill"></div></div>' +
             '<span class="osr-tt-prog-txt" data-x="ttProgTxt">0%</span>' +
           '</div>' +
+          '<button type="button" class="osr-icon-btn osr-tt-layout" data-x="layout"></button>' +
           '<button type="button" class="osr-tt-q-btn osr-tt-hide-btn" data-x="hideCard" title="Hide this card" aria-haspopup="menu">Hide</button>' +
           '<button type="button" class="osr-tt-q-btn" data-x="qToggle" title="Current card &amp; upcoming cards"></button>' +
           '<button type="button" class="osr-tt-fb-btn" data-x="fbToggle" hidden title="Open card feedback"></button>' +
@@ -285,6 +286,21 @@
       '</div>';
 
     $('[data-x="close"]', el).onclick = function () { tabs.toggleTutor(false); };
+    // Full screen (the default) or side by side with the card (960px and wider).
+    var layoutBtn = $('[data-x="layout"]', el);
+    function showLayout() {
+      var split = app.settings().tutorLayout === "split";
+      doc.body.classList.toggle("osr-split", split);
+      layoutBtn.innerHTML = win.OSRIcon(split ? "rectangle-horizontal" : "panel-left");
+      layoutBtn.setAttribute("aria-label", split ? "Tutor full screen" : "Tutor beside the card");
+      layoutBtn.title = split ? "Full screen" : "Side by side with the card";
+    }
+    showLayout();
+    layoutBtn.onclick = function () {
+      var st = app.settings();
+      st.tutorLayout = st.tutorLayout === "split" ? "full" : "split";
+      app.col.touch(); save(); showLayout();
+    };
     var hideBtn = $('[data-x="hideCard"]', el);
     if (hideBtn) {
       if (!tabs.hideMenu) hideBtn.hidden = true;

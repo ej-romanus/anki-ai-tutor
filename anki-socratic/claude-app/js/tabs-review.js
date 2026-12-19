@@ -14,6 +14,7 @@
   // T.mount's part for the review page: focus mode, text selection, image zoom.
   H.mountReview = function () {
     D.body.classList.toggle("osr-focus", !!O.settings().focusMode);
+    D.body.classList.toggle("osr-split", O.settings().tutorLayout === "split");
     var pane = $("#osr-tutor");
     if (pane && !$("#osr-divider")) {
       var divider = el('<div id="osr-divider" role="separator" aria-label="Tutor width" aria-orientation="vertical" tabindex="0" aria-controls="osr-tutor" aria-valuemin="40" aria-valuemax="60"></div>');

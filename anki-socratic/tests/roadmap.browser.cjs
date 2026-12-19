@@ -80,6 +80,13 @@ const assert = require('node:assert/strict');
     await page.evaluate(() => OSR.win.document.querySelector('.osr-tutor-btn').click());
     await page.waitForFunction(() => OSR.win.document.body.classList.contains('osr-tutoring'));
     await page.waitForTimeout(400);
+    // Full screen by default, as before the split pane; the layout button puts it beside the card.
+    const fullW = await page.evaluate(() => Math.round(OSR.win.document.querySelector('#osr-tutor').getBoundingClientRect().width));
+    assert.equal(fullW, 1280, 'tutor opens full screen by default');
+    await page.evaluate(() => OSR.win.document.querySelector('[data-x="layout"]').click());
+    assert.equal(await page.evaluate(() => OSR.settings().tutorLayout), 'split');
+    const hidden = await page.evaluate(() => [...OSR.win.document.querySelectorAll('.ba-rv-answer, .ba-rv-ease')].every(e => !e.getClientRects().length));
+    assert.ok(hidden, 'side by side, the card hides its answer and grades');
     const widths = () => page.evaluate(() => {
       const d = OSR.win.document;
       return ['#qa','#osr-tutor','#osr-divider'].map(s => Math.round(d.querySelector(s).getBoundingClientRect().width));
