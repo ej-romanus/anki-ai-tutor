@@ -330,7 +330,7 @@
       userBirthday: "",
       profile_bio: "",
       studyMusicUrl: "",
-      statsTitle: "Welcome to Onigiri!",
+      statsTitle: "",
       studyNowText: "Study Now",
       hideWelcomeMessage: false,
       hideDeckCounts: false,

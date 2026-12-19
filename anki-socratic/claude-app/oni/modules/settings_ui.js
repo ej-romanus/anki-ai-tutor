@@ -289,7 +289,7 @@
     var searchInput = el(doc, "input");
     searchInput.type = "search";
     searchInput.placeholder = "Search settings…";
-    searchInput.setAttribute("aria-label", "Search Onigiri settings");
+    searchInput.setAttribute("aria-label", "Search settings");
     searchBox.appendChild(searchIcon);
     searchBox.appendChild(searchInput);
     railTop.appendChild(searchBox);
@@ -853,7 +853,7 @@
         var impB = el(doc, "button", "osw-btn is-neutral", "Import Theme"); impB.type = "button"; impB.onclick = function () { impInp.click(); };
         var expB = el(doc, "button", "osw-btn is-neutral", "Export Current Theme"); expB.type = "button";
         expB.onclick = function () {
-          O.themes.exportOnigiriFile(cfg.activeThemeName || "My Onigiri Theme");
+          O.themes.exportOnigiriFile(cfg.activeThemeName || "My theme");
           O.notify({ title: "Theme Exported", body: "Downloaded .onigiri theme bundle.", emoji: "📦" });
         };
         var rstB = el(doc, "button", "osw-btn is-neutral", "Reset Theme to Default"); rstB.type = "button";
@@ -875,7 +875,7 @@
 
         var offHead = el(doc, "div", "osw-tgal-offhead");
         offHead.appendChild(el(doc, "div", "osw-section-title", "OFFICIAL THEMES"));
-        offHead.appendChild(el(doc, "div", "osw-row-desc", "Choose from 30 built-in Onigiri color palettes."));
+        offHead.appendChild(el(doc, "div", "osw-row-desc", "Ready-made colour palettes."));
         tg.appendChild(offHead);
 
         var offGrid = el(doc, "div", "osw-tgal-grid");
