@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the Windows app's BridgeServer on its own (no window, any OS with .NET 8)
+       so anki-socratic/contracts/run.mjs can test it:
+         dotnet run --project win-app/ContractHost -- 18766
+       Prints TOKEN=<device token> once it listens. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SocratesWin</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../BridgeServer.cs" />
+    <Compile Include="../HeadlessAnki.cs" />
+  </ItemGroup>
+</Project>

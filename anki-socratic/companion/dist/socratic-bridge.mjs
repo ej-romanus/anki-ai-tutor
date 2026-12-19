@@ -1162,6 +1162,9 @@ function readAsset(url) {
   return entry;
 }
 
+// Major version of contracts/bridge.v1.json this bridge serves (in /api/ai/health).
+const BRIDGE_CONTRACT = 1;
+
 let inFlightAsk = 0;
 const MAX_CONCURRENT_ASK = 4;
 
@@ -1234,6 +1237,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({
       ok: true,
       paired: true,
+      contract: BRIDGE_CONTRACT,
       platform: process.platform,
       lanUrl: `http://${lanIp}:${PORT}`,
       tailscaleUrl: tsHttps || (tsIp ? `http://${tsIp}:${PORT}` : null),
@@ -1457,6 +1461,12 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(502, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ result: null, error: "AnkiConnect unreachable: " + ((err && err.message) || err) }));
     }
+    return;
+  }
+
+  // Any other /api/ route: a JSON 404 (contracts/bridge.v1.json, rule "unknown").
+  if (url.startsWith("/api/")) {
+    sendJson(res, 404, { error: "Unknown API endpoint." });
     return;
   }
 
