@@ -549,16 +549,18 @@
     return w;
   }
   // The key terms of an answer, in the order they first appear: [{ word, stem }]
-  S.keyTerms = function (text) {
+  S.keyTerms = function (text, all) {
     var seen = {}, out = [];
-    (String(text || "").match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).forEach(function (w) {
+    var words = String(text || "").match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
+    words.forEach(function (w) {
       var lw = w.toLowerCase().replace(/['’]s$/, "");
-      if (OFFLINE_STOP[lw] || (lw.length < 3 && !/\d/.test(lw))) return;
+      if (!all && (OFFLINE_STOP[lw] || (lw.length < 3 && !/\d/.test(lw)))) return;
       var st = offStem(lw);
       if (seen[st]) return;
       seen[st] = 1; out.push({ word: w, stem: st });
     });
-    return out;
+    // a very short answer ("A", "pH", "Na"): every word is a key term
+    return out.length || all ? out : S.keyTerms(text, true);
   };
   // Which key terms a student's answer covers: { hit: [terms], miss: [terms], ratio }
   S.keywordCheck = function (answer, said) {
@@ -583,11 +585,12 @@
   };
   function maskWord(w) { return w.slice(0, 1) + new Array(Math.min(10, Math.max(1, w.length - 1)) + 1).join("·"); }
   // The answer with key terms masked, except those whose stems are in `show`.
-  function maskAnswer(answer, show) {
+  function maskAnswer(answer, show, terms) {
+    var isTerm = {};
+    terms.forEach(function (t) { isTerm[t.stem] = 1; });
     return answer.replace(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu, function (w) {
-      var lw = w.toLowerCase();
-      if (OFFLINE_STOP[lw] || (lw.length < 3 && !/\d/.test(lw))) return w;
-      return show[offStem(lw)] ? w : maskWord(w);
+      var st = offStem(w.toLowerCase().replace(/['’]s$/, ""));
+      return !isTerm[st] || show[st] ? w : maskWord(w);
     });
   }
   // Errors that mean "no AI to talk to" (not a mistake by one that answered): fall back to offline.
@@ -647,10 +650,10 @@
       var shown = {};
       Object.keys(st.said).forEach(function (k) { shown[k] = 1; });
       if (st.hints === 1) return reply({ assisted: true, message: "Hint 1 of 4: the answer has " + N + " key " + (N === 1 ? "term" : "terms") + ". They start with: " + terms.slice(0, 20).map(function (t) { return maskWord(t.word); }).join("  ") + (N > 20 ? " …" : "") });
-      if (st.hints === 2) return reply({ assisted: true, message: "Hint 2 of 4, the answer with its key terms masked:\n\n" + maskAnswer(answer, shown).slice(0, 600) });
+      if (st.hints === 2) return reply({ assisted: true, message: "Hint 2 of 4, the answer with its key terms masked:\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
       if (st.hints === 3) {
         terms.forEach(function (t, i) { if (i % 2 === 0) shown[t.stem] = 1; });
-        return reply({ assisted: true, message: "Hint 3 of 4, half the key terms shown:\n\n" + maskAnswer(answer, shown).slice(0, 600) });
+        return reply({ assisted: true, message: "Hint 3 of 4, half the key terms shown:\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
       }
       st.phase = "depth"; st.best = st.best || { hit: [], miss: terms, ratio: 0 };
       return reply({ assisted: true, message: "The answer:\n\n" + answer.slice(0, 800) + "\n\nSay it back in your own words, then rate your depth: 1 recalled, 2 could explain, 3 could apply." });

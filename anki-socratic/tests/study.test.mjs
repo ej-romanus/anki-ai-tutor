@@ -122,7 +122,7 @@ assert.equal(parsedVtt, 'ATP powers cells.');
 
 // Offline tutor & tutor rules
 const hintReply = S.offlineTutor(col, c, 'Hint');
-assert(hintReply.offline && hintReply.assisted && hintReply.message.includes('Offline hint'));
+assert(hintReply.offline && hintReply.assisted && /^Hint 1 of 4/.test(hintReply.message));
 const deeperReply = S.offlineTutor(col, c, 'Go deeper');
 assert(deeperReply.offline && deeperReply.message.includes('counterexample'));
 const guardState = S.tutorGuard.create();

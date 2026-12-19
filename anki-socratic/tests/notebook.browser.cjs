@@ -1,13 +1,13 @@
 // Stage 3C: the Mistake Notebook view and the offline tutor, in the built single file.
 // node tests/notebook.browser.cjs "companion/dist/Socratic Review.html"  (NODE_PATH must include Playwright)
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert');
 const path = require('node:path');
 const file = process.argv[2] || 'companion/dist/Socratic Review.html';
 const shots = process.env.SHOTS || '';
 (async () => {
-  const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
+  const browser = await (process.env.WEBKIT ? webkit : chromium).launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors = [];
