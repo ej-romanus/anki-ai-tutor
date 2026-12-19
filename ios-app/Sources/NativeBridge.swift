@@ -436,10 +436,14 @@ final class LegacyDataMigration: NSObject, WKScriptMessageHandlerWithReply {
         case "ls" where fromServer:
             let count = (b["count"] as? NSNumber)?.intValue ?? 0
             if count == 0 { replyHandler(["stop": true], nil); return complete(true, "nothing saved under the server address") }
-            try? Data(((b["data"] as? String) ?? "{}").utf8).write(to: Self.dir.appendingPathComponent("ls.json"))
+            // A copy that didn't save must stop the move: carrying on would mark it done with
+            // your data left behind.
+            do { try Data(((b["data"] as? String) ?? "{}").utf8).write(to: Self.dir.appendingPathComponent("ls.json"), options: .atomic) }
+            catch { replyHandler(["stop": true], nil); return complete(false, "Couldn't save your data on this device: \(error.localizedDescription)") }
             replyHandler(["ok": true], nil)
         case "media" where fromServer:
-            try? Data(((b["data"] as? String) ?? "[]").utf8).write(to: Self.dir.appendingPathComponent("media-\(mediaFiles).json"))
+            do { try Data(((b["data"] as? String) ?? "[]").utf8).write(to: Self.dir.appendingPathComponent("media-\(mediaFiles).json"), options: .atomic) }
+            catch { replyHandler(["stop": true], nil); return complete(false, "Couldn't save your images on this device: \(error.localizedDescription)") }
             mediaFiles += 1
             replyHandler(["ok": true], nil)
         case "done" where fromServer:

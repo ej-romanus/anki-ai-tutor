@@ -1216,7 +1216,8 @@ export const OSRAnkiMCP = {
       ids.forEach((x) => nids.push(Number(x)));
       if (!(r && r.hasMore) || !ids.length) break;
     }
-    if (!nids.length) { S.sync.mcpFullAt = nowS; return 0; }
+    const pendingCards = Array.isArray(S.sync.mcpPendingCards) ? S.sync.mcpPendingCards : [];
+    if (!nids.length && !pendingCards.length) { S.sync.mcpFullAt = nowS; return 0; }
 
     const noteByAnki = {}, cardByAnki = {};
     S.notes.forEach((n) => { if (n.anki) noteByAnki[n.anki] = n; });
@@ -1244,12 +1245,21 @@ export const OSRAnkiMCP = {
         (ni.cards || []).forEach((cid, idx) => changedCards.push({ cid: Number(cid), note: ln, ord: cz && cz[idx] ? cz[idx] - 1 : idx }));
       }
     }
-    // Card details, one call each, so at most 40 per sync; the rest keep their schedule here
+    // Cards left over from the last sync go first; each is { cid, nid, ord } of a note we have.
+    const seenCid = {};
+    changedCards.forEach((cc) => { seenCid[cc.cid] = 1; });
+    const carried = pendingCards
+      .filter((p) => p && !seenCid[p.cid] && noteByAnki[p.nid])
+      .map((p) => ({ cid: Number(p.cid), note: noteByAnki[p.nid], ord: Number(p.ord || 0) }));
+    changedCards.unshift(...carried);
+    // Card details, one call each, so at most 40 per sync. The rest are kept for the next sync
+    // (they used to be dropped, so their schedules never arrived).
+    const leftOver = [];
     let left = 40;
     for (const cc of changedCards) {
       const lc = cardByAnki[cc.cid];
       if (lc && lc.dirty) continue;
-      if (left-- <= 0) break;
+      if (left-- <= 0) { leftOver.push({ cid: cc.cid, nid: cc.note.anki, ord: cc.ord }); continue; }
       let pc;
       try { pc = await this.call(mcp, serverName, "present_card", { card_id: cc.cid }); }
       catch (err) { if (err && (err.code === "quota" || err.code === "budget" || err.code === "anki-offline")) throw err; continue; }
@@ -1276,6 +1286,7 @@ export const OSRAnkiMCP = {
       }
     }
     col.reindex();
+    S.sync.mcpPendingCards = leftOver.slice(0, 5000);
     S.sync.mcpFullAt = nowS;
     return pulled;
   },

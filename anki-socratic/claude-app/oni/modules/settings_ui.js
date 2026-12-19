@@ -4,6 +4,11 @@
    without detaching their live DOM event listeners. */
 (function (G) {
   "use strict";
+  function escH(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
 
   var SVG_ICONS = {
     collapse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
@@ -827,7 +832,7 @@
           rdr.readAsDataURL(f);
         };
         var chooseBtn = el(doc, "button", "osw-picdrop-btn"); chooseBtn.type = "button";
-        chooseBtn.innerHTML = '<span style="opacity:.75;">🖼</span> <span>' + (cfg.profilePictureFileName || "Click to choose profile image…") + '</span>';
+        chooseBtn.innerHTML = '<span style="opacity:.75;">🖼</span> <span>' + escH(cfg.profilePictureFileName || "Click to choose profile image…") + '</span>';
         chooseBtn.onclick = function () { fileInpP.click(); };
         rowP.appendChild(fileInpP);
         rowP.appendChild(chooseBtn);
@@ -902,6 +907,8 @@
           var isActive = cfg.activeThemeName === th.name;
           var card = el(doc, "button", "osw-tcard" + (isActive ? " is-active" : ""));
           card.type = "button";
+          // Theme names and colours come from imported .onigiri files: escape them.
+          bgL = escH(bgL); acc = escH(acc); bgD = escH(bgD);
           card.innerHTML =
             '<div class="osw-tcard-wave">' +
               '<svg viewBox="0 0 160 112" preserveAspectRatio="none" aria-hidden="true">' +
@@ -910,7 +917,7 @@
                 '<path d="M0 78 Q80 58 160 78 L160 112 L0 112 Z" fill="' + bgD + '"/>' +
               '</svg>' +
             '</div>' +
-            '<div class="osw-tcard-name">' + th.name + '</div>' +
+            '<div class="osw-tcard-name">' + escH(th.name) + '</div>' +
             '<div class="osw-tcard-dots"><i style="background:' + bgL + ';border:1px solid rgba(127,127,127,.3)"></i><i style="background:' + acc + '"></i><span>Light · Dark</span></div>';
           card.onclick = function () {
             O.themes.applyTheme(th, th.name);

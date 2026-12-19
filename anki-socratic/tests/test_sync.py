@@ -23,11 +23,13 @@ def call(col, name, args=None, onigiri=None):
 
 
 def pull_all(col, decks=None, since=0):
-    notes, offset = [], 0
-    while offset is not None:
-        page = call(col, "pull_notes", {"decks": decks or [], "since": since, "offset": offset, "limit": 4})
+    notes, after, first = [], None, True
+    while first or after is not None:  # pages by note id, as the app does
+        first = False
+        page = call(col, "pull_notes", {"decks": decks or [], "since": since, "offset": 0, "after": after, "limit": 4})
         notes += page["notes"]
-        offset = page["next"]
+        after = page["after"]
+    assert len({n["id"] for n in notes}) == len(notes)
     return notes
 
 

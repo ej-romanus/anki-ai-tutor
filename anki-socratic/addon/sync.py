@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import base64
 import os
+import time
 from typing import Any, Optional
 
 PAGE = 400  # notes per pull_notes page
@@ -130,6 +131,8 @@ def pull_meta(col: Any, args: dict[str, Any], onigiri: Any = None) -> dict[str, 
         "noteIds": note_ids,
         "daysAgo": counts,
         "cardCount": col.card_count(),
+        # Anki's own clock, so the app's "changed since" mark doesn't depend on the device's
+        "now": int(time.time()),
     }
     if onigiri is not None:
         try:
@@ -149,8 +152,15 @@ def pull_notes(col: Any, args: dict[str, Any]) -> dict[str, Any]:
     dids = _deck_ids(col, args.get("decks"))
     since = _int(args.get("since"))
     offset = max(0, _int(args.get("offset")))
+    # "after" (the last note id of the page before) pages by id, so notes added or deleted
+    # between pages can't shift the pages and skip or repeat notes, as an offset can.
+    after = _int(args.get("after"))
+    if after:
+        offset = 0
     limit = max(1, min(PAGE, _int(args.get("limit"), PAGE)))
     where = []
+    if after:
+        where.append(f"n.id > {after}")
     if dids is not None:
         where.append(f"c.did in {_in(dids)}")
     if since:
@@ -193,7 +203,9 @@ def pull_notes(col: Any, args: dict[str, Any]) -> dict[str, Any]:
             cards.append(card)
         notes.append({"id": nid, "guid": note.guid, "mid": note.mid, "f": list(note.fields), "tags": list(note.tags),
                       "mod": note.mod, "cards": cards})
-    return {"notes": notes, "offset": offset, "next": offset + len(nids) if len(nids) == limit else None}
+    full = len(nids) == limit
+    return {"notes": notes, "offset": offset, "next": offset + len(nids) if full else None,
+            "after": nids[-1] if full else None}
 
 
 def pull_revlog(col: Any, args: dict[str, Any]) -> dict[str, Any]:

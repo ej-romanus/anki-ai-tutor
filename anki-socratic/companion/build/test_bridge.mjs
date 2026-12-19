@@ -109,6 +109,14 @@ test("Origin null and foreign sites are refused, even for pairing", async () => 
   }
 });
 
+test("another page on the LAN can't use up the pairing code's tries", async () => {
+  for (let i = 0; i < 6; i++) {
+    const r = await req("POST", "/api/pair", { body: { code: "AAAA-AAAA" }, headers: { Origin: "http://192.168.1.9:8080" } });
+    assert.equal(r.status, 403);
+  }
+  // the real code still works afterwards (later tests pair with it)
+});
+
 test("DNS-rebinding Host names are refused", async () => {
   const r = await req("GET", "/api/ai/health", { headers: { Host: "attacker.example:" + port } });
   assert.equal(r.status, 421);

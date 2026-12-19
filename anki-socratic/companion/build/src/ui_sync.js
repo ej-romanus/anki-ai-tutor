@@ -621,6 +621,11 @@
 
     function runAnkiConnectSync() {
       if (!host.OSRAnkiConnect) return;
+      // Never alongside another sync: two pushes of the same changes at once send them twice.
+      var sy = app.sync;
+      if (sy && (sy.busy || sy._running)) { tabs.toast("A sync is already running. Try again when it finishes.", "error"); return; }
+      if (sy) { sy.busy = true; app.changed && app.changed(); }
+      var done = function () { if (sy) { sy.busy = false; app.changed && app.changed(); } };
       tabs.toast("Syncing with AnkiConnect\u2026", "progress");
       host.OSRAnkiConnect.pushAndSync(app, {
         url: acInput.value.trim() || "http://localhost:8765",
@@ -629,6 +634,7 @@
         progress: function (m) { tabs.toast(m, "progress"); },
       }).then(
         function (sum) {
+          done();
           tabs.toast(
             "AnkiConnect synced: " +
               sum.notesNew + " new, " +
@@ -642,6 +648,7 @@
           app.go("home");
         },
         function (err) {
+          done();
           tabs.toast((err && err.message) || "AnkiConnect sync failed.", "error");
         }
       );
@@ -1574,6 +1581,7 @@
           ankiweb: opts.ankiweb != null ? !!opts.ankiweb : (isBridgeAnki ? true : !!(app.settings && app.settings().ankiweb)),
           allowFullUpload: !!opts.allowFullUpload,
           allowFullDownload: !!opts.allowFullDownload,
+          skipDown: !!opts.skipDown,
           syncMedia: !!opts.syncMedia,
           quiet: !!opts.quiet,
           progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); },
@@ -1611,7 +1619,10 @@
               t._.$('[data-x="no"]', box).onclick = t._.closeModal;
               t._.$('[data-x="yes"]', box).onclick = function () {
                 t._.closeModal();
-                app.runSync(dir === "download" ? { allowFullDownload: true, ankiweb: true } : { allowFullUpload: true, ankiweb: true });
+                // A full upload skips the step down from AnkiWeb first: that step asks for the
+                // same full sync again, and the copy on the bridge (with the reviews it holds)
+                // is what goes up.
+                app.runSync(dir === "download" ? { allowFullDownload: true, ankiweb: true } : { allowFullUpload: true, skipDown: true, ankiweb: true });
               };
             } else if (!opts.quiet) {
               app.toast((err && err.message) || "Sync didn't finish.", "error");

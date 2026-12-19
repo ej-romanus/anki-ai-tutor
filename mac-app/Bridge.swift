@@ -447,6 +447,16 @@ final class CompanionServer:@unchecked Sendable {
     }
     static func originAllowed(_ origin:String?) -> Bool { origin == nil || matches(origin!,"^https?://"+hostPart+#"(:\d+)?$"#) }
     static func hostAllowed(_ host:String?) -> Bool { matches(host ?? "","^"+hostPart+#"(:\d+)?$"#) }
+    static func pairOriginOK(_ origin:String?,host:String?) -> Bool {
+        guard let origin = origin else { return true }
+        guard let u = URLComponents(string:origin), let oh = u.host else { return false }
+        let oHost = (oh.contains(":") ? "[\(oh)]" : oh) + (u.port.map { ":\($0)" } ?? "")
+        let h = (host ?? "").lowercased()
+        if oHost.lowercased() == h { return true }
+        let loop = #"^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"#
+        func port(_ s:String) -> String { s.range(of:#":(\d+)$"#,options:.regularExpression).map { String(s[$0].dropFirst()) } ?? "" }
+        return matches(oHost,loop) && matches(h,loop) && port(oHost) == port(h)
+    }
 
     func respond(_ req:HTTPRequest,peer:String) async -> HTTPResponse {
         var r = await route(req)
@@ -470,6 +480,11 @@ final class CompanionServer:@unchecked Sendable {
                 return .json(415,["error":"Send JSON (Content-Type: application/json)."])
             }
             if path == "/api/pair" && req.method == "POST" {
+                // Only the companion's own page: any LAN page passes originAllowed, and its wrong
+                // codes would use up the pairing code's tries.
+                guard Self.pairOriginOK(req.header("origin"), host:req.header("host")) else {
+                    return .json(403,["error":"Pair from the companion's own page."])
+                }
                 do {
                     let body = (try? JSONSerialization.jsonObject(with:req.body.isEmpty ? Data("{}".utf8) : req.body) as? [String:Any]) ?? [:]
                     let token = try redeem(body["code"] as? String ?? "",label:body["label"] as? String ?? "device")
@@ -511,6 +526,10 @@ final class CompanionServer:@unchecked Sendable {
                     return .json(502,st)
                 }
             case ("/api/app/update/install","POST"):
+                let tag = AppUpdater.shared.latestTag
+                guard await MainActor.run(body: { AppUpdater.confirmInstall(tag: tag) }) else {
+                    return .json(200,["ok":false,"cancelled":true,"error":"Update not installed."])
+                }
                 Task.detached { try? await AppUpdater.shared.install() }
                 return .json(200,["ok":true,"installing":true,"progress":"Downloading update…"])
             case ("/api/app/update/autocheck","POST"):
@@ -1007,7 +1026,7 @@ final class CompanionServer:@unchecked Sendable {
     /// One AI question through the signed-in CLIs, as the Node bridge's askProvider.
     func askProvider(provider:String,model:String,effort:String,prompt:String) async throws -> [String:Any] {
         let p = provider.lowercased(), m = model.trimmingCharacters(in:.whitespaces).isEmpty ? "auto" : model.trimmingCharacters(in:.whitespaces), eff = effort.lowercased()
-        guard Self.matches(m,#"^[A-Za-z0-9._:/-]{1,80}$"#) else { throw BridgeError(400,"Invalid model name.") }
+        guard Self.matches(m,#"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$"#) else { throw BridgeError(400,"Invalid model name.") }
         guard !prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { throw BridgeError(400,"Empty prompt.") }
         let tools = await detectTools()
         func reply(_ r:(String,String),_ name:String,suffix:String = "") -> [String:Any] { ["text":r.0,"modelApplied":r.1+suffix,"provider":name] }

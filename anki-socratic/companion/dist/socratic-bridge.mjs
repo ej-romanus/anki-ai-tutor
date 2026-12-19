@@ -560,6 +560,23 @@ function originAllowed(req) {
   return ALLOWED_ORIGIN_RE.test(String(origin));
 }
 
+// Pairing answers only the bridge's own page (or a non-browser client): any page on the LAN
+// passes originAllowed, and wrong codes from one would use up the code's tries.
+// Behind tailscale serve (a proxy on this machine) the page's host may arrive as
+// X-Forwarded-Host, and the page is on the tailnet's *.ts.net name.
+export function pairOriginOk(origin, host, fwdHost, fromLoopback) {
+  if (origin === undefined || origin === null) return true;
+  let o;
+  try { o = new URL(String(origin)); } catch { return false; }
+  const h = String(host || "").toLowerCase();
+  const oh = o.host.toLowerCase();
+  if (oh === h) return true;
+  if (fromLoopback && (oh === String(fwdHost || "").split(",")[0].trim().toLowerCase() || /\.ts\.net$/.test(o.hostname))) return true;
+  const loop = (x) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(x);
+  const port = (x) => (x.match(/:(\d+)$/) || [])[1] || "";
+  return loop(o.host) && loop(h) && port(o.host) === port(h);
+}
+
 function hostAllowed(req) {
   return ALLOWED_HOST_RE.test(String(req.headers.host || ""));
 }
@@ -1177,6 +1194,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url === "/api/pair" && req.method === "POST") {
+      const ra = String((req.socket && req.socket.remoteAddress) || "");
+      if (!pairOriginOk(req.headers.origin, req.headers.host, req.headers["x-forwarded-host"], ra === "::1" || /^(::ffff:)?127\./.test(ra))) {
+        sendJson(res, 403, { error: "Pair from this bridge's own page." });
+        return;
+      }
       try {
         const body = JSON.parse((await readBody(req)) || "{}");
         const token = redeemPairingCode(body && body.code, body && body.label);
