@@ -2,7 +2,8 @@
 // Tracks which providers the user has set up (greying out the rest), prompts for setup
 // on first use in Settings or in the flashcard Tutor, and embeds Socratic Bridge downloads.
 
-import { localModel, askLocal } from "./local_model.js";
+import { localModel, askLocal, listLocalModels, hasWebGPU, WEBGPU_MODELS } from "./local_model.js";
+import { overDailyCap, recordUsage, usageLine, usageToday } from "./ai_usage.js";
 import { bridgeFetch, pairBridge, forgetBridge, getBridgeToken } from "./bridge_auth.js";
 import { isNativeApp, directModels, directHealth, askDirect } from "./native_app.js";
 
@@ -283,14 +284,33 @@ export function installAIProviders() {
     return r;
   };
 
+  // Latency and cost controls: every call's time and rough size go to Settings > AI tutor,
+  // and the daily cap stops calls for the day (the tutor then gives offline hints).
   app.ask = function (prompt, tier, opts) {
     opts = opts || {};
+    const s = (app.col && app.col.d && app.col.d.settings) || {};
+    if (opts._retried) return askAny(prompt, tier, opts);
+    if (overDailyCap(s)) {
+      return Promise.reject({ code: "unavailable", message: "You've used today's " + s.aiDailyCap + " AI calls (Settings > AI tutor). The tutor gives offline hints until tomorrow." });
+    }
+    const t0 = Date.now(), inChars = String(prompt || "").length;
+    return askAny(prompt, tier, opts).then((res) => {
+      recordUsage(s, { ms: Date.now() - t0, inChars, outChars: JSON.stringify(res || "").length, model: app.lastModel });
+      return res;
+    }, (err) => {
+      if (!(err && err.name === "AbortError")) recordUsage(s, { ms: Date.now() - t0, inChars, outChars: 0, ok: false });
+      throw err;
+    });
+  };
+
+  function askAny(prompt, tier, opts) {
     const s = (app.col && app.col.d && app.col.d.settings) || {};
 
     const local = app.localModel && app.localModel();
     if (local) {
       const start = Date.now();
-      return askLocal(local, prompt, opts.signal).then(text => {
+      const progress = (text) => { if (app.toast) app.toast("In-browser model: " + text, "progress"); };
+      return askLocal(local, prompt, opts.signal, progress).then(text => {
         const result = extractJsonReply(text);
         app.lastModel = local.model + " · local · " + ((Date.now()-start)/1000).toFixed(1) + "s";
         return result;
@@ -353,7 +373,7 @@ export function installAIProviders() {
         throw err;
       }
     );
-  };
+  }
 }
 
 globalThis.OSRAI = {
@@ -373,5 +393,10 @@ globalThis.OSRAI = {
   forgetBridge,
   isNativeApp,
   isBridgePaired: (url) => !!getBridgeToken(url || defaultBridgeUrl()),
+  listLocalModels,
+  hasWebGPU,
+  WEBGPU_MODELS,
+  usageLine,
+  usageToday,
   install: installAIProviders,
 };
