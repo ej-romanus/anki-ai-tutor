@@ -1411,6 +1411,10 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
     #osr-tutor .osr-tt-ratebar { flex-wrap: wrap; }
   }
 }
+.osw-host .osr-card-panel.osr-live { position: static; }
+.osr-icon-settings [data-icon-preview] > svg.osr-i { width: 64px; height: 64px; }
+.osr-icon-settings .osr-field { flex: 0 1 auto; }
+.osr-icon-settings .osr-row { margin-block: 14px; }
 .osr-icon-settings input[type=color] { min-height: 44px; width: 84px; cursor: pointer; }
 @media (prefers-contrast: more) {
   :is(.osr-btn,.osr-seg button,.osr-card-panel,.osr-field input,.ba-rv-ease-key) { border: 2px solid currentColor; }

@@ -20,11 +20,13 @@ const assert = require('node:assert/strict');
     await open('appearance','[data-icon-preview]');
     await page.evaluate(() => {
       const d = OSR.win.document;
+      d.querySelector('[data-icon-preview]').closest('details').open = true;
       d.querySelector('[data-icon-bg]').value = '#ab3410';
       const ink = d.querySelector('[data-icon-brain]');
       ink.value = '#fffefe';
       ink.dispatchEvent(new Event('change'));
     });
+    await page.waitForFunction(() => OSR.win.document.querySelector('[data-icon-preview] svg')?.getBoundingClientRect().width >= 60);
     await page.waitForFunction(() => document.querySelector('link[rel=icon]').href.length > 9000);
     await page.reload(); await ready();
     assert.deepEqual(await page.evaluate(() => OSR.iconColours()), ['#ab3410','#fffefe']);

@@ -414,8 +414,8 @@
       "</section>";
     html += '<section class="osr-card-panel osr-icon-settings"><h3>App icon</h3>' +
       '<div class="osr-row" style="align-items:center;flex-wrap:wrap;gap:16px">' +
-      '<div data-icon-preview style="display:grid;place-items:center;width:80px;height:80px;border-radius:18px">' +
-      W.OSRIcon("brain", { size:64 }) + '</div>' +
+      '<div data-icon-preview style="display:grid;place-items:center;width:80px;height:80px;border-radius:18px;flex:none">' +
+      W.OSRIcon("brain", { size:64, style:"width:64px;height:64px;max-width:none;max-height:none;vertical-align:0" }) + '</div>' +
       '<label class="osr-field">Background colour<input type="color" data-icon-bg></label>' +
       '<label class="osr-field">Brain colour<input type="color" data-icon-brain></label>' +
       '<button type="button" class="osr-btn" data-icon-reset>Reset icon</button></div>' +
