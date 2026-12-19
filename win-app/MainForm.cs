@@ -16,6 +16,9 @@ public sealed class MainForm : Form
 {
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private readonly WebView2 _webView;
+    private Icon? _customIcon;
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr handle);
     private readonly BridgeServer _bridge;
     private readonly string _stateFile;
     private readonly int _port;
@@ -146,6 +149,33 @@ public sealed class MainForm : Form
                 }
             };
 
+            core.WebMessageReceived += (_, args) =>
+            {
+                if (!args.Source.StartsWith($"http://127.0.0.1:{_port}/", StringComparison.Ordinal)) return;
+                try
+                {
+                    using var payload = JsonDocument.Parse(args.WebMessageAsJson);
+                    var root = payload.RootElement;
+                    if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("op", out var op)
+                        || op.GetString() != "appIcon" || !root.TryGetProperty("png", out var png)
+                        || png.GetString() is not string raw || raw.Length > 512000) return;
+                    using var stream = new MemoryStream(Convert.FromBase64String(raw));
+                    using var bitmap = new Bitmap(stream);
+                    if (bitmap.Width != 512 || bitmap.Height != 512) return;
+                    using var small = new Bitmap(bitmap, 64, 64);
+                    var handle = small.GetHicon();
+                    try
+                    {
+                        var next = (Icon)System.Drawing.Icon.FromHandle(handle).Clone();
+                        Icon = next;
+                        _customIcon?.Dispose();
+                        _customIcon = next;
+                    }
+                    finally { DestroyIcon(handle); }
+                }
+                catch (Exception error) { Debug.WriteLine(error.GetType().Name); }
+            };
+            FormClosed += (_, _) => _customIcon?.Dispose();
             core.Navigate($"http://127.0.0.1:{_port}/");
         }
         catch (Exception ex)

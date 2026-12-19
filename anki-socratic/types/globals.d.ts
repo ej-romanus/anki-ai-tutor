@@ -7,7 +7,10 @@
 /** Loosely typed module object: a script's public functions by name. */
 type OSRModule = { [name: string]: any };
 
+interface Navigator { standalone?: boolean }
 interface Window {
+  Promise: PromiseConstructor;
+  OSRAI?: OSRModule;
   // ---- engines (pure logic)
   /** core.js: collection, FSRS-6, cloze, sanitizer */
   OSRCore: OSRModule;
@@ -16,14 +19,14 @@ interface Window {
   /** store.js: IndexedDB persistence */
   OSRStore: OSRModule;
   /** sync.js: sync backends and the sync worker */
-  OSRSync: OSRModule;
+  OSRSync: OSRModule & {new(app: OSRModule): OSRModule};
   OSRSyncEnums: OSRModule;
   /** apkg.js / colpkg: Anki package import and export */
   OSRApkg: OSRModule;
   OSRColpkg: OSRModule;
   /** lazy PDF / Word text extractors (sandbox, coverage) */
-  OSRPdfText: OSRModule;
-  OSRDocText: OSRModule;
+  OSRPdfText: (file: File) => Promise<string>;
+  OSRDocText: (data: Uint8Array) => Promise<string>;
   /** inbox.js, jobs.js */
   OSRInbox: OSRModule;
   OSRJobs: OSRModule;

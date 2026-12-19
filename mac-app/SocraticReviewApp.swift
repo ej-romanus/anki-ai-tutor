@@ -380,6 +380,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
               let host = message.frameInfo.securityOrigin.host as String?, host == "127.0.0.1" || host == "localhost",
               let body = message.body as? [String: Any] else { return }
         let op = body["op"] as? String ?? ""
+        if op == "appIcon" {
+            guard let raw = body["png"] as? String, raw.utf8.count <= 512000,
+                  let data = Data(base64Encoded: raw),
+                  let bitmap = NSBitmapImageRep(data: data), bitmap.pixelsWide == 512,
+                  bitmap.pixelsHigh == 512 else { return }
+            let image = NSImage(size: NSSize(width: 512, height: 512))
+            image.lockFocus()
+            bitmap.draw(in: NSRect(x: 50, y: 50, width: 412, height: 412))
+            image.unlockFocus()
+            NSApp.applicationIconImage = image
+            return
+        }
         if op == "ready" { reveal(); return }
         if op == "seamless" {
             let on = (body["enabled"] as? Bool) ?? false

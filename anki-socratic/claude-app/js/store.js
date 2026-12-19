@@ -231,10 +231,10 @@
       var k = n.k || 0; if (!look[k]) return;
       var b = cost(n); todo.push([n, b]); size[k] = (size[k] || 0) + b;
     });
-    var used = {}, fill = max;
+    var bytesByChunk = {}, fill = max;
     todo.forEach(function (x) {
       var n = x[0], b = x[1], k = n.k || 0;
-      if (!used[k] || used[k] + b <= CHUNK_BYTES) { used[k] = (used[k] || 0) + b; return; }
+      if (!bytesByChunk[k] || bytesByChunk[k] + b <= CHUNK_BYTES) { bytesByChunk[k] = (bytesByChunk[k] || 0) + b; return; }
       var t = fill; while (t === k || (size[t] || 0) + b > CHUNK_BYTES) t++;
       size[k] -= b; size[t] = (size[t] || 0) + b; fill = t;
       move(n, t);

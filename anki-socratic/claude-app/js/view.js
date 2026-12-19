@@ -153,7 +153,7 @@
           if (hs) hs.textContent = hs.textContent.split("/* boot */")[1] || "";
         }
         // The next screen's styles load first, switched off, so nothing shows unstyled.
-        var head = styles(D, spec);
+        var head = styles(D, spec), mounted = false;
         var waiting = head.filter(function (n) { return n.tagName === "LINK"; }).length;
         head.forEach(function (n, i) {
           n.media = "not all";
@@ -165,7 +165,7 @@
         function go() {
           clearTimeout(timer);
           if (me !== seq || !head[0].parentNode) { head.forEach(function (n) { n.remove(); }); return; }
-          if (head.done) return; head.done = true;
+          if (mounted) return; mounted = true;
           clear();
           head.forEach(function (n) { n.media = "all"; n.onload = n.onerror = null; });
           var before = {}; Object.keys(W).forEach(function (k) { before[k] = 1; });
@@ -187,7 +187,7 @@
   try { host = W.parent !== W && W.parent.OSR; } catch (e) { host = null; }
   if (!host) return;
   var T = function (m) { try { if (host.trace) host.trace(m); } catch (e) {} };
-  W.addEventListener("error", function (e) { var t = e.target; T("frame: " + (t && t !== W && (t.src || t.href) ? "could not load " + (t.src || t.href).split("/").slice(-2).join("/") : "error: " + e.message + (e.filename ? " (" + e.filename.split("/").pop().split("?")[0] + ":" + e.lineno + ")" : ""))); }, true);
+  W.addEventListener("error", function (e) { var t = /** @type {EventTarget & {src?: string, href?: string}} */ (e.target); T("frame: " + (t && t !== W && (t.src || t.href) ? "could not load " + (t.src || t.href).split("/").slice(-2).join("/") : "error: " + e.message + (e.filename ? " (" + e.filename.split("/").pop().split("?")[0] + ":" + e.lineno + ")" : ""))); }, true);
   var D = document;
   // The first view opens while the collection is still loading: fetch what
   // the home page needs now, and build the page once its data is here.

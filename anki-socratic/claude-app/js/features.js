@@ -380,11 +380,11 @@
         var sel = W.getSelection && W.getSelection();
         if (!sel || sel.isCollapsed || !sel.anchorNode) return;
         var node = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode;
-        var pEl = node && node.closest && node.closest(".osr-read-text");
+        var pEl = node instanceof W.Element && node.closest(".osr-read-text");
         if (!pEl || !pEl.contains(sel.focusNode)) return;
-        var item = pEl.closest("[data-rid]"), inp = item && D.querySelector('[data-phrase="' + item.dataset.rid + '"]');
+        var item = pEl.closest("[data-rid]"), inp = item && D.querySelector('[data-phrase="' + item.getAttribute("data-rid") + '"]');
         var txt = sel.toString().replace(/\s+/g, " ").trim();
-        if (inp && txt) inp.value = txt;
+        if (inp && "value" in inp && txt) inp.value = txt;
       });
     }
     $$("[data-cloze]", body).forEach(function (b) {

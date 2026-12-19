@@ -20,12 +20,12 @@
   W.OSRTabs = T;
   // Shared with the screen files and with tabsx.js, look.js and the rest;
   // filled in at the end of this file, and by each screen file as it loads.
-  var H = T._ = {};
+  var H = {}; T._ = H;
 
   // ------------------------------------------------------------ helpers
   function $(sel, root) { return (root || D).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || D).querySelectorAll(sel)); }
-  function el(html) { var t = D.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+  function el(html) { var t = D.createElement("template"); t.innerHTML = html.trim(); return /** @type {HTMLElement & {_opener?: Element, _off?: () => void}} */ (t.content.firstElementChild); }
   function plural(n, w) { return n.toLocaleString() + " " + w + (n === 1 ? "" : "s"); }
   function fmtDate(ms) { var d = new Date(ms); return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
   function dueText(c) {
@@ -93,7 +93,7 @@
     D.body.appendChild(m);
     m.addEventListener("mousedown", function (e) { if (e.target === m) closeModal(); });
     sheetDrag(m);
-    var f = m.querySelector("[autofocus], input, select, textarea, button.primary");
+    var f = /** @type {HTMLElement} */ (m.querySelector("[autofocus], input, select, textarea, button.primary"));
     m.tabIndex = -1;
     setTimeout(function () { if (m.classList.contains("osr-modal")) (f || m).focus(); }, 20);
     return m.firstElementChild;
@@ -146,15 +146,15 @@
   }
   T.confirm = function (title, body, ok, fn, danger) {
     var d = modal("<h2>" + esc(title) + "</h2><p>" + esc(body) + '</p><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary' + (danger ? " danger" : "") + '" data-x="yes">' + esc(ok) + "</button></div>");
-    d.querySelector('[data-x="no"]').onclick = closeModal;
-    d.querySelector('[data-x="yes"]').onclick = function () { closeModal(); fn(); };
+    /** @type {HTMLButtonElement} */ (d.querySelector('button[data-x="no"]')).onclick = closeModal;
+    /** @type {HTMLButtonElement} */ (d.querySelector('button[data-x="yes"]')).onclick = function () { closeModal(); fn(); };
   };
   function ask(title, label, value, ok, fn, type) {
     var d = modal("<h2>" + esc(title) + '</h2><label class="osr-field"><span>' + esc(label) + '</span><input type="' + (type || "text") + '" value="' + esc(value == null ? "" : value) + '" autofocus></label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="yes">' + esc(ok) + "</button></div>");
     var inp = d.querySelector("input"); inp.select();
     function go() { var v = inp.value; closeModal(); fn(v); }
-    d.querySelector('[data-x="no"]').onclick = closeModal;
-    d.querySelector('[data-x="yes"]').onclick = go;
+    /** @type {HTMLButtonElement} */ (d.querySelector('button[data-x="no"]')).onclick = closeModal;
+    /** @type {HTMLButtonElement} */ (d.querySelector('button[data-x="yes"]')).onclick = go;
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
   }
   // New deck: a centred dialog instead of the sidebar's inline field, so the
@@ -165,7 +165,7 @@
       '<input type="text" name="deck" autocomplete="off" spellcheck="false" maxlength="200" placeholder="e.g. Biology::Cells" autofocus></label>' +
       '<p class="osr-newdeck-hint" aria-live="polite">Use :: to put it inside another deck.</p>' +
       '<div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="submit" class="osr-btn primary" data-x="yes" disabled>Create</button></div></form>');
-    var m = d.parentNode, vv = W.visualViewport;
+    var m = d.parentElement, vv = W.visualViewport;
     m.classList.add("osr-center");
     // On phones the keyboard shrinks the visible area: centre within what is left.
     if (vv) {
@@ -175,7 +175,7 @@
       };
       vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); fit();
     }
-    var f = d.querySelector("form"), inp = f.querySelector("input"), ok = f.querySelector('[data-x="yes"]'), hint = f.querySelector(".osr-newdeck-hint");
+    var f = d.querySelector("form"), inp = f.querySelector("input"), ok = /** @type {HTMLButtonElement} */ (f.querySelector('button[data-x="yes"]')), hint = f.querySelector(".osr-newdeck-hint");
     function clean() { return inp.value.split("::").map(function (s) { return s.trim(); }).filter(Boolean).join("::"); }
     inp.oninput = function () {
       var n = clean(), parts = n.split("::"), have = n && col().deckByName[n.toLowerCase()];
@@ -190,19 +190,19 @@
       closeModal();
       O.cmd("create:" + encodeURIComponent(n), W);
     };
-    f.querySelector('[data-x="no"]').onclick = closeModal;
+    /** @type {HTMLButtonElement} */ (f.querySelector('button[data-x="no"]')).onclick = closeModal;
     inp.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); closeModal(); } });
   }
   T.newDeck = newDeckDialog;
   // The vendored sidebar row opens an inline field; catch the click first.
   D.addEventListener("click", function (e) {
-    var row = e.target.closest && e.target.closest(".ba-side-newdeck");
+    var row = e.target instanceof W.Element && e.target.closest(".ba-side-newdeck");
     if (!row) return;
     e.preventDefault(); e.stopPropagation();
     newDeckDialog();
   }, true);
   D.addEventListener("keydown", function (e) {
-    if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("ba-side-newdeck")) {
+    if ((e.key === "Enter" || e.key === " ") && e.target instanceof W.Element && e.target.classList.contains("ba-side-newdeck")) {
       e.preventDefault(); e.stopPropagation(); newDeckDialog();
     }
   }, true);
@@ -450,7 +450,7 @@
     if (card._html === html) return;
     card._html = html;
     card.onclick = function (e) {
-      var btn = e.target.closest && e.target.closest("button");
+      var btn = e.target instanceof W.Element && e.target.closest("button");
       if (!btn) return;
       if (btn.dataset.startPlan && S && S.dailyPlan) {
         var p = S.dailyPlan(col(), +btn.dataset.startPlan || planMins);
@@ -529,7 +529,7 @@
       }).join("") + "</div>";
     }).join(""));
     d.classList.add("osr-sheet");
-    d.parentNode.setAttribute("aria-label", "More");
+    d.parentElement.setAttribute("aria-label", "More");
     $$("[data-go]", d).forEach(function (b) {
       b.onclick = function () {
         var k = b.dataset.go; closeModal();
@@ -573,8 +573,8 @@
       if ($(".osr-modal")) { closeModal(); e.preventDefault(); return; }
       if ($('.ba-cmdk-back[data-open="true"]')) return;
       if (D.body.classList.contains("ba-editing")) return;
-      if (tutorOpen() && e.target.closest && e.target.closest("#osr-tutor")) { T.toggleTutor(false); e.preventDefault(); return; }
-      if (typing(e)) { e.target.blur(); return; }
+      if (tutorOpen() && e.target instanceof W.Element && e.target.closest("#osr-tutor")) { T.toggleTutor(false); e.preventDefault(); return; }
+      if (typing(e)) { if (e.target instanceof W.HTMLElement) e.target.blur(); return; }
       if (T.page === "review" && tutorOpen()) { T.toggleTutor(false); e.preventDefault(); return; }
       if (T.page !== "home") {
         // opened from the card being studied (Edit in Browse): Esc goes back to it, as the Back button does
@@ -586,7 +586,7 @@
       return;
     }
     if (typing(e) || $(".osr-modal") || D.body.classList.contains("ba-editing")) return;
-    if (e.target.closest && e.target.closest(".osr-selection")) return;
+    if (e.target instanceof W.Element && e.target.closest(".osr-selection")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { O.undo(); e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) {
       if (T.page === "review" && (e.ctrlKey || e.metaKey) && H.reviewModKey) H.reviewModKey(e);

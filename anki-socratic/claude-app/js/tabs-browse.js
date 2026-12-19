@@ -13,6 +13,7 @@
 
   // ------------------------------------------------------------ Browse
   var br = { q: "", sel: {}, sort: "due", dir: 1, active: null, last: null, side: O.settings().browseSide !== false && W.innerWidth > 1100 };
+  /** @type {Array<[number,string,string]>} */
   var BASE_FLAGS = [[1, "Red", "#d64545"], [2, "Orange", "#e8913a"], [3, "Green", "#4caf50"], [4, "Blue", "#3b7fc4"], [5, "Pink", "#e46fb5"], [6, "Turquoise", "#2bb3b0"], [7, "Purple", "#8a5cd1"]];
   // The reviewer's custom flag names and colours (Onigiri's flag settings) apply here too.
   var FLAGS = BASE_FLAGS;
@@ -353,7 +354,7 @@
     };
     $('[data-b="more"]', b).onclick = function () {
       var nids = selNotes(rowIds), allMarked = nids.every(function (n) { return C.note[n].tags.indexOf("marked") >= 0; });
-      menu(this, FLAGS.map(function (f) { return { label: "Flag " + f[1].toLowerCase(), key: "Ctrl+" + f[0], fn: function () { C.flag(ids, f[0]); done("Flagged."); } }; }).concat([
+      menu(this, [...FLAGS.map(function (f) { return { label: "Flag " + f[1].toLowerCase(), key: "Ctrl+" + f[0], fn: function () { C.flag(ids, f[0]); done("Flagged."); } }; }),
         { label: "Remove flag", fn: function () { C.flag(ids, 0); done("Flag removed."); } },
         { label: allMarked ? "Unmark" : "Mark", key: "Ctrl+K", fn: function () { nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, allMarked ? nt.tags.filter(function (t) { return t !== "marked"; }) : nt.tags.concat(["marked"])); }); done(allMarked ? "Unmarked." : "Marked."); } }, "-",
         { label: "Add tags…", key: "Ctrl+Shift+A", fn: function () { ask("Add tags", "Tags (space-separated)", "", "Add", function (v) { var tg = v.split(/\s+/).filter(Boolean); nids.forEach(function (n) { var nt = C.note[n]; C.setTags(nt, nt.tags.concat(tg)); }); done("Tags added."); }); } },
@@ -367,7 +368,7 @@
         { label: "Preview", key: "Ctrl+Shift+P", fn: function () { preview(br.active || rowIds[0]); } },
         { label: "Card info", key: "Ctrl+Shift+I", fn: function () { cardInfo(br.active || rowIds[0]); } }, "-",
         { label: "Delete " + plural(nids.length, "note"), key: "Ctrl+Del", danger: true, fn: function () { T.confirm("Delete " + plural(nids.length, "note") + "?", "All their cards go too, and from Anki when you next sync.", "Delete", function () { C.deleteNotes(nids); br.sel = {}; br.active = null; done("Deleted."); }, true); } }
-      ]));
+      ]);
     };
   }
   function browserTools(anchor, body) {

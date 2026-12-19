@@ -25,6 +25,7 @@
   }
   // How strictly the tutor grades (s.tutorRules, read by app.tutorPrompt, the
   // tutor guard and the depth-adjusted intervals).
+  /** @type {Array<[string, boolean, string]>} */
   var TUTOR_RULES = [
     ["helpAsAgain", true, "Count a card as Again when I needed a hint or saw the answer first"],
     ["restate", true, "After any help, have me restate the answer in my own words before grading"],
@@ -38,6 +39,7 @@
       return '<label class="osr-check"><input type="checkbox" data-tr="' + x[0] + '"' + (on ? " checked" : "") + "> " + esc(x[2]) + "</label>";
     }).join("") + "</fieldset>";
   }
+  var listeningForVoices = false;
   function fillVoices(root, s) {
     var sel = $('[data-x="tutorVoice"]', root); if (!sel || !O.voice) return;
     var vs = O.voice.voices();
@@ -169,7 +171,7 @@
       bind("voiceLang", function (v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; fillVoices(body, s); });
       $('[data-x="voiceTest"]', body).onclick = function () { O.voice.unlock(); O.voice.say("Here's how I'll sound. What does the mitochondrion do, and why does a muscle cell need so many?"); };
       fillVoices(body, s);
-      var HW = W.OSRHostWin || W.parent; if (HW.speechSynthesis && !fillVoices._w) { fillVoices._w = 1; try { HW.speechSynthesis.addEventListener("voiceschanged", function () { fillVoices(D, O.settings()); }); } catch (e) {} }
+      var HW = W.OSRHostWin || W.parent; if (HW.speechSynthesis && !listeningForVoices) { listeningForVoices = true; try { HW.speechSynthesis.addEventListener("voiceschanged", function () { fillVoices(D, O.settings()); }); } catch (e) {} }
     }
     bind("dailyGoal", function (v) { s.dailyGoal = Math.max(1, Math.min(2000, Math.round(+v) || 50)); });
     bind("autoSync", function (v) { s.autoSync = v; });

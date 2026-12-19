@@ -81,6 +81,7 @@
     if (v) L[mode][key] = v; else delete L[mode][key];
   }
 
+  /** @type {Array<[string,string,string[][]]>} */
   var PAIRS = [
     ["Accent", "Buttons, links, the current deck and highlights", [["accent", "Accent"]]],
     ["Backgrounds", "", [["bg", "Main background"], ["inset", "Panels and cards"], ["sidebar", "Sidebar"]]],
@@ -88,6 +89,7 @@
     ["Deck counts", "The numbers beside each deck", [["new", "New"], ["learn", "Learning"], ["review", "To review"]]],
     ["Answer buttons", "Again, Hard, Good and Easy, and their flash when you answer", [["again", "Again"], ["hard", "Hard"], ["good", "Good"], ["easy", "Easy"]]]
   ];
+  /** @type {Array<[string,string,string[][]]>} */
   var SINGLES = [
     ["Charts", "The same in light and dark", [["heatmap", "Review heatmap"], ["weekly", "Weekly reviews chart"], ["progress", "Progress bars"]]],
     ["Active cards", "The sidebar's ring of card states", [["active.new", "New"], ["active.learning", "Learning"], ["active.relearning", "Relearning"], ["active.young", "Young"], ["active.mature", "Mature"]]]
@@ -410,6 +412,15 @@
       '</div>' +
       '<div class="osr-field"><span>Display mode</span><div class="osr-seg osr-look-mode">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { return '<button type="button" data-theme="' + o[0] + '"' + (curMode === o[0] ? ' class="on"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div></div>" +
       "</section>";
+    html += '<section class="osr-card-panel osr-icon-settings"><h3>App icon</h3>' +
+      '<div class="osr-row" style="align-items:center;flex-wrap:wrap;gap:16px">' +
+      '<div data-icon-preview style="display:grid;place-items:center;width:80px;height:80px;border-radius:18px">' +
+      W.OSRIcon("brain", { size:64 }) + '</div>' +
+      '<label class="osr-field">Background colour<input type="color" data-icon-bg></label>' +
+      '<label class="osr-field">Brain colour<input type="color" data-icon-brain></label>' +
+      '<button type="button" class="osr-btn" data-icon-reset>Reset icon</button></div>' +
+      '<p class="dim small">Applies on this device to browser tabs, the Mac Dock and the Windows app window. Home Screen and installed file icons keep the default colours.</p>' +
+      '<p data-icon-warning role="status" hidden>These colours are hard to tell apart. Try a lighter or darker brain.</p></section>';
     html += '<section class="osr-card-panel osr-look-colors"><h3>Custom colour overrides</h3><div class="osr-look-head"><span></span><span>Light</span><span>Dark</span><span></span></div>' +
       PAIRS.map(function (g) {
         return '<h4 class="osr-sub">' + g[0] + (g[1] ? ' <span class="dim small">' + g[1] + "</span>" : "") + "</h4>" + g[2].map(function (r) {
@@ -456,6 +467,19 @@
       '<button type="button" class="osr-btn" data-x="exportTheme">Export theme (.json)</button><button type="button" class="osr-btn" data-x="importTheme">Import theme (.json)</button>' +
       '<button type="button" class="osr-btn" data-x="copy">Copy theme</button><button type="button" class="osr-btn" data-x="paste">Paste a theme…</button><button type="button" class="osr-btn danger" data-x="resetall">Reset everything</button></div></section>';
     body.innerHTML = html;
+    var tile = $("[data-icon-preview]", body), background = $("[data-icon-bg]", body), ink = $("[data-icon-brain]", body);
+    var warning = $("[data-icon-warning]", body);
+    function previewIcon() {
+      tile.style.backgroundColor = background.value;
+      tile.style.color = ink.value;
+      warning.hidden = contrast(ink.value, background.value) >= 3;
+    }
+    function setIcon(pair) { background.value = pair[0]; ink.value = pair[1]; previewIcon(); }
+    function saveIcon() { previewIcon(); O.applyIcon([background.value, ink.value]); }
+    background.oninput = ink.oninput = previewIcon;
+    background.onchange = ink.onchange = saveIcon;
+    $("[data-icon-reset]", body).onclick = function () { setIcon(["#192561", "#95f5df"]); saveIcon(); };
+    setIcon(O.iconColours());
     appearanceTools(body, remount);
 
     function warn() {
@@ -558,7 +582,7 @@
       });
     };
     $('[data-x="resetall"]', body).onclick = function () {
-      s.look = {}; O.setImage("wallpaper", ""); changed(); remount(); T.toast("Back to Onigiri's look.");
+      s.look = {}; O.setImage("wallpaper", ""); changed(); remount(); T.toast("Restored the default appearance.");
     };
     function remount() {
       var y = (D.scrollingElement || D.documentElement).scrollTop, main = $("main.osr-tab");

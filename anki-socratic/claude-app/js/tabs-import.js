@@ -22,11 +22,11 @@
           try {
             var tx = req.result.transaction("m", "readwrite");
             tx.objectStore("m").put(dataUrl, name);
-            tx.oncomplete = tx.onerror = function () { resolve(); };
-          } catch (e) { resolve(); }
+            tx.oncomplete = tx.onerror = function () { resolve(undefined); };
+          } catch (e) { resolve(undefined); }
         };
-        req.onerror = function () { resolve(); };
-      } catch (e) { resolve(); }
+        req.onerror = function () { resolve(undefined); };
+      } catch (e) { resolve(undefined); }
     });
   }
   function importAnkiFile(file, body, includeSchedule) {

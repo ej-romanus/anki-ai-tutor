@@ -664,7 +664,7 @@
     ivlDesc: function () { return function (a, b) { return (b.ivl || 0) - (a.ivl || 0); }; },
     lapses: function () { return function (a, b) { return (b.lapses || 0) - (a.lapses || 0); }; },
     added: function () { return function (a, b) { return a.nid - b.nid || a.ord - b.ord; }; },
-    due: function () { return function (a, b) { return (a.type === 0) - (b.type === 0) || a.due - b.due; }; },
+    due: function () { return function (a, b) { return Number(a.type === 0) - Number(b.type === 0) || a.due - b.due; }; },
     addedDesc: function () { return function (a, b) { return b.nid - a.nid || a.ord - b.ord; }; },
     rAsc: function (self) { var R = {}; function r(c) { if (!(c.id in R)) { var x = self.retrievability(c); R[c.id] = x == null ? 2 : x; } return R[c.id]; } return function (a, b) { return r(a) - r(b); }; }
   };

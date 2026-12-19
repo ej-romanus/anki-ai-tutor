@@ -93,7 +93,7 @@
       var range = sel.getRangeAt(0), text = sel.toString().trim();
       var parent = range.startContainer;
       if (parent.nodeType !== 1) parent = parent.parentElement;
-      if (!text || parent.closest("button,textarea,input,[contenteditable=true]")) return hide();
+      if (!text || !(parent instanceof W.Element) || parent.closest("button,textarea,input,[contenteditable=true]")) return hide();
       var rect = range.getBoundingClientRect();
       if (!rect.width || rect.bottom < 0 || rect.top > W.innerHeight) return hide();
       current = { card: rc(), text: text, range: range.cloneRange(), field: parent.closest("[data-ba-field]") };
@@ -227,13 +227,13 @@
     var sibs = (col().cardsOf[c.nid] || []).length;
     menu(anchor || $(".ba-rv-hide") || D.body, [
       { label: "Hide until tomorrow", key: keyLabel("H"), fn: buryCard },
-      { label: "Hide until I unhide it", key: keyLabel("Shift+H"), fn: suspendCard }
-    ].concat(sibs > 1 ? ["-",
+      { label: "Hide until I unhide it", key: keyLabel("Shift+H"), fn: suspendCard },
+      ...(sibs > 1 ? ["-",
       { label: "Hide this note’s " + sibs + " cards until tomorrow", fn: buryNote },
       { label: "Hide this note’s " + sibs + " cards until I unhide them", fn: suspendNote }
-    ] : []).concat(["-",
+    ] : []), "-",
       { label: "Show hidden cards in this deck", fn: function () { var r = O.review; if (r && O.deckAction) O.deckAction("hidden", r.did != null && col().deck[r.did] ? r.did : c.odid || c.did); } }
-    ]));
+    ]);
     var m = $(".osr-menu:not(.closing)"); if (m) { m.classList.add("osr-hide-menu"); m.setAttribute("aria-label", "Hide card"); }
   };
   function flagCard(n) {
@@ -390,7 +390,7 @@
       if (!tutor.turns.length && rc()) tutorTurn(); else focusTutor();
     } else {
       tutor.keep = false;
-      if (D.activeElement && D.activeElement.blur) D.activeElement.blur();
+      if (D.activeElement instanceof W.HTMLElement) D.activeElement.blur();
       fx(p, [{ opacity: 1 }, { opacity: 0 }], 170, EASE_IN).then(function () { if (!tutor.open) p.hidden = true; });
     }
   };

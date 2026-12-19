@@ -104,7 +104,7 @@
     var token = T.statsToken = (T.statsToken || 0) + 1;
     setTimeout(function () {
       if (token !== T.statsToken || !body.isConnected) return;
-      var html = "", i;
+      var html = "";
       // future due
       var fut = []; for (var i = 0; i < stx.days; i++) fut.push(0);
       var overdue = 0;

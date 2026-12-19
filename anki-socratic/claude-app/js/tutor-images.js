@@ -15,7 +15,7 @@
         var name = /^(data:image\/|blob:)/i.test(src) ? "" : src.split("/").pop();
         try { name = decodeURIComponent(name); } catch (_) {}
         var shapes = io ? Array.from(t.content.querySelectorAll("[data-shape]"), function (el) {
-          return { dataset: Object.assign({}, el.dataset), className: el.className };
+          return { dataset: Object.assign({}, /** @type {HTMLElement} */ (el).dataset), className: el.className };
         }) : [];
         images.push({ src: src, name: name, side: side, shapes: shapes });
       });

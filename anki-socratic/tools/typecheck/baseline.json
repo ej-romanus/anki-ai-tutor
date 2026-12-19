@@ -1,25 +1,5 @@
 {
   "note": "tsc error budget per file; only ever goes down (tools/typecheck/run.mjs --update)",
-  "total": 199,
-  "files": {
-    "claude-app/js/app.js": 3,
-    "claude-app/js/colx.js": 2,
-    "claude-app/js/features.js": 3,
-    "claude-app/js/jobs.js": 1,
-    "claude-app/js/look.js": 4,
-    "claude-app/js/sandbox.js": 2,
-    "claude-app/js/store.js": 1,
-    "claude-app/js/study.js": 58,
-    "claude-app/js/tabs-browse.js": 9,
-    "claude-app/js/tabs-editor.js": 2,
-    "claude-app/js/tabs-import.js": 4,
-    "claude-app/js/tabs-review.js": 7,
-    "claude-app/js/tabs-settings.js": 7,
-    "claude-app/js/tabs-stats.js": 1,
-    "claude-app/js/tabs.js": 41,
-    "claude-app/js/tabsx.js": 3,
-    "claude-app/js/tutor-images.js": 1,
-    "claude-app/js/view.js": 6,
-    "claude-app/js/voice.js": 44
-  }
+  "total": 0,
+  "files": {}
 }

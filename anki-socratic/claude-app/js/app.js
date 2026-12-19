@@ -93,7 +93,47 @@
   }
 
   var T = app.trace = function (m) { if (G.osrTrace) G.osrTrace(m); };
+  // Icon colours belong to the device and never travel with an Anki collection.
+  var iconVersion = 0;
+  app.iconColours = function () {
+    var pair;
+    try { pair = JSON.parse(G.localStorage.getItem("osr.icon")); } catch (_) {}
+    return Array.isArray(pair) && pair.length === 2 && pair.every(function (v) {
+      return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+    }) ? pair : ["#192561", "#95f5df"];
+  };
+  app.applyIcon = function (pair) {
+    if (!G.OSRIcon || !G.document) return;
+    if (pair) {
+      try { G.localStorage.setItem("osr.icon", JSON.stringify(pair)); }
+      catch (_) { app.toast("Icon colours could not be saved on this device."); }
+    }
+    var colours = app.iconColours(), version = ++iconVersion;
+    var mac = G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.socrates;
+    var win = G.chrome && G.chrome.webview;
+    var img = new Image();
+    img.onload = function () {
+      if (version !== iconVersion) return;
+      var canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 512;
+      var ctx = canvas.getContext("2d");
+      ctx.scale(512 / 30, 512 / 30);
+      ctx.fillStyle = colours[0];
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(0, 0, 30, 30, 6.5);
+      else ctx.rect(0, 0, 30, 30);
+      ctx.fill();
+      ctx.drawImage(img, 3, 3, 24, 24);
+      var link = document.querySelector('link[rel="icon"]');
+      if (link) link.setAttribute("href", canvas.toDataURL());
+      var msg = { op: "appIcon", png: canvas.toDataURL().split(",")[1] };
+      if (mac) mac.postMessage(msg);
+      if (win) win.postMessage(msg);
+    };
+    img.src = G.OSRIcon.url("brain", colours[1]);
+  };
   app.boot = function () {
+    app.applyIcon();
     try {
       var summary = JSON.parse(localStorage.getItem("osr:last-home"));
       if (summary && summary.day === K.today()) document.getElementById("bootmsg").textContent =
@@ -922,10 +962,10 @@
         return new Promise(function (res) {
           var s = w.document.createElement("script");
           for (var i = 0; i < old.attributes.length; i++) s.setAttribute(old.attributes[i].name, old.attributes[i].value);
-          if (old.src) { s.onload = s.onerror = function () { res(); }; }
+          if (old.src) { s.onload = s.onerror = function () { res(undefined); }; }
           else s.textContent = old.textContent;
           if (old.parentNode) old.parentNode.replaceChild(s, old);
-          if (!old.src) res();
+          if (!old.src) res(undefined);
         });
       });
     });
@@ -1107,8 +1147,8 @@
     if (b.dataset.sound) return mediaGet(b.dataset.sound).then(function (u) {
       if (!u) return null;
       return new Promise(function (res) {
-        var a = new Audio(u); player.audio = a; a.onended = a.onerror = function () { res(); };
-        var p = a.play(); if (p && p.catch) p.catch(function () { res(); });
+        var a = new Audio(u); player.audio = a; a.onended = a.onerror = function () { res(undefined); };
+        var p = a.play(); if (p && p.catch) p.catch(function () { res(undefined); });
       });
     });
     return G.OSRCardX ? G.OSRCardX.speak(b.dataset.text, b.dataset.lang, b.dataset.speed) : Promise.resolve();

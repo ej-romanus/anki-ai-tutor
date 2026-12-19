@@ -151,7 +151,7 @@
       var w = cur().w.toLowerCase(); if (!w) { close(); return; }
       all = all || col().allTags();
       var have = input.value.toLowerCase().split(/\s+/);
-      var list = all.filter(function (t) { var l = t.tag.toLowerCase(); return l.indexOf(w) >= 0 && have.indexOf(l) < 0; }).sort(function (a, b) { return (b.tag.toLowerCase().indexOf(w) === 0) - (a.tag.toLowerCase().indexOf(w) === 0) || b.n - a.n; }).slice(0, 8);
+      var list = all.filter(function (t) { var l = t.tag.toLowerCase(); return l.indexOf(w) >= 0 && have.indexOf(l) < 0; }).sort(function (a, b) { return Number(b.tag.toLowerCase().startsWith(w)) - Number(a.tag.toLowerCase().startsWith(w)) || b.n - a.n; }).slice(0, 8);
       if (!list.length) { close(); return; }
       if (!box) { box = el('<div class="osr-tagsugg" role="listbox"></div>'); wrap.appendChild(box); }
       box.innerHTML = list.map(function (t) { return '<button type="button" role="option" data-t="' + esc(t.tag) + '"><span>' + esc(t.tag) + '</span><span class="dim small">' + t.n + "</span></button>"; }).join("");

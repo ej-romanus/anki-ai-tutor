@@ -292,6 +292,7 @@
     $$("[data-ins]", body).forEach(function (b) { b.onclick = function () { if (side === "css") return; code.focus(); D.execCommand("insertText", false, "{{" + b.dataset.ins + "}}"); }; });
     $('[data-x="back"]', tools).onclick = function () { var n = C.regenerate(key); if (n) { save(); T.toast(plural(n, "new card") + " made from the new template."); } O.go("notetypes", {}); };
     $('[data-x="opts"]', body).onclick = function () {
+      /** @type {Array<string | {label: string, fn: Function, danger?: boolean}>} */
       var it = [
         { label: "Rename card type…", fn: function () { ask("Rename card type", "Name", m.tmpls[idx].name, "Rename", function (v) { if (v.trim()) { C.setTemplate(key, idx, "name", v.trim()); save(); O.go("notetypes", { key: key, view: "cards", idx: idx }); } }); } }
       ];
@@ -414,7 +415,7 @@
       ]);
     };
     // FSRS: optimize, evaluate, reschedule
-    var fsrsOut = $('[data-x="fsrs"]', form), busy = false;
+    var fsrsOut = $('[data-x="fsrs"]', form), busy = /** @type {boolean | "stop"} */ (false);
     function dids() { var o = {}; C.d.decks.forEach(function (x) { if (!x.dyn && x.conf === cf.id) o[x.id] = 1; }); return o; }
     function curW() { var v = $('[data-k="w"]', form).value.trim(); if (!v) return null; var w = v.split(/[\s,]+/).map(Number); return w.length >= 17 && !w.some(isNaN) ? w : null; }
     $('[data-x="eval"]', form).onclick = function () {
@@ -426,7 +427,7 @@
       var set = C.trainingSet(dids()), btn = this;
       if (set.items < 50) { fsrsOut.textContent = "Only " + plural(set.items, "review") + " to learn from; the defaults fit better until there are a few hundred."; return; }
       busy = true; btn.textContent = "Stop";
-      K.fsrsOptimize(set.seqs, curW(), function (p) { fsrsOut.textContent = "Optimizing… " + Math.round(p * 100) + "%"; }, function () { return busy === "stop"; }).then(function (r) {
+      K.fsrsOptimize(set.seqs, curW(), function (p) { fsrsOut.textContent = "Optimizing… " + Math.round(p * 100) + "%"; }, function () { return String(busy) === "stop"; }).then(function (r) {
         busy = false; btn.textContent = "Optimize";
         var better = r.after.loss < r.before.loss - 1e-5;
         fsrsOut.textContent = better ? "Log loss " + r.before.loss.toFixed(4) + " → " + r.after.loss.toFixed(4) + " (RMSE " + (r.before.rmse * 100).toFixed(2) + "% → " + (r.after.rmse * 100).toFixed(2) + "%) from " + plural(r.items, "review") + ". Save to keep them." : "The current parameters already fit your reviews best.";

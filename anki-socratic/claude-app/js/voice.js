@@ -12,7 +12,7 @@
   var app = G.OSR; if (!app) return;
   var SR = G.SpeechRecognition || G.webkitSpeechRecognition || null;
   var synth = G.speechSynthesis || null;
-  var V = app.voice = {};
+  var V = {}; app.voice = V;
   var st = { rec: null, sink: null, srBlocked: false, unlocked: false, sayToken: 0, speaking: false, q: [] };
 
   function settings() { try { return app.settings() || {}; } catch (e) { return {}; } }
@@ -161,7 +161,7 @@
     if (quiet && sink) sink("state", "cancel");
   };
   function isStandaloneIOS() {
-    var n = G.navigator || {};
+    var n = G.navigator; if (!n) return false;
     return (n.standalone === true || (G.matchMedia && G.matchMedia("(display-mode: standalone)").matches)) && /iP(hone|ad|od)|Macintosh/.test(n.userAgent || "") && "ontouchend" in G.document;
   }
   function keyboardHint() {
