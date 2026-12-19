@@ -133,7 +133,12 @@
       '<div class="osr-actions"><span class="dim small">' + esc(modelLabel()) + ' · change the model in Settings</span><button type="button" class="osr-btn primary" data-x="go">Make cards</button></div></div><div data-x="out"></div>';
     var from = $('[data-x="from"]', body);
     var point = T.args && T.args.did === addState.did && T.args.point;
-    if (point) {
+    var points = T.args && T.args.did === addState.did && Array.isArray(T.args.points) && T.args.points.length ? T.args.points : null;
+    if (points && points.length === 1) { point = points[0]; points = null; }
+    if (points) {
+      $('[data-x="style"]',body).value = "Cover each of these specification points with at least one card, and set each card's spec to the point it covers: " + points.join("; ");
+      if (srcs.length) { from.value = srcs[0].id; $('[data-x="textf"]',body).hidden = true; }
+    } else if (point) {
       $('[data-x="style"]',body).value = "Cover this specification point: " + point;
       if (srcs.length) { from.value = srcs[0].id; $('[data-x="textf"]',body).hidden = true; }
     }
