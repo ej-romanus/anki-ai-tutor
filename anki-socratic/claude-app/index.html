@@ -33,6 +33,6 @@ addEventListener("error", function (e) { var t = e.target; osrTrace(t && t !== w
 addEventListener("unhandledrejection", function (e) { var r = e.reason; osrTrace("rejected: " + (r && (r.message || r.code) || r)); });
 osrTrace("start " + OSR_BUILD + "; " + navigator.userAgent + "; origin " + self.origin);
 </script>
-<script type="module">import "./js/host.mjs"; window.OSR.boot();</script>
+<script type="module">import {application} from "./js/host.mjs"; application.boot();</script>
 </body>
 </html>

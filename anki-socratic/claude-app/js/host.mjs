@@ -1,5 +1,5 @@
 import "../oni/icons.js";
-import "./app.js";
+export {application} from "./app.js";
 import "./tutor-images.js";
 import "./study.js";
 import "./calibration.js";

@@ -70,10 +70,10 @@ let html = read('index.html');
 // the start-up record names the build it ran (index.html)
 html = html.replace('window.OSR_BUILD = "source"', 'window.OSR_BUILD = "' + new Date().toISOString().slice(0, 16) + '"');
 const host = await esbuild.build({
-  absWorkingDir: path.resolve(SRC), entryPoints: ['js/host.mjs'], bundle: true,
+  absWorkingDir: path.resolve(SRC), stdin: { contents: 'import "./js/host.mjs";', resolveDir: path.resolve(SRC) }, bundle: true,
   target: TARGET, format: 'esm', write: false, metafile: true, minify: true, legalComments: 'none'
 });
-const appFiles = Object.keys(host.metafile.inputs);
+const appFiles = Object.keys(host.metafile.inputs).filter(f => f !== "<stdin>");
 appFiles.forEach(f => bundled.add(f));
 fs.writeFileSync(path.join(OUT, 'js', 'app.bundle.js'), 'window.OSRBundles=' + JSON.stringify(map) + ';\n' + host.outputFiles[0].text);
 html = html.replace(/<script type="module">.*?<\/script>/, '<script src="js/app.bundle.js"></script>\n<script>OSR.boot();</script>\n'.trim());

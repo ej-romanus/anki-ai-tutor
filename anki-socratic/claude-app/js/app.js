@@ -6,7 +6,7 @@ import {core as K, pages as Pg, store as Store, Sync, jobs} from "./engine.mjs";
 import {createRouter, destination, usesShell} from "./router.mjs";
 import {createView} from "./view.js";
 
-(function (G) {
+function createApplication(G) {
   "use strict";
   var esc = K.esc;
 
@@ -31,7 +31,7 @@ import {createView} from "./view.js";
     settings: function () { return this.col.d.settings; },
     changed: function () { clearTimeout(this._ch); var self = this; this._ch = setTimeout(function () { self.refreshChrome(); }, 60); }
   };
-  G.OSR = app; app.jobs = jobs;
+  app.jobs = jobs;
   const view = createView(G);
   const router = createRouter(G, () => app.col ? app.page : null, page => app.go(page, {}));
   app.K = K; app.esc = esc; app.MODELS = MODELS;
@@ -703,7 +703,7 @@ import {createView} from "./view.js";
   };
   app.cmdkDo = function (raw) {
     var m = /^(\w+):(.*)$/.exec(raw); if (!m) return;
-    if (G.OSR.win && G.OSR.win.__baCmdkClose) G.OSR.win.__baCmdkClose();
+    if (app.win && app.win.__baCmdkClose) app.win.__baCmdkClose();
     if (m[1] === "action") { if (m[2] === "undo") return app.undo(); return app.cmd(m[2], app.win); }
     if (m[1] === "deck") return app.study(+m[2]);
     if (m[1] === "card") { var c = app.col.card[+m[2]]; return app.go("browse", { q: "nid:" + (c ? c.nid : ""), edit: +m[2] }); }
@@ -1403,4 +1403,9 @@ import {createView} from "./view.js";
   G.addEventListener("pagehide", function () { leavePanel(); if (app.col && !app.col.d.sample) Store.flush(app.col); });
   G.addEventListener("beforeunload", function () { leavePanel(); if (app.col && !app.col.d.sample) Store.flush(app.col); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) leavePanel(true); if (document.hidden && app.col && !app.col.d.sample) Store.flush(app.col); });
-})(window);
+  return app;
+}
+
+// Legacy screen plug-ins and native shells still use window.OSR.
+export const application = createApplication(window);
+window.OSR = application;

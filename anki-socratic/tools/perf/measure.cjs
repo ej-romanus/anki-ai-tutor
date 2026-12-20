@@ -15,7 +15,7 @@ const server = http.createServer((req, res) => {
   if ((single ? name !== "/" : !file.startsWith(target + path.sep)) || !fs.existsSync(file)) {
     res.writeHead(404).end(); return;
   }
-  res.setHeader("Content-Type", { ".css": "text/css", ".html": "text/html", ".js": "text/javascript" }[path.extname(file)] || "application/octet-stream");
+  res.setHeader("Content-Type", { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript" }[path.extname(file)] || "application/octet-stream");
   fs.createReadStream(file).pipe(res);
 });
 

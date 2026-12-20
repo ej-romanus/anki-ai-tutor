@@ -88,6 +88,7 @@ jobs:
           WEBKIT: ${{ matrix.browser == 'webkit' && '1' || '' }}
         run: |
           html="$PWD/companion/dist/Socratic Review.html"
+          CHECK=1 node tools/perf/measure.cjs claude-app 1
           node tests/xss_fuzz.browser.cjs
           node tests/store_chunks.browser.cjs "$html"
           node tests/settings_pages.browser.cjs "$html"

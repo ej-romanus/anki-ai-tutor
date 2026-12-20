@@ -15,7 +15,7 @@ const path = require("node:path");
 const target = path.resolve(process.argv[2] || "companion/dist/Socratic Review.html");
 const single = fs.statSync(target).isFile();
 const webDir = single ? path.join(path.dirname(target), "web") : target;
-const types = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg" };
+const types = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg" };
 const server = http.createServer((req, res) => {
   const name = decodeURIComponent(new URL(req.url, "http://x").pathname);
   const f = name === "/" ? (single ? target : path.join(webDir, "index.html")) : path.resolve(webDir, "." + name);
