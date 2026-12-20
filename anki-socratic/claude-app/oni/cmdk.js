@@ -330,7 +330,7 @@
     if (window.__baOpts && window.__baOpts.cmdk === false) return;
     var k = (e.key || "").toLowerCase();
     // Browse keeps Anki's own Ctrl/Cmd+K (mark) and Ctrl/Cmd+Shift+P (preview).
-    var host = window.OSRHostWin || window.parent || window, page = "";
+    var host = window, page = "";
     try { page = (host.OSR && host.OSR.page) || (window.OSR && window.OSR.page) || ""; } catch (err) {}
     if (page === "browse") return;
     if (k === "k" || (e.shiftKey && k === "p")) {

@@ -4,8 +4,8 @@
    each screen after tabs.js and tabsx.js. */
 (function (W) {
   "use strict";
-  var O = (W.OSRHostWin || W.parent).OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
-  var K = O.K, esc = K.esc, D = W.document, H = T._, Pg = W.OSRPages || (W.OSRHostWin || W.parent).OSRPages;
+  var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
+  var K = O.K, esc = K.esc, D = W.document, H = T._, Pg = W.OSRPages;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, ask = H.ask, save = H.save, TABS = H.TABS;
   var col = function () { return O.col; };
   H.TITLES.profile = "Profile";
@@ -217,7 +217,7 @@
       side.insertBefore(b, side.firstChild);
       b.onclick = function () { O.go("profile", {}); };
     }
-    var host = W.OSRHostWin || W.parent;
+    var host = W;
     var Oni = host && host.OSROnigiri;
     var cfg = Oni && Oni.getConfig ? Oni.getConfig() : null;
     var dispName = p.name || (cfg && cfg.userName && cfg.userName !== "USER" ? cfg.userName : "Your profile");
@@ -304,10 +304,10 @@
     var np = $('[data-x="nophoto"]', body);
     if (np) np.onclick = function () { O.setImage("avatar", ""); T.mount("profile", {}); chip(); };
     $('[data-x="look"]', body).onclick = function () { O.go("appearance", {}); };
-    var OniP = (W.OSRHostWin || W.parent).OSROnigiri;
+    var OniP = W.OSROnigiri;
     if (OniP && typeof OniP.openSettingsUI === "function") {
       var profSecs = $$("section.osr-card-panel", body);
-      var PP = (W.OSRHostWin || W.parent).Promise || Promise;
+      var PP = W.Promise || Promise;
       PP.resolve().then(function () {
         return OniP.openSettingsUI(body, { initialPage: "profile", legacyBundles: { profile: profSecs }, openPage: openSettingsPage });
       });
@@ -590,7 +590,7 @@
       T.mount("appearance", {});
       (D.scrollingElement || D.documentElement).scrollTop = y; if (main) main.scrollTop = sy;
     }
-    var OniA = (W.OSRHostWin || W.parent).OSROnigiri;
+    var OniA = W.OSROnigiri;
     if (OniA && typeof OniA.openSettingsUI === "function") {
       var lookSecs = $$("section.osr-card-panel", body);
       lookSecs.forEach(function (section) {
@@ -602,7 +602,7 @@
         while(section.firstChild)fold.appendChild(section.firstChild);
         section.appendChild(fold);
       });
-      var PA = (W.OSRHostWin || W.parent).Promise || Promise;
+      var PA = W.Promise || Promise;
       PA.resolve().then(function () {
         return OniA.openSettingsUI(body, { initialPage: "appearance", legacyBundles: { appearance: lookSecs }, openPage: openSettingsPage });
       });

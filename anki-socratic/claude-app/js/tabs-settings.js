@@ -68,7 +68,7 @@
     move("Audio", "readAloud"); move("Audio", "readLang", ".osr-row");
     move("Advanced", "cardScripts");
     $("h3", sections.Advanced).textContent = "Advanced";
-    var build = (W.OSRHostWin || W.parent).OSR_BUILD;
+    var build = W.OSR_BUILD;
     if (build) sections.Advanced.appendChild(el('<p class="dim small">Build ' + esc(build) + '</p>'));
     var controls = el('<div class="osr-settings-nav"><input type="search" class="osr-search" aria-label="Search settings" placeholder="Search settings"><div role="group" aria-label="Settings categories">' +
       labels.map(function (name) { return '<button class="osr-btn" data-group="' + name + '">' + name + '</button>'; }).join("") +
@@ -124,10 +124,10 @@
       '<p class="dim small">Answer timer, auto advance, audio and display order are per preset, in each deck’s options. While studying, Shift+A turns auto advance on.</p>' +
       '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="nts">Note types…</button><button type="button" class="osr-btn" data-x="dyn">Create filtered deck…</button><button type="button" class="osr-btn" data-x="checkdb">Check database</button></div></section>' +
       '<section class="osr-card-panel"><h3>Anki</h3><div class="osr-status" data-x="sync"></div>' +
-      '<p class="dim small">The app works on its own. When Anki is connected, Sync sends everything you did here to Anki (your reviews at the times you did them, new and edited cards, deck changes) and brings Anki’s changes back. If you also studied a card in Anki, Anki’s schedule wins for that card, and both sets of reviews are kept.</p>' +
-      '<div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="syncnow">Sync now</button><button type="button" class="osr-btn" data-x="connect">Check the link</button></div>' +
-      '<label class="osr-check"><input type="checkbox" data-x="autoSync"' + (s.autoSync !== false ? " checked" : "") + "> Sync when the app opens, if Anki is reachable</label>" +
-      '<label class="osr-check"><input type="checkbox" data-x="ankiweb"' + (s.ankiweb ? " checked" : "") + "> After syncing, have Anki sync to AnkiWeb too</label>" +
+      '<p data-bridge-control class="dim small">The app works on its own. When Anki is connected, Sync sends everything you did here to Anki (your reviews at the times you did them, new and edited cards, deck changes) and brings Anki’s changes back. If you also studied a card in Anki, Anki’s schedule wins for that card, and both sets of reviews are kept.</p>' +
+      '<div data-bridge-control class="osr-actions left"><button type="button" class="osr-btn primary" data-x="syncnow">Sync now</button><button type="button" class="osr-btn" data-x="connect">Check the link</button></div>' +
+      '<label class="osr-check"><input type="checkbox" data-x="autoSync"' + (s.autoSync !== false ? " checked" : "") + "> Sync automatically when the app opens</label>" +
+      '<label data-bridge-control class="osr-check"><input type="checkbox" data-x="ankiweb"' + (s.ankiweb ? " checked" : "") + "> After syncing, have Anki sync to AnkiWeb too</label>" +
       '<div data-x="decks"></div></section>' +
 
       '<section class="osr-card-panel"><h3>Appearance</h3><div class="osr-row"><label class="osr-field"><span>Theme</span><select data-x="theme">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (o) { var tm = O.themeMode ? O.themeMode() : (s.theme || "system"); return '<option value="' + o[0] + '"' + (tm === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label></div>" +
@@ -167,7 +167,7 @@
       $("[data-save-local]",body).onclick = function () {
         if (server.value && !model.value.trim()) { status.textContent = "Enter the model ID shown by your local server."; return; }
         try {
-          var storage = (W.OSRHostWin || W).localStorage;
+          var storage = W.localStorage;
           if (server.value) storage.setItem("osr.localModel", JSON.stringify({server:server.value,model:model.value.trim(),timeout:+timeout.value}));
           else storage.removeItem("osr.localModel");
           status.textContent = server.value ? "Local model selected on this device." : "Standard providers selected.";
@@ -192,7 +192,7 @@
       bind("voiceLang", function (v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; fillVoices(body, s); });
       $('[data-x="voiceTest"]', body).onclick = function () { O.voice.unlock(); O.voice.say("Here's how I'll sound. What does the mitochondrion do, and why does a muscle cell need so many?"); };
       fillVoices(body, s);
-      var HW = W.OSRHostWin || W.parent; if (HW.speechSynthesis && !listeningForVoices) { listeningForVoices = true; var onVoices = function () { fillVoices(D, O.settings()); };
+      var HW = W; if (HW.speechSynthesis && !listeningForVoices) { listeningForVoices = true; var onVoices = function () { fillVoices(D, O.settings()); };
         HW.speechSynthesis.addEventListener("voiceschanged", onVoices);
         if (W.osrDispose) W.osrDispose(function () { HW.speechSynthesis.removeEventListener("voiceschanged", onVoices); }); }
     }
@@ -207,7 +207,7 @@
     $('[data-x="connect"]', body).onclick = function () { if (O.sync) O.sync.connect().then(function () { T.refreshSettings(); }); };
     $('[data-x="diagnostics"]', body).onclick = function () {
       // Allowlist metadata. Never serialize the collection, URLs, trace text or settings.
-      var host = W.OSRHostWin || W, sync = O.sync || {};
+      var host = W, sync = O.sync || {};
       var info = {
         format: 1, exportedAt: new Date().toISOString(),
         build: /^[0-9a-f. -]{1,40}$/i.test(host.OSR_BUILD) ? host.OSR_BUILD : "local",
@@ -234,7 +234,7 @@
     $('[data-x="reset"]', body).onclick = function () {
       ask("Start over?", "Type DELETE to remove every deck, card and review in this app. Anki keeps its own copy.", "", "Delete everything", function (v) { if (v.trim() === "DELETE") O.restore(null); else T.toast("Nothing was deleted."); });
     };
-    var Oni = (W.OSRHostWin || W.parent).OSROnigiri;
+    var Oni = W.OSROnigiri;
     if (Oni && typeof Oni.openSettingsUI === "function") {
       var grpMap = { AI: "ai_tutor", Audio: "ai_tutor", Studying: "studying_fsrs", Collection: "studying_fsrs", Sync: "sync", Appearance: "appearance", Data: "data_backup", Advanced: "app_updates", General: "profile" };
       var lastPage = Oni.getConfig().activeTab;
@@ -252,9 +252,9 @@
         app_updates: [$(".osr-credits", body)].filter(Boolean)
       };
       var credits = $(".osr-credits", body);
-      var build = (W.OSRHostWin || W.parent).OSR_BUILD;
+      var build = W.OSR_BUILD;
       if (credits && build) credits.appendChild(el('<p class="dim small">Build ' + esc(build) + '</p>'));
-      var P = (W.OSRHostWin || W.parent).Promise || Promise;
+      var P = W.Promise || Promise;
       P.resolve().then(function () {
         // Profile and Appearance carry their own controls in their own tabs.
         return Oni.openSettingsUI(body, { initialPage: targetPage, subtab: args.onigiriSubtab, legacyBundles: bundles,

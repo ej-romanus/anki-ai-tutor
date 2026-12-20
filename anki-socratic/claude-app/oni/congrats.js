@@ -189,7 +189,7 @@
     // the "Everything's clear" block already includes it; the foot strip
     // would just repeat the same call to action.
     var hasOthers = !!(d.otherDecks && d.otherDecks.length);
-    var host = window.OSRHostWin || window.parent;
+    var host = window;
     var Oni = host && host.OSROnigiri;
     var OSR = host && host.OSR;
     var cfg = Oni ? Oni.getConfig() : {};

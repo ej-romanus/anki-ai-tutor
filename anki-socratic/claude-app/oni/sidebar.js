@@ -71,7 +71,7 @@
     if (it.dot) inner += '<span class="ba-side-dot"></span>';
     if (it.key) inner += '<span class="ba-side-key">' + it.key + "</span>";
     b.innerHTML = inner;
-    var host = (window.OSRHostWin || window.parent).OSR, hover;
+    var host = window.OSR, hover;
     var navigate = host && host.press && /^(decks|browse|stats|settings|add|import|exam)$/.test(it.cmd);
     if (navigate) {
       b.addEventListener("pointerenter", function (e) {
@@ -764,7 +764,7 @@
   function renderOnigiriHub(aside) {
     if (!aside) aside = document.querySelector(".ba-side");
     if (!aside) return;
-    var host = window.OSRHostWin || window.parent;
+    var host = window;
     var Oni = host && host.OSROnigiri;
     var Addons = host && host.OSRAddons;
     if (!Oni || !Oni.getConfig) return;
@@ -900,7 +900,7 @@
     if (pending.sync)     applySync(pending.sync);
     if (pending.tasks)    renderTasks(pending.tasks);
     renderOnigiriHub(aside);
-    var host = window.OSRHostWin || window.parent;
+    var host = window;
     if (host && !aside._oniWired) {
       aside._oniWired = true;
       // The host outlives this screen (and its frame): unhook when the sidebar is gone,

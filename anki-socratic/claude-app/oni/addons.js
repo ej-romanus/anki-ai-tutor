@@ -11,11 +11,6 @@
 (function (G) {
   "use strict";
 
-  var host = G.OSRHostWin || (G.parent && G.parent !== G && G.parent.OSRAddons ? G.parent : G);
-  if (host !== G && host.OSRAddons) {
-    G.OSRAddons = host.OSRAddons;
-    return;
-  }
 
   var CATALOG = {
     "1908235722": {

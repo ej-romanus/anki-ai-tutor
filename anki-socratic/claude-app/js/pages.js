@@ -378,13 +378,13 @@
   // so Review doesn't parse Browse, Stats or Settings, and Congrats only tabs.js.
   var ASSETS = {
     home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "icons.js", O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js"] },
+      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "icons.js", O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js"] },
+      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "reviewer_extras.css", OSR_CSS]),
-      js: [O + "icons.js", O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "reviewer.js", O + "reviewer_extras.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-review.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
+      js: [O + "cmdk.js", O + "reviewer.js", O + "reviewer_extras.js", "js/tabs.js", "js/tabs-editor.js", "js/tabs-review.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
     congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", O + "notifications.css", OSR_CSS]),
-      js: [O + "icons.js", O + "cmdk.js", O + "notifications.js", O + "oni_bridge.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
+      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
   };
   Object.keys(ASSETS).forEach(function (key) { ASSETS[key].css.push("css/things.css"); });
   function home(col, c, theme) {

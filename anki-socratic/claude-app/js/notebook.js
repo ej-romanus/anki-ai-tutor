@@ -6,7 +6,7 @@
    Runs in each tab screen after progress.js. */
 (function (W) {
   "use strict";
-  var O = (W.OSRHostWin || W.parent).OSR, T = W.OSRTabs; if (!O || !T || !T._ || !O.mistakes) return;
+  var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._ || !O.mistakes) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._;
   var $ = H.$ || function (s, r) { return (r || D).querySelector(s); };
   var $$ = H.$$ || function (s, r) { return Array.prototype.slice.call((r || D).querySelectorAll(s)); };

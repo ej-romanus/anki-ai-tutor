@@ -1,7 +1,5 @@
 /* One screen at a time. Dispose its resources before mounting the next. */
-(function () {
-  "use strict";
-  var W = window;
+export function createView(W) {
   document.addEventListener("touchstart", function () {}, { passive: true });
 
   // Fill the document D of window W with spec's screen; done() once its
@@ -52,8 +50,6 @@
     return off;
   };
 
-  // ------------------------------------------------------------ in the host's page
-  if (W.OSR) {
     var live = null, first = null, seq = 0;
     // Screen scripts own synchronous registrations. Delayed resources
     // explicitly register disposal rather than inspecting a JS stack.
@@ -126,7 +122,7 @@
       head.push(look); // after the linked ones; its own rules are specific enough to beat adopted sheets
       return head;
     }
-    W.OSRView = {
+    return {
       show: function (spec, host) {
         var D = W.document, me = ++seq;
         if (!host.mounts && host.trace) host.trace("in-page screen: " + spec.page);
@@ -165,7 +161,4 @@
         }
       }
     };
-    return;
-  }
-
-})();
+}

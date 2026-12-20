@@ -1,13 +1,4 @@
 import "../oni/icons.js";
-import "./core.js";
-import "./colx.js";
-import "./jobs.js";
-import "./cardx.js";
-import "./pages.js";
-import "./store.js";
-import "./inbox.js";
-import "./apkg.js";
-import "./sync.js";
 import "./app.js";
 import "./tutor-images.js";
 import "./study.js";
@@ -18,4 +9,3 @@ import "./mistakes.js";
 import "./voice.js";
 import "../oni/notifications.js";
 import "../oni/onigiri_core.js";
-import "./view.js";

@@ -6,7 +6,7 @@
    Runs in each tab screen after tabs.js. */
 (function (W) {
   "use strict";
-  var O = (W.OSRHostWin || W.parent).OSR, T = W.OSRTabs; if (!O || !T || !T._ || !T._.charts) return;
+  var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._ || !T._.charts) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._, CH = H.charts, TABS = H.TABS;
   var $ = H.$, $$ = H.$$, plural = H.plural;
   var col = function () { return O.col; };

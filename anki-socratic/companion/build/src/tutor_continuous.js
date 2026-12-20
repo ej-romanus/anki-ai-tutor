@@ -7,7 +7,7 @@
 
 (function (win) {
   "use strict";
-  var host = win.OSRHostWin || win.parent;
+  var host = win;
   var app = host && host.OSR;
   var tabs = win.OSRTabs;
   if (!app || !tabs || !tabs._) return;

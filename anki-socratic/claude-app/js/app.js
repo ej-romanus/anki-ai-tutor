@@ -2,9 +2,13 @@
    Plays the part of Anki's Python side: it owns the collection, routes
    every pycmd() from the pages, runs the reviewer, asks Claude (the
    Socratic tutor and the card maker), and syncs with Anki. */
+import {core as K, pages as Pg, store as Store, Sync, jobs} from "./engine.mjs";
+import {createRouter, destination, usesShell} from "./router.mjs";
+import {createView} from "./view.js";
+
 (function (G) {
   "use strict";
-  var K = G.OSRCore, Pg = G.OSRPages, Store = G.OSRStore, esc = K.esc;
+  var esc = K.esc;
 
   G.claudeUse = function (name) {
     try { return G.claude && G.claude.use ? Promise.resolve(G.claude.use(name)).catch(function () { return null; }) : Promise.resolve(null); }
@@ -27,8 +31,9 @@
     settings: function () { return this.col.d.settings; },
     changed: function () { clearTimeout(this._ch); var self = this; this._ch = setTimeout(function () { self.refreshChrome(); }, 60); }
   };
-  G.OSR = app; app.jobs = G.OSRJobs;
-  G.OSRHostWin = G;
+  G.OSR = app; app.jobs = jobs;
+  const view = createView(G);
+  const router = createRouter(G, () => app.col ? app.page : null, page => app.go(page, {}));
   app.K = K; app.esc = esc; app.MODELS = MODELS;
 
   // Keep the tutor visible above the phone keyboard.
@@ -176,7 +181,7 @@
     }).then(function () {
       return applyInbox(loaded && loaded.map);
     }).then(function () {
-      app.sync = new G.OSRSync(app);
+      app.sync = new Sync(app);
       app.sync.connect().then(function (ok) {
         if (ok && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) app.runSync({ quiet: true });
       });
@@ -361,9 +366,9 @@
   // navigation or a collection replacement supersedes a queued action.
   app.press = function (cmd, w) {
     var token = ++press;
-    if (NAV[cmd] && w.__baSetActive) {
+    if (destination(cmd) && w.__baSetActive) {
       w.__baSetActive(cmd);
-      if (NAV[cmd] === app.page && currentShell()) {
+      if (destination(cmd) === app.page && currentShell()) {
         w.document.documentElement.classList.remove("osr-pressed");
         return;
       }
@@ -378,17 +383,13 @@
     });
   };
   var positions = Object.create(null), warmGeneration = 0;
-  function route() {
-    var h = location.hash.slice(1);
-    return h === "preferences" ? "settings" : /^(add|browse|stats|settings|import|notetypes|appearance|profile|reading|exam)$/.test(h) ? h : "home";
-  }
   function leavePanel(hide) {
     var tabs = app.win && app.win.OSRTabs;
     if (tabs && tabs.leavePanel) tabs.leavePanel(hide);
   }
   app.go = function (page, args) {
     leavePanel();
-    if (!app.mounts && page === "home") page = route();
+    if (!app.mounts && page === "home") page = router.initial();
     if (page === "options" && (!args || !app.col || !app.col.deck[args.did])) page = "home";
     if (app.win && app.mounts) {
       var tw = app.win.document.querySelector(".osr-tablewrap");
@@ -405,7 +406,7 @@
     var id = ++navigation, c = app.cfg(), th = theme(), spec;
     press++;
     if (app.win && app.win.document) app.win.document.documentElement.classList.remove("osr-pressed");
-    var shared = /^(home|browse|stats|settings|add|exam|appearance|profile|import|options|notetypes|reading)$/.test(page);
+    var shared = usesShell(page);
     var reuse = shared && currentShell() && (page !== app.page || page === "home");
     var first = shared && !reuse;
     if (reuse) spec = null;
@@ -426,15 +427,12 @@
       };
     }
     app.page = page; app.args = args || {};
-    var hash = page === "home" ? "" : "#" + (HASH[page] || page);
-    if (page !== "review" && page !== "congrats" && location.hash !== hash && !/^#pair/.test(location.hash)) {
-      try { history[app.mounts ? "pushState" : "replaceState"](null, "", location.pathname + location.search + hash); } catch (_) {}
-    }
+    router.commit(page, !app.mounts);
     if (reuse) {
       app.win.document.documentElement.classList.toggle("osr-return", !!visited[page]);
       app.win.OSRTabs.switchPanel(page, app.args);
       app.mounted(app.win, page, args, true);
-    } else G.OSRView.show(spec, app);
+    } else view.show(spec, app);
   };
   // If the app hasn't opened after 8 seconds, show what happened and keep a
   // copy in the account, so a stuck start can be looked into.
@@ -557,32 +555,29 @@
   app.standing = function () { return Pg.standing(app.col, app.cfg()); };
 
   // ------------------------------------------------------------ commands
-  // "#settings" is reserved by the claude.ai viewer, so that page uses "#preferences".
-  var HASH = { settings: "preferences" };
-  var NAV = { decks: "home", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "notetypes", profile: "profile", appearance: "appearance", exam: "exam", reading: "reading" };
   app.cmd = function (cmd, w) {
     var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
-    if (NAV[cmd]) {
+    if (destination(cmd)) {
       if (app.page === "review" && cmd === "decks" && G.OSROnigiri && G.OSROnigiri.focusDango) {
         if (typeof G.OSROnigiri.openFocusDangoGuard === "function") {
           var fdCfg = G.OSROnigiri.getConfig().focus_dango || {};
           if (fdCfg.enabled) {
-            G.OSROnigiri.openFocusDangoGuard(function () { app.go(NAV[cmd], {}); });
+            G.OSROnigiri.openFocusDangoGuard(function () { app.go(destination(cmd), {}); });
             return true;
           }
         }
         var check = G.OSROnigiri.focusDango.checkExit();
         if (!check.allow) {
           if (w && w.OSRTabs && w.OSRTabs.showFocusDangoLock) {
-            w.OSRTabs.showFocusDangoLock(check, function () { app.go(NAV[cmd], {}); });
+            w.OSRTabs.showFocusDangoLock(check, function () { app.go(destination(cmd), {}); });
             return true;
           }
           app.toast(check.message + (check.attemptsLeft ? " (" + check.attemptsLeft + " tries left)" : ""));
           return true;
         }
       }
-      app.go(NAV[cmd], {});
+      app.go(destination(cmd), {});
       return true;
     }
     if ((m = /^open:(\d+)$/.exec(cmd)) || (m = /^study:(\d+)$/.exec(cmd))) { app.study(+m[1]); return true; }
@@ -1404,9 +1399,6 @@
     if (!app.col) return;
     app.changed();
     if (app.sync && app.sync.state === "on" && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) setTimeout(function () { app.runSync({ quiet: true }); }, 1500);
-  });
-  G.addEventListener("hashchange", function () {
-    if (app.col && route() !== app.page && !/^#pair/.test(location.hash)) app.go(route(), {});
   });
   G.addEventListener("pagehide", function () { leavePanel(); if (app.col && !app.col.d.sample) Store.flush(app.col); });
   G.addEventListener("beforeunload", function () { leavePanel(); if (app.col && !app.col.d.sample) Store.flush(app.col); });

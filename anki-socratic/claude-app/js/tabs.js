@@ -13,7 +13,7 @@
    the reviewer, so it never parses Browse, Stats or Settings. */
 (function (W) {
   "use strict";
-  var O = (W.OSRHostWin || W.parent).OSR; if (!O) return;
+  var O = W.OSR; if (!O) return;
   var K = O.K, esc = K.esc, D = W.document;
   var col = function () { return O.col; };
   var T = {};
@@ -239,14 +239,14 @@
   // Save a file through the artifact's downloads capability; text that
   // can't be saved is offered to copy instead.
   function saveFile(name, data, onDone) {
-    var use = (W.OSRHostWin || W.parent).claudeUse ? (W.OSRHostWin || W.parent).claudeUse("downloads") : Promise.resolve(null);
+    var use = W.claudeUse ? W.claudeUse("downloads") : Promise.resolve(null);
     return use.then(function (dl) {
       if (!dl) {
         var url = URL.createObjectURL(new Blob([data], { type: /\.json$/i.test(name) ? "application/json" : "application/octet-stream" }));
         var a = D.createElement("a");
         a.href = url; a.download = name;
         D.body.appendChild(a); a.click(); a.remove();
-        (W.OSRHostWin || W.parent).setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+        W.setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
         T.toast("Download started."); if (onDone) onDone(true); return;
       }
       return dl.save({ filename: name, data: data }).then(function () { T.toast("Saved " + name + "."); if (onDone) onDone(true); });
@@ -315,7 +315,7 @@
     T.page = page; T.args = args;
     if (home.hidden) {
       var needBuild = !panels[page] || Object.keys(args).length;
-      if (!needBuild && page === "settings" && (W.OSRHostWin || W.parent).OSROnigiri && !panels[page].querySelector(".osw-host")) {
+      if (!needBuild && page === "settings" && W.OSROnigiri && !panels[page].querySelector(".osw-host")) {
         needBuild = true;
       }
       if (needBuild) {
@@ -594,7 +594,7 @@
     }
     var k = e.key;
     if (k === "?" && !tutorOpen()) {
-      var Oni = (W.OSRHostWin || W.parent).OSROnigiri;
+      var Oni = W.OSROnigiri;
       if (Oni && Oni.showModal) {
         var existingKbd = D.getElementById("oni-active-modal");
         if (existingKbd && existingKbd.dataset.oniKbd === "1") { existingKbd.remove(); e.preventDefault(); return; }
@@ -660,7 +660,7 @@
     var local = O.localModel && O.localModel();
     if (local) return local.model + " · local";
     var s = O.settings(), m = O.MODELS.filter(function (x) { return x.id === s.model; })[0];
-    var ai = (W.OSRHostWin || W.parent).OSRAI;
+    var ai = W.OSRAI;
     if (ai) {
       var choice = ai.getSelection(s), provider = ai.PROVIDERS.find(function (p) { return p.id === choice.provider; });
       if (provider) {
@@ -724,7 +724,7 @@
     var nids = {}; c.d.cards.forEach(function (x) { if (!ids || ids[x.odid || x.did]) nids[x.nid] = 1; });
     var notes = c.d.notes.filter(function (n) { return nids[n.id] && !n.example; });
     var fresh = notes.filter(function (n) { return !n.anki; }).length, fromAnki = notes.length - fresh;
-    var A = (W.OSRHostWin || W.parent).OSRApkg;
+    var A = W.OSRApkg;
     var d = modal("<h2>Export “" + esc(dk.name) + "”</h2><p>" + plural(notes.length, "note") + (fromAnki ? " (" + plural(fresh, "new note") + " made here, " + fromAnki + " from Anki)" : "") + '.</p><div class="osr-choices">' +
       (A ? '<label><input type="radio" name="ex" value="apkg" checked> Anki deck package (.apkg) for AnkiMobile, AnkiDroid or Anki</label>' : "") +
       '<div class="osr-sub" data-x="apkgopts">' +

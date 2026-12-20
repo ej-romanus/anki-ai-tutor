@@ -1,7 +1,7 @@
 /* Onigiri Reviewer Custom Flags, Immersion Modes & Pomodoro Completion Hook */
 (function (W) {
   "use strict";
-  var host = W.OSRHostWin || W.parent;
+  var host = W;
   var O = host && host.OSR;
   var Oni = host && host.OSROnigiri;
   if (!O || !Oni) return;

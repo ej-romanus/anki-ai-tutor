@@ -5,7 +5,7 @@
 
 (function (win) {
   "use strict";
-  var host = win.OSRHostWin || win.parent;
+  var host = win;
   var app = host && host.OSR;
   var tabs = win.OSRTabs;
   if (!app || !tabs || !tabs._) return;
@@ -396,7 +396,7 @@
       '</div>' +
 
       (nat?.ankiWeb ? '<section data-direct-sync ' + (method === "ios-ankiweb" ? "" : "hidden") + '>' +
-        '<h3>AnkiWeb</h3><p class="small">Sync cards, notes and reviews directly from this device. Attachments download when you study. No computer or bridge is required.</p>' +
+        '<h3>AnkiWeb</h3><p class="small">Sync cards, notes and reviews without a computer. Attachments download as you study. Back up before your first sync.</p>' +
         '<p data-direct-status role="status">Checking sign-in…</p><div class="osr-actions left">' +
         '<button type="button" data-direct-account class="osr-btn" disabled>Sign in to AnkiWeb</button>' +
         '<button type="button" data-direct-now class="osr-btn primary" disabled>Sync now</button></div></section>' : "") +
@@ -441,7 +441,20 @@
 
     var sel = $('[data-x="syncMethod"]', wrap);
     var direct = $("[data-direct-sync]",wrap);
+    function updateDirectPanel() {
+      if (!direct) return;
+      var active = sel.value === "ios-ankiweb";
+      direct.hidden = !active;
+      section.querySelectorAll("[data-bridge-control]").forEach(el=>{ el.hidden = active; });
+      if (decksDiv) decksDiv.hidden = active;
+      if (active) {
+        sel.closest(".osr-row").after(direct);
+      }
+    }
     if (direct) {
+      updateDirectPanel();
+      direct.querySelectorAll("button").forEach(el=>{ el.style.minHeight="44px"; });
+      sel.style.minHeight = "44px";
       var account = $("[data-direct-account]",direct), now = $("[data-direct-now]",direct);
       var directStatus = $("[data-direct-status]",direct);
       async function refreshDirect(action) {
@@ -449,7 +462,10 @@
         try {
           var result = await nat.ankiWeb({action:action});
           if (result.cancelled) result = await nat.ankiWeb({action:"status"});
-          if (action !== "status" && app.sync) await app.sync.connect();
+          if (action !== "status" && app.sync) {
+            await app.sync.connect();
+            tabs.refreshSettings?.();
+          }
           account.dataset.action = result.loggedIn ? "logout" : "login";
           account.textContent = result.loggedIn ? "Sign out" : "Sign in to AnkiWeb";
           directStatus.textContent = result.loggedIn ? "Signed in as " + result.user : "Sign in with your AnkiWeb account.";
@@ -554,7 +570,7 @@
       st.syncMethod = sel.value;
       col.touch();
       save();
-      if (direct) direct.hidden = sel.value !== "ios-ankiweb";
+      updateDirectPanel();
       if (baPanel) baPanel.hidden = sel.value !== "bridge-anki";
       mcpPanel.hidden = sel.value !== "ankimcp";
       acPanel.hidden = !(sel.value === "ankiconnect" || (!host.claude && sel.value === "auto"));

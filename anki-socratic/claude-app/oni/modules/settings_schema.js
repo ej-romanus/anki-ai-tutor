@@ -185,14 +185,14 @@
         desc: "Keep your collection in step with Anki: AnkiWeb, AnkiConnect, AnkiMCP or a .colpkg file.",
         sections: [
           { id: "sync_socrates", title: "Sync with Anki", type: "socrates_slot", bundle: "sync" },
-          {
+          ...(window.OSRNative?.ankiWeb ? [] : [{
             id: "sync_categories", title: "What else to sync",
             fields: [
               { id: "sync_include_games", type: "toggle", label: "Sync games progress (Nook, Hexagon, Onigimon, Kitchen)", path: "syncCategories.games", defaultVal: true },
               { id: "sync_include_tools", type: "toggle", label: "Sync Hashi Notes and Pomodoro settings", path: "syncCategories.tools", defaultVal: true },
               { id: "sync_include_looks", type: "toggle", label: "Sync layout, flag names and notifications", path: "syncCategories.appearance", defaultVal: true }
             ]
-          }
+          }])
         ]
       },
       {

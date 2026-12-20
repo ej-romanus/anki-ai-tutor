@@ -4,7 +4,7 @@
    Runs inside each view frame after tabs.js / tabsx.js / look.js / progress.js / exam.js. */
 (function (W) {
   "use strict";
-  var host = W.OSRHostWin || W.parent;
+  var host = W;
   var O = host && host.OSR, T = W.OSRTabs;
   if (!O || !T || !T._ || !O.studyLab) return;
   var K = O.K, S = O.studyLab, esc = K.esc, D = W.document, H = T._;
