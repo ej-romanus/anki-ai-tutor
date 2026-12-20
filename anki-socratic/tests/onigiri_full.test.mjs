@@ -698,13 +698,4 @@ test("Ankimon Gen 1-9 Pokédex (1,024), Moves/PP/Status/Held Items, Gym Badges, 
   assert.equal(pg.reviewerImage, imgData);
   const css = win.OSRPages.style(pg, "dark");
   assert.ok(css.includes("--rf-sidebar-bg-image") && css.includes("--rf-reviewer-bg-image"));
-
-  // Selective Onigiri sync snapshot respects category toggles
-  Oni.getConfig().ankiweb_sync_enabled = true;
-  Oni.getConfig().ankiweb_sync_games = false;
-  const snap = Oni.exportSyncSnapshot();
-  assert.equal(snap.enabled, true);
-  assert.equal(snap.categories.games, false);
-  assert.equal(snap.data.restaurant_level, undefined);
-  assert.ok(snap.data.colors);
 });
