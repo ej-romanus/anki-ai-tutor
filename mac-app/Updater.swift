@@ -1,6 +1,6 @@
 // Built-in auto-updater for Socrates.app (GitHub Releases, private & public repos).
 // Checks https://api.github.com/repos/<repo>/releases/latest for a newer Socrates-Mac.zip,
-// verifies SHA-256 digest when provided, extracts with ditto, atomically swaps the running
+// verifies the pinned release signature and SHA-256 digest, extracts with ditto, atomically swaps the running
 // .app bundle, and relaunches.
 
 import AppKit
@@ -18,6 +18,7 @@ struct UpdateInfo: Sendable {
     var assetSize: Int
     var updatedAt: String
     var digest: String
+    var signedAsset: String?
     var available: Bool
 }
 
@@ -27,7 +28,8 @@ private final class StripAuthOnRedirect: NSObject, URLSessionTaskDelegate, @unch
                     newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
         var req = request
-        if response.url?.host != request.url?.host {
+        guard request.url?.scheme == "https" else { completionHandler(nil); return }
+        if response.url?.host != request.url?.host || response.url?.port != request.url?.port {
             req.setValue(nil, forHTTPHeaderField: "Authorization")
             req.setValue(nil, forHTTPHeaderField: "Accept")
         }
@@ -63,6 +65,17 @@ final class AppUpdater: @unchecked Sendable {
     // Pinned: updates only ever come from this repository's releases. (A preference used to be
     // able to point the updater, and the GitHub token, at any other repository.)
     var repo: String { "ej-romanus/anki-ai-tutor" }
+
+    private static let publisher = "SkqwukXI2qCEjJ5ctbHhJsRjjdKjRZjawqe6DNluKCM="
+    private static func verified(_ row: String?, tag: String, digest: String) -> Bool {
+        guard let fields = row?.split(separator: " "), fields.count == 3,
+              fields[0] == "Socrates-Mac.zip", String(fields[1]) == digest,
+              let raw = Data(base64Encoded: publisher),
+              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: raw),
+              let signature = Data(base64Encoded: String(fields[2])) else { return false }
+        let message = "neurogenesis-release-v1\n\(tag)\nSocrates-Mac.zip\n\(digest)\n"
+        return key.isValidSignature(signature, for: Data(message.utf8))
+    }
 
     private static let pendingDigestKey = "SocratesPendingAssetDigest"
     private static let pendingUpdatedAtKey = "SocratesPendingAssetUpdatedAt"
@@ -334,12 +347,13 @@ final class AppUpdater: @unchecked Sendable {
             let updatedAt = (macAsset["updated_at"] as? String) ?? (obj["published_at"] as? String) ?? ""
             let digest = (macAsset["digest"] as? String) ?? ""
             // Releases are tagged v<version> (see .github/workflows/release.yml); the same tag is this build.
-            let avail = tag != "v\(currentVersion)" && isNewer(assetUpdatedAt: updatedAt, assetDigest: digest, releaseNotes: notes)
+            let signedAsset = notes.components(separatedBy: .newlines).first { $0.hasPrefix("Socrates-Mac.zip ") }
+            let avail = tag.compare("v\(currentVersion)", options: .numeric) == .orderedDescending && isNewer(assetUpdatedAt: updatedAt, assetDigest: digest, releaseNotes: notes)
 
             let info = UpdateInfo(
                 tag: tag, title: title, notes: notes, htmlURL: htmlURL,
                 assetID: assetID, assetName: "Socrates-Mac.zip", assetURL: assetURL,
-                assetSize: assetSize, updatedAt: updatedAt, digest: digest, available: avail
+                assetSize: assetSize, updatedAt: updatedAt, digest: digest, signedAsset: signedAsset, available: avail
             )
             locked { _latest = info; _lastChecked = Date(); _lastError = nil }
             bridgeLog("Update check: latest=\(tag) assetUpdated=\(updatedAt) available=\(avail)")
@@ -410,6 +424,10 @@ final class AppUpdater: @unchecked Sendable {
         do {
             let expected = String(target.digest.dropFirst(7)).lowercased()
             let actual = SHA256.hash(data: zipBytes).map { String(format: "%02x", $0) }.joined()
+            guard target.tag.compare("v\(currentVersion)", options: .numeric) == .orderedDescending,
+                  Self.verified(target.signedAsset, tag: target.tag, digest: actual) else {
+                throw NSError(domain: "SocratesUpdater", code: 14, userInfo: [NSLocalizedDescriptionKey: "The release signature or version is invalid. No update was installed."])
+            }
             guard actual == expected else {
                 let msg = "Update checksum mismatch (expected \(expected.prefix(12))…, got \(actual.prefix(12))…)."
                 locked { _lastError = msg }

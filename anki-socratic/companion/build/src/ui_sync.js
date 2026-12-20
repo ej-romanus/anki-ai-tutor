@@ -366,7 +366,7 @@
 
     var col = app.col;
     var st = app.settings();
-    var method = st.syncMethod || "auto";
+    var method = app.sync?.mode?.() || st.syncMethod || (nat?.ankiWeb ? "ios-ankiweb" : "auto");
     var acUrl = st.ankiConnectUrl || "http://localhost:8765";
     var mcpName = st.ankiMcpServer || "AnkiMCP";
     var baUrl = st.bridgeAnkiUrl || (host.OSRBridgeAnki ? host.OSRBridgeAnki.defaultUrl(app) : "");
@@ -381,6 +381,7 @@
       '<div class="osr-row" style="margin-bottom:10px;">' +
         '<label class="osr-field"><span>Sync method</span>' +
           '<select data-x="syncMethod">' +
+            (nat?.ankiWeb ? '<option value="ios-ankiweb"' + (method === "ios-ankiweb" ? " selected" : "") + '>AnkiWeb · directly on this device</option>' : "") +
             '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (AnkiWeb via your server, then AnkiMCP / AnkiConnect)</option>' +
             '<option value="bridge-anki"' + (method === "bridge-anki" ? " selected" : "") + '>Cloud VM / Bridge AnkiWeb (headless Anki \u2014 no quota, Mac off)</option>' +
             '<option value="colpkg"' + (method === "colpkg" ? " selected" : "") + '>Anki collection file (.colpkg) \u2014 no server</option>' +
@@ -394,6 +395,11 @@
         '<button type="button" class="osr-btn" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
       '</div>' +
 
+      (nat?.ankiWeb ? '<section data-direct-sync ' + (method === "ios-ankiweb" ? "" : "hidden") + '>' +
+        '<h3>AnkiWeb</h3><p class="small">Sync cards, notes and reviews directly from this device. Attachments download when you study. No computer or bridge is required.</p>' +
+        '<p data-direct-status role="status">Checking sign-in…</p><div class="osr-actions left">' +
+        '<button type="button" data-direct-account class="osr-btn" disabled>Sign in to AnkiWeb</button>' +
+        '<button type="button" data-direct-now class="osr-btn primary" disabled>Sync now</button></div></section>' : "") +
       '<div data-x="baPanel" ' + (method === "bridge-anki" || (!host.claude && method === "auto" && app.sync && app.sync.backend === "bridge-anki") ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
         '<div data-x="baStatus" class="small" style="margin-bottom:8px;">Checking Bridge AnkiWeb\u2026</div>' +
         '<label class="osr-field"><span>Bridge URL (optional \u2014 defaults to this bridge / Tailscale VM)</span>' +
@@ -434,6 +440,40 @@
     else section.appendChild(wrap);
 
     var sel = $('[data-x="syncMethod"]', wrap);
+    var direct = $("[data-direct-sync]",wrap);
+    if (direct) {
+      var account = $("[data-direct-account]",direct), now = $("[data-direct-now]",direct);
+      var directStatus = $("[data-direct-status]",direct);
+      async function refreshDirect(action) {
+        account.disabled = now.disabled = true;
+        try {
+          var result = await nat.ankiWeb({action:action});
+          if (result.cancelled) result = await nat.ankiWeb({action:"status"});
+          if (action !== "status" && app.sync) await app.sync.connect();
+          account.dataset.action = result.loggedIn ? "logout" : "login";
+          account.textContent = result.loggedIn ? "Sign out" : "Sign in to AnkiWeb";
+          directStatus.textContent = result.loggedIn ? "Signed in as " + result.user : "Sign in with your AnkiWeb account.";
+          now.disabled = !result.loggedIn;
+        } catch (err) {
+          directStatus.textContent = err.message || "AnkiWeb unavailable.";
+          account.dataset.action = "login";
+        } finally { account.disabled = false; }
+      }
+      account.onclick = () => { if (!app.sync?.busy) refreshDirect(account.dataset.action); };
+      now.onclick = async () => {
+        if (!app.sync || app.sync.busy) return;
+        now.disabled = account.disabled = sel.disabled = true;
+        try {
+          var report = await app.sync.run({progress:msg=>{ directStatus.textContent = msg; }});
+          directStatus.textContent = report?.ankiweb || "Up to date.";
+          tabs.toast(directStatus.textContent);
+          app.go("settings",{onigiriPage:"sync"});
+        } catch (err) {
+          directStatus.textContent = err.message || "Sync did not finish. Try again.";
+        } finally { now.disabled = account.disabled = sel.disabled = false; }
+      };
+      refreshDirect("status");
+    }
     var baPanel = $('[data-x="baPanel"]', wrap);
     var baStatus = $('[data-x="baStatus"]', wrap);
     var baInput = $('[data-x="bridgeAnkiUrl"]', wrap);
@@ -514,6 +554,7 @@
       st.syncMethod = sel.value;
       col.touch();
       save();
+      if (direct) direct.hidden = sel.value !== "ios-ankiweb";
       if (baPanel) baPanel.hidden = sel.value !== "bridge-anki";
       mcpPanel.hidden = sel.value !== "ankimcp";
       acPanel.hidden = !(sel.value === "ankiconnect" || (!host.claude && sel.value === "auto"));
@@ -1525,8 +1566,11 @@
         if (instBtn) instBtn.onclick = function () {
           instBtn.disabled = true; instBtn.textContent = "Installing…";
           var stEl = $('[data-x="ustatus"]', sec);
-          if (stEl) stEl.innerHTML = "<b>Downloading and verifying update… Neurogenesis will relaunch automatically.</b>";
-          api("/api/app/update/install", "POST", {}).catch(function (err) {
+          if (stEl) stEl.textContent = "Downloading and verifying update…";
+          api("/api/app/update/install", "POST", {}).then(function (result) {
+            if (result.status !== 200 || result.data?.error) throw Error(result.data?.error || "Update failed.");
+            if (d.platform === "win32" && stEl) stEl.textContent = result.data.message;
+          }).catch(function (err) {
             tabs.toast((err && err.message) || "Update failed.", "error");
             draw(d);
           });
@@ -1571,6 +1615,7 @@
       opts = opts || {};
       var sync = app.sync;
       if (!sync) return;
+      if (sync.mode?.() === "ios-ankiweb") return origRunSync.call(app,opts);
       if (sync.mode && sync.mode() === "colpkg" && !opts.quiet) {
         var curTabs = app.win && app.win.OSRTabs;
         if (curTabs && curTabs.colpkgSyncDialog) curTabs.colpkgSyncDialog();

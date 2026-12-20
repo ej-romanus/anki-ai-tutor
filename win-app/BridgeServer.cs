@@ -113,6 +113,17 @@ public sealed class BridgeServer : IDisposable
     private bool _updateAvailable;
     private string? _latestTag;
     private string? _latestDownloadUrl;
+    private sealed record ReleaseFile(string Url, string Tag, string Digest, string Signature);
+    private ReleaseFile? _verifiedTarget;
+    private const string PublisherKey = "SkqwukXI2qCEjJ5ctbHhJsRjjdKjRZjawqe6DNluKCM=";
+    private static bool ValidSignature(ReleaseFile target)
+    {
+        var verifier = new Org.BouncyCastle.Crypto.Signers.Ed25519Signer();
+        verifier.Init(false, new Org.BouncyCastle.Crypto.Parameters.Ed25519PublicKeyParameters(Convert.FromBase64String(PublisherKey), 0));
+        var data = Encoding.UTF8.GetBytes($"neurogenesis-release-v1\n{target.Tag}\nSocrates-Windows.zip\n{target.Digest}\n");
+        verifier.BlockUpdate(data, 0, data.Length);
+        return verifier.VerifySignature(Convert.FromBase64String(target.Signature));
+    }
     private string? _updateError;
     private readonly HeadlessAnki _anki;
 
@@ -491,10 +502,29 @@ public sealed class BridgeServer : IDisposable
 
         if (path == "/api/app/update/install" && req.HttpMethod == "POST")
         {
-            // Only ever open this app's own GitHub release page or asset, over https.
-            var targetUrl = IsReleaseUrl(_latestDownloadUrl) ? _latestDownloadUrl! : $"https://github.com/{UpdateRepo}/releases/latest";
-            try { Process.Start(new ProcessStartInfo(targetUrl) { UseShellExecute = true }); } catch { }
-            await WriteJsonAsync(res, 200, new { ok = true, message = "Opened latest Windows release download in your browser." });
+            var target = _verifiedTarget;
+            if (target == null || !_updateAvailable || !IsReleaseUrl(target.Url) || !ValidSignature(target))
+            {
+                await WriteJsonAsync(res, 409, new { error = "Check for a signed newer release first." });
+                return;
+            }
+            try
+            {
+                using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(4), MaxResponseContentBufferSize = 512L * 1024 * 1024 };
+                var bytes = await client.GetByteArrayAsync(target.Url, _cts.Token);
+                var actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+                if (actual != target.Digest) throw new InvalidDataException("Checksum mismatch");
+                var directory = Path.Combine(_dataDir, "updates", target.Tag);
+                Directory.CreateDirectory(directory);
+                var destination = Path.Combine(directory, "Socrates-Windows.zip");
+                await File.WriteAllBytesAsync(destination, bytes, _cts.Token);
+                Process.Start(new ProcessStartInfo("explorer.exe") { Arguments = $"/select,\"{destination}\"", UseShellExecute = false });
+                await WriteJsonAsync(res, 200, new { ok = true, message = "Verified the signature and checksum. Extract the ZIP in Explorer to update." });
+            }
+            catch (Exception)
+            {
+                await WriteJsonAsync(res, 502, new { error = "Could not download, verify or open the Windows update." });
+            }
             return;
         }
 
@@ -607,6 +637,8 @@ public sealed class BridgeServer : IDisposable
     private async Task CheckForUpdateAsync()
     {
         _updateError = null;
+        _updateAvailable = false;
+        _verifiedTarget = null;
         try
         {
             var url = $"https://api.github.com/repos/{UpdateRepo}/releases/latest";
@@ -624,12 +656,18 @@ public sealed class BridgeServer : IDisposable
                     {
                         var dl = a.TryGetProperty("browser_download_url", out var dv) ? dv.GetString() : null;
                         _latestDownloadUrl = IsReleaseUrl(dl) ? dl : null;
-                        if (a.TryGetProperty("updated_at", out var uv) &&
-                            DateTime.TryParse(uv.GetString(), out var remoteUpdated) &&
-                            DateTime.TryParse(_buildTime, out var localBuilt))
-                        {
-                            _updateAvailable = remoteUpdated.ToUniversalTime() > localBuilt.ToUniversalTime().AddMinutes(2);
-                        }
+                        if (_latestTag == null || !System.Text.RegularExpressions.Regex.IsMatch(_latestTag, @"^v[0-9]+\.[0-9]+\.[0-9]+$") ||
+                            !Version.TryParse(_latestTag.Substring(1), out var next) ||
+                            !Version.TryParse(_buildVersion, out var current) || next <= current) break;
+                        var row = root.GetProperty("body").GetString()?.Split('\n')
+                            .Select(line => line.Trim()).FirstOrDefault(line => line.StartsWith("Socrates-Windows.zip ", StringComparison.Ordinal))?.Split(' ');
+                        if (row?.Length != 3 || row[1].Length != 64 || _latestDownloadUrl == null ||
+                            a.GetProperty("digest").GetString() != "sha256:" + row[1])
+                            throw new InvalidDataException("Missing or invalid signed release metadata.");
+                        var target = new ReleaseFile(_latestDownloadUrl, _latestTag, row[1], row[2]);
+                        if (!ValidSignature(target)) throw new InvalidDataException("Invalid release signature.");
+                        _verifiedTarget = target;
+                        _updateAvailable = true;
                         break;
                     }
                 }

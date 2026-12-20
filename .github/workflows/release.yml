@@ -15,6 +15,8 @@ on:
   push:
     paths:
       - "VERSION"
+      - "release/**"
+      - "release-public-key.txt"
       - ".github/workflows/release.yml"
       - "anki-socratic/claude-app/**"
       - "anki-socratic/companion/**"
@@ -53,6 +55,8 @@ jobs:
       - id: v
         name: Version
         run: echo "version=$(tr -d '[:space:]' < VERSION).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - name: Verify release pins and signing protocol
+        run: node release/sign.mjs test
       - name: Build the page
         env:
           OSR_VERSION: ${{ steps.v.outputs.version }}
@@ -134,6 +138,18 @@ jobs:
         env:
           OSR_PREBUILT_WEB: ${{ runner.temp }}/release/web
         run: ios-app/build-page.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Exercise Swift AnkiWeb client with a local Anki server
+        run: |
+          python -m pip install -q anki
+          npm ci --prefix anki-socratic/companion/build --no-audit --no-fund
+          swiftc -D ANKIWEB_TEST ios-app/Sources/AnkiWeb.swift ios-app/Tests/SyncHarness.swift -o "$RUNNER_TEMP/sync-test"
+          ANKIWEB_HARNESS="$RUNNER_TEMP/sync-test" OSR_ANKI_PY="$(command -v python)" node anki-socratic/companion/build/test_ipa_sync.mjs
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
@@ -269,6 +285,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: art
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            release
       - name: Gather assets
         run: |
           mkdir out
@@ -279,6 +301,14 @@ jobs:
           cp art/Socrates-Mac/Socrates-Mac.zip art/Socrates-Windows/Socrates-Windows.zip \
              art/Socrates-ipa/Socrates.ipa art/Socrates-ipa/Socrates-unsigned.ipa out/
           ls -la out
+      - name: Sign and verify release assets
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.NEUROGENESIS_RELEASE_ED25519 }}
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          node source/release/sign.mjs sign "v$VERSION" out
+          unset RELEASE_SIGNING_KEY
+          node source/release/sign.mjs verify "v$VERSION" out
       - name: Publish v${{ needs.web.outputs.version }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -299,6 +329,9 @@ jobs:
           Settings shows "Build $VERSION" on every device running this release.
           EOF
           sed -i 's/^          //' notes.md
+          echo '<!-- neurogenesis-release-v1' >> notes.md
+          cat out/release-signatures.txt >> notes.md
+          echo '-->' >> notes.md
           gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --latest \
             --title "Neurogenesis $VERSION" --notes-file notes.md
           # Keep the older iPad link working.

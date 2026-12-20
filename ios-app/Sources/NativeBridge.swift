@@ -141,6 +141,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
                                 "gemini": "generativelanguage.googleapis.com",
                                 "chatgpt": "api.openai.com"]
     /// AnkiMCP sign-in and tunnel calls; made on first use, on the main actor.
+    @MainActor private lazy var ankiWeb = AnkiWebAccount()
     @MainActor private var mcpAuth: AnkiMcpAuth?
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
@@ -153,6 +154,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         switch op {
         case "http": http(body, reply)
         case "keys": keys(body, reply)
+        case "ankiweb": Task { @MainActor in reply(await self.ankiWeb.handle(body, controller:self.controller)) }
         case "ankimcp": Task { @MainActor in reply(await self.ankimcp(body)) }
         default: replyHandler(nil, "Unknown request")
         }

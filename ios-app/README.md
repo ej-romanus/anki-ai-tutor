@@ -10,7 +10,9 @@ iPad counterpart of `mac-app/`.
     ever sent to that provider; the app calls the provider's API directly. API use is
     billed by the provider (Gemini has a free tier). When a key is saved the app also
     fetches that provider's model list.
-  - **Sync:** Settings > Anki sync > AnkiMCP > **Connect AnkiMCP** signs in to ankimcp.ai on
+  - **AnkiWeb** runs on the device in built-in mode. Choose **Settings → Sync → AnkiWeb · directly on this device**, sign in using the native prompt, and tap **Sync now**. Sign-in alone does not send your collection. After the first sync the normal Sync button and automatic sync setting also work. The session key stays in Keychain. Sign out before handing over a device. Signing out leaves local cards intact.
+  - Direct sync downloads a collection snapshot when changes are pending, exchanges changed rows in a normal sync transaction, and checks counts before committing. It never replaces your entire online collection. Downloads are limited to 128 MB. Use Anki on desktop for structural changes or to reconcile a full-sync request. Images and audio are retrieved as needed. Keep a backup before the first merge.
+  - **AnkiMCP** Settings > Anki sync > AnkiMCP > **Connect AnkiMCP** signs in to ankimcp.ai on
     the device; sync then calls the AnkiMCP tunnel directly, with the same call budget as
     before (every call counts against your AnkiMCP plan). Anki must be open on your
     computer with the AnkiMCP add-on connected. A .colpkg file works with no network.

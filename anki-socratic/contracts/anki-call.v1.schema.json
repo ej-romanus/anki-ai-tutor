@@ -12,6 +12,6 @@
   },
   "$defs": {
     "addonSync": {"enum":["pull_meta","pull_notes","pull_revlog","push","media"]},
-    "iosNativeOperation": {"enum":["http","keys","ankimcp"]}
+    "iosNativeOperation": {"enum":["http","keys","ankimcp","ankiweb"]}
   }
 }

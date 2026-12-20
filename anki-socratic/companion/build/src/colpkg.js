@@ -287,7 +287,7 @@ export async function openColpkg(bytes, opts = {}) {
   const coreNames = new Set(["collection.anki21b", "collection.anki21", "collection.anki2", "media", "meta"]);
   const baseName = (name) => String(name || "").split("/").pop();
   const filters = opts.importOnly ? { filter: f => coreNames.has(baseName(f.name)) } : {};
-  const zipEntries = typeof Worker === "undefined" ? fflate.unzipSync(u8, filters) :
+  const zipEntries = opts.rawSync ? {"collection.anki2":u8} : typeof Worker === "undefined" ? fflate.unzipSync(u8, filters) :
     await new Promise((resolve, reject) => fflate.unzip(u8, filters, (err, entries) => err ? reject(err) : resolve(entries)));
 
   const findEntry = (target) => {
@@ -1546,7 +1546,12 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
         // already in the file (a resend of a file that reached Anki): as addon/sync.py, not twice
         const want = idToMs(rv.id);
         if (Number.isFinite(want) && db.selectValue("SELECT count(*) FROM revlog WHERE id = ? AND cid = ?", [want, cid])) continue;
-        const rid = ids.alloc(rv.id);
+        // A new note can share the millisecond of an unrelated review.
+        // Only the revlog primary key constrains the review timestamp.
+        let rid = want;
+        if (!Number.isSafeInteger(rid) || rid < 1e12) throw Error("Invalid review timestamp.");
+        while (db.selectValue("SELECT 1 FROM revlog WHERE id=?", [rid])) rid++;
+        ids.used.add(rid);
         db.exec({
           sql: "INSERT OR IGNORE INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type) VALUES (?, ?, -1, ?, ?, ?, 0, ?, ?)",
           bind: [rid, cid, rv.ease || 3, rv.ivl || 0, rv.lastIvl || 0, Math.min(60000, Math.max(0, Math.round(rv.time || 0))), rv.type || 0],

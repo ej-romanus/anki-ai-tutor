@@ -436,6 +436,7 @@ export function installNativeApp() {
   };
 
   window.OSRNative = {
+    ankiWeb: args => native("ankiweb",args),
     active: true,
     KEY_LINKS,
     keyStatus,
