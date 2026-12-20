@@ -441,6 +441,7 @@
   };
   P.updateNote = function (note, fields, tags) {
     this.beforeEdit(note);
+    note.fdirty = 1;
     var self = this;
     if (fields) note.f = note.f.map(function (v, i) { return fields[i] != null ? String(fields[i]) : v; });
     if (tags) note.tags = tags;
@@ -751,7 +752,7 @@
   // Anki (its fonts and sizes apply); the theme keeps card colours readable
   // with !important rules in the app layer. @import must stay at the top level.
   function cardCss(css) {
-    var imports = [], body = safeCss(css).replace(/@import\s[^;]*;/gi, function (m) { imports.push(m); return ""; });
+    var imports = [], body = safeCss(cleanCss(css || "")).replace(/@import\s[^;]*;/gi, function (m) { imports.push(m); return ""; });
     return imports.join("\n") + "\n@layer oni, app, card, ui;\n@layer card {\n" + BASE_CSS + body + "\n}";
   }
   // A note's id across Anki: Anki's own when known, else one made from the

@@ -28,8 +28,13 @@ enum Keychain {
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                    kSecAttrService as String: service,
                                    kSecAttrAccount as String: account]
-        SecItemDelete(base as CFDictionary)
-        guard let value = value, !value.isEmpty else { return true }
+        guard let value, !value.isEmpty else {
+            let status = SecItemDelete(base as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+        let update = [kSecValueData as String: Data(value.utf8)]
+        let status = SecItemUpdate(base as CFDictionary, update as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
         var add = base
         add[kSecValueData as String] = Data(value.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -147,6 +152,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == pageScheme,
+              message.frameInfo.securityOrigin.host == pageURL.host,
               let body = message.body as? [String: Any], let op = body["op"] as? String else {
             return replyHandler(nil, "Not allowed")
         }

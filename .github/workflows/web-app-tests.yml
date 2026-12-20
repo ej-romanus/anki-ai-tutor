@@ -103,6 +103,7 @@ jobs:
           node tests/screens.browser.cjs companion/dist/web
           node tests/tour.browser.cjs "$html"
           node tests/notebook.browser.cjs "$html"
+          node tests/ipa.browser.cjs "$html"
           node tests/roadmap.browser.cjs "$html"
           node tests/languages.browser.cjs "$html"
           node tests/a11y.browser.cjs "$html"

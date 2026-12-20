@@ -116,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let token = CompanionServer.shared.localAppToken()
         guard let literal = try? JSONSerialization.data(withJSONObject: [token]) else { return nil }
         let arr = String(decoding: literal, as: UTF8.self)
-        return "(function(){try{var t=\(arr)[0],k='osr.bridgeToken:'+location.origin;if(localStorage.getItem(k)!==t)localStorage.setItem(k,t);}catch(e){}})();"
+        return "(function(){if(location.origin!=='http://127.0.0.1:\(port)')return;try{var t=\(arr)[0],k='osr.bridgeToken:'+location.origin;if(localStorage.getItem(k)!==t)localStorage.setItem(k,t);}catch(e){}})();"
     }
 
     private func reveal() {
@@ -377,7 +377,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // Writes from StudyRecorder.js, WASM engine loader, ready signal, and Mac study reminders.
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "socrates", message.frameInfo.isMainFrame,
-              let host = message.frameInfo.securityOrigin.host as String?, host == "127.0.0.1" || host == "localhost",
+              message.frameInfo.securityOrigin.protocol == "http", message.frameInfo.securityOrigin.port == Int(port),
+              message.frameInfo.securityOrigin.host == "127.0.0.1",
               let body = message.body as? [String: Any] else { return }
         let op = body["op"] as? String ?? ""
         if op == "appIcon" {

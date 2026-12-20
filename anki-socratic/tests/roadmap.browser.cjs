@@ -93,6 +93,18 @@ const assert = require('node:assert/strict');
     await page.waitForTimeout(350);
     assert.deepEqual((await widths()).slice(1), [390,0]);
     console.log('Resizable tutor and phone layout passed');
+    assert.equal(await page.evaluate(()=>!!OSR.settings().cardScripts),false);
+    await page.evaluate(()=>{
+      OSR.settings().cardScripts=true;
+      const r=OSR.review;
+      OSR.col.tmplFor(r.card).a += '<script>document.body.dataset.fixture="ran"</script>';
+      OSR.showAnswer();
+    });
+    const frame=page.locator("#qa iframe");
+    await frame.contentFrame().locator('body[data-fixture="ran"]').waitFor({state:"attached"});
+    assert.equal(await frame.getAttribute("sandbox"),"allow-scripts");
+    assert(await frame.evaluate(el=>el.contentDocument===null && !document.body.dataset.fixture));
+    console.log("Opt-in card script runs in an isolated document");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exitCode=1;});

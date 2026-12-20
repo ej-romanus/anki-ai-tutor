@@ -1,0 +1,41 @@
+const {chromium,webkit} = require("playwright");
+const {pathToFileURL} = require("node:url");
+const assert = require("node:assert/strict");
+(async()=>{
+  const browser=await (process.env.WEBKIT ? webkit : chromium).launch();
+  try {
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    page.setDefaultTimeout(7000);
+    page.on("pageerror",err=>console.error(err));
+    await page.route(/^https?:/,r=>r.abort());
+    await page.addInitScript(()=>{
+      window.OSR_NO_AUTOSYNC=true;
+      let loggedIn=false;
+      window.calls=[];
+      window.webkit={messageHandlers:{socratesNative:{postMessage(msg){
+        if(msg.op!=="ankiweb")return {};
+        calls.push(msg.action);
+        if(msg.action==="login")loggedIn=true;
+        if(msg.action==="logout")loggedIn=false;
+        if(msg.action==="meta")return {error:"Test connection interrupted"};
+        return {loggedIn,user:loggedIn?"fixture@example.invalid":""};
+      }}}};
+    });
+    await page.goto(pathToFileURL(process.argv[2]).href);
+    await page.waitForFunction(()=>window.OSR?.col && OSR.win?.OSRTabs);
+    await page.evaluate(()=>OSR.go("settings",{onigiriPage:"sync"}));
+    const account=page.locator("[data-direct-account]"), sync=page.locator("[data-direct-now]");
+    await account.waitFor();
+    assert.equal(await page.evaluate(()=>OSR.sync.mode()),"ios-ankiweb");
+    assert(await sync.isDisabled());
+    await account.click();
+    await page.getByText("Signed in as fixture@example.invalid").waitFor();
+    await sync.click();
+    await page.getByText("Test connection interrupted",{exact:true}).first().waitFor();
+    await account.click();
+    await page.locator('[data-direct-account][data-action=login]').waitFor();
+    assert(await sync.isDisabled());
+    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x!=="status")),["login","meta","logout"]);
+    console.log("Native iPhone settings, login, sync error recovery and logout passed");
+  } finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

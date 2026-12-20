@@ -118,7 +118,7 @@ async function measure(browser) {
     await page.reload();
     await page.waitForFunction(() => OSR.mounts);
     assert.equal(await page.evaluate(() => OSR.col.d.revlog.length), 1);
-    const ui = single || hosted ? page : page.frameLocator("#views iframe.on");
+    const ui = page;
     const press = cmd => ui.locator('.ba-side-item[data-cmd="' + cmd + '"]').first()[process.env.TOUCH ? "tap" : "click"]();
     await press("browse");
     await ui.locator("#osr-search").waitFor({ state: "visible" });

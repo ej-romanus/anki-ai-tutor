@@ -226,9 +226,6 @@ final class AppUpdater: @unchecked Sendable {
     }
 
     private func githubToken() -> String? {
-        if let t = UserDefaults.standard.string(forKey: "GitHubToken")?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
-            return t
-        }
         let env = ProcessInfo.processInfo.environment
         if let t = (env["GH_TOKEN"] ?? env["GITHUB_TOKEN"])?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
             return t
@@ -320,7 +317,7 @@ final class AppUpdater: @unchecked Sendable {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 404 || code == 401 || code == 403 {
                 let msg = token == nil
-                    ? "Couldn't reach private GitHub release (sign in with `gh auth login` or set GitHubToken)."
+                    ? "Couldn't reach private GitHub release (sign in with `gh auth login` or set GH_TOKEN)."
                     : "GitHub returned HTTP \(code) checking \(repo)."
                 locked { _lastChecked = Date(); _lastError = msg }
                 throw NSError(domain: "SocratesUpdater", code: code, userInfo: [NSLocalizedDescriptionKey: msg])

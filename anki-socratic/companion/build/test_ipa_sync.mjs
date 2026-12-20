@@ -85,11 +85,45 @@ col.sync_collection(auth,False)`);
   await sync();
   assert.equal(col.d.notes.length,3);
   assert(col.d.notes.some(n=>n.f[0]==="Second desktop change"));
+  // Two devices can grade distinct cards in the same millisecond.
+  const phone=col.d.notes.find(n=>n.f[0]==="Phone");
+  col.answer(col.cardsOf[phone.id][0],3,4000);
+  col.d.revlog.find(r=>r.local).id=col.d.revlog.find(r=>!r.local).id;
+  await assert.rejects(directSync(app,async msg=>{
+    const reply=await native(msg);
+    if(msg.action==="finish")throw Error("confirmation lost");
+    return reply;
+  },opts),/confirmation lost/);
+  await sync();
+  assert.equal(col.d.revlog.length,2);
+  assert.equal(new Set(col.d.revlog.map(r=>r.id)).size,2);
+  const note=col.d.notes.find(n=>n.f[0]==="Desktop");
+  col.updateNote(note,["Phone front","Back"],["phone"]);
+  desktop(`col.sync_collection(auth,False)
+note=col.get_note(col.find_notes("Front:Desktop")[0])
+note["Back"]="Desktop back"
+note.add_tag("desktop")
+col.update_note(note)
+col.sync_collection(auth,False)`);
+  await sync();
+  const edited=col.d.notes.find(n=>n.f[0]==="Phone front");
+  assert.equal(edited.f[1],"Desktop back");
+  assert.deepEqual([...edited.tags].sort(),["desktop","phone"]);
   const media=Buffer.from("audio fixture").toString("base64");
   app.mediaData=async()=>media;
   col.d.sync.mediaPending=["fixture.mp3"];col.touch();
   await sync();
   assert.equal((await fetchMedia(ankiRequest(native,"fixture"),"fixture.mp3")).data,media);
+  col.updateNote(edited,["Local conflict","Desktop back"]);
+  desktop(`col.sync_collection(auth,False)
+note=col.get_note(col.find_notes("tag:phone")[0])
+assert note["Front"]=="Phone front"
+note["Front"]="Remote conflict"
+col.update_note(note)
+col.sync_collection(auth,False)`);
+  await assert.rejects(sync(),/edited on both devices/);
+  assert(edited.fdirty);
+  assert.equal(edited.f[0],"Local conflict");
   console.log("iOS Swift transport, two-way notes, reviews, interrupted sync retry and media passed");
 } finally {
   harness?.kill(); server.kill();

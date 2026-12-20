@@ -131,7 +131,7 @@ public sealed class MainForm : Form
 
             var tokenJson = JsonSerializer.Serialize(_bridge.LocalAppToken);
             var pairJs =
-                "(function(){try{var t=" + tokenJson +
+                "(function(){if(window.top!==window||location.origin!=='http://127.0.0.1:" + _port + "')return;try{var t=" + tokenJson +
                 ",k='osr.bridgeToken:'+location.origin;" +
                 "if(localStorage.getItem(k)!==t)localStorage.setItem(k,t);" +
                 "}catch(e){}})();";

@@ -1,13 +1,4 @@
-/* One Anki "webview" inside the app. The host page (index.html) owns the
-   collection; each screen is rebuilt here the way Anki rebuilds its
-   webviews: Onigiri's stylesheets, its page scripts and the data they
-   expect, plus pycmd() routed back to the host.
-
-   Normally each screen is its own frame (view.html loads this file). Where
-   the viewer runs the app with an opaque origin (a sandbox without
-   same-origin, as some Claude apps do), a frame can't reach the host, so the
-   host loads this file too and shows each screen in its own page instead:
-   OSRView.show() below, which clears what the last screen left behind. */
+/* One screen at a time. Dispose its resources before mounting the next. */
 (function () {
   "use strict";
   var W = window;
@@ -54,11 +45,7 @@
   function styleEl(D, text, id) { var st = D.createElement("style"); st.textContent = text; if (id) st.id = id; return st; }
   function linkEl(D, href) { var l = D.createElement("link"); l.rel = "stylesheet"; l.href = href; return l; }
 
-  // A screen listening on the host window (which outlives the screen): the
-  // listener goes when the screen is cleared, or when its frame is gone.
-  W.osrHostListen = function (host, type, fn) {
-    var framed = !!W.frameElement;
-    var h = function (e) { if (framed && !W.frameElement) { off(); return; } return fn.call(this, e); };
+  W.osrHostListen = function (host, type, h) {
     var off = function () { try { host.removeEventListener(type, h); } catch (e) {} };
     host.addEventListener(type, h);
     if (W.osrDispose) W.osrDispose(off);
@@ -181,34 +168,4 @@
     return;
   }
 
-  // ------------------------------------------------------------ in a frame
-  W.__osrView = 1; // the host's start-up record looks for this
-  var host = null;
-  try { host = W.parent !== W && W.parent.OSR; } catch (e) { host = null; }
-  if (!host) return;
-  var T = function (m) { try { if (host.trace) host.trace(m); } catch (e) {} };
-  W.addEventListener("error", function (e) { var t = /** @type {EventTarget & {src?: string, href?: string}} */ (e.target); T("frame: " + (t && t !== W && (t.src || t.href) ? "could not load " + (t.src || t.href).split("/").slice(-2).join("/") : "error: " + e.message + (e.filename ? " (" + e.filename.split("/").pop().split("?")[0] + ":" + e.lineno + ")" : ""))); }, true);
-  var D = document;
-  // The first view opens while the collection is still loading: fetch what
-  // the home page needs now, and build the page once its data is here.
-  if (host.whenSpec) {
-    var warm = host.warmAssets && host.warmAssets();
-    if (warm) {
-      var pre = function (href, as) { var l = D.createElement("link"); l.rel = "preload"; l.href = href; l.as = as; if (as === "font") l.crossOrigin = "anonymous"; D.head.appendChild(l); };
-      warm.css.forEach(function (h) { pre(h, "style"); });
-      var wb = host.bundle && host.bundle(warm.page);
-      (wb ? [].concat(wb) : warm.js).forEach(function (h) { pre(h, "script"); });
-      (warm.fonts || []).forEach(function (h) { pre(h, "font"); });
-    }
-    host.whenSpec(W, build);
-  } else build(host.spec(W));
-
-  function build(spec) {
-    // the user's look after the stylesheets, so it wins ties
-    spec.css.forEach(function (href) { D.head.appendChild(linkEl(D, href)); });
-    D.head.appendChild(styleEl(D, spec.style, "osr-look"));
-    function start() { fill(W, host, spec, scriptsFor(host, spec)); }
-    if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", start);
-    else start();
-  }
 })();

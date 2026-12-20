@@ -23,16 +23,15 @@
   ];
 
   var app = {
-    col: null, frames: [], spec: {}, view: null, page: "home", tab: null, review: null,
+    col: null, page: "home", tab: null, review: null,
     settings: function () { return this.col.d.settings; },
     changed: function () { clearTimeout(this._ch); var self = this; this._ch = setTimeout(function () { self.refreshChrome(); }, 60); }
   };
   G.OSR = app; app.jobs = G.OSRJobs;
-  G.OSRHostWin = G; // screens reach the app through this, framed or not
+  G.OSRHostWin = G;
   app.K = K; app.esc = esc; app.MODELS = MODELS;
 
-  // The review iframe has its own layout viewport. Only the host knows how
-  // much of it is visible above the phone keyboard.
+  // Keep the tutor visible above the phone keyboard.
   function fitTutor() {
     var viewport = G.visualViewport, panel = app.win && app.win.document.getElementById("osr-tutor");
     if (!panel || !viewport) return;
@@ -140,9 +139,6 @@
         summary.cards.toLocaleString() + " cards · " + summary.reviews + " reviews today · Updating…";
       history.scrollRestoration = "manual";
     } catch (_) {}
-    app.inline = framesBlocked();
-    T("screens " + (app.inline ? "in the app's page (frames blocked)" : "in frames"));
-    if (!app.inline) warmFrame();
     watchBoot();
     // say what it's waiting for if the account is slow to answer
     setTimeout(function () { var m = document.getElementById("bootmsg"), bt = document.getElementById("boot"); if (m && bt && !bt.hidden && Store.S.mode === "pending" && /^Opening/.test(m.textContent)) m.textContent = "Getting your collection from your Claude account…"; }, 3500);
@@ -438,22 +434,8 @@
       app.win.document.documentElement.classList.toggle("osr-return", !!visited[page]);
       app.win.OSRTabs.switchPanel(page, app.args);
       app.mounted(app.win, page, args, true);
-    } else swap(spec);
+    } else G.OSRView.show(spec, app);
   };
-  // The first frame starts loading the home page's files as soon as the app
-  // opens, and gets its page once the collection has loaded.
-  function warmFrame() {
-    var host = document.getElementById("views"), f = document.createElement("iframe");
-    f.className = "view"; f.title = "Neurogenesis"; f.setAttribute("aria-hidden", "true");
-    app.warmFrame = app.pendingFrame = f; app.pendingSpec = null;
-    f.addEventListener("load", function () { T("first frame loaded: " + frameState(f)); });
-    f.src = "view.html";
-    host.appendChild(f);
-  }
-  function frameState(f) {
-    try { var w = f.contentWindow, d = w.document; return "readable, " + d.URL.split("/").pop().split("?")[0] + ", view.js " + (w.__osrView ? "ran" : "did not run") + (d.documentElement.classList.contains("osr-ready") ? ", ready" : ""); }
-    catch (e) { return "not readable (" + e.message + ")"; }
-  }
   // If the app hasn't opened after 8 seconds, show what happened and keep a
   // copy in the account, so a stuck start can be looked into.
   function watchBoot() {
@@ -463,7 +445,7 @@
       if (!bt || bt.hidden) return;
       var secs = (Date.now() - t0) / 1000;
       if (secs >= 8 && el) {
-        if (el.hidden) { T("still on the loading screen; " + (app.warmFrame || app.pendingFrame ? "frame: " + frameState(app.pendingFrame || app.warmFrame) : "no frame")); el.hidden = false; }
+        if (el.hidden) { T("still on the loading screen"); el.hidden = false; }
         el.textContent = "This is taking too long. What happened so far:\n" + G.OSRTrace.map(function (x) { return (x[0] / 1000).toFixed(1) + "s  " + x[1]; }).join("\n");
         if ((secs >= 9 && !saved) || (secs >= 25 && saved === 1)) { saved++; saveReport(); }
       }
@@ -478,49 +460,9 @@
       Promise.resolve(S.db.collection(S.base).doc(key).set(data)).then(function () { T("report saved to the account"); }, function (e) { T("report not saved: " + ((e && e.message) || e)); });
     } catch (e) { T("report not saved: " + e.message); }
   }
-  // Some Claude viewers run the app with an opaque origin (a sandbox without
-  // same-origin): its frames can't reach it, so screens open in its own page.
-  function framesBlocked() {
-    if (G.OSR_INLINE) return true;
-    try { if (G.origin === "null") return true; } catch (e) {}
-    var f = document.createElement("iframe"), blocked;
-    f.style.display = "none"; document.body.appendChild(f);
-    try { blocked = !f.contentWindow || !f.contentWindow.document; } catch (e) { blocked = true; }
-    f.remove();
-    return blocked;
-  }
-  app.warmAssets = function () { return Pg.warm; };
-  // the published build's one-file scripts for each kind of page (build.mjs)
   app.bundle = function (page) { return (G.OSRBundles || {})[page] || null; };
-  app.whenSpec = function (win, cb) {
-    T("frame asked for its page" + (app.pendingSpec ? "" : " (not ready yet)"));
-    if (app.pendingSpec && win.frameElement === app.pendingFrame) cb(app.pendingSpec);
-    else app.specWaiter = { win: win, cb: cb };
-  };
-  // Two frames, so a new screen is built out of sight and shown when ready.
-  function swap(spec) {
-    if (app.inline) return G.OSRView.show(spec, app);
-    if (app.warmFrame) {
-      var f = app.warmFrame, wt = app.specWaiter;
-      app.warmFrame = null; app.pendingSpec = spec; app.pendingFrame = f;
-      if (wt && wt.win.frameElement === f) { app.specWaiter = null; wt.cb(spec); }
-      return;
-    }
-    var next = document.createElement("iframe");
-    next.className = "view"; next.title = "Neurogenesis";
-    next.setAttribute("aria-hidden", "true");
-    app.pendingSpec = spec; app.pendingFrame = next;
-    next.src = "view.html";
-    document.getElementById("views").appendChild(next);
-  }
-  app.spec = function () { return app.pendingSpec; };
   app.mounted = function (w, page, args, reused, switched) {
     if (!app.mounts) T("opened " + page);
-    var frame = w.frameElement;
-    if (frame && !app.inline && !reused) {
-      document.querySelectorAll("#views iframe").forEach(function (f) { if (f !== frame) f.remove(); });
-      frame.removeAttribute("aria-hidden"); frame.classList.add("on");
-    }
     app.win = w; app.mounts = (app.mounts || 0) + 1;
     var boot = document.getElementById("boot");
     if (boot) boot.hidden = true;
@@ -553,7 +495,6 @@
     G.requestAnimationFrame(function () {
       setTimeout(function () {
         if (id !== navigation) return;
-        if (!reused && !app.inline) try { w.focus(); } catch (e) {}
         if (shell && page === "home") {
           app.prepare("card"); app.prepare("browse"); app.prepare("stats");
         }
@@ -837,8 +778,8 @@
       return !r || c !== r.card;
     });
     if (!card || (r && card === r.card)) return;
-    var scripts = scriptsOn(), html = col.renderCard(card, { scripts: scripts });
-    var hint = prepared = { col: col, gen: col.gen, card: card, html: html, scripts: scripts, images: [] };
+    var html = col.renderCard(card);
+    var hint = prepared = { col: col, gen: col.gen, card: card, html: html, images: [] };
     // A template is inert. Don't run card scripts, play audio or contact
     // third-party image hosts for a question the learner might never see.
     var template = document.createElement("template");
@@ -865,10 +806,10 @@
     if (r.custom) r.seen[nx.card.id] = 1;
     r.confidence = null; r.lockedConfidence = false;
     r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.typed = null;
-    var hint = prepared, scripts = scriptsOn();
+    var hint = prepared;
     prepared = null;
-    r.html = hint && hint.col === app.col && hint.card === nx.card && hint.gen === app.col.gen && hint.scripts === scripts
-      ? hint.html : app.col.renderCard(nx.card, { scripts: scripts });
+    r.html = hint && hint.col === app.col && hint.card === nx.card && hint.gen === app.col.gen
+      ? hint.html : app.col.renderCard(nx.card);
     var qa = w.document.getElementById("qa");
     w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (app.settings().buttonLabels !== false ? " osr-labels" : "") + (auto.on ? " osr-auto" : "");
     w.document.body.classList.toggle("osr-focus", !!app.settings().focusMode);
@@ -947,30 +888,31 @@
   }
   // off unless turned on: a shared deck's template must not run code beside your tokens
   function scriptsOn() { return app.settings().cardScripts === true; }
-  // A note type's own scripts, run as Anki's reviewer runs them: in order,
-  // after the card is on the page, then the hooks they registered.
+  // The host always renders sanitized markup. Scripted cards have an
+  // opaque origin and no access to storage, native handlers or the parent.
   function runScripts(root, w) {
-    if (!scriptsOn()) return;
-    var list = [].slice.call(root.querySelectorAll("script"));
-    w.onUpdateHook = []; w.onShownHook = [];
-    if (!w.anki) w.anki = {};
-    // the app draws image occlusions itself
-    if (!w.anki.imageOcclusion) w.anki.imageOcclusion = { setup: function () {}, drawShapes: function () {} };
-    var chain = Promise.resolve();
-    list.forEach(function (old) {
-      chain = chain.then(function () {
-        return new Promise(function (res) {
-          var s = w.document.createElement("script");
-          for (var i = 0; i < old.attributes.length; i++) s.setAttribute(old.attributes[i].name, old.attributes[i].value);
-          if (old.src) { s.onload = s.onerror = function () { res(undefined); }; }
-          else s.textContent = old.textContent;
-          if (old.parentNode) old.parentNode.replaceChild(s, old);
-          if (!old.src) res(undefined);
-        });
-      });
-    });
-    chain.then(function () {
-      (w.onUpdateHook || []).concat(w.onShownHook || []).forEach(function (fn) { try { fn(); } catch (e) {} });
+    if (!scriptsOn() || root.querySelector("#typeans")) return;
+    var r = app.review, doc = w.document, t = doc.createElement("template");
+    var raw = app.col.renderCard(r.card, { scripts:true, typed:r.typed });
+    t.innerHTML = r.state === "answer" ? raw.a : raw.q;
+    if (!t.content.querySelector("script")) return;
+    var frame = doc.createElement("iframe");
+    frame.title = "Interactive card";
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.referrerPolicy = "no-referrer";
+    frame.style.cssText = "border:0;width:100%;height:55vh";
+    root.replaceChildren(frame);
+    var images = Array.from(t.content.querySelectorAll("img[src]"));
+    Promise.all(images.map(async function (img) {
+      var src = img.getAttribute("src");
+      if (/[:/]/.test(src)) return;
+      try { var url = await mediaGet(decodeURIComponent(src)); if (url) img.src = url; } catch (_) {}
+    })).then(function () {
+      if (!frame.isConnected) return;
+      var policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'";
+      frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
+        '<body class="' + doc.body.className + '"><script>var onUpdateHook=[],onShownHook=[],anki={};<\/script>' +
+        t.innerHTML + '<script>onUpdateHook.concat(onShownHook).forEach(function(f){f()})<\/script>';
     });
   }
   app.showAnswer = function () {
@@ -978,7 +920,7 @@
     r.state = "answer";
     var qa = w.document.getElementById("qa"), ti = qa.querySelector("input#typeans");
     if (ti) r.typed = ti.value;
-    qa.innerHTML = app.col.renderCardEditable(r.card, { typed: r.typed, scripts: scriptsOn() });
+    qa.innerHTML = app.col.renderCardEditable(r.card, { typed: r.typed });
     app.stopAudio();
     var all = app.media(qa, { side: "a" }), qk = r.qKeys || [];
     runScripts(qa, w);
@@ -1067,7 +1009,7 @@
     var note = app.col.note[r.card.nid], m = app.col.d.models[note.mid], f = note.f.slice();
     Object.keys(data).forEach(function (name) { var i = m.fields.indexOf(name); if (i >= 0) f[i] = data[name]; });
     app.col.updateNote(note, f); note.fdirty = 1; app.save();
-    r.html = app.col.renderCard(r.card, { scripts: scriptsOn() });
+    r.html = app.col.renderCard(r.card);
     var st = r.state; r.state = "question";
     if (st === "answer") app.showAnswer(); else { var q = app.win.document.getElementById("qa"); q.innerHTML = r.html.q; app.media(q, { side: "q", onEnter: function () { app.showAnswer(); } }); runScripts(q, app.win); }
     app.toast("Saved.");

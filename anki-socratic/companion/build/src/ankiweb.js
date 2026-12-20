@@ -144,10 +144,18 @@ export async function directSync(app, native, opts={}) {
       throw Error("Sync structural note type changes with Anki using a collection file first.");
     const pending=Object.values(changes).some(v=>Array.isArray(v)&&v.length);
     progress("Merging notes and review history…");
+    // A remote deletion must never acknowledge an unsent local review.
+    for (const c of changes.cards) {
+      if ((c.anki && !db.selectValue("SELECT 1 FROM cards WHERE id=?",[c.anki])) ||
+          (c.nid && !db.selectValue("SELECT 1 FROM notes WHERE id=?",[c.nid])))
+        throw Error("A card you changed was removed in Anki. Your changes remain on this device.");
+    }
     const result=await api.push(handle,col,changes,null);
-    const merged=api.read(handle);
+    if (changes.notesNew.some(n=>!result.notes[n.id]))
+      throw Error("A new note could not be mapped to Anki. Your changes remain on this device.");
+    const merged=api.read(handle,{allReviews:true});
     if (result.conflicts.some(c=>c.kind==="note_edit"))
-      throw Error("A note was edited on both devices. Resolve it in Anki before syncing again.");
+      throw Error("A note was deleted or edited on both devices. Reconcile the versions before syncing again.");
     let stamp=meta.mod;
     if (pending) {
       await uploadMedia(app,request,changes);

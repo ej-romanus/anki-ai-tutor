@@ -328,7 +328,7 @@
         delete card.dirty; delete card.forgot; delete card.manual; delete card.wasSuspended;
         var n = col.note[card.nid]; if (n) { if (!n.fdirty) delete n.dirty; col.dirty.notes[n.k || 0] = 1; }
       });
-      col.d.revlog.forEach(function (r) { if (r.local && sentRev[r.id + ":" + r.cid]) { delete r.local; var card = col.card[r.cid]; if (card && card.anki && card.anki !== r.cid) r.cid0 = r.cid; } });
+      col.d.revlog.forEach(function (r) { if (r.local && sentRev[r.id + ":" + r.cid]) { delete r.local; if (out.reviewIds) r.id = out.reviewIds[r.cid + ":" + r.id] || r.id; var card = col.card[r.cid]; if (card && card.anki && card.anki !== r.cid) r.cid0 = r.cid; } });
       // deletions and images: drop just the ones sent
       function sent(list) { var m = {}; (list || []).forEach(function (x) { m[typeof x === "object" && x ? x.name : x] = 1; }); return m; }
       [["notesDelete", "deletedNotes"], ["decksDelete", "deletedDecks"], ["cardsDelete", "deletedCards"], ["modelsDelete", "deletedModels"], ["media", "mediaPending"]].forEach(function (p) {
