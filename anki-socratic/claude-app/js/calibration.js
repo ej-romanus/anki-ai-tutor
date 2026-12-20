@@ -1,7 +1,13 @@
 (function (G) {
   "use strict";
+  /** @typedef {{id:number,nid:number,did:number,odid?:number}} CalibrationCard */
+  /** @typedef {{a:CalibrationCard,b:CalibrationCard,score:number}} Candidate */
+  /** @typedef {{cid:number,g:number,m?:string}} Miss */
+  /** @typedef {{cid:number,confident:boolean,passedToday:boolean}} Mistake */
+  /** @typedef {{card:Record<number,CalibrationCard>,note:Record<number,{f:string[]}>,d:{revlog:{cid:number,id:number,ease:number,type:number,confidence?:string}[],tutorLog?:Miss[]}}} StudyData */
   const O = G.OSR, K = G.OSRCore, S = O.studyLab;
   const levels = ["Sure","Unsure","Guess"];
+  /** @param {Element|null} container */
   S.confidence = function (container) {
     if (!container) return;
     const old = container.querySelector(".sr-confidence");
@@ -23,15 +29,17 @@
     });
     if (container.id === "qa") container.appendChild(bar); else container.before(bar);
   };
+  /** @param {Element} el */
   S.tutorConfidence = function (el) {
     const old = el.querySelector(".sr-confidence");
     if (old) old.remove();
     S.confidence(el.querySelector(".osr-tt-in"));
   };
+  /** @param {StudyData} col @param {ReadonlySet<number>} ids */
   S.calibration = function (col,ids) {
     const counts = levels.map(level => ({level,n:0,correct:0}));
     col.d.revlog.forEach(r => {
-      const bucket = counts[levels.indexOf(r.confidence)];
+      const bucket = counts[levels.indexOf(r.confidence || "")];
       if (!bucket || !ids.has(r.cid) || !(r.ease >= 1 && r.ease <= 4)) return;
       bucket.n++;
       if (r.ease > 1) bucket.correct++;
@@ -39,22 +47,39 @@
     return counts;
   };
   // Index question words once. Cap postings so common terms cannot cause a quadratic scan.
-  const words = s => new Set((String(s).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])
+  const words = (/** @type {string} */ s) => new Set((String(s).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])
     .filter(w => !/^(the|what|which|does|with|how|are|and|that|from|this|for|why|when|where)$/.test(w)).slice(0,40));
   // Possible mix-ups: cards you missed (in the tutor, or by pressing Again in
   // any review over the last 90 days) paired with cards whose question or
   // answer shares their words.
+  /** @param {StudyData} col @param {CalibrationCard[]} cards */
   S.pairs = function (col,cards) {
-    const index = new Map(), tokens = new Map(), candidates = [];
+    const since = Date.now() - 90 * 86400000;
+    const logs = col.d.revlog || [], recent = (col.d.tutorLog || []).slice(-600);
+    // Skip building an index of every question for a collection with no misses.
+    if (!recent.some(log=>log.g===1 || log.g===2 || log.m)) {
+      let found = false;
+      for (let i=logs.length-1; i>=0 && logs[i].id>=since; i--) {
+        if (logs[i].ease===1 && logs[i].type!==0) { found=true; break; }
+      }
+      if (!found) return [];
+    }
+    /** @type {Map<string, CalibrationCard[]>} */
+    const index = new Map();
+    /** @type {Map<number, Set<string>>} */
+    const tokens = new Map();
+    /** @type {Candidate[]} */
+    const candidates = [];
     cards.forEach(c => {
       const n = col.note[c.nid], t = words(K.stripHtml((n.f[0] || "") + " " + (n.f[1] || "")));
       tokens.set(c.id,t);
       t.forEach(w => {
-        if (!index.has(w)) index.set(w,[]);
-        if (index.get(w).length < 65) index.get(w).push(c);
+        const list = index.get(w) || [];
+        if (!list.length) index.set(w,list);
+        if (list.length < 65) list.push(c);
       });
     });
-    const seen = new Set(), misses = (col.d.tutorLog || []).slice(-600).reverse(), since = Date.now() - 90 * 86400000, lapsed = new Set();
+    const seen = new Set(), misses = recent.reverse(), lapsed = new Set();
     for (let i = (col.d.revlog || []).length - 1; i >= 0 && lapsed.size < 300; i--) {
       const r = col.d.revlog[i]; if (r.id < since) break;
       if (r.ease === 1 && r.type !== 0 && tokens.has(r.cid) && !lapsed.has(r.cid)) { lapsed.add(r.cid); misses.push({ cid: r.cid, g: 1, m: "" }); }
@@ -62,7 +87,9 @@
     misses.forEach(log => {
       const a = col.card[log.cid], ta = tokens.get(log.cid);
       if (!ta || !a || !(log.g === 1 || log.g === 2 || log.m)) return;
-      const missed = words(log.m || ""), matches = new Set();
+      const missed = words(log.m || "");
+      /** @type {Set<CalibrationCard>} */
+      const matches = new Set();
       new Set([...ta,...missed]).forEach(w => {
         const list = index.get(w) || [];
         if (list.length <= 64) list.forEach(c => matches.add(c));
@@ -71,7 +98,7 @@
         if (b.nid === a.nid) return;
         const key = [a.id,b.id].sort().join("/");
         if (seen.has(key)) return;
-        const tb = tokens.get(b.id);
+        const tb = tokens.get(b.id); if (!tb) return;
         let overlap = 0, mentioned = 0;
         tb.forEach(w => { if (ta.has(w)) overlap++; else if (missed.has(w)) mentioned++; });
         const score = overlap/Math.max(1,ta.size+tb.size-overlap) + Math.min(1,mentioned*.6);
@@ -84,6 +111,7 @@
       used.add(p.a.id); used.add(p.b.id); return true;
     }).slice(0,20);
   };
+  /** @param {Document} doc @param {Candidate[]} pairs */
   S.contrast = function (doc,pairs) {
     const el = S.modal(doc,"Confusables drill");
     let i = 0;
@@ -105,12 +133,14 @@
     }
     next();
   };
+  /** @param {HTMLElement} panel @param {HTMLElement} row @param {CalibrationCard[]} cards @param {number} did @param {()=>void} render @param {number[]} selDids */
   S.extra = function (panel,row,cards,did,render,selDids) {
     const doc = panel.ownerDocument;
     const previous = panel.querySelector(".sr-chart");
     if (previous) previous.remove();
     const pairs = S.pairs(O.col,cards);
     S.button(row,"Confusables · "+pairs.length,() => S.contrast(doc,pairs)).disabled = !pairs.length;
+    /** @type {{level:string,n:number,correct:number}[]} */
     const counts = S.calibration(O.col,new Set(cards.map(c => c.id)));
     const chart = doc.createElement("div");
     chart.className = "sr-chart";
@@ -122,7 +152,9 @@
     // Hypercorrection: errors made with high confidence are the ones most worth re-testing.
     if (O.mistakes && O.mistakesSession) {
       const ids = new Set(cards.map(c => c.id));
-      const over = O.mistakes({ days: 90 }).filter(m => m.confident && !m.passedToday && ids.has(m.cid));
+      /** @type {Mistake[]} */
+      const mistakes = O.mistakes({ days: 90 });
+      const over = mistakes.filter(m => m.confident && !m.passedToday && ids.has(m.cid));
       const p = doc.createElement("p");
       p.className = "sr-over";
       const sure = counts[0];
@@ -135,4 +167,4 @@
     }
     if (S.spec) S.spec(panel,row,cards,did,render,selDids);
   };
-})(typeof window === "undefined" ? globalThis : window);
+})(/** @type {Window & typeof globalThis} */(typeof window === "undefined" ? globalThis : window));

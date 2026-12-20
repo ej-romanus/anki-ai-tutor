@@ -27,7 +27,7 @@ function createApplication(G) {
   ];
 
   var app = {
-    col: null, page: "home", tab: null, review: null,
+    cmd: dispatchCommand, col: null, page: "home", tab: null, review: null,
     settings: function () { return this.col.d.settings; },
     changed: function () { clearTimeout(this._ch); var self = this; this._ch = setTimeout(function () { self.refreshChrome(); }, 60); }
   };
@@ -151,9 +151,17 @@ function createApplication(G) {
     var shown = false, late = false, loaded = null;
     Store.load(function (local) {
       if (local && local.d) {
-        T("browser copy found"); setCol(new K.Col(local.d)); shown = true; app.go("home");
+        T("browser copy found"); setCol(new K.Col(local.d, true)); shown = true; app.go("home");
         // Rewrite an older browser copy in the faster format once, when idle.
         Store.upgrade(app.col);
+        const owner = app.col, work = owner.indexWork;
+        if (work) idle(function indexSlice() {
+          if (owner !== app.col || owner.indexWork !== work) return;
+          const start = performance.now();
+          while (work.length && performance.now()-start < 4) if (work[0]()) work.shift();
+          if (work.length) idle(indexSlice);
+          else owner.indexWork = null;
+        });
       }
     }, function () {
       // The account is slow to answer: open with the example decks meanwhile.
@@ -564,7 +572,7 @@ function createApplication(G) {
   app.standing = function () { return Pg.standing(app.col, app.cfg()); };
 
   // ------------------------------------------------------------ commands
-  app.cmd = function (cmd, w) {
+  function dispatchCommand(cmd, w) {
     var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
     if (destination(cmd)) {

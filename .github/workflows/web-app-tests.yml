@@ -121,6 +121,8 @@ jobs:
           html="$PWD/companion/dist/Socratic Review.html"
           node tests/soak.browser.cjs "$html"
           CARDS=50000 CHECK=1 node tools/perf/measure.cjs "$html" 4
+          CARDS=100000 DECKS=1000 STARTUP=1 node tools/perf/measure.cjs "$html" 4 | tee -a "$GITHUB_STEP_SUMMARY"
+          CARDS=100000 DECKS=1000 node tools/perf/measure.cjs "$html" 4 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Time opening to Home (${{ matrix.browser }})
         env:

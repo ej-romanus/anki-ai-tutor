@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {"strict": true, "skipLibCheck": false},
-  "include": ["claude-app/js/router.mjs", "companion/build/src/local_model.js"]
+  "include": ["types/*.d.ts", "claude-app/js/view.js", "claude-app/js/jobs.js", "claude-app/js/calibration.js", "claude-app/js/router.mjs", "companion/build/src/local_model.js"]
 }

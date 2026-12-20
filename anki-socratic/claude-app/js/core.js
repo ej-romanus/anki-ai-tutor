@@ -241,7 +241,7 @@
     };
   }
 
-  function Col(data) {
+  function Col(data, deferIndexes = false) {
     this.d = data || emptyCol();
     var d = this.d;
     if (!d.models) d.models = {};
@@ -256,24 +256,44 @@
       if (cf.newOrder === "random") { cf.newGather = "randomCards"; cf.newOrder = "due"; }
     });
     C.rollover = d.conf.rollover == null ? 4 : d.conf.rollover;
-    this.reindex();
+    this.reindex(deferIndexes);
     this.undo = [];
     this.dirty = { notes: {}, meta: true, revlog: true };
   }
   var P = Col.prototype;
 
-  P.reindex = function () {
+  // Home needs deck counts, but usually no individual notes. Index saved
+  // rows in idle slices. A synchronous lookup completes only its own index.
+  function deferIndex(col, key, rows, group) {
+    var index = {}, i = 0, end = rows.length;
+    function fill(limit) {
+      for (; i < limit; i++) {
+        var row = rows[i];
+        if (group) (index[row.nid] || (index[row.nid] = [])).push(row);
+        else index[row.id] = row;
+      }
+      if (i === end) Object.defineProperty(col, key, { value:index, writable:true, configurable:true, enumerable:true });
+      return index;
+    }
+    Object.defineProperty(col, key, { configurable:true, enumerable:true, get:function () { return fill(end); } });
+    return function () { fill(Math.min(i + 512, end)); return i === end; };
+  }
+  P.reindex = function (defer = false) {
     var d = this.d; this._dbd = this._rbd = this._today = this._hierarchy = null;
     this._index = this._agenda = this._sortedNew = null;
     this.gen = (this.gen || 0) + 1;
-    this.deck = {}; this.deckByName = {}; this.note = {}; this.card = {}; this.cardsOf = {};
+    this.deck = {}; this.deckByName = {}; delete this.note; delete this.card; delete this.cardsOf;
+    this.indexWork = null;
+    defer = defer === true && d.cards.length >= 5000;
+    if (defer) this.indexWork = [deferIndex(this,"note",d.notes,false), deferIndex(this,"card",d.cards,false), deferIndex(this,"cardsOf",d.cards,true)];
+    else { this.note = {}; this.card = {}; this.cardsOf = {}; }
     var top = 0;
     for (var i = 0; i < d.decks.length; i++) { this.deck[d.decks[i].id] = d.decks[i]; this.deckByName[d.decks[i].name.toLowerCase()] = d.decks[i]; if (d.decks[i].id > top && (!C.msIds || d.decks[i].id < 1e14)) top = d.decks[i].id; }
-    for (i = 0; i < d.notes.length; i++) { this.note[d.notes[i].id] = d.notes[i]; if (d.notes[i].id > top && (!C.msIds || d.notes[i].id < 1e14)) top = d.notes[i].id; }
+    for (i = 0; i < d.notes.length; i++) { if (!defer) this.note[d.notes[i].id] = d.notes[i]; if (d.notes[i].id > top && (!C.msIds || d.notes[i].id < 1e14)) top = d.notes[i].id; }
     for (i = 0; i < d.cards.length; i++) {
-      var c = d.cards[i]; this.card[c.id] = c;
+      var c = d.cards[i]; if (!defer) this.card[c.id] = c;
       if (c.id > top && (!C.msIds || c.id < 1e14)) top = c.id;
-      (this.cardsOf[c.nid] = this.cardsOf[c.nid] || []).push(c);
+      if (!defer) (this.cardsOf[c.nid] = this.cardsOf[c.nid] || []).push(c);
     }
     this.revByCard = {};
     for (i = 0; i < d.revlog.length; i++) {

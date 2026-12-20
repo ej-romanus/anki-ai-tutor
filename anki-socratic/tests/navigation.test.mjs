@@ -119,3 +119,23 @@ test("escaped deck names match literally and repeated stars stay fast", () => {
   col.search("a*********************b");
   assert.ok(Date.now() - t < 1000);
 });
+
+test("deferred indexes see immediate edits and cannot replace a rebuilt index", () => {
+  const {col,K} = fixture();
+  for (let i=0;i<5000;i++) col.addNote("basic",["Q"+i,"A"],1,[]);
+  const copy = new K.Col(col.d,true);
+  assert(copy.indexWork);
+  const work = copy.indexWork;
+  for (const chunk of work) assert.equal(chunk(),false);
+  const added = copy.addNote("basic",["Fresh","B"],1,[]);
+  const first = copy.d.cards[0];
+  assert.equal(copy.card[first.id],first);
+  assert.equal(copy.note[added.id],added);
+  assert.equal(copy.cardsOf[added.id].length,1);
+  for (const chunk of work) assert.equal(chunk(),true);
+  assert.equal(copy.cardsOf[added.id].length,1);
+  const previous = new K.Col(col.d,true);
+  previous.reindex();
+  assert.equal(previous.indexWork,null);
+  assert.equal(previous.card[first.id],first);
+});

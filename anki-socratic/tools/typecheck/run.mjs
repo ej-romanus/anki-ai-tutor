@@ -20,8 +20,8 @@ for (const base of [root, ...(process.env.NODE_PATH || '').split(path.delimiter)
 }
 if (!tsc) { console.error('typescript is not installed (npm i typescript@7.1.2, or put it on NODE_PATH)'); process.exit(2); }
 
-function run(project) {
-  try { execFileSync(process.execPath, [tsc, '-p', project, '--pretty', 'false'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return []; }
+function run(project, ...flags) {
+  try { execFileSync(process.execPath, [tsc, '-p', project, '--pretty', 'false', ...flags], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return []; }
   catch (e) {
     const errors = String(e.stdout || '').split('\n').filter((l) => /error TS\d+/.test(l));
     // A compiler crash or configuration failure must never look like a clean run.
@@ -31,6 +31,30 @@ function run(project) {
 }
 const count = (lines) => lines.reduce((m, l) => { const f = l.replace(/\(\d+,\d+\).*$/, ''); m[f] = (m[f] || 0) + 1; return m; }, {});
 
+// Track remaining strict diagnostics by source and error code. Passing
+// modules stay at zero. Moving an error to a new file cannot hide it.
+const debtPath = path.join(root, 'tools/typecheck/strict-baseline.json');
+const strictAll = run('tsconfig.json','--strict');
+const debt = {};
+for (const line of strictAll) {
+  const [,file,code] = line.match(/^(.+?)\(\d+,\d+\): error (TS\d+):/);
+  const row = debt[file] ||= {};
+  row[code] = (row[code] || 0) + 1;
+}
+const previous = existsSync(debtPath) ? JSON.parse(readFileSync(debtPath,'utf8')) : {};
+const initialize = !existsSync(debtPath) && process.argv.includes('--update');
+for (const [file,row] of Object.entries(debt)) {
+  for (const [code,num] of Object.entries(row)) {
+    const allowed = previous[file]?.[code] || 0;
+    if (!initialize && num > allowed) {
+      console.error(file,code,num,'strict errors, allowed',allowed);
+      process.exitCode = 1;
+    }
+  }
+}
+if (process.exitCode) process.exit(1);
+if (process.argv.includes('--update')) writeFileSync(debtPath,JSON.stringify(debt,null,2)+'\n');
+console.log('Strict checks across the app:',strictAll.length,'remaining diagnostics in',Object.keys(debt).length,'files');
 const loose = run('tsconfig.json');
 const strict = existsSync(path.join(root, 'tsconfig.strict.json')) ? run('tsconfig.strict.json') : [];
 const now = count(loose);
