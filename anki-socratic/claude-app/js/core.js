@@ -928,13 +928,47 @@
   // Build the study queue for a deck (root) — the order Anki's v3 scheduler
   // would show, following the preset's display order: due learning first,
   // then reviews and new cards gathered, sorted and mixed as set.
+  // Answering a card patches the queue instead of rebuilding it (as Anki's v3
+  // queue does): the card and the siblings it buried leave, and a card back in
+  // learning rejoins by due time. A full build replaces the patched queue when
+  // the page is next idle, and after a minute at most (new learning cards
+  // entering the 20-minute window; new cards mixed in afresh).
   P.queue = function (root) {
     var now = nowS(), last = this._agenda;
-    if (last && last.root === root && last.at === now && last.roll === C.rollover && last.gen === this.gen)
-      return last.value;
+    if (last && last.root === root && last.roll === C.rollover && last.gen === this.gen && last.day === today()) {
+      if (last.at === now) return last.value;
+      if (last.patched && now - last.built < 60) return (last.value = splitLearn(last.value, now), last.at = now, last.value);
+    }
     var value = this.buildQueue(root);
-    this._agenda = { root: root, at: now, gen: this.gen, roll: C.rollover, value: value };
+    this._agenda = { root: root, at: now, built: now, day: today(), gen: this.gen, roll: C.rollover, value: value };
     return value;
+  };
+  function splitLearn(v, now) {
+    var nowL = [], later = [];
+    v.learn.forEach(function (c) { (c.due <= now ? nowL : later).push(c); });
+    return { list: nowL.concat(v.mixed).concat(later), counts: v.counts, laterLearn: later, learn: v.learn, mixed: v.mixed };
+  }
+  P._patchQueue = function (ag, c, before, buried) {
+    var v = ag && ag.value, now = nowS();
+    if (!v || !v.mixed || v.list.indexOf(c) < 0) return;
+    var gone = {}, n = { new: v.counts.new, learn: v.counts.learn, review: v.counts.review };
+    [before].concat(buried).forEach(function (b) {
+      if (!v.list.some(function (x) { return x.id === b.id; })) return;
+      gone[b.id] = 1;
+      if (b.queue === 0) n.new--; else if (b.queue === 2) n.review--; else n.learn--;
+    });
+    function keep(x) { return !gone[x.id]; }
+    var learn = v.learn.filter(keep), mixed = v.mixed.filter(keep);
+    if (c.queue === 1 && c.due <= now + 20 * 60) {
+      var i = 0; while (i < learn.length && learn[i].due <= c.due) i++;
+      learn.splice(i, 0, c); n.learn++;
+    }
+    this._agenda = { root: ag.root, at: now, built: ag.built, day: ag.day, gen: this.gen, roll: ag.roll, patched: true,
+      value: splitLearn({ learn: learn, mixed: mixed, counts: n }, now) };
+    var self = this;
+    function rebuild() { var a = self._agenda; if (a && a.patched && a.gen === self.gen) { self._agenda = null; self.queue(a.root); } }
+    if (G.requestIdleCallback) G.requestIdleCallback(rebuild, { timeout: 10000 });
+    else if (typeof setTimeout === "function") setTimeout(rebuild, 1500);
   };
   P.buildQueue = function (root) {
     var rd = this.deck[root];
@@ -962,7 +996,9 @@
       }
     });
     learn.sort(function (a, b) { return a.due - b.due; });
-    function H(c) { return hash(c.id, t); }
+    // sort keys are worked out once per card, not on every comparison
+    var Hc = new Map();
+    function H(c) { var v = Hc.get(c); if (v === undefined) Hc.set(c, v = hash(c.id, t)); return v; }
     function dn(c) { return self.deck[c.did].name; }
     var Rc = {};
     function R(c) { if (!(c.id in Rc)) Rc[c.id] = c.s ? fsrs(self.cconf(c).w).R(elapsedDays(c), c.s) : 0; return Rc[c.id]; }
@@ -1062,7 +1098,7 @@
       }
     }
     return {
-      list: nowLearn.concat(mixed).concat(laterLearn),
+      list: nowLearn.concat(mixed).concat(laterLearn), learn: learn, mixed: mixed,
       counts: { new: newOut.length, learn: learn.length + revOut.filter(function (c) { return c.queue === 3; }).length, review: revOut.filter(function (c) { return c.queue !== 3; }).length },
       laterLearn: laterLearn
     };
@@ -1225,6 +1261,7 @@
   };
   P.answer = function (c, ease, ms, opts) {
     var cf = this.cconf(c), st = this.nextStates(c, opts)[ease], now = nowS();
+    var ag = this._agenda && this._agenda.gen === this.gen && this._agenda.day === today() ? this._agenda : null;
     var before = JSON.parse(JSON.stringify(c));
     if (st.preview) {
       if (st.secs > 0) c.previewDue = now + st.secs; else this.returnHome(c);
@@ -1268,6 +1305,7 @@
     this.undo.push({ kind: "answer", before: before, rid: rid, buried: buried });
     if (this.undo.length > 30) this.undo.shift();
     this.touch(this.note[c.nid]); this.dirty.revlog = true;
+    this._patchQueue(ag, c, before, buried);
     var cache = this._today;
     if (cache && cache.gen === this.gen - 1 && cache.n === this.d.revlog.length - 1 &&
         cache.day === dayKey(r.id) && cache.roll === C.rollover && before.did === c.did) {

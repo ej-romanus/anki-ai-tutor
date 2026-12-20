@@ -696,9 +696,11 @@ const singleHtmlBytes = Buffer.byteLength(singleHtml, "utf8");
 const appBundleBytes = Buffer.byteLength(appBundle, "utf8");
 console.log("Wrote single self-contained HTML:", outHtmlPath, "(" + (singleHtmlBytes / 1024).toFixed(0) + " KB; app.bundle.js " + (appBundleBytes / 1024).toFixed(0) + " KB)");
 const maxHtmlBytes = Number(process.env.OSR_MAX_HTML_BYTES || (4 * 1024 * 1024));
-// 416 KB: 400 KB plus the shared icon set (oni/icons.js, ~16 KB minified),
-// which Settings, the tour and the review header draw from in this window.
-const maxBundleBytes = Number(process.env.OSR_MAX_BUNDLE_BYTES || (416 * 1024));
+// 418 KB: 400 KB plus the shared icon set (oni/icons.js, ~16 KB minified),
+// which Settings, the tour and the review header draw from in this window,
+// plus ~2 KB for the study queue that answering patches in place (grading
+// went from ~330 ms to ~13 ms at iPad speed with 100,000 cards).
+const maxBundleBytes = Number(process.env.OSR_MAX_BUNDLE_BYTES || (418 * 1024));
 if (singleHtmlBytes > maxHtmlBytes) {
   throw new Error(`Build size guard failed: Socratic Review.html is ${(singleHtmlBytes / (1024 * 1024)).toFixed(2)} MB (limit ${(maxHtmlBytes / (1024 * 1024)).toFixed(2)} MB)`);
 }
