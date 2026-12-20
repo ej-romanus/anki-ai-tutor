@@ -181,3 +181,6 @@ def handle(col: Any, name: str, args: dict[str, Any], sync: Callable[[], str],
         return {"error": f"Unknown bridge call {name}."}
     except BridgeError as e:
         return {"error": str(e)}
+    except (AttributeError, KeyError, TypeError, ValueError) as e:
+        # a malformed request (wrong shapes in args): an answer, not a crash of the server thread
+        return {"error": f"Bad {name} request ({type(e).__name__}: {e})."}

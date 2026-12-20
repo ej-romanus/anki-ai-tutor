@@ -221,6 +221,8 @@ final class CompanionServer:@unchecked Sendable {
         var log:((String) -> Void)?
     }
     static let shared = CompanionServer()
+    /// Major version of anki-socratic/contracts/bridge.v1.json served here (in /api/ai/health).
+    static let bridgeContract = 1
 
     private let lock = NSLock()
     private(set) var config = Config()
@@ -681,7 +683,7 @@ final class CompanionServer:@unchecked Sendable {
         for (k,v) in accounts {
             encodedAccounts[k] = ["provider":v.provider,"installed":v.installed,"signedIn":v.signedIn,"account":v.account,"detail":v.detail,"canSignInInApp":v.canSignInInApp,"canSignOut":v.canSignOut]
         }
-        return ["ok":true,"paired":true,"platform":"darwin","native":true,"lan":config.lan,
+        return ["ok":true,"paired":true,"contract":Self.bridgeContract,"platform":"darwin","native":true,"lan":config.lan,
                 "lanUrl":"http://\(a.lan ?? "127.0.0.1"):\(port)",
                 "tailscaleUrl":(dns ?? a.tailscale.map { "http://\($0):\(port)" }).map { $0 as Any } ?? NSNull(),
                 "tailscaleIpUrl":a.tailscale.map { "http://\($0):\(port)" as Any } ?? NSNull(),

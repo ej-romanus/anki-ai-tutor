@@ -100,20 +100,6 @@
   padding-left: var(--rf-deck-indent, 0px);
 }
 
-/* With a wallpaper, the deck list becomes one configurable glass surface.
-   Keeping the treatment on the list (rather than every row) preserves the
-   quiet Things hierarchy and its aligned columns. */
-:root[data-rf-background="image"] .ad-list--home {
-  background: color-mix(
-    in srgb,
-    var(--rf-panel) var(--rf-decks-opacity, 100%),
-    transparent
-  );
-  padding: 10px;
-  border-radius: 14px;
-  -webkit-backdrop-filter: var(--rf-decks-filter, none);
-  backdrop-filter: var(--rf-decks-filter, none);
-}
 
 /* Hidden (collapsed under a parent). */
 .ad-list-row-hidden { display: none; }

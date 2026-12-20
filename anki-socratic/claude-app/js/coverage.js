@@ -283,6 +283,14 @@
       });
       mb.title = "Ask the AI which of your cards test the points shown as gaps";
     }
+    // Close the loop: cards for every uncovered point, a batch of up to 8 at a time.
+    if (gaps) {
+      const gapPts = covList.filter(x => !x.count).map(x => x.point);
+      const gb = S.button(headBtns, "Make cards for " + Math.min(8, gapPts.length) + " gap" + (Math.min(8, gapPts.length) === 1 ? "" : "s"), () => {
+        O.go("add", { did, mode: "claude", points: gapPts.slice(0, 8) });
+      });
+      gb.title = "Have the AI write cards for the spec points no card covers yet" + (gapPts.length > 8 ? " (the first 8 of " + gapPts.length + ")" : "");
+    }
     S.button(headBtns, flatPoints.length ? "Edit spec" : "Import spec", () => {
       const el = S.modal(doc,"Exam specification");
       el.innerHTML = '<label>One point per line (prefix # Topic name to group)<textarea rows="10"></textarea></label><input type="file" accept=".txt,.md,text/plain"><p role="status"></p>';

@@ -1,0 +1,54 @@
+# Runs the one bridge contract (anki-socratic/contracts/bridge.v1.json) live
+# against every HTTP bridge: the Node bridge (desktop and cloud VM) and the
+# Windows app's C# bridge on Linux, and the Mac app's Swift bridge on macOS.
+# Route lists, the iOS message handler and the add-on host link are checked
+# statically by tests/bridge_contract.test.mjs and tests/test_bridge_contract.py.
+name: Bridge contract
+
+on:
+  push:
+    branches: ["main", "claude/**", "codex/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node-and-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Node bridge (desktop and cloud VM)
+        working-directory: anki-socratic
+        run: node contracts/serve-and-test.mjs --platform node --port 18765 -- node companion/dist/socratic-bridge.mjs
+      - name: Build the Windows bridge host
+        run: dotnet build win-app/ContractHost -c Release -o "$RUNNER_TEMP/winhost" -nologo
+      - name: Windows bridge (BridgeServer.cs)
+        working-directory: anki-socratic
+        run: node contracts/serve-and-test.mjs --platform windows --port 18766 -- dotnet "$RUNNER_TEMP/winhost/ContractHost.dll" 18766
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the Mac bridge host
+        working-directory: mac-app
+        run: |
+          swiftc -O -target "$(uname -m)-apple-macos13.0" -o "$RUNNER_TEMP/contract-host" \
+            ContractHost/main.swift Bridge.swift HeadlessAnki.swift Updater.swift \
+            -framework AppKit -framework Network -framework Vision -lsqlite3
+      - name: Mac bridge (Bridge.swift)
+        working-directory: anki-socratic
+        run: node contracts/serve-and-test.mjs --platform mac --port 18767 -- "$RUNNER_TEMP/contract-host" 18767

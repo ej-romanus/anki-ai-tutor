@@ -129,6 +129,9 @@ public sealed class BridgeServer : IDisposable
 
     public string LocalAppToken { get; }
 
+    /// Major version of anki-socratic/contracts/bridge.v1.json served here (in /api/ai/health).
+    public const int BridgeContract = 1;
+
     public BridgeServer(int port, string webDir, string dataDir)
     {
         _port = port;
@@ -264,6 +267,15 @@ public sealed class BridgeServer : IDisposable
         {
             try { await WriteJsonAsync(res, ex.Status, new { ok = false, error = ex.Message }); } catch { }
         }
+        catch (HttpRequestException ex)
+        {
+            // an upstream (AnkiConnect, GitHub) that can't be reached: 502, as socratic-bridge.mjs answers
+            try { await WriteJsonAsync(res, 502, new { ok = false, result = (object?)null, error = "Upstream unreachable: " + ex.Message }); } catch { }
+        }
+        catch (JsonException)
+        {
+            try { await WriteJsonAsync(res, 400, new { ok = false, error = "Invalid JSON request body." }); } catch { }
+        }
         catch (Exception ex)
         {
             try
@@ -329,6 +341,7 @@ public sealed class BridgeServer : IDisposable
             {
                 ok = true,
                 paired = true,
+                contract = BridgeContract,
                 platform = "win32",
                 native = true,
                 lan = false,
@@ -342,7 +355,8 @@ public sealed class BridgeServer : IDisposable
                     gemini = tools.ContainsKey("gemini") || tools.ContainsKey("agy"),
                     chatgpt = tools.ContainsKey("codex")
                 },
-                accounts
+                accounts,
+                ankiHeadless = _anki.FastStatus(false)
             });
             return;
         }
@@ -457,6 +471,12 @@ public sealed class BridgeServer : IDisposable
         if (path == "/api/media" && req.HttpMethod == "GET")
         {
             var rawName = req.QueryString["name"] ?? "";
+            var mediaName = rawName.Trim();
+            if (mediaName.Length == 0 || mediaName.Length > 255 || mediaName.IndexOfAny(new[] { '/', '\\', ':', '\0' }) >= 0 || mediaName.Contains(".."))
+            {
+                await WriteJsonAsync(res, 400, new { ok = false, error = "Invalid media filename." });
+                return;
+            }
             var mediaRes = ReadLocalAnkiMedia(rawName);
             await WriteJsonAsync(res, mediaRes != null ? 200 : 404, mediaRes ?? (object)new { ok = false, error = "Media file not found in local Anki collection.media." });
             return;
@@ -472,7 +492,12 @@ public sealed class BridgeServer : IDisposable
         {
             var body = await ReadBodyAsync(req);
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
-            var id = doc.RootElement.TryGetProperty("id", out var idv) ? (idv.GetString() ?? "") : "";
+            var id = doc.RootElement.TryGetProperty("id", out var idv) && idv.ValueKind == JsonValueKind.String ? (idv.GetString() ?? "").Trim() : "";
+            if (id != "1908235722" && id != "427107295")
+            {
+                await WriteJsonAsync(res, 403, new { error = "That add-on id is not supported for import." });
+                return;
+            }
             var imported = ImportLocalAnkiAddon(id);
             await WriteJsonAsync(res, imported != null ? 200 : 404, imported ?? (object)new { ok = false, error = $"Add-on {id} not found in %APPDATA%\\Anki2\\addons21." });
             return;

@@ -92,6 +92,8 @@ async function measure(browser) {
   console.log(JSON.stringify({ rate, cardCount, ...results, grade }));
   if (process.env.CHECK) {
     assert.ok(results.sameSidebar);
+    // Answering patches the study queue instead of rebuilding it from every card.
+    assert.ok(grade < 120, "Grading took " + grade + " ms");
     assert.ok(results.rows > 1 && results.rows < 90, "Home should only mount the visible window");
     await page.waitForTimeout(300);
     await page.reload();

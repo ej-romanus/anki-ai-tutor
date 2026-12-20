@@ -418,6 +418,56 @@ async function runCodexCli(bin, model, effort, prompt, signal) {
   }
 }
 
+// ---- API keys: no CLI needed ----
+// ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY (or GOOGLE_API_KEY) in the bridge's
+// environment are used when that provider's CLI isn't installed. Keys never reach the page.
+// Local models (Ollama, LM Studio, WebGPU) are called by the page itself, never through here.
+const API_KEYS = { claude: process.env.ANTHROPIC_API_KEY || "", chatgpt: process.env.OPENAI_API_KEY || "", gemini: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "" };
+const API_DEFAULT_MODEL = { claude: "claude-opus-5-5", chatgpt: "gpt-6-luna", gemini: "gemini-3.8-flash" };
+async function askApi(provider, model, effort, prompt, signal) {
+  const key = API_KEYS[provider];
+  const sig = signal ? AbortSignal.any([signal, AbortSignal.timeout(600000)]) : AbortSignal.timeout(600000);
+  const send = async (m) => {
+    if (provider === "claude") {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", signal: sig,
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2026-10-21" },
+        body: JSON.stringify({ model: m, max_tokens: 16000, thinking: { type: "adaptive" }, output_config: { effort: normEffort(effort, ["low", "medium", "high", "xhigh", "max"]) }, messages: [{ role: "user", content: prompt }] }),
+      });
+      const j = await r.json().catch(() => ({}));
+      return { r, j, text: (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""), model: j.model };
+    }
+    if (provider === "gemini") {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(m) + ":generateContent", {
+        method: "POST", signal: sig,
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }] }),
+      });
+      const j = await r.json().catch(() => ({}));
+      const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      return { r, j, text: parts.filter((x) => x.text && !x.thought).map((x) => x.text).join(""), model: j.modelVersion };
+    }
+    const r = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST", signal: sig,
+      headers: { "content-type": "application/json", authorization: "Bearer " + key },
+      body: JSON.stringify({ model: m, input: prompt }),
+    });
+    const j = await r.json().catch(() => ({}));
+    let text = typeof j.output_text === "string" ? j.output_text : "";
+    if (!text) (j.output || []).forEach((it) => (it.content || []).forEach((c) => { if (c.type === "output_text" && c.text) text += c.text; }));
+    return { r, j, text, model: j.model };
+  };
+  const wanted = model && model !== "auto" ? model : API_DEFAULT_MODEL[provider];
+  let out = await send(wanted);
+  // a CLI-only model name (agy's, "auto"): ask again with the API's default model
+  if ((out.r.status === 400 || out.r.status === 404) && wanted !== API_DEFAULT_MODEL[provider] && /model/i.test(JSON.stringify(out.j))) out = await send(API_DEFAULT_MODEL[provider]);
+  if (!out.r.ok) {
+    const e = out.j && (out.j.error || out.j);
+    throw new Error(provider + " API error (HTTP " + out.r.status + "): " + String((e && e.message) || "").slice(0, 200));
+  }
+  return { text: out.text, modelApplied: (out.model || wanted) + " (API)", provider };
+}
+
 // Cooldown tracker so if `claude` CLI hits a credit/rate/auth/model limit we don't stall every turn waiting for it
 let claudeCooldownUntil = 0;
 const CLAUDE_SKIP_RE = /credit|quota|limit|exceeded|usage|exhaust|429|capacity|hit your limit|not logged in|unauthorized|authentication|model.*not found|invalid model/i;
@@ -439,6 +489,13 @@ async function askProvider({ provider, model, effort, prompt }, signal) {
     const err = new Error("Empty prompt.");
     err.statusCode = 400;
     throw err;
+  }
+
+  // No CLI for this provider, but an API key in the bridge's environment: use the API.
+  if (API_KEYS[p === "openai" ? "chatgpt" : p]) {
+    const pk = p === "openai" ? "chatgpt" : p;
+    const hasCli = pk === "claude" ? (clis.claude || clis.agy) : pk === "gemini" ? (clis.gemini || clis.agy) : clis.codex;
+    if (!hasCli) return askApi(pk, m, eff, textPrompt, signal);
   }
 
   // ---- CLAUDE: always try `claude` CLI first; fall back to `agy` if out of credits or unavailable ----
@@ -1162,6 +1219,9 @@ function readAsset(url) {
   return entry;
 }
 
+// Major version of contracts/bridge.v1.json this bridge serves (in /api/ai/health).
+const BRIDGE_CONTRACT = 1;
+
 let inFlightAsk = 0;
 const MAX_CONCURRENT_ASK = 4;
 
@@ -1234,14 +1294,15 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({
       ok: true,
       paired: true,
+      contract: BRIDGE_CONTRACT,
       platform: process.platform,
       lanUrl: `http://${lanIp}:${PORT}`,
       tailscaleUrl: tsHttps || (tsIp ? `http://${tsIp}:${PORT}` : null),
       tailscaleIpUrl: tsIp ? `http://${tsIp}:${PORT}` : null,
       providers: {
-        claude: !!(clis.claude || clis.agy),
-        gemini: !!(clis.gemini || clis.agy),
-        chatgpt: !!clis.codex,
+        claude: !!(clis.claude || clis.agy || API_KEYS.claude),
+        gemini: !!(clis.gemini || clis.agy || API_KEYS.gemini),
+        chatgpt: !!(clis.codex || API_KEYS.chatgpt),
       },
       ankiHeadless: await getFastHeadlessAnkiStatus(refresh),
     }));
@@ -1457,6 +1518,12 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(502, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ result: null, error: "AnkiConnect unreachable: " + ((err && err.message) || err) }));
     }
+    return;
+  }
+
+  // Any other /api/ route: a JSON 404 (contracts/bridge.v1.json, rule "unknown").
+  if (url.startsWith("/api/")) {
+    sendJson(res, 404, { error: "Unknown API endpoint." });
     return;
   }
 

@@ -149,10 +149,11 @@
     // The number of changes() would send, without building them: the sidebar
     // asks after every answer, and changes() walks every note and card.
     countPending() {
-      var col = this.app.col, d = col.d, n = 0, localRev = {}, newMid = {};
-      d.revlog.forEach(function (r) { if (r.local) localRev[r.cid] = 1; });
+      var d = this.app.col.d, n = 0, localRev = new Set(), newMid = {}, example = new Set();
+      d.revlog.forEach(function (r) { if (r.local) localRev.add(r.cid); });
       d.notes.forEach(function (note) {
         if (note.example) {
+          example.add(note.id);
           if (!note.anki) { newMid[note.mid] = 1; return; }
           if (note.fdirty) n++;
           return; // its cards are the example deck's: never counted
@@ -160,10 +161,10 @@
         if (!note.anki) { n++; newMid[note.mid] = 1; }
         else if (note.fdirty) n++;
       });
+      // Sets, not objects: looking 100,000 long ids up as object keys takes
+      // most of a second at iPad speed.
       d.cards.forEach(function (c) {
-        if (!c.dirty && !localRev[c.id]) return;
-        var note = col.note[c.nid];
-        if (note && !note.example) n++;
+        if ((c.dirty || localRev.has(c.id)) && !example.has(c.nid)) n++;
       });
       d.decks.forEach(function (x) {
         if (x.dirty && !x.dyn && !x.example && !(x.id === 1 && !x.anki && x.name === "Default" && !x.confDirty)) n++;
@@ -468,7 +469,7 @@
     pullRevlog(progress) {
       var self = this, col = this.app.col, d = col.d;
       var days = d.sync.last ? Math.min(365, Math.ceil((Date.now() / 1000 - d.sync.last) / 86400) + 2) : 365;
-      var have = new Set(), aliases = new Map();
+      var have = new Set(), aliases = new Map(), grew = {};
       d.cards.forEach(function (card) { if (card.anki) aliases.set(card.anki, card.id); });
       function key(id, cid) { return id + ":" + (aliases.get(cid) || cid); }
       d.revlog.forEach(function (r) { have.add(key(r.id, r.cid)); });
@@ -478,13 +479,20 @@
             var event = key(a[0], a[1]);
             if (have.has(event)) return;
             have.add(event);
-            d.revlog.push({ id: a[0], cid: aliases.get(a[1]) || a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] });
+            var cid = aliases.get(a[1]) || a[1], row = { id: a[0], cid: cid, ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] };
+            d.revlog.push(row); (col.revByCard[cid] = col.revByCard[cid] || []).push(row);
+            grew[cid] = 1;
           });
           if (progress) progress("Getting your review history…");
           return r.next != null ? page(r.next) : null;
         });
       }
-      return page(0).then(function () { d.revlog.sort(function (a, b) { return a.id - b.id || a.cid - b.cid; }); col.dirty.revlog = true; col.dirty.allMonths = true; });
+      return page(0).then(function () {
+        d.revlog.sort(function (a, b) { return a.id - b.id || a.cid - b.cid; }); col.dirty.revlog = true; col.dirty.allMonths = true;
+        // Another device's reviews arrived: memory from the merged log (same
+        // reviews, same state, in any order).
+        if (col.replayCards) col.replayCards(Object.keys(grew));
+      });
     }
 
     run(opts) {

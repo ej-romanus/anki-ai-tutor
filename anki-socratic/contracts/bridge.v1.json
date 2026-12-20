@@ -1,0 +1,1278 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Neurogenesis local bridge",
+    "version": "1.0.0",
+    "description": "The one HTTP contract every local bridge serves to the page: the Node bridge (companion/dist/socratic-bridge.mjs, also the cloud VM), the Mac app (mac-app/Bridge.swift) and the Windows app (win-app/BridgeServer.cs). The iOS app has no HTTP server: it answers the page through WKScriptMessage handlers, described under x-osr-native. The Anki add-on's host link (addon/bridge.py, POST /api/bridge on phone.py) is described under x-osr-addon. Major version changes break the page; bump info.version and the health response's `contract` together. /api/anki/call bodies follow anki-call.v1.schema.json. Contract tests: contracts/run.mjs runs live against each HTTP bridge (CI job bridge-contract); tests/bridge_contract.test.mjs checks every server's routes and the iOS/add-on message names against this file; tests/test_bridge_contract.py checks the add-on's real outputs."
+  },
+  "x-osr-platforms": {
+    "node": "companion/dist/socratic-bridge.mjs (desktop Node and the cloud VM)",
+    "mac": "mac-app/Bridge.swift (built into the Mac app)",
+    "windows": "win-app/BridgeServer.cs (built into the Windows app)"
+  },
+  "x-osr-envelope": {
+    "description": "Rules every HTTP bridge applies before routing; run.mjs checks each one.",
+    "rules": [
+      {
+        "id": "host",
+        "rule": "A Host header that doesn't name this bridge (127.0.0.1:<port> or localhost:<port>, plus any name the user allowed) gets 421 {error}, or is refused (4xx) by the HTTP stack before reaching the bridge (Windows HttpListener)."
+      },
+      {
+        "id": "origin",
+        "rule": "A request whose Origin is another site gets 403 {error}."
+      },
+      {
+        "id": "cors",
+        "rule": "OPTIONS from the bridge's own origin gets 204 with Access-Control-Allow-Origin echoing it and X-OSR-Token in Access-Control-Allow-Headers."
+      },
+      {
+        "id": "json-only",
+        "rule": "POST to /api/* without Content-Type: application/json gets 415 {error}."
+      },
+      {
+        "id": "auth",
+        "rule": "Every /api/* route except /api/pair needs a device token in X-OSR-Token (Authorization: Bearer also accepted); without one: 401 {error}. Bridges that pair (x-osr-pairing) add pairing: \"required\", which is the page's cue to ask for the code."
+      },
+      {
+        "id": "unknown",
+        "rule": "An unknown /api/* route gets 404 with a JSON {error} body."
+      },
+      {
+        "id": "errors",
+        "rule": "Every 4xx/5xx from /api/* is JSON with a string `error`."
+      }
+    ]
+  },
+  "x-osr-pairing": [
+    "node",
+    "mac"
+  ],
+  "components": {
+    "securitySchemes": {
+      "deviceToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-OSR-Token"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ok": {
+            "const": false
+          },
+          "pairing": {
+            "const": "required"
+          }
+        }
+      },
+      "PairResult": {
+        "type": "object",
+        "required": [
+          "ok",
+          "token"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "token": {
+            "type": "string",
+            "minLength": 24
+          }
+        }
+      },
+      "PairCode": {
+        "type": "object",
+        "required": [
+          "ok",
+          "code",
+          "expiresInSec"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{4}-[A-Z0-9]{4}$"
+          },
+          "expiresInSec": {
+            "type": "number",
+            "minimum": 1
+          },
+          "address": {
+            "type": "string"
+          }
+        }
+      },
+      "AnkiStatus": {
+        "type": "object",
+        "required": [
+          "ok",
+          "available",
+          "loggedIn"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "loggedIn": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "number"
+          },
+          "cards": {
+            "type": "number"
+          },
+          "lastSyncAt": {
+            "type": "number"
+          },
+          "lastError": {
+            "type": "string"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "ok",
+          "paired",
+          "platform",
+          "contract",
+          "providers",
+          "ankiHeadless"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "paired": {
+            "const": true
+          },
+          "contract": {
+            "const": 1,
+            "description": "Major version of this contract the bridge serves."
+          },
+          "platform": {
+            "enum": [
+              "darwin",
+              "win32",
+              "linux",
+              "freebsd",
+              "openbsd"
+            ]
+          },
+          "native": {
+            "type": "boolean"
+          },
+          "lan": {
+            "type": "boolean"
+          },
+          "lanUrl": {
+            "type": "string"
+          },
+          "tailscaleUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tailscaleIpUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providers": {
+            "type": "object",
+            "required": [
+              "claude",
+              "gemini",
+              "chatgpt"
+            ],
+            "properties": {
+              "claude": {
+                "type": "boolean"
+              },
+              "gemini": {
+                "type": "boolean"
+              },
+              "chatgpt": {
+                "type": "boolean"
+              },
+              "antigravity": {
+                "type": "boolean"
+              }
+            }
+          },
+          "accounts": {
+            "type": "object"
+          },
+          "ankiHeadless": {
+            "$ref": "#/components/schemas/AnkiStatus"
+          }
+        }
+      },
+      "Models": {
+        "type": "object",
+        "required": [
+          "ok",
+          "providers"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "providers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "sub": {
+                    "type": "string"
+                  },
+                  "efforts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AskRequest": {
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "properties": {
+          "provider": {
+            "enum": [
+              "claude",
+              "gemini",
+              "chatgpt",
+              "antigravity",
+              "auto"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]"
+          },
+          "effort": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          }
+        }
+      },
+      "AskResult": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        }
+      },
+      "AnkiCall": {
+        "$ref": "anki-call.v1.schema.json"
+      },
+      "AnkiConnectRequest": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "params": {
+            "type": "object"
+          }
+        }
+      },
+      "AnkiConnectResult": {
+        "type": "object",
+        "required": [
+          "result",
+          "error"
+        ],
+        "properties": {
+          "result": {},
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Media": {
+        "type": "object",
+        "required": [
+          "ok",
+          "name",
+          "type",
+          "data"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        }
+      },
+      "LocalAddons": {
+        "type": "object",
+        "required": [
+          "ok",
+          "addons"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "addons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "version": {}
+              }
+            }
+          }
+        }
+      },
+      "UpdateStatus": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "autoCheck": {
+            "type": "boolean"
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          },
+          "latestTag": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "deviceToken": []
+    }
+  ],
+  "paths": {
+    "/api/pair": {
+      "post": {
+        "summary": "Trade a one-time pairing code for a device token.",
+        "security": [],
+        "x-osr-platforms": [
+          "node",
+          "mac"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/PairResult"
+          },
+          "403": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "410": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "429": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      }
+    },
+    "/api/pair/new": {
+      "post": {
+        "summary": "Mint a pairing code for another device.",
+        "x-osr-platforms": [
+          "node",
+          "mac"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/PairCode"
+          }
+        }
+      }
+    },
+    "/api/ai/health": {
+      "get": {
+        "summary": "What this bridge can do: AI CLIs, addresses, headless AnkiWeb.",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/Health"
+          }
+        }
+      }
+    },
+    "/api/ai/models": {
+      "get": {
+        "summary": "Models per AI CLI, for pickers.",
+        "x-osr-platforms": [
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/Models"
+          }
+        }
+      }
+    },
+    "/api/ai/ask": {
+      "post": {
+        "summary": "One prompt through a local AI CLI (no tools, read-only, time-limited).",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/AskResult"
+          },
+          "400": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "429": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "500": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      }
+    },
+    "/api/ai/login": {
+      "post": {
+        "summary": "Start a CLI sign-in.",
+        "x-osr-platforms": [
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "/api/ai/logout": {
+      "post": {
+        "summary": "Sign a CLI out.",
+        "x-osr-platforms": [
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "/api/ocr": {
+      "post": {
+        "summary": "Text from an image (Vision).",
+        "x-osr-platforms": [
+          "mac"
+        ],
+        "responses": {
+          "200": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "/api/anki/status": {
+      "get": {
+        "summary": "Headless AnkiWeb sync status.",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/AnkiStatus"
+          }
+        }
+      }
+    },
+    "/api/anki/login": {
+      "post": {
+        "summary": "Sign in to AnkiWeb (password passes through once, never kept).",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "type": "object"
+          },
+          "400": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      }
+    },
+    "/api/anki/logout": {
+      "post": {
+        "summary": "Sign out of AnkiWeb.",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "/api/anki/call": {
+      "post": {
+        "summary": "One allow-listed headless Anki tool.",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnkiCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "type": "object"
+          },
+          "400": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "403": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      }
+    },
+    "/api/ankiconnect": {
+      "post": {
+        "summary": "AnkiConnect (127.0.0.1:8765) passthrough for allow-listed actions only; never multi.",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnkiConnectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/AnkiConnectResult"
+          },
+          "400": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "403": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "502": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      }
+    },
+    "/api/media": {
+      "get": {
+        "summary": "One file from the local Anki collection.media, by plain file name.",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/Media"
+          },
+          "400": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "404": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      }
+    },
+    "/api/addons/local": {
+      "get": {
+        "summary": "Supported add-ons found in the local addons21.",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/LocalAddons"
+          }
+        }
+      }
+    },
+    "/api/addons/import": {
+      "post": {
+        "summary": "Read a supported local add-on's saved state.",
+        "x-osr-platforms": [
+          "node",
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "type": "object"
+          },
+          "400": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "403": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "404": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      }
+    },
+    "/api/app/update": {
+      "get": {
+        "summary": "Self-update status.",
+        "x-osr-platforms": [
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          }
+        }
+      }
+    },
+    "/api/app/update/check": {
+      "post": {
+        "summary": "Check releases now.",
+        "x-osr-platforms": [
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          }
+        }
+      }
+    },
+    "/api/app/update/autocheck": {
+      "post": {
+        "summary": "Turn the daily check on or off.",
+        "x-osr-platforms": [
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          }
+        }
+      }
+    },
+    "/api/app/update/install": {
+      "post": {
+        "summary": "Install the latest verified release (asks the user).",
+        "x-osr-platforms": [
+          "mac",
+          "windows"
+        ],
+        "responses": {
+          "200": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "/api/mcp/status": {
+      "get": {
+        "summary": "AnkiMCP proxy status (cloud VM only).",
+        "x-osr-platforms": [
+          "node"
+        ],
+        "x-osr-optional": "ankimcp-proxy.mjs present",
+        "responses": {
+          "200": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "x-osr-native": {
+    "description": "iOS (ios-app/Sources/NativeBridge.swift): the page (companion/build/src/native_app.js) posts {op, ...} to window.webkit.messageHandlers.socratesNative from the main frame of its own scheme and gets a reply object; failures are {error}. No HTTP, no tokens: API keys and the AnkiMCP token stay in the Keychain.",
+    "handler": "socratesNative",
+    "messages": {
+      "http": {
+        "summary": "One https request to an AI provider; Swift attaches that provider's key and refuses any other host.",
+        "request": {
+          "type": "object",
+          "required": [
+            "op",
+            "url",
+            "key"
+          ],
+          "properties": {
+            "op": {
+              "const": "http"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "key": {
+              "enum": [
+                "claude",
+                "gemini",
+                "chatgpt"
+              ]
+            },
+            "method": {
+              "type": "string"
+            },
+            "headers": {
+              "type": "object"
+            },
+            "body": {
+              "type": "string"
+            },
+            "timeout": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "keys": {
+        "summary": "Which providers have a saved key (never the keys).",
+        "request": {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "keys"
+            }
+          }
+        }
+      },
+      "ankiweb": {
+        "summary": "Direct AnkiWeb sync with native sign-in and Keychain storage.",
+        "request": {
+          "type": "object",
+          "required": [
+            "op",
+            "action"
+          ],
+          "properties": {
+            "op": {
+              "const": "ankiweb"
+            },
+            "action": {
+              "enum": [
+                "status",
+                "login",
+                "logout",
+                "meta",
+                "download",
+                "start",
+                "applyGraves",
+                "applyChanges",
+                "chunk",
+                "applyChunk",
+                "sanityCheck2",
+                "finish",
+                "abort",
+                "downloadFiles",
+                "uploadChanges",
+                "read"
+              ]
+            },
+            "input": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "ankimcp": {
+        "summary": "AnkiMCP status / connect / disconnect / rpc.",
+        "request": {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "ankimcp"
+            },
+            "action": {
+              "enum": [
+                "status",
+                "connect",
+                "disconnect",
+                "rpc"
+              ]
+            },
+            "body": {
+              "type": "string"
+            },
+            "session": {
+              "type": "string"
+            },
+            "timeout": {
+              "type": "number"
+            },
+            "inApp": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-osr-addon": {
+    "description": "Anki add-on host link: POST /api/bridge on the add-on's loopback server (phone.py) with {tool, args}; addon/bridge.py handle() runs it on Anki's main thread and never raises: failures are {error}. tests/test_bridge_contract.py runs every tool against a real collection and checks the outputs against these schemas.",
+    "error": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "tools": {
+      "list_decks": {
+        "response": {
+          "type": "object",
+          "required": [
+            "decks"
+          ],
+          "properties": {
+            "decks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "deck_id",
+                  "name",
+                  "new",
+                  "learn",
+                  "review"
+                ],
+                "properties": {
+                  "deck_id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "new": {
+                    "type": "integer"
+                  },
+                  "learn": {
+                    "type": "integer"
+                  },
+                  "review": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "next_cards": {
+        "response": {
+          "type": "object",
+          "required": [
+            "cards",
+            "counts"
+          ],
+          "properties": {
+            "cards": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "card_id",
+                  "front",
+                  "answer",
+                  "next"
+                ],
+                "properties": {
+                  "card_id": {
+                    "type": "integer"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "deck": {
+                    "type": "string"
+                  },
+                  "front": {
+                    "type": "string"
+                  },
+                  "answer": {
+                    "type": "string"
+                  },
+                  "elaboration": {
+                    "type": "string"
+                  },
+                  "images": {
+                    "type": "array"
+                  },
+                  "lapses": {
+                    "type": "integer"
+                  },
+                  "next": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "counts": {
+              "type": "object",
+              "required": [
+                "new",
+                "learn",
+                "review"
+              ]
+            }
+          }
+        }
+      },
+      "answer_card": {
+        "response": {
+          "type": "object",
+          "required": [
+            "ok",
+            "card_id",
+            "next_review"
+          ],
+          "properties": {
+            "ok": {
+              "const": true
+            },
+            "card_id": {
+              "type": "integer"
+            },
+            "next_review": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "add_cards": {
+        "response": {
+          "type": "object"
+        }
+      },
+      "sync": {
+        "response": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "sync_status": {
+        "response": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "pull_meta": {
+        "response": {
+          "type": "object",
+          "required": [
+            "today",
+            "dayCutoff",
+            "rollover",
+            "fsrs",
+            "decks",
+            "configs",
+            "models",
+            "noteIds",
+            "cardCount",
+            "now"
+          ],
+          "properties": {
+            "today": {
+              "type": "integer"
+            },
+            "dayCutoff": {
+              "type": "integer"
+            },
+            "rollover": {
+              "type": "integer"
+            },
+            "fsrs": {
+              "type": "boolean"
+            },
+            "decks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "conf",
+                  "dyn"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "conf": {
+                    "type": "integer"
+                  },
+                  "dyn": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "configs": {
+              "type": "array"
+            },
+            "models": {
+              "type": "array"
+            },
+            "noteIds": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "daysAgo": {
+              "type": "object"
+            },
+            "cardCount": {
+              "type": "integer"
+            },
+            "now": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "pull_notes": {
+        "response": {
+          "type": "object"
+        }
+      },
+      "pull_revlog": {
+        "response": {
+          "type": "object"
+        }
+      },
+      "push": {
+        "response": {
+          "type": "object"
+        }
+      },
+      "media": {
+        "response": {
+          "type": "object"
+        }
+      },
+      "onigiri_theme": {
+        "response": {
+          "type": "object",
+          "required": [
+            "onigiri"
+          ]
+        }
+      }
+    }
+  }
+}

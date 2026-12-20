@@ -107,10 +107,14 @@
       '<label class="osr-check"><input type="checkbox" data-x="tutorOffline"' + (s.tutorOffline ? " checked" : "") + "> Offline tutor: check my answers against the card’s key terms and give step-by-step hints, without any AI (also used whenever no AI can be reached)</label>" +
       (O.localModel ? '<fieldset><legend>Local AI on this computer</legend>' +
         '<p class="dim small">Use a running local server for AI requests on this device. No cloud fallback. Offline hints still take priority when selected.</p>' +
-        '<label class="osr-field">Server<select data-local-server><option value="">Use standard providers</option><option value="ollama">Ollama · 11434</option><option value="studio">LM Studio · 1234</option></select></label>' +
-        '<label class="osr-field">Installed model ID<input data-local-model maxlength="160"></label>' +
+        '<label class="osr-field">Server<select data-local-server><option value="">Use standard providers</option><option value="ollama">Ollama · 11434</option><option value="studio">LM Studio · 1234</option>' +
+        '<option value="webgpu">In this browser (WebGPU) · downloads once, then offline</option></select></label>' +
+        '<label class="osr-field">Installed model ID<input data-local-model maxlength="160" list="osr-local-models"></label><datalist id="osr-local-models"></datalist>' +
+        '<button type="button" class="osr-btn" data-find-local>Find models</button>' +
         '<label class="osr-field">Time limit<select data-local-time>' + [15,30,60,120].map(function (t) { return '<option value="' + t + '">' + t + ' seconds</option>'; }).join("") +
         '</select></label><button type="button" class="osr-btn" data-save-local>Save provider</button><p role="status" data-local-status></p></fieldset>' : "") +
+      '<fieldset><legend>Time and cost</legend><label class="osr-field">AI calls a day<input type="number" min="0" max="10000" step="1" data-x="aiDailyCap" value="' + (+s.aiDailyCap || 0) + '"></label>' +
+        '<p class="dim small">0 means no limit. Past the limit the tutor gives offline hints until tomorrow.</p><p class="dim small" role="status" data-ai-usage></p></fieldset>' +
       tutorRulesHtml(s) + "</section>" +
       voiceSettings(s) +
 
@@ -164,6 +168,18 @@
       var server = $("[data-local-server]",body), model = $("[data-local-model]",body);
       var timeout = $("[data-local-time]",body), status = $("[data-local-status]",body);
       server.value = local.server; model.value = local.model; timeout.value = String(local.timeout);
+      var hostAI = W.OSRAI;
+      $("[data-find-local]",body).onclick = function () {
+        if (!server.value) { status.textContent = "Pick a server first."; return; }
+        if (!hostAI || !hostAI.listLocalModels) { status.textContent = "Model lookup isn't available on this page."; return; }
+        status.textContent = "Looking…";
+        hostAI.listLocalModels(server.value).then(function (ids) {
+          $("#osr-local-models",body).innerHTML = ids.map(function (id) { return '<option value="' + esc(id) + '">'; }).join("");
+          if (ids.length && !model.value.trim()) model.value = ids[0];
+          status.textContent = ids.length ? plural(ids.length, "model") + " found: " + ids.slice(0, 4).join(", ") + (ids.length > 4 ? "…" : "") :
+            server.value === "webgpu" ? "This browser has no WebGPU." : "The server is running but has no models installed.";
+        }, function (e) { status.textContent = (e && e.message) || "Couldn't reach the server."; });
+      };
       $("[data-save-local]",body).onclick = function () {
         if (server.value && !model.value.trim()) { status.textContent = "Enter the model ID shown by your local server."; return; }
         try {
@@ -174,6 +190,9 @@
         } catch (_) { status.textContent = "Could not save on this device."; }
       };
     }
+    var usage = $("[data-ai-usage]", body), usageAI = W.OSRAI;
+    if (usage) usage.textContent = usageAI && usageAI.usageLine ? usageAI.usageLine(s) : "";
+    bind("aiDailyCap", function (v) { s.aiDailyCap = Math.max(0, Math.min(10000, Math.round(+v) || 0)); if (usage && usageAI && usageAI.usageLine) usage.textContent = usageAI.usageLine(s); });
     bind("tutorMode", function (v) { s.tutorMode = v; });
     bind("tutorAuto", function (v) { s.tutorAuto = v; });
     bind("tutorOffline", function (v) { s.tutorOffline = v; });

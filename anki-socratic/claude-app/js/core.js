@@ -82,6 +82,23 @@
     return f;
   }
 
+  // FSRS memory state from a card's review log, the way Anki and the optimizer
+  // read it: graded reviews only (no manual reschedules, no cramming), each
+  // review once (the same id twice counts once), in time order, with elapsed
+  // whole study days between them. The same rows in any order or repeated give
+  // the same state, so two devices' merged logs agree. null when the log
+  // doesn't start at the card's first learning review.
+  function replayMemory(rows, w) {
+    var seen = {}, l = (rows || []).filter(function (r) {
+      return r && r.ease && r.type !== 4 && !(r.type === 3 && !r.ivl) && !seen[r.id] && (seen[r.id] = 1);
+    }).sort(function (a, b) { return a.id - b.id; });
+    if (!l[0] || l[0].type) return null;
+    var F = fsrs(w), m = F.init(l[0].ease), i = 1;
+    for (; i < l.length; i++) m = F.next(m, l[i].ease, dayKey(l[i].id) - dayKey(l[i - 1].id));
+    function r4(x) { return Math.round(x * 1e4) / 1e4; }
+    return { s: r4(m.s), d: r4(m.d), lastReview: Math.floor(l[i - 1].id / 1000) };
+  }
+
   // Anki's interval fuzz, seeded per card and review so a preview and the
   // answer agree.
   function rng(seed) {
@@ -513,9 +530,11 @@
       }
     }
     text(txt.slice(last));
-    while (stack.length > 1) { // unclosed: back to plain text
-      var un = stack.pop(), parent = stack[stack.length - 1];
-      parent.kids.push(un.open); un.kids.forEach(function (k) { parent.kids.push(k); });
+    // unclosed: back to plain text, each level's marker then its contents, in
+    // one pass (folding them into each parent in turn was quadratic)
+    for (var u = 1; u < stack.length; u++) {
+      root.kids.push(stack[u].open);
+      for (var j = 0; j < stack[u].kids.length; j++) root.kids.push(stack[u].kids[j]);
     }
     return root.kids;
   }
@@ -910,13 +929,47 @@
   // Build the study queue for a deck (root) — the order Anki's v3 scheduler
   // would show, following the preset's display order: due learning first,
   // then reviews and new cards gathered, sorted and mixed as set.
+  // Answering a card patches the queue instead of rebuilding it (as Anki's v3
+  // queue does): the card and the siblings it buried leave, and a card back in
+  // learning rejoins by due time. A full build replaces the patched queue when
+  // the page is next idle, and after a minute at most (new learning cards
+  // entering the 20-minute window; new cards mixed in afresh).
   P.queue = function (root) {
     var now = nowS(), last = this._agenda;
-    if (last && last.root === root && last.at === now && last.roll === C.rollover && last.gen === this.gen)
-      return last.value;
+    if (last && last.root === root && last.roll === C.rollover && last.gen === this.gen && last.day === today()) {
+      if (last.at === now) return last.value;
+      if (last.patched && now - last.built < 60) return (last.value = splitLearn(last.value, now), last.at = now, last.value);
+    }
     var value = this.buildQueue(root);
-    this._agenda = { root: root, at: now, gen: this.gen, roll: C.rollover, value: value };
+    this._agenda = { root: root, at: now, built: now, day: today(), gen: this.gen, roll: C.rollover, value: value };
     return value;
+  };
+  function splitLearn(v, now) {
+    var nowL = [], later = [];
+    v.learn.forEach(function (c) { (c.due <= now ? nowL : later).push(c); });
+    return { list: nowL.concat(v.mixed).concat(later), counts: v.counts, laterLearn: later, learn: v.learn, mixed: v.mixed };
+  }
+  P._patchQueue = function (ag, c, before, buried) {
+    var v = ag && ag.value, now = nowS();
+    if (!v || !v.mixed || v.list.indexOf(c) < 0) return;
+    var gone = {}, n = { new: v.counts.new, learn: v.counts.learn, review: v.counts.review };
+    [before].concat(buried).forEach(function (b) {
+      if (!v.list.some(function (x) { return x.id === b.id; })) return;
+      gone[b.id] = 1;
+      if (b.queue === 0) n.new--; else if (b.queue === 2) n.review--; else n.learn--;
+    });
+    function keep(x) { return !gone[x.id]; }
+    var learn = v.learn.filter(keep), mixed = v.mixed.filter(keep);
+    if (c.queue === 1 && c.due <= now + 20 * 60) {
+      var i = 0; while (i < learn.length && learn[i].due <= c.due) i++;
+      learn.splice(i, 0, c); n.learn++;
+    }
+    this._agenda = { root: ag.root, at: now, built: ag.built, day: ag.day, gen: this.gen, roll: ag.roll, patched: true,
+      value: splitLearn({ learn: learn, mixed: mixed, counts: n }, now) };
+    var self = this;
+    function rebuild() { var a = self._agenda; if (a && a.patched && a.gen === self.gen) { self._agenda = null; self.queue(a.root); } }
+    if (G.requestIdleCallback) G.requestIdleCallback(rebuild, { timeout: 10000 });
+    else if (typeof setTimeout === "function") setTimeout(rebuild, 1500);
   };
   P.buildQueue = function (root) {
     var rd = this.deck[root];
@@ -944,7 +997,9 @@
       }
     });
     learn.sort(function (a, b) { return a.due - b.due; });
-    function H(c) { return hash(c.id, t); }
+    // sort keys are worked out once per card, not on every comparison
+    var Hc = new Map();
+    function H(c) { var v = Hc.get(c); if (v === undefined) Hc.set(c, v = hash(c.id, t)); return v; }
     function dn(c) { return self.deck[c.did].name; }
     var Rc = {};
     function R(c) { if (!(c.id in Rc)) Rc[c.id] = c.s ? fsrs(self.cconf(c).w).R(elapsedDays(c), c.s) : 0; return Rc[c.id]; }
@@ -1044,7 +1099,7 @@
       }
     }
     return {
-      list: nowLearn.concat(mixed).concat(laterLearn),
+      list: nowLearn.concat(mixed).concat(laterLearn), learn: learn, mixed: mixed,
       counts: { new: newOut.length, learn: learn.length + revOut.filter(function (c) { return c.queue === 3; }).length, review: revOut.filter(function (c) { return c.queue !== 3; }).length },
       laterLearn: laterLearn
     };
@@ -1207,6 +1262,7 @@
   };
   P.answer = function (c, ease, ms, opts) {
     var cf = this.cconf(c), st = this.nextStates(c, opts)[ease], now = nowS();
+    var ag = this._agenda && this._agenda.gen === this.gen && this._agenda.day === today() ? this._agenda : null;
     var before = JSON.parse(JSON.stringify(c));
     if (st.preview) {
       if (st.secs > 0) c.previewDue = now + st.secs; else this.returnHome(c);
@@ -1250,6 +1306,7 @@
     this.undo.push({ kind: "answer", before: before, rid: rid, buried: buried });
     if (this.undo.length > 30) this.undo.shift();
     this.touch(this.note[c.nid]); this.dirty.revlog = true;
+    this._patchQueue(ag, c, before, buried);
     var cache = this._today;
     if (cache && cache.gen === this.gen - 1 && cache.n === this.d.revlog.length - 1 &&
         cache.day === dayKey(r.id) && cache.roll === C.rollover && before.did === c.did) {
@@ -1354,10 +1411,6 @@
     return n;
   };
   P.isHidden = function (c) { return c.queue === -1 || c.queue === -2 || c.queue === -3; };
-  P.hiddenIn = function (did) {
-    var ids = this.subtreeIds(did), self = this;
-    return this.d.cards.filter(function (c) { return ids[c.did] && self.isHidden(c); });
-  };
   P.forget = function (cids) {
     var self = this;
     cids.forEach(function (id) { var c = self.card[id]; if (!c) return;
@@ -1534,7 +1587,7 @@
     return res.replace(/,(\s*[}\]])/g, "$1");
   }
 
-  G.OSRCore = { summary: summary, install: installCore, idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, params: params, W6: W6, fuzz: fuzz,
+  G.OSRCore = { summary: summary, install: installCore, idMs: idMs, hash: hash, weekday: weekday, fuzzRange: fuzzRange, isBuried: isBuried, Col: Col, emptyCol: emptyCol, fsrs: fsrs, replayMemory: replayMemory, params: params, W6: W6, fuzz: fuzz,
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,

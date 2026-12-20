@@ -1708,42 +1708,7 @@
     },
     openBentoGame: function (id) { return openModalModule("oni/modules/bento_mini.js", "openBentoGame", { id: id }); },
     openBirthday: function () { return openModalModule("oni/modules/birthday.js", "openBirthday"); },
-    openTour: function () { return openModalModule("oni/modules/tour.js", "openTour"); },
-    exportSyncSnapshot: function () {
-      var s = ensureStore();
-      if (s.ankiweb_sync_enabled === false) return { enabled: false, categories: {}, data: {} };
-      var cats = {
-        theme: s.ankiweb_sync_theme !== false,
-        profile: s.ankiweb_sync_profile !== false,
-        games: s.ankiweb_sync_games !== false,
-        study_tools: s.ankiweb_sync_study_tools !== false,
-        assets: s.ankiweb_sync_assets !== false,
-        layout: s.ankiweb_sync_layout !== false
-      };
-      var data = {};
-      if (cats.theme) { data.colors = clone(s.colors); data.activeThemeName = s.activeThemeName; data.things_theme = clone(s.things_theme); }
-      if (cats.profile) {
-        ["userName", "userBirthday", "profile_bio", "studyMusicUrl", "profileStyle", "profileDynamicMode", "profilePictureMode", "profileNameFont", "profileNameSize", "profileLevelSize", "profileLevelBarMode", "profileLevelBarCustomColor", "onigiriProfilePanel"].forEach(function (k) {
-          if (s[k] !== undefined) data[k] = clone(s[k]);
-        });
-      }
-      if (cats.games) { data.restaurant_level = clone(s.restaurant_level); data.hexagon_land = clone(s.hexagon_land); data.onigimon = clone(s.onigimon); }
-      if (cats.study_tools) { data.pomodoro = clone(s.pomodoro); data.focus_dango = clone(s.focus_dango); data.mochi_messages = clone(s.mochi_messages); data.hashi_notes = clone(s.hashi_notes); }
-      if (cats.assets) { data.gallery = clone(s.gallery); data.profilePictureDataLight = s.profilePictureDataLight; data.profilePictureDataDark = s.profilePictureDataDark; data.profileBgImage = s.profileBgImage; }
-      if (cats.layout) { ["sidebarPosition", "sidebarCollapsed", "hideNativeHeaderAndBottomBar", "flowMode", "maxHide", "fullHideMode", "hideMacTitleBar", "language", "showOverviewProfileBar", "showCongratsProfileBar"].forEach(function (k) { if (s[k] !== undefined) data[k] = clone(s[k]); }); }
-      return { enabled: true, preset: s.ankiweb_sync_preset || "all", categories: cats, exportedAt: new Date().toISOString(), data: data };
-    },
-    mergeSyncSnapshot: function (snap) {
-      if (!snap || !snap.data || typeof snap.data !== "object") return { ok: false, error: "Empty sync snapshot." };
-      var s = ensureStore();
-      if (s.ankiweb_sync_enabled === false) return { ok: false, error: "Onigiri sync is disabled." };
-      mergeDeep(s, snap.data);
-      touchAndSave(true);
-      applyChrome(G);
-      // and the screen showing, which may be a frame of its own
-      if (G.OSR && G.OSR.win && G.OSR.win !== G) applyChrome(G.OSR.win);
-      return { ok: true, appliedKeys: Object.keys(snap.data) };
-    }
+    openTour: function () { return openModalModule("oni/modules/tour.js", "openTour"); }
   };
 
   // Only load non-English translations when a non-English language is active
