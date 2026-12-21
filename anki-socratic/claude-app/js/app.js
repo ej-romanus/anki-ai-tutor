@@ -2,9 +2,13 @@
    Plays the part of Anki's Python side: it owns the collection, routes
    every pycmd() from the pages, runs the reviewer, asks Claude (the
    Socratic tutor and the card maker), and syncs with Anki. */
-(function (G) {
+import {core as K, pages as Pg, store as Store, Sync, jobs} from "./engine.mjs";
+import {createRouter, destination, usesShell} from "./router.mjs";
+import {createView} from "./view.js";
+
+function createApplication(G) {
   "use strict";
-  var K = G.OSRCore, Pg = G.OSRPages, Store = G.OSRStore, esc = K.esc;
+  var esc = K.esc;
 
   G.claudeUse = function (name) {
     try { return G.claude && G.claude.use ? Promise.resolve(G.claude.use(name)).catch(function () { return null; }) : Promise.resolve(null); }
@@ -23,16 +27,16 @@
   ];
 
   var app = {
-    col: null, frames: [], spec: {}, view: null, page: "home", tab: null, review: null,
+    cmd: dispatchCommand, col: null, page: "home", tab: null, review: null,
     settings: function () { return this.col.d.settings; },
     changed: function () { clearTimeout(this._ch); var self = this; this._ch = setTimeout(function () { self.refreshChrome(); }, 60); }
   };
-  G.OSR = app; app.jobs = G.OSRJobs;
-  G.OSRHostWin = G; // screens reach the app through this, framed or not
+  app.jobs = jobs;
+  const view = createView(G);
+  const router = createRouter(G, () => app.col ? app.page : null, page => app.go(page, {}));
   app.K = K; app.esc = esc; app.MODELS = MODELS;
 
-  // The review iframe has its own layout viewport. Only the host knows how
-  // much of it is visible above the phone keyboard.
+  // Keep the tutor visible above the phone keyboard.
   function fitTutor() {
     var viewport = G.visualViewport, panel = app.win && app.win.document.getElementById("osr-tutor");
     if (!panel || !viewport) return;
@@ -140,9 +144,6 @@
         summary.cards.toLocaleString() + " cards · " + summary.reviews + " reviews today · Updating…";
       history.scrollRestoration = "manual";
     } catch (_) {}
-    app.inline = framesBlocked();
-    T("screens " + (app.inline ? "in the app's page (frames blocked)" : "in frames"));
-    if (!app.inline) warmFrame();
     watchBoot();
     // say what it's waiting for if the account is slow to answer
     setTimeout(function () { var m = document.getElementById("bootmsg"), bt = document.getElementById("boot"); if (m && bt && !bt.hidden && Store.S.mode === "pending" && /^Opening/.test(m.textContent)) m.textContent = "Getting your collection from your Claude account…"; }, 3500);
@@ -150,9 +151,17 @@
     var shown = false, late = false, loaded = null;
     Store.load(function (local) {
       if (local && local.d) {
-        T("browser copy found"); setCol(new K.Col(local.d)); shown = true; app.go("home");
+        T("browser copy found"); setCol(new K.Col(local.d, true)); shown = true; app.go("home");
         // Rewrite an older browser copy in the faster format once, when idle.
         Store.upgrade(app.col);
+        const owner = app.col, work = owner.indexWork;
+        if (work) idle(function indexSlice() {
+          if (owner !== app.col || owner.indexWork !== work) return;
+          const start = performance.now();
+          while (work.length && performance.now()-start < 4) if (work[0]()) work.shift();
+          if (work.length) idle(indexSlice);
+          else owner.indexWork = null;
+        });
       }
     }, function () {
       // The account is slow to answer: open with the example decks meanwhile.
@@ -180,7 +189,7 @@
     }).then(function () {
       return applyInbox(loaded && loaded.map);
     }).then(function () {
-      app.sync = new G.OSRSync(app);
+      app.sync = new Sync(app);
       app.sync.connect().then(function (ok) {
         if (ok && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) app.runSync({ quiet: true });
       });
@@ -374,9 +383,9 @@
   // navigation or a collection replacement supersedes a queued action.
   app.press = function (cmd, w) {
     var token = ++press;
-    if (NAV[cmd] && w.__baSetActive) {
+    if (destination(cmd) && w.__baSetActive) {
       w.__baSetActive(cmd);
-      if (NAV[cmd] === app.page && currentShell()) {
+      if (destination(cmd) === app.page && currentShell()) {
         w.document.documentElement.classList.remove("osr-pressed");
         return;
       }
@@ -391,17 +400,13 @@
     });
   };
   var positions = Object.create(null), warmGeneration = 0;
-  function route() {
-    var h = location.hash.slice(1);
-    return h === "preferences" ? "settings" : /^(add|browse|stats|settings|import|notetypes|appearance|profile|reading|exam)$/.test(h) ? h : "home";
-  }
   function leavePanel(hide) {
     var tabs = app.win && app.win.OSRTabs;
     if (tabs && tabs.leavePanel) tabs.leavePanel(hide);
   }
   app.go = function (page, args) {
     leavePanel();
-    if (!app.mounts && page === "home") page = route();
+    if (!app.mounts && page === "home") page = router.initial();
     if (page === "options" && (!args || !app.col || !app.col.deck[args.did])) page = "home";
     if (app.win && app.mounts) {
       var tw = app.win.document.querySelector(".osr-tablewrap");
@@ -418,7 +423,7 @@
     var id = ++navigation, c = app.cfg(), th = theme(), spec;
     press++;
     if (app.win && app.win.document) app.win.document.documentElement.classList.remove("osr-pressed");
-    var shared = /^(home|browse|stats|settings|add|exam|appearance|profile|import|options|notetypes|reading)$/.test(page);
+    var shared = usesShell(page);
     var reuse = shared && currentShell() && (page !== app.page || page === "home");
     var first = shared && !reuse;
     if (reuse) spec = null;
@@ -439,30 +444,13 @@
       };
     }
     app.page = page; app.args = args || {};
-    var hash = page === "home" ? "" : "#" + (HASH[page] || page);
-    if (page !== "review" && page !== "congrats" && location.hash !== hash && !/^#pair/.test(location.hash)) {
-      try { history[app.mounts ? "pushState" : "replaceState"](null, "", location.pathname + location.search + hash); } catch (_) {}
-    }
+    router.commit(page, !app.mounts);
     if (reuse) {
       app.win.document.documentElement.classList.toggle("osr-return", !!visited[page]);
       app.win.OSRTabs.switchPanel(page, app.args);
       app.mounted(app.win, page, args, true);
-    } else swap(spec);
+    } else view.show(spec, app);
   };
-  // The first frame starts loading the home page's files as soon as the app
-  // opens, and gets its page once the collection has loaded.
-  function warmFrame() {
-    var host = document.getElementById("views"), f = document.createElement("iframe");
-    f.className = "view"; f.title = "Neurogenesis"; f.setAttribute("aria-hidden", "true");
-    app.warmFrame = app.pendingFrame = f; app.pendingSpec = null;
-    f.addEventListener("load", function () { T("first frame loaded: " + frameState(f)); });
-    f.src = "view.html";
-    host.appendChild(f);
-  }
-  function frameState(f) {
-    try { var w = f.contentWindow, d = w.document; return "readable, " + d.URL.split("/").pop().split("?")[0] + ", view.js " + (w.__osrView ? "ran" : "did not run") + (d.documentElement.classList.contains("osr-ready") ? ", ready" : ""); }
-    catch (e) { return "not readable (" + e.message + ")"; }
-  }
   // If the app hasn't opened after 8 seconds, show what happened and keep a
   // copy in the account, so a stuck start can be looked into.
   function watchBoot() {
@@ -472,7 +460,7 @@
       if (!bt || bt.hidden) return;
       var secs = (Date.now() - t0) / 1000;
       if (secs >= 8 && el) {
-        if (el.hidden) { T("still on the loading screen; " + (app.warmFrame || app.pendingFrame ? "frame: " + frameState(app.pendingFrame || app.warmFrame) : "no frame")); el.hidden = false; }
+        if (el.hidden) { T("still on the loading screen"); el.hidden = false; }
         el.textContent = "This is taking too long. What happened so far:\n" + G.OSRTrace.map(function (x) { return (x[0] / 1000).toFixed(1) + "s  " + x[1]; }).join("\n");
         if ((secs >= 9 && !saved) || (secs >= 25 && saved === 1)) { saved++; saveReport(); }
       }
@@ -487,49 +475,9 @@
       Promise.resolve(S.db.collection(S.base).doc(key).set(data)).then(function () { T("report saved to the account"); }, function (e) { T("report not saved: " + ((e && e.message) || e)); });
     } catch (e) { T("report not saved: " + e.message); }
   }
-  // Some Claude viewers run the app with an opaque origin (a sandbox without
-  // same-origin): its frames can't reach it, so screens open in its own page.
-  function framesBlocked() {
-    if (G.OSR_INLINE) return true;
-    try { if (G.origin === "null") return true; } catch (e) {}
-    var f = document.createElement("iframe"), blocked;
-    f.style.display = "none"; document.body.appendChild(f);
-    try { blocked = !f.contentWindow || !f.contentWindow.document; } catch (e) { blocked = true; }
-    f.remove();
-    return blocked;
-  }
-  app.warmAssets = function () { return Pg.warm; };
-  // the published build's one-file scripts for each kind of page (build.mjs)
   app.bundle = function (page) { return (G.OSRBundles || {})[page] || null; };
-  app.whenSpec = function (win, cb) {
-    T("frame asked for its page" + (app.pendingSpec ? "" : " (not ready yet)"));
-    if (app.pendingSpec && win.frameElement === app.pendingFrame) cb(app.pendingSpec);
-    else app.specWaiter = { win: win, cb: cb };
-  };
-  // Two frames, so a new screen is built out of sight and shown when ready.
-  function swap(spec) {
-    if (app.inline) return G.OSRView.show(spec, app);
-    if (app.warmFrame) {
-      var f = app.warmFrame, wt = app.specWaiter;
-      app.warmFrame = null; app.pendingSpec = spec; app.pendingFrame = f;
-      if (wt && wt.win.frameElement === f) { app.specWaiter = null; wt.cb(spec); }
-      return;
-    }
-    var next = document.createElement("iframe");
-    next.className = "view"; next.title = "Neurogenesis";
-    next.setAttribute("aria-hidden", "true");
-    app.pendingSpec = spec; app.pendingFrame = next;
-    next.src = "view.html";
-    document.getElementById("views").appendChild(next);
-  }
-  app.spec = function () { return app.pendingSpec; };
   app.mounted = function (w, page, args, reused, switched) {
     if (!app.mounts) T("opened " + page);
-    var frame = w.frameElement;
-    if (frame && !app.inline && !reused) {
-      document.querySelectorAll("#views iframe").forEach(function (f) { if (f !== frame) f.remove(); });
-      frame.removeAttribute("aria-hidden"); frame.classList.add("on");
-    }
     app.win = w; app.mounts = (app.mounts || 0) + 1;
     var boot = document.getElementById("boot");
     if (boot) boot.hidden = true;
@@ -562,7 +510,6 @@
     G.requestAnimationFrame(function () {
       setTimeout(function () {
         if (id !== navigation) return;
-        if (!reused && !app.inline) try { w.focus(); } catch (e) {}
         if (shell && page === "home") {
           app.prepare("card"); app.prepare("browse"); app.prepare("stats");
         }
@@ -625,32 +572,29 @@
   app.standing = function () { return Pg.standing(app.col, app.cfg()); };
 
   // ------------------------------------------------------------ commands
-  // "#settings" is reserved by the claude.ai viewer, so that page uses "#preferences".
-  var HASH = { settings: "preferences" };
-  var NAV = { decks: "home", add: "add", browse: "browse", stats: "stats", settings: "settings", import: "import", notetypes: "notetypes", profile: "profile", appearance: "appearance", exam: "exam", reading: "reading" };
-  app.cmd = function (cmd, w) {
+  function dispatchCommand(cmd, w) {
     var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
-    if (NAV[cmd]) {
+    if (destination(cmd)) {
       if (app.page === "review" && cmd === "decks" && G.OSROnigiri && G.OSROnigiri.focusDango) {
         if (typeof G.OSROnigiri.openFocusDangoGuard === "function") {
           var fdCfg = G.OSROnigiri.getConfig().focus_dango || {};
           if (fdCfg.enabled) {
-            G.OSROnigiri.openFocusDangoGuard(function () { app.go(NAV[cmd], {}); });
+            G.OSROnigiri.openFocusDangoGuard(function () { app.go(destination(cmd), {}); });
             return true;
           }
         }
         var check = G.OSROnigiri.focusDango.checkExit();
         if (!check.allow) {
           if (w && w.OSRTabs && w.OSRTabs.showFocusDangoLock) {
-            w.OSRTabs.showFocusDangoLock(check, function () { app.go(NAV[cmd], {}); });
+            w.OSRTabs.showFocusDangoLock(check, function () { app.go(destination(cmd), {}); });
             return true;
           }
           app.toast(check.message + (check.attemptsLeft ? " (" + check.attemptsLeft + " tries left)" : ""));
           return true;
         }
       }
-      app.go(NAV[cmd], {});
+      app.go(destination(cmd), {});
       return true;
     }
     if ((m = /^open:(\d+)$/.exec(cmd)) || (m = /^study:(\d+)$/.exec(cmd))) { app.study(+m[1]); return true; }
@@ -776,7 +720,7 @@
   };
   app.cmdkDo = function (raw) {
     var m = /^(\w+):(.*)$/.exec(raw); if (!m) return;
-    if (G.OSR.win && G.OSR.win.__baCmdkClose) G.OSR.win.__baCmdkClose();
+    if (app.win && app.win.__baCmdkClose) app.win.__baCmdkClose();
     if (m[1] === "action") { if (m[2] === "undo") return app.undo(); return app.cmd(m[2], app.win); }
     if (m[1] === "deck") return app.study(+m[2]);
     if (m[1] === "card") { var c = app.col.card[+m[2]]; return app.go("browse", { q: "nid:" + (c ? c.nid : ""), edit: +m[2] }); }
@@ -846,8 +790,8 @@
       return !r || c !== r.card;
     });
     if (!card || (r && card === r.card)) return;
-    var scripts = scriptsOn(), html = col.renderCard(card, { scripts: scripts });
-    var hint = prepared = { col: col, gen: col.gen, card: card, html: html, scripts: scripts, images: [] };
+    var html = col.renderCard(card);
+    var hint = prepared = { col: col, gen: col.gen, card: card, html: html, images: [] };
     // A template is inert. Don't run card scripts, play audio or contact
     // third-party image hosts for a question the learner might never see.
     var template = document.createElement("template");
@@ -874,10 +818,10 @@
     if (r.custom) r.seen[nx.card.id] = 1;
     r.confidence = null; r.lockedConfidence = false;
     r.card = nx.card; r.state = "question"; r.shownAt = Date.now(); r.tutorNote = null; r.typed = null;
-    var hint = prepared, scripts = scriptsOn();
+    var hint = prepared;
     prepared = null;
-    r.html = hint && hint.col === app.col && hint.card === nx.card && hint.gen === app.col.gen && hint.scripts === scripts
-      ? hint.html : app.col.renderCard(nx.card, { scripts: scripts });
+    r.html = hint && hint.col === app.col && hint.card === nx.card && hint.gen === app.col.gen
+      ? hint.html : app.col.renderCard(nx.card);
     var qa = w.document.getElementById("qa");
     w.document.body.className = "card card" + (r.card.ord + 1) + (nightMode(w) ? " nightMode night_mode" : "") + (app.settings().passFail ? " osr-passfail" : "") + (app.settings().buttonLabels !== false ? " osr-labels" : "") + (auto.on ? " osr-auto" : "");
     w.document.body.classList.toggle("osr-focus", !!app.settings().focusMode);
@@ -956,30 +900,31 @@
   }
   // off unless turned on: a shared deck's template must not run code beside your tokens
   function scriptsOn() { return app.settings().cardScripts === true; }
-  // A note type's own scripts, run as Anki's reviewer runs them: in order,
-  // after the card is on the page, then the hooks they registered.
+  // The host always renders sanitized markup. Scripted cards have an
+  // opaque origin and no access to storage, native handlers or the parent.
   function runScripts(root, w) {
-    if (!scriptsOn()) return;
-    var list = [].slice.call(root.querySelectorAll("script"));
-    w.onUpdateHook = []; w.onShownHook = [];
-    if (!w.anki) w.anki = {};
-    // the app draws image occlusions itself
-    if (!w.anki.imageOcclusion) w.anki.imageOcclusion = { setup: function () {}, drawShapes: function () {} };
-    var chain = Promise.resolve();
-    list.forEach(function (old) {
-      chain = chain.then(function () {
-        return new Promise(function (res) {
-          var s = w.document.createElement("script");
-          for (var i = 0; i < old.attributes.length; i++) s.setAttribute(old.attributes[i].name, old.attributes[i].value);
-          if (old.src) { s.onload = s.onerror = function () { res(undefined); }; }
-          else s.textContent = old.textContent;
-          if (old.parentNode) old.parentNode.replaceChild(s, old);
-          if (!old.src) res(undefined);
-        });
-      });
-    });
-    chain.then(function () {
-      (w.onUpdateHook || []).concat(w.onShownHook || []).forEach(function (fn) { try { fn(); } catch (e) {} });
+    if (!scriptsOn() || root.querySelector("#typeans")) return;
+    var r = app.review, doc = w.document, t = doc.createElement("template");
+    var raw = app.col.renderCard(r.card, { scripts:true, typed:r.typed });
+    t.innerHTML = r.state === "answer" ? raw.a : raw.q;
+    if (!t.content.querySelector("script")) return;
+    var frame = doc.createElement("iframe");
+    frame.title = "Interactive card";
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.referrerPolicy = "no-referrer";
+    frame.style.cssText = "border:0;width:100%;height:55vh";
+    root.replaceChildren(frame);
+    var images = Array.from(t.content.querySelectorAll("img[src]"));
+    Promise.all(images.map(async function (img) {
+      var src = img.getAttribute("src");
+      if (/[:/]/.test(src)) return;
+      try { var url = await mediaGet(decodeURIComponent(src)); if (url) img.src = url; } catch (_) {}
+    })).then(function () {
+      if (!frame.isConnected) return;
+      var policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'";
+      frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
+        '<body class="' + doc.body.className + '"><script>var onUpdateHook=[],onShownHook=[],anki={};<\/script>' +
+        t.innerHTML + '<script>onUpdateHook.concat(onShownHook).forEach(function(f){f()})<\/script>';
     });
   }
   app.showAnswer = function () {
@@ -987,7 +932,7 @@
     r.state = "answer";
     var qa = w.document.getElementById("qa"), ti = qa.querySelector("input#typeans");
     if (ti) r.typed = ti.value;
-    qa.innerHTML = app.col.renderCardEditable(r.card, { typed: r.typed, scripts: scriptsOn() });
+    qa.innerHTML = app.col.renderCardEditable(r.card, { typed: r.typed });
     app.stopAudio();
     var all = app.media(qa, { side: "a" }), qk = r.qKeys || [];
     runScripts(qa, w);
@@ -1076,7 +1021,7 @@
     var note = app.col.note[r.card.nid], m = app.col.d.models[note.mid], f = note.f.slice();
     Object.keys(data).forEach(function (name) { var i = m.fields.indexOf(name); if (i >= 0) f[i] = data[name]; });
     app.col.updateNote(note, f); note.fdirty = 1; app.save();
-    r.html = app.col.renderCard(r.card, { scripts: scriptsOn() });
+    r.html = app.col.renderCard(r.card);
     var st = r.state; r.state = "question";
     if (st === "answer") app.showAnswer(); else { var q = app.win.document.getElementById("qa"); q.innerHTML = r.html.q; app.media(q, { side: "q", onEnter: function () { app.showAnswer(); } }); runScripts(q, app.win); }
     app.toast("Saved.");
@@ -1472,10 +1417,12 @@
     app.changed();
     if (app.sync && app.sync.state === "on" && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) setTimeout(function () { app.runSync({ quiet: true }); }, 1500);
   });
-  G.addEventListener("hashchange", function () {
-    if (app.col && route() !== app.page && !/^#pair/.test(location.hash)) app.go(route(), {});
-  });
   G.addEventListener("pagehide", function () { leavePanel(); if (app.col && !app.col.d.sample) Store.flush(app.col); });
   G.addEventListener("beforeunload", function () { leavePanel(); if (app.col && !app.col.d.sample) Store.flush(app.col); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) leavePanel(true); if (document.hidden && app.col && !app.col.d.sample) Store.flush(app.col); });
-})(window);
+  return app;
+}
+
+// Legacy screen plug-ins and native shells still use window.OSR.
+export const application = createApplication(window);
+window.OSR = application;

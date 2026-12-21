@@ -5,7 +5,7 @@
 
 (function (win) {
   "use strict";
-  var host = win.OSRHostWin || win.parent;
+  var host = win;
   var app = host && host.OSR;
   var tabs = win.OSRTabs;
   if (!app || !tabs || !tabs._) return;
@@ -31,6 +31,7 @@
       return nat.saveKey(pid, inp.value.trim()).then(function () {
         inp.value = "";
         if (selected) selected[pid] = true;
+        if (st.aiIOSRoutes) delete st.aiIOSRoutes[pid];
         return nat.fetchModels(pid).then(function (list) {
           st.aiDirectModels = st.aiDirectModels || {};
           st.aiDirectModels[pid] = list.slice(0, 40);
@@ -366,7 +367,7 @@
 
     var col = app.col;
     var st = app.settings();
-    var method = st.syncMethod || "auto";
+    var method = app.sync?.mode?.() || st.syncMethod || (nat?.ankiWeb ? "ios-ankiweb" : "auto");
     var acUrl = st.ankiConnectUrl || "http://localhost:8765";
     var mcpName = st.ankiMcpServer || "AnkiMCP";
     var baUrl = st.bridgeAnkiUrl || (host.OSRBridgeAnki ? host.OSRBridgeAnki.defaultUrl(app) : "");
@@ -381,6 +382,7 @@
       '<div class="osr-row" style="margin-bottom:10px;">' +
         '<label class="osr-field"><span>Sync method</span>' +
           '<select data-x="syncMethod">' +
+            (nat?.ankiWeb ? '<option value="ios-ankiweb"' + (method === "ios-ankiweb" ? " selected" : "") + '>AnkiWeb · directly on this device</option>' : "") +
             '<option value="auto"' + (method === "auto" ? " selected" : "") + '>Automatic (AnkiWeb via your server, then AnkiMCP / AnkiConnect)</option>' +
             '<option value="bridge-anki"' + (method === "bridge-anki" ? " selected" : "") + '>Cloud VM / Bridge AnkiWeb (headless Anki \u2014 no quota, Mac off)</option>' +
             '<option value="colpkg"' + (method === "colpkg" ? " selected" : "") + '>Anki collection file (.colpkg) \u2014 no server</option>' +
@@ -394,6 +396,11 @@
         '<button type="button" class="osr-btn" data-x="colpkgSync">Sync with Anki file (.colpkg)\u2026</button>' +
       '</div>' +
 
+      (nat?.ankiWeb ? '<section data-direct-sync ' + (method === "ios-ankiweb" ? "" : "hidden") + '>' +
+        '<h3>AnkiWeb</h3><p class="small">Sync cards, notes and reviews without a computer. Attachments download as you study. Back up before your first sync.</p>' +
+        '<p data-direct-status role="status">Checking sign-in…</p><div class="osr-actions left">' +
+        '<button type="button" data-direct-account class="osr-btn" disabled>Sign in to AnkiWeb</button>' +
+        '<button type="button" data-direct-now class="osr-btn primary" disabled>Sync now</button></div></section>' : "") +
       '<div data-x="baPanel" ' + (method === "bridge-anki" || (!host.claude && method === "auto" && app.sync && app.sync.backend === "bridge-anki") ? "" : "hidden") + ' style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:10px;margin:8px 0;">' +
         '<div data-x="baStatus" class="small" style="margin-bottom:8px;">Checking Bridge AnkiWeb\u2026</div>' +
         '<label class="osr-field"><span>Bridge URL (optional \u2014 defaults to this bridge / Tailscale VM)</span>' +
@@ -434,6 +441,56 @@
     else section.appendChild(wrap);
 
     var sel = $('[data-x="syncMethod"]', wrap);
+    var direct = $("[data-direct-sync]",wrap);
+    function updateDirectPanel() {
+      if (!direct) return;
+      var active = sel.value === "ios-ankiweb";
+      direct.hidden = !active;
+      section.querySelectorAll("[data-bridge-control]").forEach(el=>{ el.hidden = active; });
+      if (decksDiv) decksDiv.hidden = active;
+      if (active) {
+        sel.closest(".osr-row").after(direct);
+      }
+    }
+    if (direct) {
+      updateDirectPanel();
+      direct.querySelectorAll("button").forEach(el=>{ el.style.minHeight="44px"; });
+      sel.style.minHeight = "44px";
+      var account = $("[data-direct-account]",direct), now = $("[data-direct-now]",direct);
+      var directStatus = $("[data-direct-status]",direct);
+      async function refreshDirect(action) {
+        account.disabled = now.disabled = true;
+        try {
+          var result = await nat.ankiWeb({action:action});
+          if (result.cancelled) result = await nat.ankiWeb({action:"status"});
+          if (action !== "status" && app.sync) {
+            await app.sync.connect();
+            tabs.refreshSettings?.();
+          }
+          account.dataset.action = result.loggedIn ? "logout" : "login";
+          account.textContent = result.loggedIn ? "Sign out" : "Sign in to AnkiWeb";
+          directStatus.textContent = result.loggedIn ? "Signed in as " + result.user : "Sign in with your AnkiWeb account.";
+          now.disabled = !result.loggedIn;
+        } catch (err) {
+          directStatus.textContent = err.message || "AnkiWeb unavailable.";
+          account.dataset.action = "login";
+        } finally { account.disabled = false; }
+      }
+      account.onclick = () => { if (!app.sync?.busy) refreshDirect(account.dataset.action); };
+      now.onclick = async () => {
+        if (!app.sync || app.sync.busy) return;
+        now.disabled = account.disabled = sel.disabled = true;
+        try {
+          var report = await app.sync.run({progress:msg=>{ directStatus.textContent = msg; }});
+          directStatus.textContent = report?.ankiweb || "Up to date.";
+          tabs.toast(directStatus.textContent);
+          app.go("settings",{onigiriPage:"sync"});
+        } catch (err) {
+          directStatus.textContent = err.message || "Sync did not finish. Try again.";
+        } finally { now.disabled = account.disabled = sel.disabled = false; }
+      };
+      refreshDirect("status");
+    }
     var baPanel = $('[data-x="baPanel"]', wrap);
     var baStatus = $('[data-x="baStatus"]', wrap);
     var baInput = $('[data-x="bridgeAnkiUrl"]', wrap);
@@ -514,6 +571,7 @@
       st.syncMethod = sel.value;
       col.touch();
       save();
+      updateDirectPanel();
       if (baPanel) baPanel.hidden = sel.value !== "bridge-anki";
       mcpPanel.hidden = sel.value !== "ankimcp";
       acPanel.hidden = !(sel.value === "ankiconnect" || (!host.claude && sel.value === "auto"));
@@ -773,7 +831,7 @@
   }
 
   // ---- Phone / Offline Zero-API Handoff Modal (Copy prompt -> Claude / ChatGPT / Gemini -> Paste reply) ----
-  tabs.aiHandoffDialog = function (promptText, note) {
+  tabs.aiHandoffDialog = function (promptText, note, geminiOnly) {
     return new Promise(function (resolve, reject) {
       var settled = false;
       var cleanupDismiss = null;
@@ -815,7 +873,16 @@
       var replyEl = $('[data-x="reply"]', box);
       var copyBtn = $('[data-x="copy"]', box);
 
+      if (geminiOnly && nat) {
+        $("h2",box).textContent = "Ask Gemini";
+        copyBtn.textContent = "1. Copy & open Gemini";
+        box.querySelectorAll("a").forEach(function (link) { link.remove(); });
+      }
       copyBtn.onclick = function () {
+        if (geminiOnly && nat) {
+          nat.openGemini(promptText).catch(function (e) { tabs.toast(e.message, "error"); });
+          return;
+        }
         var doneCopy = function (ok) {
           copyBtn.textContent = ok ? "Copied! Now open your AI app" : "Select & copy from Preview";
           tabs.toast(ok ? "Prompt copied to clipboard." : "Open Preview prompt above to copy.", ok ? "" : "error");
@@ -874,12 +941,148 @@
   }
 
   // ---- Interactive AI Setup Modal (triggered from Tutor on a flashcard, or when clicking a greyed-out provider / Edit setup) ----
+  function connectButtons(ai) {
+    return '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
+      ai.PROVIDERS.map(function (p) {
+        return '<button type="button" class="osr-btn" style="flex:1 1 88px" data-prov="' + p.id + '">' + esc(p.label) + '</button>';
+      }).join("") + '</div><p class="dim small" role="status" data-connect-status>Choose a provider to connect. If needed, you can install its CLI here.</p>';
+  }
+
+  function wireConnections(box, ai, st, col, done) {
+    var buttons = Array.from(box.querySelectorAll("[data-prov]"));
+    var status = $("[data-connect-status]", box);
+    var initial = status.textContent;
+    buttons.forEach(function (btn) {
+      btn.onclick = async function () {
+        var id = btn.getAttribute("data-prov");
+        var name = {claude:"Claude Code", gemini:"Google Antigravity", chatgpt:"Codex"}[id];
+        buttons.forEach(function (b) { b.disabled = true; });
+        status.textContent = "Connecting to " + name + "… Complete any sign-in in your browser.";
+        try {
+          var connected = await ai.desktopSetup(st).postMessage({ action:"connect", provider:id });
+          if (!connected || !box.isConnected || !ai.desktopSetup(st)) { status.textContent = initial; return; }
+          var enabled = ai.getEnabledProviders(st);
+          if (!enabled.includes(id)) enabled.push(id);
+          if (id !== st.aiProvider || !st.aiModelId) st.aiModelId = ai.getProviderModels(id, st)[0].id;
+          st.aiEnabledProviders = enabled;
+          st.aiSetupDone = true;
+          st.aiPhoneHandoffOnly = false;
+          st.aiProvider = id;
+          col.touch();
+          save();
+          done(id);
+        } catch (err) {
+          status.textContent = err.message || "Couldn’t connect. Click the provider to retry.";
+        } finally {
+          buttons.forEach(function (b) { b.disabled = false; });
+        }
+      };
+    });
+  }
+
+  // iOS Shortcuts are user-created. Check the round trip before enabling a provider.
+  function chooseIOSProvider(ai, st, col, opts) {
+    return new Promise(function (resolve) {
+      var provider = opts.precheck || st.aiProvider || "chatgpt";
+      var box = modal('<h2>Connect AI on this device</h2>' +
+        '<div class="osr-actions left" style="display:flex;flex-wrap:wrap;gap:6px">' +
+        ai.PROVIDERS.map(function (p) {
+          return '<button class="osr-btn" type="button" data-ios-provider="' + p.id + '">' + esc(p.label) + '</button>';
+        }).join("") + '</div><div data-ios-guide></div>' +
+        '<div class="osr-actions left" style="flex-wrap:wrap;gap:6px">' +
+        '<button type="button" class="osr-btn primary" data-ios-install>Install shortcut</button>' +
+        '<button type="button" class="osr-btn" data-ios-library>Open Shortcuts</button>' +
+        '<button type="button" class="osr-btn" data-ios-test>Test &amp; connect</button></div>' +
+        '<p role="status" class="dim small" data-ios-feedback></p>' +
+        '<div class="osr-actions" style="flex-wrap:wrap;gap:6px"><button type="button" class="osr-btn" data-ios-dismiss>Cancel</button>' +
+        '<button type="button" class="osr-btn" data-ios-api>Use API keys</button></div>');
+      var abort = new AbortController(), closed = false;
+      var feedback = $("[data-ios-feedback]", box);
+      var unbind = bindModalDismiss(box, function () { finish(false); });
+      function finish(ok) {
+        if (closed) return;
+        closed = true;
+        abort.abort();
+        if (unbind) unbind();
+        closeModal();
+        resolve(ok);
+      }
+      function enable(route) {
+        if (closed) return;
+        st.aiIOSRoutes = Object.assign({}, st.aiIOSRoutes, { [provider]:route });
+        st.aiEnabledProviders = Array.from(new Set(ai.getEnabledProviders(st).concat(provider)));
+        st.aiSetupDone = true;
+        st.aiPhoneHandoffOnly = false;
+        st.aiProvider = provider;
+        st.aiModelId = ai.getProviderModels(provider, st)[0].id;
+        col.touch();
+        save();
+        finish(true);
+      }
+      function guide(id) {
+        provider = id;
+        feedback.textContent = "";
+        box.querySelectorAll("[data-ios-provider]").forEach(function (btn) {
+          var active = btn.dataset.iosProvider === id;
+          btn.classList.toggle("primary", active);
+          btn.setAttribute("aria-pressed", String(active));
+          btn.onclick = function () { guide(btn.dataset.iosProvider); };
+        });
+        var name = nat.KEY_LINKS[id].label;
+        $("[data-ios-install]",box).textContent = "Install " + name + " shortcut";
+        $("[data-ios-guide]", box).innerHTML =
+          '<p><b>Neurogenesis ' + esc(name) + '</b> · No API key needed</p>' +
+          (id === "gemini"
+            ? '<p>The shortcut copies your prompt and opens Gemini. Paste it, copy the answer, switch back to Shortcuts and paste the answer there.</p>'
+            : '<p>Install and sign in to the ' + esc(name) + ' app first. The shortcut sends your question and relevant card text to that app and returns its answer.</p>') +
+          '<p>Tap Install, choose Shortcuts and confirm <b>Add Shortcut</b>. Keep the original name, then return here and tap <b>Test &amp; connect</b>.</p>' +
+          '<p class="dim small">Don’t see Shortcuts? <button type="button" class="osr-btn" data-ios-save>Save to Files</button> and tap the saved file in Files.</p>' +
+          (id === "gemini" ? '<button type="button" class="osr-btn" data-ios-manual>Use Gemini without Shortcuts</button>' : '');
+        function install(save) {
+          feedback.textContent = "";
+          nat.installShortcut(id, save).catch(function (e) { feedback.textContent = e.message; });
+        }
+        $("[data-ios-install]", box).onclick = function () { install(false); };
+        $("[data-ios-save]", box).onclick = function () { install(true); };
+        var manual = $("[data-ios-manual]", box);
+        if (manual) manual.onclick = function () { enable("paste"); };
+      }
+      guide(ai.PROVIDERS.some(function (p) { return p.id === provider; }) ? provider : "chatgpt");
+      $("[data-ios-dismiss]", box).onclick = function () { finish(false); };
+      $("[data-ios-api]", box).onclick = function () {
+        if (closed) return;
+        closed = true;
+        abort.abort();
+        if (unbind) unbind();
+        closeModal();
+        tabs.aiSetupDialog({keysOnly:true, precheck:provider, fromTutor:opts.fromTutor}).then(resolve);
+      };
+      $("[data-ios-library]", box).onclick = function () {
+        nat.openShortcuts().catch(function (e) { feedback.textContent = e.message; });
+      };
+      $("[data-ios-test]", box).onclick = async function () {
+        var buttons = box.querySelectorAll("button:not([data-ios-dismiss])");
+        buttons.forEach(function (b) { b.disabled = true; });
+        feedback.textContent = "Waiting for a text reply from Shortcuts…";
+        try {
+          var reply = await nat.runShortcut(provider, "Reply with only the word READY.", abort.signal);
+          if (!/^ready[.!]?$/i.test(reply.text.trim())) throw new Error("Expected READY. Check that the shortcut returns only the model’s answer.");
+          enable("shortcut");
+        } catch (e) {
+          feedback.textContent = e.message || "The shortcut didn’t return text.";
+          buttons.forEach(function (b) { b.disabled = false; });
+        }
+      };
+    });
+  }
+
   tabs.aiSetupDialog = function (opts) {
     opts = opts || {};
     var ai = host.OSRAI;
     var col = app.col;
     var st = app.settings();
 
+    if (nat && !opts.keysOnly) return chooseIOSProvider(ai, st, col, opts);
     return new Promise(function (resolve) {
       var settled = false;
       var cleanupDismiss = null;
@@ -891,6 +1094,17 @@
         resolve(val);
       };
 
+      if (ai.desktopSetup(st) && !opts.manage) {
+        var chooser = modal('<h2>Connect AI</h2>' + connectButtons(ai) +
+          '<button type="button" class="osr-btn" data-cancel>Cancel</button>');
+        cleanupDismiss = bindModalDismiss(chooser, function () { finish(false); });
+        $("[data-cancel]", chooser).onclick = function () { finish(false); };
+        wireConnections(chooser, ai, st, col, function (id) {
+          ai.refreshCatalog(id, st).catch(function () {});
+          finish(true);
+        });
+        return;
+      }
       var currentEnabled = ai.getEnabledProviders(st);
       var selected = {};
       currentEnabled.forEach(function (p) { selected[p] = true; });
@@ -1044,7 +1258,7 @@
         }
         box.__keysSaved = false;
         if (nat && bridgeHealth) {
-          var keyless = ai.PROVIDERS.filter(function (p) { return selected[p.id] && !(bridgeHealth.providers || {})[p.id]; });
+          var keyless = ai.PROVIDERS.filter(function (p) { return selected[p.id] && !st.aiIOSRoutes?.[p.id] && !(bridgeHealth.providers || {})[p.id]; });
           // keys just saved aren't in bridgeHealth yet: look again before warning
           if (keyless.length) {
             ai.checkBridgeHealth().then(function (h) {
@@ -1061,6 +1275,11 @@
         }
         st.aiSetupDone = true;
         st.aiPhoneHandoffOnly = false;
+        if (nat && opts.keysOnly && st.aiIOSRoutes && bridgeHealth?.providers?.[opts.precheck] && selected[opts.precheck]) {
+          delete st.aiIOSRoutes[opts.precheck];
+          st.aiProvider = opts.precheck;
+          st.aiModelId = ai.getProviderModels(st.aiProvider, st)[0].id;
+        }
         st.aiEnabledProviders = chosen;
         if (chosen.indexOf(st.aiProvider) < 0) {
           st.aiProvider = chosen[0];
@@ -1127,11 +1346,41 @@
     var bridgeNeedsPairing = false;
     var draftSel = {};
 
+    var generation = 0;
+    function connected(id) {
+      var providers = Object.assign({}, bridgeHealthCache && bridgeHealthCache.providers);
+      providers[id] = true;
+      bridgeHealthCache = {providers:providers};
+      renderUI();
+      probeHealth();
+    }
+
+    async function refreshModels(id) {
+      if (!ai.desktopSetup(st) || id === "claude") return;
+      var note = $("[data-catalog]", wrap);
+      if (!note) return;
+      note.textContent = "Checking available models…";
+      try {
+        await ai.refreshCatalog(id, st);
+        if (note.isConnected && st.aiProvider === id && !wrap.querySelector("[data-prov]:disabled")) {
+          var current = ai.getProviderModels(id, st);
+          if (!current.some(function (m) { return m.id === st.aiModelId; })) {
+            st.aiModelId = current[0].id;
+            col.touch();
+            save();
+          }
+          renderUI();
+        }
+      } catch (_) {
+        note.textContent = "Couldn’t refresh models. Showing saved choices.";
+      }
+    }
+
     function updateHealthBadgesInPlace() {
       if (!wrap.isConnected) return;
       var enabled = ai.getEnabledProviders(st);
       var statusEl = $('[data-x="aiStatus"]', wrap);
-      if (statusEl) {
+      if (statusEl && !(nat && st.aiIOSRoutes?.[st.aiProvider])) {
         if (bridgeHealthCache) {
           var readyNames = enabled.filter(function (id) { return bridgeHealthCache.providers && bridgeHealthCache.providers[id]; }).map(function (id) {
             var pm = ai.PROVIDERS.find(function (x) { return x.id === id; });
@@ -1156,7 +1405,7 @@
       }
       [].slice.call(wrap.querySelectorAll("[data-ready-dot]")).forEach(function (dot) {
         var pid = dot.getAttribute("data-ready-dot");
-        dot.style.display = (bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[pid]) ? "inline-block" : "none";
+        dot.style.display = ((nat && st.aiIOSRoutes?.[pid]) || bridgeHealthCache?.providers?.[pid]) ? "inline-block" : "none";
       });
     }
 
@@ -1173,6 +1422,20 @@
       var provMeta = ai.PROVIDERS.find(function (p) { return p.id === sel.provider; }) || ai.PROVIDERS[0];
 
       // First-time setup card shown when AI hasn't been configured yet!
+      var desktop = ai.desktopSetup(st);
+      if (nat && (!isSetup || !enabled.length)) {
+        wrap.innerHTML = connectButtons(ai);
+        $("[data-connect-status]", wrap).textContent = "Choose a provider to use Apple Shortcuts or an API key. Gemini also supports copy and paste.";
+        wrap.querySelectorAll("[data-prov]").forEach(function (btn) {
+          btn.onclick = function () { tabs.aiSetupDialog({precheck:btn.dataset.prov}).then(function (ok) { if (ok) { renderUI(); probeHealth(); } }); };
+        });
+        return;
+      }
+      if (desktop && (!isSetup || !enabled.length)) {
+        wrap.innerHTML = connectButtons(ai);
+        wireConnections(wrap, ai, st, col, connected);
+        return;
+      }
       if (!isSetup) {
         wrap.innerHTML =
           '<div style="border:1px solid color-mix(in srgb,var(--rf-accent, #0077c8) 42%, transparent);background:color-mix(in srgb,var(--rf-accent, #0077c8) 7%, transparent);border-radius:12px;padding:14px 16px;margin-bottom:12px;">' +
@@ -1210,7 +1473,7 @@
         if (!nat) $('[data-x="dlBridge"]', wrap).onclick = downloadSocraticBridge;
         $('[data-x="finishSetup"]', wrap).onclick = function () {
           if (nat) {
-            tabs.aiSetupDialog({ precheck: ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; })[0] }).then(function (ok) { if (ok) renderUI(); });
+            tabs.aiSetupDialog({ precheck: ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; })[0] }).then(function (ok) { if (ok) { renderUI(); probeHealth(); } });
             return;
           }
           var chosen = ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; });
@@ -1240,9 +1503,9 @@
         ai.PROVIDERS.map(function (p) {
           var isEnabled = ai.isInClaudeHost() ? (p.id === "claude" || enabled.indexOf(p.id) >= 0) : enabled.indexOf(p.id) >= 0;
           var on = isEnabled && p.id === sel.provider;
-          var detected = isEnabled && bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[p.id];
+          var detected = isEnabled && ((nat && st.aiIOSRoutes?.[p.id]) || bridgeHealthCache?.providers?.[p.id]);
           var readyDot = '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';width:6px;height:6px;border-radius:99px;background:var(--rf-g3, #237a4b);margin-right:6px;vertical-align:middle;"></span>';
-          if (!isEnabled) {
+          if (!isEnabled && !desktop) {
             return '<button type="button" role="tab" aria-selected="false" aria-disabled="true" data-prov-disabled="' + esc(p.id) + '" class="osr-btn" style="flex:1 1 88px;opacity:.38;filter:grayscale(1);" title="' + esc(p.label) + ' is not set up \u2014 click to set it up">' + esc(p.label) + '</button>';
           }
           return '<button type="button" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-prov="' + esc(p.id) + '" class="osr-btn' + (on ? " primary" : "") + '" style="flex:1 1 88px;">' + readyDot + esc(p.label) + '</button>';
@@ -1262,7 +1525,8 @@
           }).join("") +
           '</div>';
 
-      var effortHtml = st.aiPhoneHandoffOnly && !enabled.length
+      var iosRoute = nat && st.aiIOSRoutes && st.aiIOSRoutes[sel.provider];
+      var effortHtml = iosRoute ? '<button type="button" class="osr-btn" data-x="aiTest">Test</button>' : st.aiPhoneHandoffOnly && !enabled.length
         ? ''
         : '<div class="osr-row" style="margin:10px 0 8px;align-items:flex-end;gap:10px;">' +
             '<label class="osr-field" style="flex:1;margin-bottom:0;"><span>' + esc(provMeta.effortLabel) + '</span>' +
@@ -1291,7 +1555,7 @@
       var footerHtml =
         '<div data-x="aiStatus" class="dim small" style="margin:4px 0 8px;">' + esc(statusText) + '</div>' +
         '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;margin:6px 0 8px;">' +
-          '<button type="button" class="osr-btn" data-x="editSetup">' + (nat ? 'API keys &amp; providers\u2026' : 'Edit AI setup\u2026') + '</button>' +
+          '<button type="button" class="osr-btn" data-x="editSetup">' + (nat ? 'Shortcuts &amp; API keys…' : 'Edit AI setup\u2026') + '</button>' +
           (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Neurogenesis Bridge (.zip)</button>') +
         '</div>' +
         '<details style="margin-top:4px;">' +
@@ -1322,7 +1586,22 @@
           '</div>' +
         '</details>';
 
-      wrap.innerHTML = tabHtml + cardsHtml + effortHtml + footerHtml;
+      var linkNote = desktop ? '<div data-connect-status role="status" class="dim small" style="margin-bottom:8px">Choose a provider to connect. A green dot means you’re signed in.</div>' : '';
+      wrap.innerHTML = tabHtml + linkNote + cardsHtml + effortHtml + footerHtml;
+      if (desktop) {
+        var download = $('[data-x="dlBridge"]', wrap);
+        if (download) download.remove();
+        if (sel.provider !== "claude") {
+          var refresh = doc.createElement("button");
+          refresh.type = "button";
+          refresh.className = "osr-btn";
+          refresh.textContent = "Refresh models";
+          refresh.onclick = function () { refreshModels(sel.provider); };
+          var row = $('[data-x="editSetup"]', wrap).parentNode;
+          row.appendChild(refresh);
+          row.insertAdjacentHTML("afterend", '<div role="status" data-catalog class="dim small"></div>');
+        }
+      }
 
       // Wire active provider tabs
       [].slice.call(wrap.querySelectorAll("[data-prov]")).forEach(function (btn) {
@@ -1336,12 +1615,18 @@
         };
       });
 
+      if (nat) {
+        var status = $('[data-x="aiStatus"]', wrap);
+        status.textContent = iosRoute ? (iosRoute === "shortcut" ? "Connected via Apple Shortcuts" : "Gemini · copy and paste") : "Direct API";
+      }
+      if (desktop) wireConnections(wrap, ai, st, col, connected);
+
       // Clicking a greyed-out provider prompts to add/set it up
       [].slice.call(wrap.querySelectorAll("[data-prov-disabled]")).forEach(function (btn) {
         btn.onclick = function () {
           var pid = btn.getAttribute("data-prov-disabled");
           tabs.aiSetupDialog({ precheck: pid }).then(function (ok) {
-            if (ok) renderUI();
+            if (ok) { renderUI(); probeHealth(); }
           });
         };
       });
@@ -1350,8 +1635,8 @@
       var editBtn = $('[data-x="editSetup"]', wrap);
       if (editBtn) {
         editBtn.onclick = function () {
-          tabs.aiSetupDialog({}).then(function (ok) {
-            if (ok) renderUI();
+          tabs.aiSetupDialog({manage:true}).then(function (ok) {
+            if (ok) { renderUI(); probeHealth(); }
           });
         };
       }
@@ -1384,6 +1669,8 @@
       if (urlInp) {
         urlInp.onchange = function () {
           st.aiBridgeUrl = urlInp.value.trim() || ai.defaultBridgeUrl();
+          bridgeHealthCache = null;
+          renderUI();
           col.touch();
           save();
           probeHealth();
@@ -1397,7 +1684,7 @@
         testBtn.onclick = function () {
           var cur = ai.getSelection(st);
           testBtn.disabled = true;
-          statusEl.textContent = "Testing " + cur.model.label + " (" + (ai.EFFORT_LABELS[cur.effort] || cur.effort) + " effort)\u2026";
+          statusEl.textContent = "Testing " + cur.model.label + (iosRoute ? "…" : " (" + (ai.EFFORT_LABELS[cur.effort] || cur.effort) + " effort)…");
           app.ask('Reply with JSON only: {"message": "Ready (' + cur.model.label + ', ' + cur.effort + ')", "done": false, "grade": null, "missed": null, "summary": null}', "quick").then(
             function (res) {
               if (!wrap.isConnected) return;
@@ -1445,9 +1732,22 @@
     }
 
     function probeHealth() {
-      ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(
-        function (h) { bridgeHealthCache = h; bridgeNeedsPairing = false; updateHealthBadgesInPlace(); },
-        function (err) { bridgeHealthCache = null; bridgeNeedsPairing = !!(err && err.code === "pairing_required"); updateHealthBadgesInPlace(); }
+      var ticket = ++generation;
+      var desktop = ai.desktopSetup(st);
+      ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl(), {refresh:!!desktop}).then(
+        function (h) {
+          if (ticket !== generation) return;
+          if (desktop) {
+            var accounts = h.accounts || {};
+            h.providers = { gemini: !!accounts.antigravity?.signedIn,
+              claude: !!accounts.claude?.signedIn, chatgpt: !!accounts.chatgpt?.signedIn };
+            if (h.providers[st.aiProvider]) refreshModels(st.aiProvider);
+          }
+          bridgeHealthCache = h;
+          bridgeNeedsPairing = false;
+          updateHealthBadgesInPlace();
+        },
+        function (err) { if (ticket !== generation) return; bridgeHealthCache = null; bridgeNeedsPairing = !!(err && err.code === "pairing_required"); updateHealthBadgesInPlace(); }
       );
     }
 
@@ -1525,8 +1825,11 @@
         if (instBtn) instBtn.onclick = function () {
           instBtn.disabled = true; instBtn.textContent = "Installing…";
           var stEl = $('[data-x="ustatus"]', sec);
-          if (stEl) stEl.innerHTML = "<b>Downloading and verifying update… Neurogenesis will relaunch automatically.</b>";
-          api("/api/app/update/install", "POST", {}).catch(function (err) {
+          if (stEl) stEl.textContent = "Downloading and verifying update…";
+          api("/api/app/update/install", "POST", {}).then(function (result) {
+            if (result.status !== 200 || result.data?.error) throw Error(result.data?.error || "Update failed.");
+            if (d.platform === "win32" && stEl) stEl.textContent = result.data.message;
+          }).catch(function (err) {
             tabs.toast((err && err.message) || "Update failed.", "error");
             draw(d);
           });
@@ -1571,6 +1874,7 @@
       opts = opts || {};
       var sync = app.sync;
       if (!sync) return;
+      if (sync.mode?.() === "ios-ankiweb") return origRunSync.call(app,opts);
       if (sync.mode && sync.mode() === "colpkg" && !opts.quiet) {
         var curTabs = app.win && app.win.OSRTabs;
         if (curTabs && curTabs.colpkgSyncDialog) curTabs.colpkgSyncDialog();

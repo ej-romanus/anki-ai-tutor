@@ -40,12 +40,8 @@ interface Window {
   OSR: OSRModule;
   /** pages.js: routes and per-page asset lists */
   OSRPages: OSRModule;
-  /** view.js: the screen host */
-  OSRView: OSRModule;
   /** tabs*.js: screen code (review, browse, add, stats, settings, ...) */
   OSRTabs: OSRModule;
-  /** the host window when a screen runs in an iframe */
-  OSRHostWin: Window & typeof globalThis;
   /** oni/: the Onigiri-derived theme layer */
   OSROnigiri: OSRModule;
   /** oni/icons.js provides SVG markup and platform-specific shortcut labels. */

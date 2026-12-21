@@ -28,8 +28,13 @@ enum Keychain {
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                    kSecAttrService as String: service,
                                    kSecAttrAccount as String: account]
-        SecItemDelete(base as CFDictionary)
-        guard let value = value, !value.isEmpty else { return true }
+        guard let value, !value.isEmpty else {
+            let status = SecItemDelete(base as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+        let update = [kSecValueData as String: Data(value.utf8)]
+        let status = SecItemUpdate(base as CFDictionary, update as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
         var add = base
         add[kSecValueData as String] = Data(value.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -141,20 +146,99 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
                                 "gemini": "generativelanguage.googleapis.com",
                                 "chatgpt": "api.openai.com"]
     /// AnkiMCP sign-in and tunnel calls; made on first use, on the main actor.
+    @MainActor private lazy var ankiWeb = AnkiWebAccount()
     @MainActor private var mcpAuth: AnkiMcpAuth?
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == pageScheme,
+              message.frameInfo.securityOrigin.host == pageURL.host,
               let body = message.body as? [String: Any], let op = body["op"] as? String else {
             return replyHandler(nil, "Not allowed")
         }
         let reply: ([String: Any]) -> Void = { r in DispatchQueue.main.async { replyHandler(r, nil) } }
         switch op {
+        case "shortcut": Task { @MainActor in self.shortcut(body,reply:reply) }
+        case "installShortcut": Task { @MainActor in self.installShortcut(body,reply:reply) }
+        case "openShortcuts": Task { @MainActor in
+            let opened = await UIApplication.shared.open(URL(string:"shortcuts://")!,options:[:])
+            reply(opened ? [:] : ["error":"Install Apple Shortcuts first."])
+        }
+        case "openGemini": Task { @MainActor in
+            guard let prompt = body["prompt"] as? String, !prompt.isEmpty else { reply(["error":"Empty prompt."]); return }
+            UIPasteboard.general.setItems([["public.utf8-plain-text":prompt]], options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(300)])
+            let opened = await UIApplication.shared.open(URL(string:"https://gemini.google.com/app")!,options:[:])
+            reply(opened ? [:] : ["error":"Prompt copied. Open Gemini and paste it."])
+        }
         case "http": http(body, reply)
         case "keys": keys(body, reply)
+        case "ankiweb": Task { @MainActor in reply(await self.ankiWeb.handle(body, controller:self.controller)) }
         case "ankimcp": Task { @MainActor in reply(await self.ankimcp(body)) }
         default: replyHandler(nil, "Unknown request")
+        }
+    }
+
+    // iOS controls the import confirmation. Only offer signed files shipped with the app.
+    @MainActor private var shortcutDocument: UIDocumentInteractionController?
+
+    @MainActor private func installShortcut(_ body:[String:Any], reply:@escaping ([String:Any])->Void) {
+        guard let provider = body["provider"] as? String, let name = TutorShortcut.names[provider],
+              let file = Bundle.main.url(forResource:name, withExtension:"shortcut", subdirectory:"TutorShortcuts"),
+              let host = controller, host.presentedViewController == nil else {
+            reply(["error":"Couldn’t open the bundled shortcut. Close any other sheet and try again."])
+            return
+        }
+        let anchor = CGRect(x:host.view.bounds.midX, y:host.view.bounds.midY, width:1, height:1)
+        if body["save"] as? Bool != true {
+            let document = UIDocumentInteractionController(url:file)
+            shortcutDocument = document
+            if document.presentOpenInMenu(from:anchor, in:host.view, animated:true) {
+                reply([:])
+                return
+            }
+        }
+        let share = UIActivityViewController(activityItems:[file],applicationActivities:nil)
+        share.popoverPresentationController?.sourceView = host.view
+        share.popoverPresentationController?.sourceRect = anchor
+        host.present(share,animated:true)
+        reply([:])
+    }
+
+    @MainActor private var pendingShortcut: (request:TutorShortcut, id:String, reply:([String:Any])->Void)?
+
+    @MainActor private func finishShortcut(_ token:String, _ result:[String:String]) {
+        guard let pending = pendingShortcut, pending.request.token == token else { return }
+        pendingShortcut = nil
+        pending.reply(result)
+    }
+
+    @MainActor func receiveShortcut(_ url:URL) {
+        guard let request = pendingShortcut?.request, let response = request.receive(url) else { return }
+        finishShortcut(request.token,response)
+    }
+
+    @MainActor private func shortcut(_ body:[String:Any], reply:@escaping ([String:Any])->Void) {
+        guard let id = body["id"] as? String else { reply(["error":"Missing request ID."]); return }
+        if body["cancel"] as? Bool == true {
+            if let pending = pendingShortcut, pending.id == id {
+                finishShortcut(pending.request.token, ["cancelled":"yes"])
+            }
+            reply([:])
+            return
+        }
+        guard pendingShortcut == nil else { reply(["error":"Finish the current shortcut first."]); return }
+        guard let provider = body["provider"] as? String, let prompt = body["prompt"] as? String,
+              let request = TutorShortcut(provider:provider,prompt:prompt) else {
+            reply(["error":"The prompt is too large for Shortcuts. Try a smaller selection."])
+            return
+        }
+        pendingShortcut = (request,id,reply)
+        let token = request.token
+        UIApplication.shared.open(request.url, options:[:]) { [weak self] opened in
+            if !opened { self?.finishShortcut(token,["error":"Couldn’t open Shortcuts. Check that it’s installed."]) }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+180) { [weak self] in
+            self?.finishShortcut(token,["error":"Shortcut timed out. Check its output and try again."])
         }
     }
 

@@ -25,6 +25,9 @@ targets:
       - path: Resources/Reminders.js
         buildPhase: resources
       # The Socratic Review page, built by the workflow from anki-socratic/ (see README).
+      - path: Resources/TutorShortcuts
+        type: folder
+        buildPhase: resources
       - path: Resources/web
         type: folder
         buildPhase: resources
@@ -33,6 +36,9 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Neurogenesis
+        CFBundleURLTypes:
+          - CFBundleURLName: com.socraticreview.ios.tutor
+            CFBundleURLSchemes: [neurogenesis-ai]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: LaunchScreen

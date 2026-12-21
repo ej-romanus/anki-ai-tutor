@@ -5,6 +5,7 @@
 //   3. AnkiConnect (Method 2) — works in local browsers via http://localhost:8765
 //   4. Legacy host:anki connector (preserved for backward compatibility)
 
+import { ankiRequest, directSync, fetchMedia } from "./ankiweb.js";
 import { bridgeFetch } from "./bridge_auth.js";
 
 const DEFAULT_ANKICONNECT_URL = "http://localhost:8765";
@@ -1665,7 +1666,17 @@ export function installSyncAdapters() {
 
   proto.mode = function () {
     const s = (this.app && this.app.col && this.app.col.d && this.app.col.d.settings) || {};
-    return s.syncMethod || "auto";
+    const direct = globalThis.OSRNative?.ankiWeb;
+    if (!direct && s.syncMethod === "ios-ankiweb") return "colpkg";
+    return s.syncMethod || (direct ? "ios-ankiweb" : "auto");
+  };
+
+  const origMedia = proto.media;
+  proto.media = function (name) {
+    if (this.mode() !== "ios-ankiweb") return origMedia.call(this,name);
+    const user = this.app.col.d.sync.directAccount;
+    if (!user) return Promise.resolve(null);
+    return fetchMedia(ankiRequest(globalThis.OSRNative.ankiWeb,user), name);
   };
 
   proto.call = function (tool, input) {
@@ -1685,6 +1696,17 @@ export function installSyncAdapters() {
     const mode = this.mode();
     const s = (this.app && this.app.col && this.app.col.d && this.app.col.d.settings) || {};
 
+    if (mode === "ios-ankiweb") {
+      self.backend = "ios-ankiweb";
+      self.state = "off";
+      return globalThis.OSRNative.ankiWeb({action:"status"}).then(status => {
+        if (self.mode() !== mode) return false;
+        self.state = status.loggedIn ? "on" : "off";
+        self.note = status.loggedIn ? "Signed in to AnkiWeb on this device." : "Sign in to AnkiWeb in Settings → Sync.";
+        self.app.changed();
+        return !!status.loggedIn;
+      }, () => { self.note = "Unable to check AnkiWeb sign-in."; return false; });
+    }
     // Mode: Cloud VM / Bridge Headless AnkiWeb
     if (mode === "bridge-anki") {
       const base = OSRBridgeAnki.defaultUrl(self.app);
@@ -1864,6 +1886,15 @@ export function installSyncAdapters() {
     const self = this;
     opts = opts || {};
     const mode = this.mode();
+
+    if (mode === "ios-ankiweb") {
+      this.busy = true;
+      this.app.changed();
+      return directSync(this.app,globalThis.OSRNative.ankiWeb,opts).finally(() => {
+        this.busy = false;
+        this.app.changed();
+      });
+    }
 
     // .colpkg sync needs the user to pick a file: open its dialog, but never
     // for a quiet (automatic, e.g. start-up) sync, which has nothing to do here.

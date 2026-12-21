@@ -70,6 +70,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         w.makeKeyAndVisible()
         window = w
     }
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        for context in contexts {
+            (window?.rootViewController as? WebViewController)?.bridge.receiveShortcut(context.url)
+        }
+    }
     func sceneWillEnterForeground(_ scene: UIScene) {
         (window?.rootViewController as? WebViewController)?.retryIfOffline()
     }
@@ -84,7 +89,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var triedCache = false
     private var offline = false
     private var downloadURLs: [ObjectIdentifier: URL] = [:]
-    private let bridge = NativeBridge()
+    fileprivate let bridge = NativeBridge()
     private let migration = LegacyDataMigration()
     private var builtIn = false
     private var migrating = false

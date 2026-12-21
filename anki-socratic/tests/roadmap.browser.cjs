@@ -17,6 +17,16 @@ const assert = require('node:assert/strict');
       await page.evaluate(screen => OSR.go(screen,{}),screen);
       await page.waitForFunction(s => OSR.win?.document.querySelector(s),selector);
     }
+    await page.evaluate(()=>OSR.go("settings",{}));
+    await page.waitForFunction(()=>location.hash==="#preferences" && OSR.page==="settings");
+    await page.evaluate(()=>OSR.go("browse",{}));
+    await page.waitForFunction(()=>location.hash==="#browse" && OSR.page==="browse");
+    await page.goBack();
+    await page.waitForFunction(()=>location.hash==="#preferences" && OSR.page==="settings");
+    await page.goForward();
+    await page.waitForFunction(()=>location.hash==="#browse" && OSR.page==="browse");
+    assert(!await page.locator("#views iframe").count());
+    console.log("Settings, Browse, Back and Forward use one page");
     await open('appearance','[data-icon-preview]');
     await page.evaluate(() => {
       const d = OSR.win.document;
@@ -100,6 +110,24 @@ const assert = require('node:assert/strict');
     await page.waitForTimeout(350);
     assert.deepEqual((await widths()).slice(1), [390,0]);
     console.log('Resizable tutor and phone layout passed');
+    assert.equal(await page.evaluate(()=>!!OSR.settings().cardScripts),false);
+    await page.evaluate(()=>{
+      OSR.settings().cardScripts=true;
+      const r=OSR.review;
+      window.addEventListener("message",function observe(event) {
+        if(event.data!=="card-ready") return;
+        window.removeEventListener("message",observe);
+        window.cardOrigin=event.origin;
+      });
+      OSR.col.tmplFor(r.card).a += '<script>document.body.dataset.fixture="ran";parent.postMessage("card-ready","*")</script>';
+      OSR.showAnswer();
+    });
+    const frame=page.locator("#qa iframe");
+    await page.waitForFunction(()=>window.cardOrigin!==undefined);
+    assert.equal(await page.evaluate(()=>window.cardOrigin),"null");
+    assert.equal(await frame.getAttribute("sandbox"),"allow-scripts");
+    assert(await page.evaluate(()=>!document.body.dataset.fixture));
+    console.log("Opt-in card script runs in an isolated document");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exitCode=1;});

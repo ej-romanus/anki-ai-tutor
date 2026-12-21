@@ -10,7 +10,7 @@
 
   // ------------------------------------------------------------ Import
   function cacheImportedMedia(name, dataUrl) {
-    var host = W.OSRHostWin || W.parent;
+    var host = W;
     if (!host || !host.indexedDB) return Promise.resolve();
     return new Promise(function (resolve) {
       try {
@@ -30,7 +30,7 @@
     });
   }
   function importAnkiFile(file, body, includeSchedule) {
-    var host = W.OSRHostWin || W.parent;
+    var host = W;
     var pkg = (host && host.OSRColpkg) || W.OSRColpkg;
     var out = $('[data-x="map"]', body);
     if (!pkg || !pkg.importPackage) {

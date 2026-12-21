@@ -84,7 +84,7 @@
       // unless that's switched off in Settings). Same dispatch keeps that
       // behaviour.
       onStudy: function (did) {
-        var host = (window.OSRHostWin || window.parent).OSR;
+        var host = window.OSR;
         if (host && host.press) host.press('open:' + did, window);
         else bridge('open:' + did);
       },

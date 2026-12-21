@@ -89,6 +89,7 @@ jobs:
           WEBKIT: ${{ matrix.browser == 'webkit' && '1' || '' }}
         run: |
           html="$PWD/companion/dist/Socratic Review.html"
+          CHECK=1 node tools/perf/measure.cjs claude-app 1
           node tests/xss_fuzz.browser.cjs
           node tests/store_chunks.browser.cjs "$html"
           node tests/settings_pages.browser.cjs "$html"
@@ -104,6 +105,7 @@ jobs:
           node tests/screens.browser.cjs companion/dist/web
           node tests/tour.browser.cjs "$html"
           node tests/notebook.browser.cjs "$html"
+          node tests/ipa.browser.cjs "$html"
           node tests/roadmap.browser.cjs "$html"
           node tests/exam_loop.browser.cjs "$html"
           node tests/ai_local.browser.cjs "$html"
@@ -119,6 +121,8 @@ jobs:
           html="$PWD/companion/dist/Socratic Review.html"
           node tests/soak.browser.cjs "$html"
           CARDS=50000 CHECK=1 node tools/perf/measure.cjs "$html" 4
+          CARDS=100000 DECKS=1000 STARTUP=1 node tools/perf/measure.cjs "$html" 4 | tee -a "$GITHUB_STEP_SUMMARY"
+          CARDS=100000 DECKS=1000 node tools/perf/measure.cjs "$html" 4 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Time opening to Home (${{ matrix.browser }})
         env:

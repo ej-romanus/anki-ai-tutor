@@ -149,10 +149,11 @@
     // The number of changes() would send, without building them: the sidebar
     // asks after every answer, and changes() walks every note and card.
     countPending() {
-      var col = this.app.col, d = col.d, n = 0, localRev = {}, newMid = {};
-      d.revlog.forEach(function (r) { if (r.local) localRev[r.cid] = 1; });
+      var d = this.app.col.d, n = 0, localRev = new Set(), newMid = {}, example = new Set();
+      d.revlog.forEach(function (r) { if (r.local) localRev.add(r.cid); });
       d.notes.forEach(function (note) {
         if (note.example) {
+          example.add(note.id);
           if (!note.anki) { newMid[note.mid] = 1; return; }
           if (note.fdirty) n++;
           return; // its cards are the example deck's: never counted
@@ -160,10 +161,10 @@
         if (!note.anki) { n++; newMid[note.mid] = 1; }
         else if (note.fdirty) n++;
       });
+      // Sets, not objects: looking 100,000 long ids up as object keys takes
+      // most of a second at iPad speed.
       d.cards.forEach(function (c) {
-        if (!c.dirty && !localRev[c.id]) return;
-        var note = col.note[c.nid];
-        if (note && !note.example) n++;
+        if ((c.dirty || localRev.has(c.id)) && !example.has(c.nid)) n++;
       });
       d.decks.forEach(function (x) {
         if (x.dirty && !x.dyn && !x.example && !(x.id === 1 && !x.anki && x.name === "Default" && !x.confDirty)) n++;
@@ -328,7 +329,7 @@
         delete card.dirty; delete card.forgot; delete card.manual; delete card.wasSuspended;
         var n = col.note[card.nid]; if (n) { if (!n.fdirty) delete n.dirty; col.dirty.notes[n.k || 0] = 1; }
       });
-      col.d.revlog.forEach(function (r) { if (r.local && sentRev[r.id + ":" + r.cid]) { delete r.local; var card = col.card[r.cid]; if (card && card.anki && card.anki !== r.cid) r.cid0 = r.cid; } });
+      col.d.revlog.forEach(function (r) { if (r.local && sentRev[r.id + ":" + r.cid]) { delete r.local; if (out.reviewIds) r.id = out.reviewIds[r.cid + ":" + r.id] || r.id; var card = col.card[r.cid]; if (card && card.anki && card.anki !== r.cid) r.cid0 = r.cid; } });
       // deletions and images: drop just the ones sent
       function sent(list) { var m = {}; (list || []).forEach(function (x) { m[typeof x === "object" && x ? x.name : x] = 1; }); return m; }
       [["notesDelete", "deletedNotes"], ["decksDelete", "deletedDecks"], ["cardsDelete", "deletedCards"], ["modelsDelete", "deletedModels"], ["media", "mediaPending"]].forEach(function (p) {

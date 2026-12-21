@@ -5,12 +5,6 @@
 (function (G) {
   "use strict";
 
-  var host = G.OSRHostWin || (G.parent && G.parent !== G && G.parent.OSROnigiri ? G.parent : G);
-  if (host !== G && host.OSROnigiri) {
-    G.OSROnigiri = host.OSROnigiri;
-    G.onigiriText = host.onigiriText;
-    return;
-  }
 
   // ---- Asset, lazy-module, and translation loaders ----
   var textCache = Object.create(null);
@@ -699,11 +693,11 @@
       return Promise.resolve(translationsData || { languages: [], translations: { en: {} } });
     }
     if (!translationsData) {
-      var shared = G.OSRHostWin && G.OSRHostWin.__osrTranslationsData;
+      var shared = G.__osrTranslationsData;
       if (shared) translationsData = shared;
       else translationsData = { languages: Object.keys(LANG_CODES), translations: { en: {} } };
     }
-    if (G.OSRHostWin) G.OSRHostWin.__osrTranslationsData = translationsData;
+    G.__osrTranslationsData = translationsData;
     if (loadedLangs[code] || (translationsData.translations && translationsData.translations[code])) {
       loadedLangs[code] = true;
       return Promise.resolve(translationsData);
@@ -1583,7 +1577,7 @@
     if (s.focus_dango && s.focus_dango.enabled) return true;
     if (s.mochi_messages && s.mochi_messages.enabled) return true;
     if (s.pomodoro && (s.pomodoro.show_reviewer_chip || (pomodoro && pomodoro.state().running))) return true;
-    var Addons = G.OSRAddons || (G.OSRHostWin && G.OSRHostWin.OSRAddons);
+    var Addons = G.OSRAddons;
     if (pack.on() && Addons && typeof Addons.isInstalled === "function") {
       if (Addons.isInstalled("1908235722") || Addons.isInstalled("427107295")) return true;
     }

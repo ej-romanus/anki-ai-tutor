@@ -11,7 +11,7 @@
 
     function assetUrl(rel) {
         try {
-            var host = window.OSRHostWin || window.parent || window;
+            var host = window;
             if (host.OSROnigiri && typeof host.OSROnigiri.assetUrl === "function") {
                 return host.OSROnigiri.assetUrl(rel);
             }
@@ -90,7 +90,7 @@
 
     function readConfig() {
         try {
-            var host = window.OSRHostWin || window.parent || window;
+            var host = window;
             if (host.OSROnigiri && typeof host.OSROnigiri.getConfig === "function") {
                 return host.OSROnigiri.getConfig();
             }

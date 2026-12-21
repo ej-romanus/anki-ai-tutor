@@ -257,7 +257,7 @@
     backBtn.setAttribute("aria-label", "Back to decks");
     backBtn.innerHTML = G.OSRIcon("chevron-left");
     backBtn.onclick = function () {
-      var hw = G.OSRHostWin || G.parent || G;
+      var hw = G;
       if (hw.OSR && typeof hw.OSR.go === "function") hw.OSR.go("home");
     };
     railTop.appendChild(backBtn);

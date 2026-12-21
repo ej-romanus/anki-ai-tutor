@@ -287,7 +287,7 @@ export async function openColpkg(bytes, opts = {}) {
   const coreNames = new Set(["collection.anki21b", "collection.anki21", "collection.anki2", "media", "meta"]);
   const baseName = (name) => String(name || "").split("/").pop();
   const filters = opts.importOnly ? { filter: f => coreNames.has(baseName(f.name)) } : {};
-  const zipEntries = typeof Worker === "undefined" ? fflate.unzipSync(u8, filters) :
+  const zipEntries = opts.rawSync ? {"collection.anki2":u8} : typeof Worker === "undefined" ? fflate.unzipSync(u8, filters) :
     await new Promise((resolve, reject) => fflate.unzip(u8, filters, (err, entries) => err ? reject(err) : resolve(entries)));
 
   const findEntry = (target) => {
@@ -785,7 +785,7 @@ export function readColpkgData(handle, opts = {}) {
   }));
 
   // Read revlog (last 365 days + full dayCounts for heatmap)
-  const cutoffMs = (nowSecs - 365 * 86400) * 1000;
+  const cutoffMs = opts.allReviews ? 0 : (nowSecs - 365 * 86400) * 1000;
   const revRows = db.selectObjects("SELECT id, cid, ease, ivl, lastIvl, time, type FROM revlog WHERE id >= ? ORDER BY id ASC", [cutoffMs]);
   const revlog = revRows.map((r) => [
     Number(r.id), Number(r.cid), Number(r.ease), Number(r.ivl), Number(r.lastIvl), Number(r.time), Number(r.type),
@@ -1473,17 +1473,32 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
       result.notesNewCount++;
     }
 
-    // 6. Edited Notes (Anki's edit since the last pull wins, judged by its mtime before this push)
+    // 6. Three-way merge from the saved first edit, including same-second edits.
     for (const ne of (changes.notesEdit || [])) {
-      const nr = db.selectObject("SELECT id, mid, mod FROM notes WHERE id = ?", [ne.anki]);
-      if (!nr) continue;
-      const ankiMod = ankiNoteMod.has(Number(nr.id)) ? ankiNoteMod.get(Number(nr.id)) : Number(nr.mod || 0);
-      if (lastPull && ankiMod > lastPull) {
-        result.conflicts.push({ nid: Number(nr.id), kind: "note_edit" });
+      const nr = db.selectObject("SELECT id, mid, mod, flds, tags FROM notes WHERE id = ?", [ne.anki]);
+      if (!nr) {
+        result.conflicts.push({ nid:Number(ne.anki), kind:"note_edit" });
         continue;
       }
+      const ankiMod = ankiNoteMod.get(Number(nr.id)) ?? Number(nr.mod || 0);
       const model = findModelById(nr.mid);
       const flds = (ne.f || []).slice();
+      let tags = (ne.tags || []).filter(Boolean);
+      const base = ne.base, remote = nr.flds.split(US);
+      if (Array.isArray(base?.fields) && Array.isArray(base.tags)) {
+        if (remote.length !== base.fields.length || flds.length !== remote.length ||
+            remote.some((v,i)=>v!==base.fields[i] && flds[i]!==base.fields[i] && flds[i]!==v)) {
+          result.conflicts.push({nid:Number(nr.id),kind:"note_edit"});
+          continue;
+        }
+        remote.forEach((v,i)=>{ if (flds[i]===base.fields[i]) flds[i]=v; });
+        const original = new Set(base.tags), local = new Set(tags);
+        const other = nr.tags.trim().split(/\s+/).filter(Boolean);
+        tags = [...new Set([...other.filter(t=>!original.has(t)||local.has(t)), ...tags.filter(t=>!original.has(t))])];
+      } else if (lastPull && ankiMod > lastPull) {
+        result.conflicts.push({nid:Number(nr.id),kind:"note_edit"});
+        continue;
+      }
       if (model) {
         while (flds.length < model.flds.length) flds.push("");
         if (flds.length > model.flds.length) flds.length = model.flds.length;
@@ -1491,7 +1506,6 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
       const sortIdx = model ? (model.sortf || 0) : 0;
       const sfld = stripForSort(flds[sortIdx] || flds[0] || "");
       const csum = fieldChecksum(flds[0] || "");
-      const tags = (ne.tags || []).filter(Boolean);
       const tagStr = tags.length ? " " + tags.join(" ") + " " : "";
       db.exec({
         sql: "UPDATE notes SET flds = ?, tags = ?, sfld = ?, csum = ?, mod = ?, usn = -1 WHERE id = ?",
@@ -1545,8 +1559,16 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
       for (const rv of localReviews) {
         // already in the file (a resend of a file that reached Anki): as addon/sync.py, not twice
         const want = idToMs(rv.id);
-        if (Number.isFinite(want) && db.selectValue("SELECT count(*) FROM revlog WHERE id = ? AND cid = ?", [want, cid])) continue;
-        const rid = ids.alloc(rv.id);
+        // A new note can share the millisecond of an unrelated review.
+        // Only the revlog primary key constrains the review timestamp.
+        let rid = want;
+        if (!Number.isSafeInteger(rid) || rid < 1e12) throw Error("Invalid review timestamp.");
+        // Retries must also find a previously shifted review after a collision.
+        let existing;
+        while ((existing = db.selectObject("SELECT cid FROM revlog WHERE id=?", [rid])) && Number(existing.cid)!==cid) rid++;
+        if (rid !== want) (result.reviewIds ||= {})[c.id + ":" + rv.id] = rid;
+        if (existing) continue;
+        ids.used.add(rid);
         db.exec({
           sql: "INSERT OR IGNORE INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type) VALUES (?, ?, -1, ?, ?, ?, 0, ?, ?)",
           bind: [rid, cid, rv.ease || 3, rv.ivl || 0, rv.lastIvl || 0, Math.min(60000, Math.max(0, Math.round(rv.time || 0))), rv.type || 0],
@@ -1944,14 +1966,13 @@ export function pullDataIntoCol(data, col) {
   S.sync.deletedNotes = (S.sync.deletedNotes || []).filter((id) => !toDrop.some((n) => n.anki === id));
 
   // Revlog
-  const seenRev = Object.create(null);
-  S.revlog.forEach((r) => {
-    seenRev[r.id + ":" + r.cid] = 1;
-    seenRev["id:" + r.id] = 1;
-  });
+  const seenRev = new Set(S.revlog.map(r=>r.id + ":" + r.cid));
   for (const r of data.revlog) {
-    if (seenRev[r[0] + ":" + r[1]] || seenRev["id:" + r[0]]) continue;
-    S.revlog.push({ id: r[0], cid: r[1], ease: r[2], ivl: r[3], lastIvl: r[4], time: r[5], type: r[6] });
+    const cid = cardByAnki[r[1]]?.id ?? r[1];
+    const key = r[0] + ":" + cid;
+    if (seenRev.has(key)) continue;
+    seenRev.add(key);
+    S.revlog.push({ id: r[0], cid, ease: r[2], ivl: r[3], lastIvl: r[4], time: r[5], type: r[6] });
     pulled.reviews++;
   }
   S.revlog.sort((a, b) => a.id - b.id);

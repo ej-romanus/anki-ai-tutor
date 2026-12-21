@@ -11,6 +11,7 @@
     <RootNamespace>SocratesWin</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <Compile Include="../BridgeServer.cs" />
     <Compile Include="../HeadlessAnki.cs" />
   </ItemGroup>

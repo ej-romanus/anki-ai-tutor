@@ -3,7 +3,7 @@
   "use strict";
   // what buyItem charges: the listed price times the Nook difficulty multiplier
   function priceOf(item) {
-    var O = (window.OSRHostWin || window.parent || window).OSROnigiri || window.OSROnigiri;
+    var O = window.OSROnigiri;
     var m = O && O.nook && O.nook.multiplier ? O.nook.multiplier() : 1;
     return Math.max(0, Math.round(Number(item.price || 0) * m));
   }

@@ -1,26 +1,23 @@
-/* One Anki "webview" inside the app. The host page (index.html) owns the
-   collection; each screen is rebuilt here the way Anki rebuilds its
-   webviews: Onigiri's stylesheets, its page scripts and the data they
-   expect, plus pycmd() routed back to the host.
-
-   Normally each screen is its own frame (view.html loads this file). Where
-   the viewer runs the app with an opaque origin (a sandbox without
-   same-origin, as some Claude apps do), a frame can't reach the host, so the
-   host loads this file too and shows each screen in its own page instead:
-   OSRView.show() below, which clears what the last screen left behind. */
-(function () {
-  "use strict";
-  var W = window;
+/* One screen at a time. Dispose its resources before mounting the next. */
+/** @typedef {Window & typeof globalThis & {ONIGIRI_LOCALIZATION?:object,bridgeCommand?:Window["pycmd"],__OSR_JS__?:Record<string,string>}} ScreenWindow */
+/** @typedef {{globals?:Record<string,unknown>,theme?:string,cardStyle?:string,bg?:string,page:string,bodyClass?:string,body:string,after?:(win:ScreenWindow)=>void,js:string[],css:string[],style:string}} Screen */
+/** @typedef {{cmd:(command:string,win:ScreenWindow)=>unknown,bundle?:(page:string)=>string|string[]|null,mounts?:number,trace?:(s:string)=>void}} Host */
+/** @typedef {HTMLStyleElement | HTMLLinkElement} Sheet */
+/** @typedef {[(id:number)=>void, number]} Timer */
+/** @typedef {{cleanup:(()=>void)[],listeners:[EventTarget,string,EventListenerOrEventListenerObject,boolean|AddEventListenerOptions|undefined][],observers:{disconnect:()=>void}[],timers:Timer[],head:Sheet[],globals:string[]}} Resources */
+/** @param {ScreenWindow} W */
+export function createView(W) {
   document.addEventListener("touchstart", function () {}, { passive: true });
 
   // Fill the document D of window W with spec's screen; done() once its
   // scripts have run.
+  /** @param {ScreenWindow} W @param {Host} host @param {Screen} spec @param {string[]} scripts @param {()=>void} done */
   function fill(W, host, spec, scripts, done) {
     var D = W.document, d = D.documentElement;
     W.ONIGIRI_LOCALIZATION = { locale: "en", literals: {} };
     W.pycmd = function (cmd) { return host.cmd(String(cmd), W); };
     W.bridgeCommand = W.pycmd;
-    for (var k in spec.globals) W[k] = spec.globals[k];
+    for (var k in spec.globals) Reflect.set(W,k,spec.globals[k]);
     if (spec.theme) d.dataset.rfTheme = spec.theme;
     if (spec.cardStyle === "native") d.dataset.rfCardstyle = "native";
     if (spec.bg) d.dataset.rfBackground = spec.bg; else delete d.dataset.rfBackground;
@@ -46,88 +43,104 @@
       D.body.appendChild(s);
     });
   }
+  /** @param {Host} host @param {Screen} spec */
   function scriptsFor(host, spec) {
     var bundle = host.bundle && host.bundle(spec.page);
     // a page's bundle is one file, or several to load in order (shared ones first)
-    return bundle ? [].concat(bundle) : ["oni/localization.js"].concat(spec.js);
+    return bundle ? (Array.isArray(bundle) ? bundle : [bundle]) : ["oni/localization.js"].concat(spec.js);
   }
+  /** @param {Document} D @param {string} text @param {string} [id] */
   function styleEl(D, text, id) { var st = D.createElement("style"); st.textContent = text; if (id) st.id = id; return st; }
+  /** @param {Document} D @param {string} href */
   function linkEl(D, href) { var l = D.createElement("link"); l.rel = "stylesheet"; l.href = href; return l; }
 
-  // A screen listening on the host window (which outlives the screen): the
-  // listener goes when the screen is cleared, or when its frame is gone.
-  W.osrHostListen = function (host, type, fn) {
-    var framed = !!W.frameElement;
-    var h = function (e) { if (framed && !W.frameElement) { off(); return; } return fn.call(this, e); };
+  W.osrHostListen = function (host, type, h) {
     var off = function () { try { host.removeEventListener(type, h); } catch (e) {} };
     host.addEventListener(type, h);
     if (W.osrDispose) W.osrDispose(off);
     return off;
   };
 
-  // ------------------------------------------------------------ in the host's page
-  if (W.OSR) {
-    var live = null, first = null, seq = 0;
+    /** @type {Resources|null} */
+    var live = null;
+    /** @type {{htmlClass:string,htmlStyle:string|null,boot:HTMLElement|null}|undefined} */
+    var first;
+    var seq = 0;
     // Screen scripts own synchronous registrations. Delayed resources
     // explicitly register disposal rather than inspecting a JS stack.
-    W.osrDispose = function (fn) { if (live) live.cleanup.push(fn); };
+    W.osrDispose = function (/** @type {()=>void} */ fn) { if (live) live.cleanup.push(fn); };
     function fromPage() {
       var tag = W.document.currentScript;
       return !!(tag && tag.dataset.osrPage);
     }
     function patch() {
       var D = W.document;
-      [W, D, D.documentElement, D.body].forEach(function (t) {
+      /** @type {EventTarget[]} */ ([W, D, D.documentElement, D.body]).forEach(function (t) {
         var add = t.addEventListener;
         t.addEventListener = function (type, fn, o) {
-          if (live && fromPage()) live.listeners.push([t, type, fn, o]);
+          if (live && fn && fromPage()) live.listeners.push([t, type, fn, o]);
           return add.call(this, type, fn, o);
         };
       });
       ["MutationObserver", "ResizeObserver", "IntersectionObserver"].forEach(function (n) {
-        var C = W[n], p = C && C.prototype, observe = p && p.observe;
-        if (!observe) return;
-        p.observe = function () { if (live && fromPage()) live.observers.push(this); return observe.apply(this, arguments); };
+        /** @type {{observe:(...args:unknown[])=>void,disconnect:()=>void}|undefined} */
+        const p = Reflect.get(W,n)?.prototype, observe = p?.observe;
+        if (!p || !observe) return;
+        p.observe = function (...args) { if (live && fromPage()) live.observers.push(this); return observe.apply(this, args); };
       });
       [["setTimeout", "clearTimeout"], ["setInterval", "clearInterval"], ["requestAnimationFrame", "cancelAnimationFrame"]].forEach(function (pair) {
-        var start = W[pair[0]], stop = W[pair[1]];
+        /** @type {(...args:unknown[])=>number} */
+        var start = Reflect.get(W,pair[0]);
+        /** @type {(id:number)=>void} */
+        var stop = Reflect.get(W,pair[1]);
         if (!start || !stop) return;
-        W[pair[0]] = function (fn) {
-          var L = live && fromPage() ? live : null, args = arguments, rec = null;
-          // a one-off timer leaves the list once it has fired
+        Reflect.set(W,pair[0],function (/** @type {unknown} */ fn, /** @type {unknown[]} */ ...args) {
+          const L = live && fromPage() ? live : null;
+          /** @type {Timer} */
+          let rec;
+          let callback = fn;
           if (L && pair[0] !== "setInterval" && typeof fn === "function") {
-            args = [].slice.call(arguments);
-            args[0] = function () { var i = L.timers.indexOf(rec); if (i >= 0) L.timers.splice(i, 1); return fn.apply(this, arguments); };
+            callback = function (/** @type {unknown[]} */ ...values) {
+              const i = L.timers.indexOf(rec);
+              if (i >= 0) L.timers.splice(i, 1);
+              return fn.apply(W, values);
+            };
           }
-          var id = start.apply(W, args);
-          if (L) L.timers.push(rec = [stop, id]);
+          const id = start.call(W,callback,...args);
+          if (L) L.timers.push(rec = [stop,id]);
           return id;
-        };
+        });
       });
     }
     // Put the page back as it was before the last screen.
     function clear() {
       var D = W.document, d = D.documentElement;
-      if (!live) return;
+      if (!live || !first) return;
       live.cleanup.forEach(function (fn) { fn(); });
       live.listeners.forEach(function (l) { try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (e) {} });
       live.observers.forEach(function (o) { try { o.disconnect(); } catch (e) {} });
       live.timers.forEach(function (t) { try { t[0].call(W, t[1]); } catch (e) {} });
       live.head.forEach(function (n) { n.remove(); });
-      live.globals.forEach(function (k) { try { delete W[k]; } catch (e) { W[k] = undefined; } });
+      live.globals.forEach(function (k) { if (!Reflect.deleteProperty(W,k)) Reflect.set(W,k,undefined); });
       d.className = first.htmlClass;
       if (first.htmlStyle == null) d.removeAttribute("style"); else d.setAttribute("style", first.htmlStyle);
       ["rfTheme", "rfCardstyle", "rfDensity", "rfBackground", "page"].forEach(function (k) { delete d.dataset[k]; });
       D.body.removeAttribute("style");
       live = null;
     }
+    /** @type {Record<string,CSSStyleSheet>} */
     var sheets = Object.create(null);
-    function styles(D, spec) {
-      var look = styleEl(D, spec.style, "osr-look"), head = [], adopted = [];
+    /** @param {Document} D @param {Screen} spec */
+  function styles(D, spec) {
+      var look = styleEl(D, spec.style, "osr-look");
+      /** @type {Sheet[]} */
+      var head = [];
+      /** @type {CSSStyleSheet[]} */
+      var adopted = [];
       spec.css.forEach(function (href) {
         var text = W.__OSR_CSS__ && W.__OSR_CSS__[href];
         if (text == null) { head.push(linkEl(D, href)); return; }
-        if (D.adoptedStyleSheets && W.CSSStyleSheet && W.CSSStyleSheet.prototype.replaceSync) {
+        if (D.adoptedStyleSheets && W.CSSStyleSheet && typeof W.CSSStyleSheet.prototype.replaceSync === "function") {
           if (!sheets[href]) {
             var sheet = new W.CSSStyleSheet();
             sheet.replaceSync(text); sheets[href] = sheet;
@@ -139,8 +152,8 @@
       head.push(look); // after the linked ones; its own rules are specific enough to beat adopted sheets
       return head;
     }
-    W.OSRView = {
-      show: function (spec, host) {
+    return {
+      show: function (/** @type {Screen} */ spec, /** @type {Host} */ host) {
         var D = W.document, me = ++seq;
         if (!host.mounts && host.trace) host.trace("in-page screen: " + spec.page);
         D.documentElement.classList.remove("osr-ready");
@@ -168,47 +181,14 @@
           if (mounted) return; mounted = true;
           clear();
           head.forEach(function (n) { n.media = "all"; n.onload = n.onerror = null; });
-          var before = {}; Object.keys(W).forEach(function (k) { before[k] = 1; });
+          var before = new Set(Object.keys(W));
           live = { cleanup: [], listeners: [], observers: [], timers: [], head: head, globals: Object.keys(spec.globals || {}) };
           W.scrollTo(0, 0);
           fill(W, host, spec, scriptsFor(host, spec), function () {
-            Object.keys(W).forEach(function (k) { if (!before[k] && live && live.globals.indexOf(k) < 0) live.globals.push(k); });
+            Object.keys(W).forEach(function (k) { if (!before.has(k) && live && live.globals.indexOf(k) < 0) live.globals.push(k); });
           });
-          if (first.boot && !first.boot.parentNode) D.body.appendChild(first.boot);
+          if (first?.boot && !first.boot.parentNode) D.body.appendChild(first.boot);
         }
       }
     };
-    return;
-  }
-
-  // ------------------------------------------------------------ in a frame
-  W.__osrView = 1; // the host's start-up record looks for this
-  var host = null;
-  try { host = W.parent !== W && W.parent.OSR; } catch (e) { host = null; }
-  if (!host) return;
-  var T = function (m) { try { if (host.trace) host.trace(m); } catch (e) {} };
-  W.addEventListener("error", function (e) { var t = /** @type {EventTarget & {src?: string, href?: string}} */ (e.target); T("frame: " + (t && t !== W && (t.src || t.href) ? "could not load " + (t.src || t.href).split("/").slice(-2).join("/") : "error: " + e.message + (e.filename ? " (" + e.filename.split("/").pop().split("?")[0] + ":" + e.lineno + ")" : ""))); }, true);
-  var D = document;
-  // The first view opens while the collection is still loading: fetch what
-  // the home page needs now, and build the page once its data is here.
-  if (host.whenSpec) {
-    var warm = host.warmAssets && host.warmAssets();
-    if (warm) {
-      var pre = function (href, as) { var l = D.createElement("link"); l.rel = "preload"; l.href = href; l.as = as; if (as === "font") l.crossOrigin = "anonymous"; D.head.appendChild(l); };
-      warm.css.forEach(function (h) { pre(h, "style"); });
-      var wb = host.bundle && host.bundle(warm.page);
-      (wb ? [].concat(wb) : warm.js).forEach(function (h) { pre(h, "script"); });
-      (warm.fonts || []).forEach(function (h) { pre(h, "font"); });
-    }
-    host.whenSpec(W, build);
-  } else build(host.spec(W));
-
-  function build(spec) {
-    // the user's look after the stylesheets, so it wins ties
-    spec.css.forEach(function (href) { D.head.appendChild(linkEl(D, href)); });
-    D.head.appendChild(styleEl(D, spec.style, "osr-look"));
-    function start() { fill(W, host, spec, scriptsFor(host, spec)); }
-    if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", start);
-    else start();
-  }
-})();
+}

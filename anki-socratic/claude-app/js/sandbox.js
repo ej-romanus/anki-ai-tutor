@@ -3,7 +3,7 @@
    Conversation and indexes stay in memory and never affect scheduling or grades. */
 (function (W) {
   "use strict";
-  const host = W.OSRHostWin || W.parent, O = host.OSR, T = W.OSRTabs;
+  const host = W, O = host.OSR, T = W.OSRTabs;
   if (!O || !T || !T._) return;
   const H = T._, esc = O.K.esc;
   const ignore = new Set("the in to of and or from that about this those it is are has have how who what where when why can you tell me explain question give please ask quiz make more with for does do which a an on my".split(" "));

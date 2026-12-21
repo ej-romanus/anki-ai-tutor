@@ -646,7 +646,6 @@ const singleHtml = `<!DOCTYPE html>
   html, body { margin: 0; height: 100%; background: #eeeeee; color: #212121; font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   @media (prefers-color-scheme: dark) { html:not([data-theme="light"]), html:not([data-theme="light"]) body { background: #171717; color: #e0e0e0; } }
   html[data-theme="dark"], html[data-theme="dark"] body { background: #171717; color: #e0e0e0; }
-  #views { position: fixed; inset: 0; }
   #boot { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; }
   #boot[hidden] { display: none; }
   #boot.out { opacity: 0; transition: opacity .25s; pointer-events: none; }
@@ -659,13 +658,11 @@ const singleHtml = `<!DOCTYPE html>
 </style>
 ${pdfParts}\n${engines}</head>
 <body>
-<div id="views"></div>
 <div id="boot" role="status"><div><div class="ring"></div><div id="bootmsg">Opening your decks\u2026</div><pre id="bootdiag" hidden></pre></div></div>
 <script id="osr-ankimcp-bridge">
 ${safeScript(fs.readFileSync(path.join(BUILD_DIR, "src/ankimcp_bridge_shim.js"), "utf8"))}
 </script>
 <script>
-window.OSR_INLINE = true;
 window.OSR_VERSION = "${appVersion}";
 window.OSR_BUILD = "${stamp}";
 window.OSR_GAMES_PACK = ${safeScript(JSON.stringify(packManifest))};
@@ -696,9 +693,11 @@ const singleHtmlBytes = Buffer.byteLength(singleHtml, "utf8");
 const appBundleBytes = Buffer.byteLength(appBundle, "utf8");
 console.log("Wrote single self-contained HTML:", outHtmlPath, "(" + (singleHtmlBytes / 1024).toFixed(0) + " KB; app.bundle.js " + (appBundleBytes / 1024).toFixed(0) + " KB)");
 const maxHtmlBytes = Number(process.env.OSR_MAX_HTML_BYTES || (4 * 1024 * 1024));
-// 416 KB: 400 KB plus the shared icon set (oni/icons.js, ~16 KB minified),
-// which Settings, the tour and the review header draw from in this window.
-const maxBundleBytes = Number(process.env.OSR_MAX_BUNDLE_BYTES || (416 * 1024));
+// 418 KB: 400 KB plus the shared icon set (oni/icons.js, ~16 KB minified),
+// which Settings, the tour and the review header draw from in this window,
+// plus ~2 KB for the study queue that answering patches in place (grading
+// went from ~330 ms to ~13 ms at iPad speed with 100,000 cards).
+const maxBundleBytes = Number(process.env.OSR_MAX_BUNDLE_BYTES || (418 * 1024));
 if (singleHtmlBytes > maxHtmlBytes) {
   throw new Error(`Build size guard failed: Socratic Review.html is ${(singleHtmlBytes / (1024 * 1024)).toFixed(2)} MB (limit ${(maxHtmlBytes / (1024 * 1024)).toFixed(2)} MB)`);
 }

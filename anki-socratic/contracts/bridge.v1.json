@@ -923,6 +923,48 @@
           }
         }
       },
+      "ankiweb": {
+        "summary": "Direct AnkiWeb sync with native sign-in and Keychain storage.",
+        "request": {
+          "type": "object",
+          "required": [
+            "op",
+            "action"
+          ],
+          "properties": {
+            "op": {
+              "const": "ankiweb"
+            },
+            "action": {
+              "enum": [
+                "status",
+                "login",
+                "logout",
+                "meta",
+                "download",
+                "start",
+                "applyGraves",
+                "applyChanges",
+                "chunk",
+                "applyChunk",
+                "sanityCheck2",
+                "finish",
+                "abort",
+                "downloadFiles",
+                "uploadChanges",
+                "read"
+              ]
+            },
+            "input": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
       "ankimcp": {
         "summary": "AnkiMCP status / connect / disconnect / rpc.",
         "request": {

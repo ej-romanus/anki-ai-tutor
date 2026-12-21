@@ -6,7 +6,7 @@
    quota is used). Runs in each screen after tabs.js and tabsx.js. */
 (function (W) {
   "use strict";
-  var O = (W.OSRHostWin || W.parent).OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
+  var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, closeModal = H.closeModal, save = H.save, TABS = H.TABS;
   H.TITLES.exam = "Exam practice";

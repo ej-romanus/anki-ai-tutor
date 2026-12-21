@@ -15,7 +15,7 @@ const server = http.createServer((req, res) => {
   if ((single ? name !== "/" : !file.startsWith(target + path.sep)) || !fs.existsSync(file)) {
     res.writeHead(404).end(); return;
   }
-  res.setHeader("Content-Type", { ".css": "text/css", ".html": "text/html", ".js": "text/javascript" }[path.extname(file)] || "application/octet-stream");
+  res.setHeader("Content-Type", { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript" }[path.extname(file)] || "application/octet-stream");
   fs.createReadStream(file).pipe(res);
 });
 
@@ -42,16 +42,18 @@ async function measure(browser) {
   await page.goto(origin);
   await page.waitForFunction(() => window.OSR && OSR.mounts);
   const cardCount = Number(process.env.CARDS || 20000);
-  await page.evaluate(cardCount => {
+  const deckCount = Number(process.env.DECKS || 530);
+  assert(Number.isSafeInteger(deckCount) && deckCount >= 2);
+  await page.evaluate(({cardCount,deckCount}) => {
     const C = new OSR.K.Col();
-    const ids = Array.from({ length: 529 }, (_, i) => C.deckId("Default::Deck " + i, true));
+    const ids = Array.from({ length: deckCount - 1 }, (_, i) => C.deckId("Default::Deck " + i, true));
     for (let i = 0; i < cardCount; ++i) C.addNote("basic", ["Question " + i, "Answer " + i], i ? ids[i % ids.length] : 1);
     C.d.conf.curDeck = 1;
     C.d.settings = { autoSync: false };
     OSR.restore(C.d);
-  }, cardCount);
+  }, {cardCount,deckCount});
   await page.waitForFunction(() => OSR.mounts >= 2);
-  if (process.env.STARTUP) return startup(page, errors);
+  if (process.env.STARTUP) return startup(page, errors, cardCount, deckCount);
   await throttle(page);
   await page.waitForTimeout(1800);
   const results = await page.evaluate(async () => {
@@ -89,24 +91,32 @@ async function measure(browser) {
     }
     return Math.round(performance.now() - start);
   });
-  console.log(JSON.stringify({ rate, cardCount, ...results, grade }));
+  console.log(JSON.stringify({ rate, cardCount, deckCount, ...results, grade }));
+  if (process.env.ROADMAP) {
+    assert.ok(grade < 16, "Grade to next card: " + grade + " ms");
+    for (const [name,timing] of Object.entries(results)) {
+      if (timing.painted != null) assert.ok(timing.painted <= 100, name + " took " + timing.painted + " ms");
+    }
+  }
   if (process.env.CHECK) {
     assert.ok(results.sameSidebar);
+    // Answering patches the study queue instead of rebuilding it from every card.
+    assert.ok(grade < 120, "Grading took " + grade + " ms");
     assert.ok(results.rows > 1 && results.rows < 90, "Home should only mount the visible window");
     await page.waitForTimeout(300);
     await page.reload();
     await page.waitForFunction(() => OSR.mounts);
     assert.deepEqual(await page.evaluate(() => [OSR.col.d.cards.length, OSR.col.d.revlog.length, OSR.col.revToday().n]), [cardCount, 1, 1]);
-    await page.evaluate(() => {
+    await page.evaluate(deckCount => {
       const d = OSR.win.document;
       d.querySelector("button.ad-list-chev").click();
       if (d.querySelectorAll(".ad-list-row").length !== 1) throw Error("Collapsed children still mounted");
       d.querySelector("button.ad-list-chev").click();
       const list = d.querySelector("[data-visible-count]");
-      if (Number(list.dataset.visibleCount) !== 530 || list.querySelectorAll(".ad-list-row").length >= 90) throw Error("Could not expand deck");
+      if (Number(list.dataset.visibleCount) !== deckCount || list.querySelectorAll(".ad-list-row").length >= 90) throw Error("Could not expand deck");
       OSRStore.flush(OSR.col);
       OSR.study(1);
-    });
+    }, deckCount);
     await page.waitForFunction(() => OSR.review && OSR.review.card);
     await page.evaluate(() => {
       const id = OSR.review.card.id;
@@ -118,7 +128,7 @@ async function measure(browser) {
     await page.reload();
     await page.waitForFunction(() => OSR.mounts);
     assert.equal(await page.evaluate(() => OSR.col.d.revlog.length), 1);
-    const ui = single || hosted ? page : page.frameLocator("#views iframe.on");
+    const ui = page;
     const press = cmd => ui.locator('.ba-side-item[data-cmd="' + cmd + '"]').first()[process.env.TOUCH ? "tap" : "click"]();
     await press("browse");
     await ui.locator("#osr-search").waitFor({ state: "visible" });
@@ -246,7 +256,7 @@ async function measure(browser) {
 }
 // STARTUP=1: open the page with the 530-deck collection saved, CPU slowed
 // from the first byte, and time until Home shows its deck rows (median of 5).
-async function startup(page, errors) {
+async function startup(page, errors, cardCount, deckCount) {
   await page.waitForTimeout(1500);
   await throttle(page);
   const runs = [];
@@ -260,7 +270,8 @@ async function startup(page, errors) {
   }
   const bytes = single ? fs.statSync(target).size : null;
   runs.sort((a, b) => a - b);
-  console.log(JSON.stringify({ startupHomeMs: runs[2], runs, rate: process.env.WEBKIT ? "webkit" : rate, singleFileKB: bytes && Math.round(bytes / 1024) }));
+  console.log(JSON.stringify({ cardCount, deckCount, startupHomeMs: runs[2], runs, rate: process.env.WEBKIT ? "webkit" : rate, singleFileKB: bytes && Math.round(bytes / 1024) }));
+  if (process.env.ROADMAP) assert.ok(runs[2] < 100, "Median startup: " + runs[2] + " ms");
   assert.deepEqual(errors, []);
 }
 server.listen(0, "127.0.0.1", async () => {

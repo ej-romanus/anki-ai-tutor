@@ -1,7 +1,7 @@
 /* Onigimon Draggable Reviewer Battle & Care HUD (1:1 Onigiri + Ankimon port) */
 (function (W) {
   "use strict";
-  var host = W.OSRHostWin || W.parent;
+  var host = W;
   var Oni = host && host.OSROnigiri;
   var Addons = host && host.OSRAddons;
   if (!Oni) return;
