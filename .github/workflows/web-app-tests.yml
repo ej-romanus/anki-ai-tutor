@@ -116,6 +116,7 @@ jobs:
           node tests/tap_targets.browser.cjs "$html"
           node tests/backups.browser.cjs "$html"
           node tests/card_code.browser.cjs "$html"
+          node tests/keyboard.browser.cjs "$html"
           node tests/sandbox.browser.cjs "$html"
           node tests/study.browser.cjs "$html"
           CHECK=1 node tools/perf/measure.cjs "$html" 4

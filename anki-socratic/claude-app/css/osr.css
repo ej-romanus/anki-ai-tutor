@@ -368,6 +368,8 @@ body.osr-tutoring { overflow: hidden; }
 @keyframes osr-dots { 50% { opacity: .25; } }
 #_flag { position: fixed; top: 62px; right: 22px; font-size: 22px; }
 #_flag[data-flag="1"] { color: #d64545; } #_flag[data-flag="2"] { color: #e8913a; } #_flag[data-flag="3"] { color: #4caf50; } #_flag[data-flag="4"] { color: #3b7fc4; }
+/* read out by screen readers, never seen */
+#osr-say { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #_mark { position: fixed; top: 62px; right: 48px; font-size: 20px; color: #d9a52e; }
 .osr-img-wait { min-width: 40px; min-height: 30px; background: var(--rf-row-hover); border-radius: 6px; }
 .osr-img-missing { outline: 1px dashed var(--rf-line-2); }

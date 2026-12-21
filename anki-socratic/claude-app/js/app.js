@@ -845,7 +845,7 @@ function createApplication(G) {
     var mk = w.document.getElementById("_mark"); if (mk) mk.hidden = (app.col.note[r.card.nid].tags.indexOf("marked") < 0);
     if (w.__baSetEase) w.__baSetEase({}, 3, false);
     app.progress(nx.counts);
-    if (w.OSRTabs) w.OSRTabs.newCard(r.card);
+    if (w.OSRTabs) { w.OSRTabs.newCard(r.card); announce(w, false); }
     idle(function () { if (app.review === r && r.card === nx.card) prepareCard(r); });
   };
   // Answer timer and auto advance (Anki's deck options: Timers, Auto Advance).
@@ -929,6 +929,8 @@ function createApplication(G) {
         t.innerHTML + "<script>(" + w.OSRTabs.bindHandlers + ")()<\/script><script>onUpdateHook.concat(onShownHook).forEach(function(f){f()})<\/script>";
     });
   }
+  // The card changes without a page load or a focus move, so a screen reader is told what is on it now.
+  function announce(/** @type {any} */ w, /** @type {boolean} */ answer) { w.OSRTabs.announce(answer); }
   app.showAnswer = function () {
     var r = app.review, w = app.win; if (!r || !r.card || r.state !== "question") return;
     r.state = "answer";
@@ -947,7 +949,7 @@ function createApplication(G) {
     [1, 2, 3, 4].forEach(function (g) { lab[g] = st[g].label; });
     r.labels = lab;
     if (w.__baSetEase) w.__baSetEase(lab, r.suggest || 3, true);
-    if (w.OSRTabs) w.OSRTabs.answerShown(r.card);
+    if (w.OSRTabs) { w.OSRTabs.answerShown(r.card); announce(w, true); }
   };
   // Depth of understanding the tutor found: 1 = recall only, 2 = explained why, 3 = applied or defended.
   // Recall without understanding fades faster, so a recall-only pass comes back sooner. FSRS memory is not changed.

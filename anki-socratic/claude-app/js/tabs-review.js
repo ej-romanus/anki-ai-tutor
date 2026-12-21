@@ -424,6 +424,13 @@
       fx(p, [{ opacity: 1 }, { opacity: 0 }], 170, EASE_IN).then(function () { if (!tutor.open) p.hidden = true; });
     }
   };
+  // The card changes without a page load or a focus move, so a screen reader is told what is on it now.
+  T.announce = function (/** @type {boolean} */ answer) {
+    var r = O.review, box = $("#osr-say");
+    if (T.tutorOpen()) return;  // the tutor reads its own messages out
+    if (!box) { box = el('<div id="osr-say" role="status"></div>'); document.body.appendChild(box); }
+    box.textContent = (answer ? col().renderCard(r.card, { typed: r.typed }).aText : r.html.qText).slice(0, 600);
+  };
   T.newCard = function (c) {
     var was = tutor.open, keep = tutor.keep || O.settings().tutorAuto;
     if (tutor.vc) tutor.vc.next();
