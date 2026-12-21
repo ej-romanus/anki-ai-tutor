@@ -300,3 +300,6 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 .sr-spec-list { display: grid; gap: 8px; margin-top: 10px; }
 .osr-dtick { display: grid; gap: 8px; width: 100%; min-width: 0; }
 }
+/* Statistics is long: panels below the fold are styled when scrolled to. */
+main.osr-tab[data-tab="stats"] .osr-tab-body > .osr-card-panel { content-visibility: auto; contain-intrinsic-size: auto 340px; }
+main.osr-tab[data-tab="stats"] .osr-pg-rows > li:nth-child(n+7) { content-visibility: auto; contain-intrinsic-size: auto 44px; }
