@@ -14,7 +14,8 @@ test('Headless bridge definitions match the v1 call contract',()=>{
   ]) assert.deepEqual(names(read(file).match(pattern)[1]),schema.properties.tool.enum.slice().sort(),file);
   assert.deepEqual(names(read('addon/bridge.py').match(/if name in \(("pull_meta"[^)]+)\)/)[1]),schema.$defs.addonSync.enum.slice().sort());
   const native = read('../ios-app/Sources/NativeBridge.swift').split('switch op {')[1].split('default:')[0];
-  assert.deepEqual(names(native),schema.$defs.iosNativeOperation.enum.slice().sort());
+  const ops = [...native.matchAll(/case "([A-Za-z]+)"/g)].map(m=>m[1]).sort();
+  assert.deepEqual(ops,schema.$defs.iosNativeOperation.enum.slice().sort());
 });
 
 function syncFixture(){
