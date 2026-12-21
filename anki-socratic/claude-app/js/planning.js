@@ -548,7 +548,7 @@
    "this that these those there here which who whom whose what when where why how not no nor can could will would " +
    "shall should may might must also just very more most less least such some any each every both all other another " +
    "same own only as while because until via per i you he she we they me him her us them my your his our their " +
-   "one two etc ie eg e.g i.e out up down off again further once").split(" ").forEach(function (w) { OFFLINE_STOP[w] = 1; });
+   "one two etc ie eg e.g i.e out up down off again further once toward towards quickly slowly rapidly usually often always never mainly mostly largely").split(" ").forEach(function (w) { OFFLINE_STOP[w] = 1; });
   function offStem(w) {
     w = w.toLowerCase();
     if (w.length > 5) w = w.replace(/(ations?|ing|edly|ed|ies|es|ly|s)$/, function (m) { return m === "ies" ? "y" : ""; });
@@ -601,6 +601,9 @@
       (note.f || []).forEach(function (f) { re.lastIndex = 0; while ((x = re.exec(f))) parts.push(K.stripHtml(x[1])); });
       if (parts.length) return cleanText(parts.join(" · "));
     }
+    // a front/back note's own answer field, without the explanation or extra fields the back also shows
+    var fi = m && card.ord === 0 && m.fields ? m.fields.findIndex(function (/** @type {any} */ f, /** @type {number} */ i) { return i > 0 && /^(answer|back)$/i.test(String(f.name || f)); }) : -1;
+    if (fi > 0 && cleanText(K.stripHtml(note.f[fi] || ""))) return cleanText(K.stripHtml(note.f[fi]));
     return cleanText(col.renderCard(card).aText || "");
   };
   // The question as asked: the front field itself when the front only adds things

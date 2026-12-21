@@ -51,19 +51,37 @@ function createApplication(G) {
   }
 
   // ------------------------------------------------------------ boot
+  // The starter collection a new user sees: a few decks in different subjects and note types
+  // (Socratic Cards with an explanation, a cloze, plain front/back), all marked as examples.
+  // Examples never sync to Anki, and they go once real cards arrive.
+  /** @type {Array<[string, string, string[][]]>} */
+  var SAMPLE = [
+    ["Examples::Biology::Nerves", "socratic", [
+      ["Why does a neuron's resting membrane potential sit close to the potassium equilibrium potential?", "At rest the membrane is far more permeable to K⁺ than to Na⁺.", "Leak K⁺ channels stay open; the Na⁺/K⁺-ATPase keeps the gradients, but permeability sets the voltage."],
+      ["What happens to a neuron's membrane potential when voltage-gated Na⁺ channels open?", "It depolarises quickly towards the Na⁺ equilibrium potential.", "Na⁺ rushes in down its gradient; the channels then inactivate, which ends the upstroke."],
+      ["Why can't a second action potential fire during the absolute refractory period?", "The Na⁺ channels are inactivated and can't reopen until the membrane repolarises.", "That's what makes impulses travel one way along an axon."]]],
+    ["Examples::Biology::Cells", "socratic", [
+      ["How do mitosis and meiosis differ in the cells they produce?", "Mitosis: two identical diploid cells. Meiosis: four genetically different haploid gametes.", "Crossing over and independent assortment in meiosis I create the variation."]]],
+    ["Examples::Biology::Cells", "cloze", [
+      ["The {{c1::mitochondrion}} is the site of {{c2::aerobic respiration}} in the cell.", "Its inner membrane folds into cristae, where the electron transport chain sits."]]],
+    ["Examples::Pharmacology", "socratic", [
+      ["Which enzyme breaks down native GLP-1 within minutes?", "DPP-4.", "Semaglutide resists it with an Aib at position 8, and binds albumin for a week-long half-life."],
+      ["A patient on warfarin starts co-trimoxazole. What happens to their INR, and why?", "It rises: sulfamethoxazole inhibits CYP2C9, slowing clearance of S-warfarin.", "More free warfarin means more bleeding risk; check the INR within days."]]],
+    ["Examples::Spanish", "basic", [
+      ["el perro", "the dog"],
+      ["la manzana", "the apple"]]]
+  ];
+  var SAMPLE_NOTES = SAMPLE.reduce(function (n, g) { return n + g[2].length; }, 0);
   function sampleCol() {
-    var col = new K.Col();
-    var did = col.deckId("Cell biology (example)", true);
-    col.deck[did].example = true;
-    [["Why does a neuron's resting membrane potential sit close to the potassium equilibrium potential?", "At rest the membrane is far more permeable to K⁺ than to Na⁺.", "Leak K⁺ channels stay open; the Na⁺/K⁺-ATPase keeps the gradients, but permeability sets the voltage."],
-     ["What happens to a neuron's membrane potential when voltage-gated Na⁺ channels open?", "It depolarises quickly towards the Na⁺ equilibrium potential.", "Na⁺ rushes in down its gradient; the channels then inactivate, which ends the upstroke."],
-     ["Why can't a second action potential fire during the absolute refractory period?", "The Na⁺ channels are inactivated and can't reopen until the membrane repolarises.", "That's what makes impulses travel one way along an axon."],
-     ["Which enzyme breaks down native GLP-1 within minutes?", "DPP-4.", "Semaglutide resists it with an Aib at position 8, and binds albumin for a week-long half-life."],
-     ["A patient on warfarin starts co-trimoxazole. What happens to their INR, and why?", "It rises: sulfamethoxazole inhibits CYP2C9, slowing clearance of S-warfarin.", "More free warfarin means more bleeding risk; check the INR within days."],
-     ["How do mitosis and meiosis differ in the cells they produce?", "Mitosis: two identical diploid cells. Meiosis: four genetically different haploid gametes.", "Crossing over and independent assortment in meiosis I create the variation."]
-    ].forEach(function (c) { col.addNote("socratic", c.map(esc), did).example = 1; });
+    var col = new K.Col(), /** @type {number|null} */ first = null;
+    SAMPLE.forEach(function (g) {
+      var did = col.deckId(g[0], true);
+      if (!first) first = did;
+      g[2].forEach(function (f) { col.addNote(g[1], f.map(function (x) { return g[1] === "cloze" ? x : esc(x); }), did).example = 1; });
+    });
+    col.d.decks.forEach(function (/** @type {any} */ x) { if (x.id !== 1) x.example = true; });
     col.d.decks = col.d.decks.filter(function (x) { return x.id !== 1; }); col.reindex();
-    col.d.conf.curDeck = did; col.d.sample = true;
+    col.d.conf.curDeck = (col.deckByName.examples || { id: first }).id; col.d.sample = true;
     return col;
   }
   function migrate(old) {
@@ -282,7 +300,7 @@ function createApplication(G) {
     if (!clean || C.d.cards.length !== before || !Store.saveNote(C, note)) this.save(true);
   };
   app.save = function (now, grade) {
-    if (app.col.d.sample && (app.col.d.notes.length !== 6 || app.col.d.revlog.length)) delete app.col.d.sample;
+    if (app.col.d.sample && (app.col.d.notes.length !== SAMPLE_NOTES || app.col.d.revlog.length)) delete app.col.d.sample;
     if (app.col.d.sample) return;
     Store.save(app.col, now, grade);
     if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.notifyNative(app.col);
