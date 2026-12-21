@@ -177,3 +177,19 @@ test('offline tutor: an answer the wrong way round is named, and costs the top g
   assert.match(out[0].message, /Check the direction: you said “decreases”/);
   assert.equal(out[2].grade, 2);
 });
+
+test('an AI tutor\'s first question that gives the answer away is asked for once more', async () => {
+  const q = 'What was the main cause of the 1931 sterling crisis?', a = "Loss of confidence in the pound after the European banking crisis, which drained Britain's gold reserves.";
+  assert.equal(S.givenAway('Why did investors sell pounds in 1931, and what started it?', a, q), '');
+  assert.match(S.givenAway("What was draining Britain's gold reserves in 1931?", a, q), /gold/);
+  assert.equal(S.givenAway('What does this enzyme inhibitor compete for?', 'Vmax is unchanged and Km increases.', 'What does competitive inhibition do to Vmax and Km?'), '');
+  assert.match(S.givenAway('Is it oublier?', 'oublier', "What is the French for 'to forget'?"), /oublier/);
+  const { col, card } = oneCard(q, a), sent = [];
+  const app = { col, settings: () => ({}), cardFront: () => q, tutorPrompt: () => 'PROMPT',
+    ask: async p => { sent.push(p); return { message: sent.length === 1 ? 'What drained the gold reserves?' : 'What made people sell sterling?' }; } };
+  assert.equal((await S.askTutor(app, card, [])).message, 'What made people sell sterling?');
+  assert.equal(sent.length, 2); assert.match(sent[1], /GAVE AWAY PART OF THE ANSWER \(drained, gold, reserves\)/);
+  sent.length = 0;
+  await S.askTutor(app, card, [{ who: 't', text: 'x' }, { who: 's', text: 'y' }]);
+  assert.equal(sent.length, 1, 'only the first question is checked');
+});

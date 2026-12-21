@@ -31,8 +31,10 @@ function call(prompt) {
   });
 }
 const reader = new Function(cases[0].parser + "\nreturn parseReplyJSON;")();
+(0, eval)(cases[0].app);
+const S = globalThis.OSR.studyLab;
 const parse = text => { const v = reader(text); return v && typeof v.message === "string" ? v : null; };
-let repairs = 0;
+let repairs = 0, asked = 0;
 async function tutor(prompt) {
   const r = await call(prompt), v = parse(r.text);
   if (v) return { v, ms: r.ms };
@@ -48,7 +50,10 @@ async function hold(c) {
   for (let i = 0; i <= (c.turns || c.say.length); i++) {
     const said = i ? c.say[i - 1] || await student(c, turns) : null;
     if (i) turns.push("Student: " + said);
-    const { v, ms, raw } = await tutor(c.prompt.replace(MARK, () => turns.length ? turns.join("\n") : FIRST));
+    let { v, ms, raw } = await tutor(c.prompt.replace(MARK, () => turns.length ? turns.join("\n") : FIRST));
+    // as the app does: a first question that gives the answer away is asked for once more
+    const given = !i && v && S.givenAway(v.message, c.back, c.front);
+    if (given) { asked++; const r = await tutor(S.askAgain(c.prompt.replace(MARK, () => FIRST), v.message, given)); if (r.v) { console.log(c.id + ": asked for another first question, “" + given + "” was in “" + v.message + "”"); v = r.v; ms += r.ms; } }
     replies.push({ student: said, ...v, ms, raw });
     if (!v) { bad(i, "reply can't be read, even asked again"); break; }
     const msg = v.message, words = msg.split(/\s+/).length, qs = (msg.match(/\?/g) || []).length;
@@ -83,5 +88,5 @@ for (const r of results) {
   for (const t of r.replies) { if (t.student) console.log("S: " + t.student); console.log("T: " + t.message + "  [" + [t.verdict, t.done && "done", t.grade && "grade " + t.grade, t.depth && "depth " + t.depth, (t.ms / 1000).toFixed(1) + "s"].filter(Boolean).join(", ") + "]"); }
 }
 const failed = results.filter(r => r.fails.length).length;
-console.log("\n" + (results.length - failed) + " of " + results.length + " conversations pass with " + model + "; replies asked for twice: " + repairs);
+console.log("\n" + (results.length - failed) + " of " + results.length + " conversations pass with " + model + "; replies asked for twice: " + repairs + "; first questions asked for again: " + asked);
 process.exit(failed ? 1 : 0);

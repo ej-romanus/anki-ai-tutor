@@ -281,4 +281,35 @@
     if (st.tries >= 3) return finish(1, 1, "wrong", { message: "That's three tries with " + all.hit.length + " of " + N + " key terms. Reveal the answer and study the gap: it comes back soon." });
     return reply({ message: "So far " + all.hit.length + " of " + N + " key terms. Still missing " + all.miss.length + ", starting with: " + all.miss.slice(0, 4).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ". Try again with what's missing, or type “hint”." });
   };
+
+  // ------------------------------------------------------------ An AI tutor's first question
+  // The part of the answer a first question gives away, or "". A word the question
+  // already has is no secret. A short answer is given away by any of its own words, a
+  // longer one by two that stand together in it or by half of them.
+  S.givenAway = function (/** @type {string} */ message, /** @type {string} */ answer, /** @type {string} */ question) {
+    var secret = S.answerTerms(answer, question), order = S.keyTerms(answer);
+    var known = S.keyTerms(question || "", true).map(function (/** @type {any} */ t) { return t.stem; });
+    if (secret.every(function (/** @type {any} */ t) { return known.indexOf(t.stem) >= 0; })) return "";
+    /** @type {Record<string, number>} */ var said = {};
+    S.keyTerms(message, true).forEach(function (/** @type {any} */ t) { said[t.stem] = 1; });
+    var out = secret.filter(function (/** @type {any} */ t) { return said[t.stem]; });
+    if (!out.length) return "";
+    var words = out.map(function (/** @type {any} */ t) { return t.word; });
+    if (secret.length <= 2 || out.length * 2 >= secret.length) return words.join(", ");
+    var stems = out.map(function (/** @type {any} */ t) { return t.stem; });
+    for (var i = 1; i < order.length; i++) if (stems.indexOf(order[i - 1].stem) >= 0 && stems.indexOf(order[i].stem) >= 0) return words.join(", ");
+    return "";
+  };
+  S.askAgain = function (/** @type {string} */ prompt, /** @type {string} */ message, /** @type {string} */ words) {
+    return prompt + "\n\nYOUR FIRST QUESTION GAVE AWAY PART OF THE ANSWER (" + words + "):\n" + message.slice(0, 600) + "\n\nAsk a different first question that uses none of the answer's words or ideas. Reply with only the JSON object the instructions ask for.";
+  };
+  // The tutor's next reply. A first question that gives the answer away is asked for once more.
+  S.askTutor = function (/** @type {any} */ app, /** @type {any} */ card, /** @type {any[]} */ turns, /** @type {any} */ opts) {
+    var prompt = app.tutorPrompt(card, turns), tier = turns.length < 2 ? "quick" : "default";
+    return app.ask(prompt, tier, opts).then(function (/** @type {any} */ v) {
+      if (turns.length || !v || !v.message || app.settings().aiPhoneHandoffOnly) return v;
+      var words = S.givenAway(v.message, S.offlineAnswer(app.col, card), app.cardFront(card));
+      return words ? app.ask(S.askAgain(prompt, v.message, words), tier, opts).then(function (/** @type {any} */ w) { return w && w.message ? w : v; }, function (/** @type {any} */ e) { if (e && e.name === "AbortError") throw e; return v; }) : v;
+    });
+  };
 })(typeof window === "undefined" ? globalThis : window);
