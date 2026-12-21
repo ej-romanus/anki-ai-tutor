@@ -163,7 +163,7 @@
     $('[data-x="lookpage"]', body).onclick = function () { O.go("appearance", {}); };
     $('[data-x="profpage"]', body).onclick = function () { O.go("profile", {}); };
     $('[data-x="dyn"]', body).onclick = function () { if (T.filteredDialog) T.filteredDialog(null); };
-    $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
+    $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" data-do="close">Close</button></div>'); };
     if (O.localModel) {
       var local = O.localModel() || {server:"", model:"", timeout:60};
       var server = $("[data-local-server]",body), model = $("[data-local-model]",body);

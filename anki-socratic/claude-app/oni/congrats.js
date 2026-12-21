@@ -61,7 +61,7 @@
       + '<header class="ba-cg-head">'
       +   '<h1 class="ba-cg-title"' + didAttr + ' tabindex="0"'
       +     window.onigiriTemplate(' title="Deck options"')
-      +     ' onclick="if(window.__adDeckOpts) window.__adDeckOpts(' + (did || 0) + ', event)">'
+      +     '>'
       +     escapeHTML(deckName)
       +   '</h1>'
       +   (window.__baCongratsData && window.__baCongratsData.congratsMessage
@@ -159,7 +159,7 @@
         + '<div class="ba-cg-clear">'
         +   window.onigiriTemplate('<b>Everything’s clear.</b> No other decks have cards to study right now. ')
         +   window.onigiriText('Come back tomorrow, or ')
-        +   window.onigiriTemplate('<a href="javascript:void(0)" onclick="bridgeCommand(\'customStudy\')">try custom study</a>.')
+        +   window.onigiriTemplate('<a href="javascript:void(0)" data-do="customStudy">try custom study</a>.')
         + '</div>';
     }
     return window.onigiriTemplate('<div class="ba-cg-decks-h">Keep going</div>')
@@ -170,7 +170,7 @@
     return ''
       + '<div class="ba-cg-foot">'
       +   window.onigiriText('Want to study off-schedule? ')
-      +   window.onigiriTemplate('<a href="javascript:void(0)" onclick="bridgeCommand(\'customStudy\')">Custom study</a>.')
+      +   window.onigiriTemplate('<a href="javascript:void(0)" data-do="customStudy">Custom study</a>.')
       + '</div>';
   }
 
@@ -237,6 +237,7 @@
     // Enter on the deck title opens deck options too.
     var title = wrap.querySelector('.ba-cg-title');
     if (title) {
+      title.onclick = function (e) { if (window.__adDeckOpts) window.__adDeckOpts(+title.getAttribute('data-did') || 0, e); };
       title.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();

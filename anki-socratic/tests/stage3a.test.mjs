@@ -19,6 +19,7 @@ test('model replies parse through fences, prose, smart quotes and trailing comma
   assert.deepEqual(P('{\u201Cmessage\u201D: \u201CWhy?\u201D}'), { message: 'Why?' });
   assert.deepEqual(P('note {"m": "a } inside", "n": [1, 2,]} trailing'), { m: 'a } inside', n: [1, 2] });
   assert.deepEqual(P('{"message": "cut off mid', ), { message: 'cut off mid' });
+  assert.deepEqual(P('{"message": "Why \u201Cso\u201D?", "done": false,}'), { message: 'Why \u201Cso\u201D?', done: false }, 'curly quotes inside the text survive a repair');
   assert.equal(P('no json here'), null);
 });
 

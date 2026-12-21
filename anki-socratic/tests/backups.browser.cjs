@@ -29,7 +29,7 @@ const target = path.resolve(process.argv[2] || "companion/dist/Socratic Review.h
     await page.evaluate(() => { OSR.showAnswer(); OSR.answer(3); });
     assert.equal(await page.evaluate(() => OSR.col.d.revlog.length), 1);
     await saved();
-    assert.equal(await page.evaluate(() => OSRStore.backup("")), true, "the first copy of the day");
+    assert.equal(await page.evaluate(() => OSRStore.backup("")), true, "the first copy of the day: " + await page.evaluate(() => OSRTrace.slice(-3).join("; ")));
     assert.equal(await page.evaluate(() => OSRStore.backup("")), false, "one daily copy only");
 
     // delete everything from Settings, reload, and get it all back

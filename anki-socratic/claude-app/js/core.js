@@ -1556,7 +1556,8 @@
       if (!body) continue;
       var v = attempt(body);
       if (v !== undefined) return v;
-      v = attempt(repairJSON(body));
+      // curly quotes are usually part of the text, so straighten them only as a last try
+      v = attempt(repairJSON(body)) || attempt(repairJSON(body.replace(/[\u201C-\u201F]/g, '"').replace(/[\u2018\u2019]/g, "'")));
       if (v !== undefined) return v;
     }
     return null;
@@ -1580,7 +1581,7 @@
     return start >= 0 ? t.slice(start) : "";
   }
   function repairJSON(s) {
-    var out = String(s).replace(/[\u201C\u201D\u201E\u201F]/g, '"').replace(/[\u2018\u2019]/g, "'");
+    var out = String(s);
     // drop // and /* */ comments outside strings, and trailing commas
     var res = "", inStr = false, esc2 = false, stack = [];
     for (var i = 0; i < out.length; i++) {

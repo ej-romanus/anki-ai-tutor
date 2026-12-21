@@ -375,19 +375,19 @@
   function reviewerHead(name, counts) {
     var segs = name.split("::").filter(Boolean), leaf = esc(segs[segs.length - 1] || "Studying");
     return '<header class="ba-rv-head"><div class="ba-rv-head-left">' +
-      '<button class="ba-rv-back" type="button" onclick="pycmd(\'ba:decks\')" title="Back to decks (Esc)" aria-label="Back to decks">‹</button>' +
+      '<button class="ba-rv-back" type="button" data-do="ba:decks" title="Back to decks (Esc)" aria-label="Back to decks">‹</button>' +
       '<span class="ba-rv-deck" title="' + esc(name) + '"><span class="ba-rv-deck-leaf">' + leaf + "</span></span></div>" +
       '<div class="ba-rv-head-right"><span class="ba-rv-counts">' +
       '<span class="ba-rv-count ba-rv-c-new" title="New cards still to study"><b id="ba-rv-c-new">' + counts.new + "</b><i>new</i></span>" +
       '<span class="ba-rv-count ba-rv-c-learn" title="Cards in learning"><b id="ba-rv-c-learn">' + counts.learn + "</b><i>learning</i></span>" +
       '<span class="ba-rv-count ba-rv-c-due" title="Review cards due today"><b id="ba-rv-c-due">' + counts.review + "</b><i>due</i></span></span>" +
-      '<button class="ba-rv-icon-btn osr-tutor-btn" type="button" onclick="pycmd(\'osr:tutor\')" title="Ask the tutor (T)" aria-label="Ask the tutor">' + ico("message-circle") + "</button>" +
-      '<button class="ba-rv-icon-btn ba-rv-hide" type="button" onclick="pycmd(\'hide\')" title="Hide this card (H)" aria-label="Hide this card" aria-haspopup="menu">' + ico("eye-off") + "</button>" +
-      '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'edit\')" title="Edit card (E)" aria-label="Edit card">' + ico("pencil") + "</button>" +
-      '<button class="ba-rv-icon-btn" type="button" onclick="pycmd(\'more\')" title="More options (M)" aria-label="More options">' + ico("ellipsis") + "</button></div></header>";
+      '<button class="ba-rv-icon-btn osr-tutor-btn" type="button" data-do="osr:tutor" title="Ask the tutor (T)" aria-label="Ask the tutor">' + ico("message-circle") + "</button>" +
+      '<button class="ba-rv-icon-btn ba-rv-hide" type="button" data-do="hide" title="Hide this card (H)" aria-label="Hide this card" aria-haspopup="menu">' + ico("eye-off") + "</button>" +
+      '<button class="ba-rv-icon-btn" type="button" data-do="edit" title="Edit card (E)" aria-label="Edit card">' + ico("pencil") + "</button>" +
+      '<button class="ba-rv-icon-btn" type="button" data-do="more" title="More options (M)" aria-label="More options">' + ico("ellipsis") + "</button></div></header>";
   }
   var EASE = '<div class="ba-rv-ease" role="group" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
-    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" onclick="pycmd(\'ease' + e + '\')" data-ease="' + e + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
+    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" data-do="ease' + e + '" data-ease="' + e + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
   }).join("") + "</div>";
 
   // ------------------------------------------------------------ specs
@@ -432,7 +432,7 @@
       globals: { __baOpts: c.opts },
       bodyClass: "card card1",
       body: reviewerHead(deckName, counts) + '<div id="_mark" hidden>&#x2605;</div><div id="_flag" hidden>&#x2691;</div><div id="qa"></div>' + EASE +
-        '<button type="button" class="osr-show" onclick="pycmd(\'ans\')">Show answer</button>' +
+        '<button type="button" class="osr-show" data-do="ans">Show answer</button>' +
         '<section class="osr-tutor" id="osr-tutor" hidden></section>'
     };
   }

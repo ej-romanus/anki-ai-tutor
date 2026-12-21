@@ -640,4 +640,23 @@
       tutor.busy = false; tutor.err = O.askError(e); syncChat();
     });
   }
+  // Runs inside the frame: it inherits the page's ban on inline handlers, so a
+  // template's own onclick="" becomes a script, now and in markup it adds later.
+  T.bindHandlers = function () {
+    var n = 0;
+    function bind() {
+      document.querySelectorAll("*").forEach(function (el) {
+        Array.from(el.attributes).forEach(function (a) {
+          if (!/^on/i.test(a.name)) return;
+          var s = document.createElement("script"), id = "osrOn" + n++;
+          s.textContent = "window." + id + "=function(event){" + a.value + "\n}";
+          document.body.appendChild(s).remove();
+          el.removeAttribute(a.name);
+          Reflect.set(el, a.name.toLowerCase(), Reflect.get(window, id));
+        });
+      });
+    }
+    bind();
+    new MutationObserver(bind).observe(document, { subtree: true, childList: true });
+  };
 })(window);

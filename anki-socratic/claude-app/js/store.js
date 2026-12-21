@@ -506,8 +506,9 @@
         var parts = ["["];
         keys.result.forEach(function (/** @type {any} */ k, /** @type {number} */ i) { var v = values.result[i]; parts.push((i ? "," : "") + JSON.stringify([k, typeof v === "string" ? v : JSON.stringify(v)])); });
         parts.push("]");
-        return pipe(new Blob(parts), G.CompressionStream).blob().then(function (/** @type {Blob} */ data) {
-          var entry = { at: now, why: why || "", bytes: data.size }; /** @type {any} */ var keep = {};
+        // bytes, not a Blob: Safari can refuse to store Blobs in IndexedDB
+        return pipe(new Blob(parts), G.CompressionStream).arrayBuffer().then(function (data) {
+          var entry = { at: now, why: why || "", bytes: data.byteLength }; /** @type {any} */ var keep = {};
           keepBackups([entry].concat(list), now).forEach(function (b) { keep[b.at] = 1; });
           return backupDb().then(function (db) {
             var w = db.transaction(["copies", "list"], "readwrite");
@@ -522,7 +523,7 @@
   /** @param {number} at */
   function readBackup(at) {
     return backupDb().then(function (db) { var tx = db.transaction("copies"), r = tx.objectStore("copies").get(at); return done(tx, function () { db.close(); return r.result; }); })
-      .then(function (row) { return pipe(row.data, G.DecompressionStream).json(); })
+      .then(function (row) { return pipe(new Blob([row.data]), G.DecompressionStream).json(); })
       .then(function (/** @type {any[]} */ rows) {
         var data = decode(rows.map(function (r) { return r[0]; }), rows.map(function (r) { return r[1]; }));
         if (!data) throw new Error("This backup can't be read.");
