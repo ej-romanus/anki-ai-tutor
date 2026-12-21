@@ -38,4 +38,6 @@
 
 **sync_after_phone_session**: sync with AnkiWeb when you end a session on the phone, so the grades reach your other devices (default true). Needs Anki on the computer to be logged in to AnkiWeb.
 
-**whisper_model**: Windows only. The speech recognition model used to transcribe spoken answers and recordings, downloaded the first time it's needed: `base.en` (default, about 150 MB, quick) or `small.en` (about 490 MB, more accurate, slower). On a Mac, the speech recognition built into macOS is used instead.
+**whisper_model**: Where whisper.cpp does the transcribing (Windows, Macs before macOS 26, Linux). The speech recognition model used to transcribe spoken answers and recordings, downloaded the first time it's needed and checked against its SHA-256: `base.en` (default, about 150 MB, quick) or `small.en` (about 490 MB, more accurate, slower). On macOS 26 or later, the speech recognition built into macOS is used instead.
+
+**transcribe_language**: The language you speak: `en` (default), another code such as `es`, `fr`, `de` or `pt-BR`, or `auto` to detect it. Any language other than English uses the multilingual version of the whisper model (same size). On macOS 26 it picks the language of Apple's recogniser.
