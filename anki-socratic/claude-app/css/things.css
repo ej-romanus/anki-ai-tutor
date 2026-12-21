@@ -303,3 +303,10 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
 /* Statistics is long: panels below the fold are styled when scrolled to. */
 main.osr-tab[data-tab="stats"] .osr-tab-body > .osr-card-panel { content-visibility: auto; contain-intrinsic-size: auto 340px; }
 main.osr-tab[data-tab="stats"] .osr-pg-rows > li:nth-child(n+7) { content-visibility: auto; contain-intrinsic-size: auto 44px; }
+
+/* Ways to set the tutor up */
+.osr-ways { display: grid; gap: 8px; margin: 14px 0; }
+.osr-ways + .osr-actions .osr-link { font-size: 13px; }
+.osr-way { display: grid; gap: 3px; width: 100%; padding: 12px 14px; text-align: left; font: 400 13px/1.45 var(--rf-sans); color: var(--rf-ink-dim); background: var(--rf-panel); border: 1px solid var(--rf-line-2); border-radius: 10px; cursor: pointer; }
+.osr-way b { font-weight: 600; font-size: 15px; color: var(--rf-ink); }
+@media (hover: hover) { .osr-way:hover { border-color: var(--rf-accent); background: color-mix(in srgb, var(--rf-accent) 6%, transparent); } }
