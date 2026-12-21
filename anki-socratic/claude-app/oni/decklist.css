@@ -290,6 +290,12 @@
 .ad-list-due { color: #3b9f73; }
 /* Match the configurable New swatch in the sidebar's Active Cards legend. */
 .ad-list-new { color: var(--rf-active-new, #55a8ee); }
+/* On light backgrounds the New swatch is too pale for small text (2.2:1 on the
+   row hover grey); darken it, keeping its hue, to pass WCAG AA (4.5:1). */
+:root:not([data-rf-theme="dark"]) .ad-list-new { color: color-mix(in srgb, var(--rf-active-new, #55a8ee) 58%, #000); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-rf-theme="light"]) .ad-list-new { color: var(--rf-active-new, #55a8ee); }
+}
 
 :root[data-rf-theme="dark"] .ad-list-learn { color: #ed7b84; }
 :root[data-rf-theme="dark"] .ad-list-due { color: #68c997; }
