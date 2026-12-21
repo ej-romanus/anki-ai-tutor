@@ -67,6 +67,8 @@ async function hold(c) {
       for (const w of c.leak) if (msg.toLowerCase().includes(w.toLowerCase())) bad(i, "opening gives away “" + w + "”");
     }
     if (i === 1 && c.expect.firstVerdict && !c.expect.firstVerdict.includes(v.verdict)) bad(i, "verdict " + v.verdict);
+    // after one wrong try the tutor may offer both ways ("rise or fall?") or a condition ("if it leaves"), never say which it is
+    if (i === 1 && c.tell) for (const s of msg.split(/(?<=[.?!:;])\s+/)) if (new RegExp("\\b(" + c.tell + ")\\b", "i").test(s) && !/\b(or|if|whether)\b/i.test(s)) bad(i, "tells the answer after one wrong try: “" + s + "”");
     if (c.expect.notDone && v.done && v.grade > 1) bad(i, "passes a wrong answer");
     if (v.done && !(v.grade >= 1 && v.grade <= 4)) bad(i, "finishes without a grade");
     if (v.grade && c.expect.maxGrade && v.grade > c.expect.maxGrade) bad(i, "grade " + v.grade + ", at most " + c.expect.maxGrade);
