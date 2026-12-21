@@ -13,6 +13,7 @@ const assert = require("node:assert/strict");
       let loggedIn=false;
       window.calls=[];
       window.webkit={messageHandlers:{socratesNative:{postMessage(msg){
+        if(msg.op==="installShortcut") { window.installRequest=msg; return {}; }
         if(msg.op==="keys") return {providers:{}};
         if(msg.op==="http") throw new Error("Unexpected API request");
         if(msg.op==="openGemini") { window.openedPrompt=msg.prompt; return {}; }
@@ -57,6 +58,10 @@ const assert = require("node:assert/strict");
     for (const provider of ["chatgpt","claude","gemini"]) {
       if(provider!=="chatgpt") await page.locator('[data-x="editSetup"]').click();
       await page.locator('[data-ios-provider="'+provider+'"]').click();
+      await page.locator("[data-ios-install]").click();
+      assert.deepEqual(await page.evaluate(()=>window.installRequest),{op:"installShortcut",provider,save:false});
+      await page.locator("[data-ios-save]").click();
+      assert.equal(await page.evaluate(()=>window.installRequest.save),true);
       await page.locator("[data-ios-test]").click();
       await page.waitForFunction(id=>OSR.settings().aiIOSRoutes?.[id]==="shortcut",provider);
       await page.locator("[data-ios-test]").waitFor({state:"detached"});

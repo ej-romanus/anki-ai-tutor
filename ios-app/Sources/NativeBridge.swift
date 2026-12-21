@@ -159,6 +159,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         let reply: ([String: Any]) -> Void = { r in DispatchQueue.main.async { replyHandler(r, nil) } }
         switch op {
         case "shortcut": Task { @MainActor in self.shortcut(body,reply:reply) }
+        case "installShortcut": Task { @MainActor in self.installShortcut(body,reply:reply) }
         case "openShortcuts": Task { @MainActor in
             let opened = await UIApplication.shared.open(URL(string:"shortcuts://")!,options:[:])
             reply(opened ? [:] : ["error":"Install Apple Shortcuts first."])
@@ -175,6 +176,32 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         case "ankimcp": Task { @MainActor in reply(await self.ankimcp(body)) }
         default: replyHandler(nil, "Unknown request")
         }
+    }
+
+    // iOS controls the import confirmation. Only offer signed files shipped with the app.
+    @MainActor private var shortcutDocument: UIDocumentInteractionController?
+
+    @MainActor private func installShortcut(_ body:[String:Any], reply:@escaping ([String:Any])->Void) {
+        guard let provider = body["provider"] as? String, let name = TutorShortcut.names[provider],
+              let file = Bundle.main.url(forResource:name, withExtension:"shortcut", subdirectory:"TutorShortcuts"),
+              let host = controller, host.presentedViewController == nil else {
+            reply(["error":"Couldn’t open the bundled shortcut. Close any other sheet and try again."])
+            return
+        }
+        let anchor = CGRect(x:host.view.bounds.midX, y:host.view.bounds.midY, width:1, height:1)
+        if body["save"] as? Bool != true {
+            let document = UIDocumentInteractionController(url:file)
+            shortcutDocument = document
+            if document.presentOpenInMenu(from:anchor, in:host.view, animated:true) {
+                reply([:])
+                return
+            }
+        }
+        let share = UIActivityViewController(activityItems:[file],applicationActivities:nil)
+        share.popoverPresentationController?.sourceView = host.view
+        share.popoverPresentationController?.sourceRect = anchor
+        host.present(share,animated:true)
+        reply([:])
     }
 
     @MainActor private var pendingShortcut: (request:TutorShortcut, id:String, reply:([String:Any])->Void)?

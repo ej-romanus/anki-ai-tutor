@@ -990,8 +990,9 @@
           return '<button class="osr-btn" type="button" data-ios-provider="' + p.id + '">' + esc(p.label) + '</button>';
         }).join("") + '</div><div data-ios-guide></div>' +
         '<div class="osr-actions left" style="flex-wrap:wrap;gap:6px">' +
+        '<button type="button" class="osr-btn primary" data-ios-install>Install shortcut</button>' +
         '<button type="button" class="osr-btn" data-ios-library>Open Shortcuts</button>' +
-        '<button type="button" class="osr-btn primary" data-ios-test>Test &amp; connect</button></div>' +
+        '<button type="button" class="osr-btn" data-ios-test>Test &amp; connect</button></div>' +
         '<p role="status" class="dim small" data-ios-feedback></p>' +
         '<div class="osr-actions" style="flex-wrap:wrap;gap:6px"><button type="button" class="osr-btn" data-ios-dismiss>Cancel</button>' +
         '<button type="button" class="osr-btn" data-ios-api>Use API keys</button></div>');
@@ -1028,16 +1029,21 @@
           btn.onclick = function () { guide(btn.dataset.iosProvider); };
         });
         var name = nat.KEY_LINKS[id].label;
-        var action = id === "claude" ? "Sign in to the Claude app and add <b>Ask Claude</b>." :
-          id === "chatgpt" ? "Add <b>Use Model</b> and choose ChatGPT on a compatible device, or use <b>Ask ChatGPT</b> if available." :
-          "Only use a Gemini action that takes text and returns an answer. An action that just opens Gemini won’t work.";
+        $("[data-ios-install]",box).textContent = "Install " + name + " shortcut";
         $("[data-ios-guide]", box).innerHTML =
-          (id === "gemini" ? '<p>If Gemini has no text action, copy your question and paste the answer back here.</p><button type="button" class="osr-btn primary" data-ios-manual>Use Gemini with copy &amp; paste</button>' : '') +
-          '<p><b>Apple Shortcuts</b> · No API key or computer needed</p>' +
-          '<ol style="padding-left:20px;line-height:1.45"><li>Create a shortcut named <b>Neurogenesis ' + esc(name) + '</b>.</li>' +
-          '<li>' + action + ' Set the prompt to <b>Shortcut Input</b>.</li>' +
-          '<li>Add <b>Stop and Output</b> with the response as text. Return here to test it.</li></ol>' +
-          '<p class="dim small">The test sends a sample question. Tutor requests send your question and relevant card text to this shortcut. Use only a shortcut you trust.</p>';
+          '<p><b>Neurogenesis ' + esc(name) + '</b> · No API key needed</p>' +
+          (id === "gemini"
+            ? '<p>The shortcut copies your prompt and opens Gemini. Paste it, copy the answer, switch back to Shortcuts and paste the answer there.</p>'
+            : '<p>Install and sign in to the ' + esc(name) + ' app first. The shortcut sends your question and relevant card text to that app and returns its answer.</p>') +
+          '<p>Tap Install, choose Shortcuts and confirm <b>Add Shortcut</b>. Keep the original name, then return here and tap <b>Test &amp; connect</b>.</p>' +
+          '<p class="dim small">Don’t see Shortcuts? <button type="button" class="osr-btn" data-ios-save>Save to Files</button> and tap the saved file in Files.</p>' +
+          (id === "gemini" ? '<button type="button" class="osr-btn" data-ios-manual>Use Gemini without Shortcuts</button>' : '');
+        function install(save) {
+          feedback.textContent = "";
+          nat.installShortcut(id, save).catch(function (e) { feedback.textContent = e.message; });
+        }
+        $("[data-ios-install]", box).onclick = function () { install(false); };
+        $("[data-ios-save]", box).onclick = function () { install(true); };
         var manual = $("[data-ios-manual]", box);
         if (manual) manual.onclick = function () { enable("paste"); };
       }

@@ -5,16 +5,13 @@ iPad counterpart of `mac-app/`.
 
 - **Runs on its own, no server or Tailscale needed.** The Socratic Review page is built
   into the app. Everything you study is saved on the device.
-  - **AI tutor with Shortcuts.** In Settings → AI Tutor, choose a provider. Create a shortcut
-    named `Neurogenesis ChatGPT`, `Neurogenesis Claude` or `Neurogenesis Gemini` in Apple
-    Shortcuts. Pass **Shortcut Input** to the signed-in app’s text action (Ask Claude, or
-    Use Model with ChatGPT on supported devices). End with **Stop and Output** set to
-    the answer as text. Tap **Test & connect** in Neurogenesis. Only use trusted shortcuts.
-    Each question sends the prompt and relevant card text to that shortcut. Keep the
-    app running while Shortcuts works. It has three minutes to return the answer.
-    If Gemini has no text-returning action, choose **Use Gemini with copy & paste**.
-    **Copy & open Gemini** replaces the clipboard temporarily. Paste in Gemini, copy
-    its answer, then return and tap **Use reply**. These routes never fall back to a paid API.
+  - **AI tutor with Shortcuts.** In Settings → AI Tutor, choose a provider. Tap **Install shortcut**, choose
+    Shortcuts and confirm **Add Shortcut**. If needed, save the file and open it from Files.
+    Keep the original shortcut name and tap **Test & connect**. ChatGPT and Claude use
+    their signed-in iOS apps. Gemini copies the question and opens Gemini. Paste it,
+    copy the answer, switch to Shortcuts and paste the reply. The shortcut then returns
+    the text to Neurogenesis. These shortcuts send your question and relevant card text
+    to the selected provider. They never fall back to a paid API.
   - **AI tutor with API keys.** Choose **Use API keys** and paste your own API key for Claude, Gemini and/or ChatGPT in the app's
     Settings > AI > API keys & providers. Keys are kept in the iPad's Keychain and only
     ever sent to that provider; the app calls the provider's API directly. API use is

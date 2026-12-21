@@ -461,6 +461,7 @@ export function installNativeApp() {
     active: true,
     KEY_LINKS,
     runShortcut,
+    installShortcut: (provider, save) => native("installShortcut", {provider, save}),
     openShortcuts: () => native("openShortcuts"),
     openGemini: prompt => native("openGemini", {prompt}),
     keyStatus,
