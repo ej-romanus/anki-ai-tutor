@@ -295,7 +295,9 @@
     var out = secret.filter(function (/** @type {any} */ t) { return said[t.stem]; });
     if (!out.length) return "";
     var words = out.map(function (/** @type {any} */ t) { return t.word; });
-    if (secret.length <= 2 || out.length * 2 >= secret.length) return words.join(", ");
+    // one word of two is a secret only if it is telling: not Na, not "increases"
+    if (secret.length === 2 && out.length === 1) return out[0].word.length > 5 && !OPPOSITE[out[0].stem] ? words[0] : "";
+    if (out.length * 2 >= secret.length) return words.join(", ");
     var stems = out.map(function (/** @type {any} */ t) { return t.stem; });
     for (var i = 1; i < order.length; i++) if (stems.indexOf(order[i - 1].stem) >= 0 && stems.indexOf(order[i].stem) >= 0) return words.join(", ");
     return "";

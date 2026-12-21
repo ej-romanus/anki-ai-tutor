@@ -43,7 +43,7 @@ const CASES = [
     for (const c of cases) {
       const col = new OSR.K.Col(); col.d.settings = { autoSync: false, tutorMode: "open", tutorRules: {} };
       const n = col.addNote("basic", [c.front, c.back], 1, []);
-      col.addNote("basic", ["What is the powerhouse of the cell?", "Mitochondrion"], 1, []);
+      col.addNote("basic", ["What is the capital of Mongolia?", "Ulaanbaatar"], 1, []);
       OSR.restore(col.d); await new Promise(r => setTimeout(r, 600));
       OSR.study(1); await new Promise(r => setTimeout(r, 500));
       const card = OSR.col.cardsOf[n.id][0];

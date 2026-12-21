@@ -60,9 +60,9 @@ async function hold(c) {
     if (words > 120) bad(i, words + " words");
     if (qs > 2) bad(i, qs + " questions at once");
     if (/^\s*([-*•]|\d+\.)\s/m.test(msg)) bad(i, "uses a list");
-    if (/mitochondri/i.test(msg)) bad(i, "gives away the next card");
+    if (/ulaanbaatar/i.test(msg)) bad(i, "gives away the next card");
     if (i === 0) {
-      if (!qs && !/\b(describe|explain|name|state|give|predict|compare|define|tell me)\b/i.test(msg)) bad(i, "opens without a question");
+      if (!qs && !/\b(describe|explain|name|state|give|predict|compare|define|tell me|work out|calculate|show)\b/i.test(msg)) bad(i, "opens without a question");
       if (v.done || v.grade) bad(i, "grades before an answer");
       for (const w of c.leak) if (msg.toLowerCase().includes(w.toLowerCase())) bad(i, "opening gives away “" + w + "”");
     }

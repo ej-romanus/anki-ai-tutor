@@ -193,3 +193,12 @@ test('an AI tutor\'s first question that gives the answer away is asked for once
   await S.askTutor(app, card, [{ who: 't', text: 'x' }, { who: 's', text: 'y' }]);
   assert.equal(sent.length, 1, 'only the first question is checked');
 });
+
+test('a first question may use small words the answer also has', () => {
+  const neuron = "Why does a neuron's resting membrane potential sit close to the potassium equilibrium potential?", k = 'At rest the membrane is far more permeable to K+ than to Na+.';
+  assert.equal(S.givenAway('Why does it end up near the potassium value rather than the sodium one (Na+)?', k, neuron), '');
+  assert.match(S.givenAway('Which ion is the resting membrane most permeable to?', k, neuron), /permeable/);
+  const km = 'What does competitive inhibition do to Vmax and Km?';
+  assert.equal(S.givenAway('What happens to Vmax and Km as the substrate increases?', 'Vmax is unchanged and Km increases.', km), '');
+  assert.match(S.givenAway('Why is Vmax unchanged?', 'Vmax is unchanged and Km increases.', km), /unchanged/);
+});
