@@ -54,7 +54,7 @@
   margin: 0;
   padding: 8px 10px;
   text-align: left;
-  font: 500 13px/1.2 inherit;
+  font: 500 13px/1.2 var(--rf-sans);
   letter-spacing: 0.005em;
   color: var(--rf-ink, #1a1a1a);
   cursor: pointer;

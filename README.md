@@ -32,7 +32,7 @@ Your cards stay in the app on your device, with a copy made each day under
 
 ## The Anki add-on
 
-`anki-socratic/` also holds an add-on that puts the same tutor inside Anki
+`anki-socratic/addon/` is an add-on that puts the same tutor inside Anki
 itself. Install steps and settings are in its
 [README](anki-socratic/README.md).
 
@@ -44,7 +44,7 @@ itself. Install steps and settings are in its
 | `anki-socratic/companion/` | The build, the sync and AI bridge |
 | `mac-app/`, `ios-app/`, `win-app/` | The native apps around the page |
 | `anki-socratic/tests/` | Tests, including checks against the real Anki |
-| `anki-socratic/*.py` | The Anki add-on |
+| `anki-socratic/addon/` | The Anki add-on |
 | `socratic-tutor/` | The tutoring skill it builds on, from Jane Street's [agent_skills](https://github.com/janestreet/agent_skills) |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to work on it and

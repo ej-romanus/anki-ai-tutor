@@ -139,7 +139,7 @@
   color: inherit;
   border-radius: 8px;
   padding: 4px 7px;
-  font: 600 10.5px/1.2 inherit;
+  font: 600 10.5px/1.2 var(--rf-sans);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -158,7 +158,7 @@
   color: inherit;
   border-radius: 7px;
   padding: 4px 8px;
-  font: 500 10.5px/1 inherit;
+  font: 500 10.5px/1 var(--rf-sans);
   cursor: pointer;
 }
 .oh-qbtn:disabled { opacity: .45; cursor: not-allowed; }
