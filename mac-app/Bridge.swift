@@ -727,7 +727,7 @@ final class CompanionServer:@unchecked Sendable {
             ("antigravity","agy",["\(home)/.local/bin/agy","/opt/homebrew/bin/agy","/usr/local/bin/agy"]),
             ("claude","claude",["\(home)/.local/bin/claude","\(home)/.npm-global/bin/claude","/opt/homebrew/bin/claude","/usr/local/bin/claude"]),
             ("gemini","gemini",["\(home)/.local/bin/gemini","\(home)/.npm-global/bin/gemini","/opt/homebrew/bin/gemini","/usr/local/bin/gemini"]),
-            ("chatgpt","codex",["/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex","\(home)/.local/bin/codex","\(home)/.npm-global/bin/codex","/opt/homebrew/bin/codex","/usr/local/bin/codex"]),
+            ("chatgpt","codex",["\(home)/.codex/bin/codex","/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex","\(home)/.local/bin/codex","\(home)/.npm-global/bin/codex","/opt/homebrew/bin/codex","/usr/local/bin/codex"]),
         ]
     }
     static func preferredLocalProvider() -> String? {
@@ -826,17 +826,6 @@ final class CompanionServer:@unchecked Sendable {
                 let text = (r.stdout+"\n"+r.stderr).trimmingCharacters(in:.whitespacesAndNewlines)
                 if text.range(of:#"not logged|logged out|unauthenticated"#,options:[.regularExpression,.caseInsensitive]) == nil {
                     return CLIAccount(provider:"chatgpt",installed:true,signedIn:true,account:text.components(separatedBy:.newlines).first ?? "ChatGPT account",detail:"Using your ChatGPT account credits.",canSignInInApp:true,canSignOut:true)
-                }
-            }
-            let authURL = URL(fileURLWithPath:home).appendingPathComponent(".codex/auth.json")
-            if let data = try? Data(contentsOf:authURL),let json = try? JSONSerialization.jsonObject(with:data) as? [String:Any] {
-                let tokens = json["tokens"] as? [String:Any]
-                let hasToken = (tokens?["access_token"] as? String)?.isEmpty == false
-                    || (tokens?["id_token"] as? String)?.isEmpty == false
-                    || (json["access_token"] as? String)?.isEmpty == false
-                    || (json["id_token"] as? String)?.isEmpty == false
-                if hasToken {
-                    return CLIAccount(provider:"chatgpt",installed:true,signedIn:true,account:"ChatGPT account",detail:"Using your ChatGPT account credits.",canSignInInApp:true,canSignOut:true)
                 }
             }
             return CLIAccount(provider:"chatgpt",installed:true,signedIn:false,account:"",detail:"Not signed in. Sign in with ChatGPT to use your normal credits.",canSignInInApp:true,canSignOut:true)
@@ -982,8 +971,8 @@ final class CompanionServer:@unchecked Sendable {
         let eff = Self.effort(effort,["low","medium","high","xhigh"])
         let target = model == "auto" ? "gemini-4-neon" : model == "claude-haiku-5-5" ? "claude-sonnet-5-5" : model
         var name = target
-        if Self.matches(target,#"^(claude-(opus|sonnet|haiku)-5-5|gemini-4-(neon|carbon|hydrogen))$"#) {
-            let suffix = (target == "gemini-4-neon" || target == "gemini-4-hydrogen") ? eff : (eff == "xhigh" ? "high" : eff)
+        if Self.matches(target,#"^(claude-(opus|sonnet|haiku)-5-5|gemini-helium|gemini-4-(neon|carbon|hydrogen))$"#) {
+            let suffix = (target == "gemini-helium" || target == "gemini-4-neon" || target == "gemini-4-hydrogen") ? eff : (eff == "xhigh" ? "high" : eff)
             name = target+"-"+suffix
         }
         let r = try await run(bin,["-p",prompt,"--output-format","json","--disable-slash-commands","--model",name,"--effort",eff],stdin:nil)
@@ -1008,7 +997,7 @@ final class CompanionServer:@unchecked Sendable {
         return (Self.text(o,r.stdout),model == "auto" ? "gemini" : model)
     }
     func codex(_ bin:String,model:String,effort:String,prompt:String) async throws -> (String,String) {
-        let eff = Self.effort(effort,["low","medium","high","xhigh"])
+        let eff = Self.effort(effort,["low","medium","high","xhigh","max","ultra","persistent"])
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("osr-codex-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:dir) }
@@ -1051,9 +1040,9 @@ final class CompanionServer:@unchecked Sendable {
             if let agy = tools["agy"] { return reply(try await self.agy(agy,model:fallback,effort:eff,prompt:prompt),"claude",suffix:cooling ? " (fallback)" : "") }
             throw BridgeError(500,"Neither Claude CLI nor Antigravity CLI is installed on this Mac.")
         case "gemini":
-            if m.hasPrefix("gemini-4-") || (m == "auto" && tools["agy"] != nil) {
+            if (m.hasPrefix("gemini-") && !m.hasPrefix("gemini-2.5-")) || (m == "auto" && tools["agy"] != nil) {
                 if let agy = tools["agy"] { return reply(try await self.agy(agy,model:m == "auto" ? "gemini-4-neon" : m,effort:eff,prompt:prompt),"gemini") }
-                if let bin = tools["gemini"] {
+                if m.hasPrefix("gemini-4-"), let bin = tools["gemini"] {
                     let mapped = m == "gemini-4-neon" || m == "gemini-4-carbon" ? "gemini-2.5-pro" : "gemini-2.5-flash"
                     let r = try await gemini(bin,model:mapped,prompt:prompt)
                     return ["text":r.0,"modelApplied":mapped+" (gemini CLI)","provider":"gemini"]
@@ -1279,3 +1268,68 @@ final class CompanionServer:@unchecked Sendable {
 
 private extension String { var nonEmpty:String? { isEmpty ? nil : self } }
 #endif
+
+enum MacProvider:String {
+    case gemini, claude, chatgpt
+    var account:String { self == .gemini ? "antigravity" : rawValue }
+    var title:String {
+        switch self {
+        case .gemini: return "Google Antigravity CLI"
+        case .claude: return "Claude Code"
+        case .chatgpt: return "OpenAI Codex CLI"
+        }
+    }
+    var source:URL {
+        switch self {
+        case .gemini: return URL(string:"https://antigravity.google/cli/install.sh")!
+        case .claude: return URL(string:"https://claude.ai/install.sh")!
+        case .chatgpt: return URL(string:"https://chatgpt.com/codex/install.sh")!
+        }
+    }
+}
+
+extension CompanionServer {
+    func installCLI(_ tool:MacProvider) async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let env = ["HOME":NSHomeDirectory(),"USER":NSUserName(),"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","TMPDIR":NSTemporaryDirectory()]
+        let download = try await CLIRunner.run("/usr/bin/curl",["-q","-fsSL","--proto","=https","--proto-redir","=https","--max-filesize","2097152","-o","install.sh",tool.source.absoluteString],stdin:nil,environment:env,directory:dir,timeout:60)
+        guard download.code == 0 else { throw BridgeError(500,"Download failed.") }
+        let install = try await CLIRunner.run(tool == .chatgpt ? "/bin/sh" : "/bin/bash",["install.sh"],stdin:nil,environment:env,directory:dir,timeout:300)
+        forgetTools()
+        forgetAuth()
+        guard install.code == 0 else { throw BridgeError(500,"Installation failed.") }
+    }
+
+    func modelChoices(_ tool:MacProvider) async -> [[String:String]] {
+        switch tool {
+        case .gemini:
+            let tools = await detectTools()
+            guard let bin = tools["agy"],
+                  let r = try? await CLIRunner.run(bin,["models"],stdin:nil,environment:environment(for:bin),timeout:35),
+                  r.code == 0 else { return [] }
+            return Self.geminiChoices(r.stdout)
+        case .chatgpt:
+            let home = ProcessInfo.processInfo.environment["CODEX_HOME"] ?? NSHomeDirectory()+"/.codex"
+            guard let data = try? Data(contentsOf:URL(fileURLWithPath:home+"/models_cache.json")),
+                  let obj = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                  let models = obj["models"] as? [[String:Any]] else { return [] }
+            return models.compactMap { item in
+                guard item["visibility"] as? String == "list",let id = item["slug"] as? String,
+                      Self.matches(id,#"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"#) else { return nil }
+                let levels = (item["supported_reasoning_levels"] as? [[String:Any]] ?? []).compactMap { $0["effort"] as? String }
+                return ["id":id,"label":item["display_name"] as? String ?? id,"levels":levels.joined(separator:",")]
+            }
+        case .claude: return [] // Claude Code resolves family aliases at request time.
+        }
+    }
+
+    static func geminiChoices(_ output:String) -> [[String:String]] {
+        output.components(separatedBy:.newlines).compactMap { line in
+            let fields = line.split(maxSplits:1,whereSeparator:{ $0.isWhitespace })
+            guard let first = fields.first, Self.matches(String(first),#"^gemini-[a-zA-Z0-9._-]{1,72}$"#) else { return nil }
+            return ["id":String(first),"label":String(fields.last!)]
+        }
+    }
+}

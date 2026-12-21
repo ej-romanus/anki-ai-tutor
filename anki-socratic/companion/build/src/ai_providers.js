@@ -41,7 +41,7 @@ export const EFFORT_LABELS = {
   medium: "Medium",
   high: "High",
   xhigh: "Extra High",
-  max: "Max",
+  max: "Max", ultra: "Ultra", persistent: "Persistent",
 };
 
 export function defaultBridgeUrl() {
@@ -69,10 +69,75 @@ export function isAISetup(settings) {
   return !!(s.aiSetupDone && (getEnabledProviders(s).length > 0 || s.aiPhoneHandoffOnly));
 }
 
+export function macSetup(settings) {
+  if (typeof window === "undefined" || !window.webkit?.messageHandlers?.providerSetup) return null;
+  const address = (settings?.aiBridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
+  return address === window.location.origin ? window.webkit.messageHandlers.providerSetup : null;
+}
+
+const macChoices = {};
+const effortOrder = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+function applyCatalog(provider, rows) {
+  const grouped = new Map();
+  for (const row of rows) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(row.id)) continue;
+    if (provider === "gemini") {
+      if (!row.id.startsWith("gemini-")) continue;
+      const match = row.id.match(/-(low|medium|high|xhigh|max)$/);
+      const id = match ? row.id.slice(0, -match[0].length) : row.id;
+      if (!grouped.has(id)) grouped.set(id, {
+        id, label: row.label.replace(/\s*\((low|medium|high|xhigh|max)\)$/i, ""),
+        sub: "Antigravity", variants: {}
+      });
+      if (match) grouped.get(id).variants[match[1]] = row.id;
+    } else if (provider === "chatgpt" && row.id !== "auto") {
+      const efforts = effortOrder.filter(e => row.levels.split(",").includes(e));
+      grouped.set(row.id, { id: row.id, label: row.label, sub: "Codex", efforts: efforts.length ? efforts : undefined });
+    }
+  }
+  if (!grouped.size) return false;
+  const list = Array.from(grouped.values());
+  if (provider === "gemini") {
+    for (const model of list) {
+      const levels = effortOrder.filter(e => model.variants[e]);
+      if (levels.length) model.efforts = levels;
+    }
+    list.sort((a,b) => Number(b.id === "gemini-helium") - Number(a.id === "gemini-helium"));
+  } else list.unshift(MODELS_BY_PROVIDER.chatgpt[0]);
+  macChoices[provider] = list;
+  return true;
+}
+
+const catalogKey = id => "osr.macModels.v1." + id;
+for (const id of ["gemini", "chatgpt"]) {
+  try { applyCatalog(id, JSON.parse(localStorage.getItem(catalogKey(id)) || "[]")); } catch {}
+}
+export async function refreshCatalog(id, settings) {
+  const handler = macSetup(settings);
+  if (!handler || id === "claude") return;
+  const rows = await handler.postMessage({ action: "models", provider: id });
+  if (!applyCatalog(id, rows)) throw new Error("No model list available.");
+  try { localStorage.setItem(catalogKey(id), JSON.stringify(rows)); } catch {}
+}
+
+function macModels(id) {
+  if (macChoices[id]) return macChoices[id];
+  const base = MODELS_BY_PROVIDER[id];
+  if (id === "claude") return ["sonnet", "opus", "haiku"].map(name => ({
+    id: name, label: "Claude " + name[0].toUpperCase() + name.slice(1),
+    sub: "Latest via Claude Code", efforts: name === "opus" ? ["low","medium","high","max"] : undefined
+  })).concat(base);
+  if (id === "gemini") return [
+    { id:"gemini-helium", label:"Gemini Helium", sub:"Antigravity", efforts:["low","medium","high","xhigh"] },
+    ...base.filter(m => m.id.startsWith("gemini-4-"))
+  ];
+  return base;
+}
+
 export function getProviderModels(provider, settings) {
   // The iPad app calls each provider's API directly, so it lists API models.
   if (isNativeApp()) return directModels(MODELS_BY_PROVIDER[provider] ? provider : "claude", settings);
-  const base = MODELS_BY_PROVIDER[provider] || MODELS_BY_PROVIDER.claude;
+  const base = (macSetup(settings) && macModels(provider)) || MODELS_BY_PROVIDER[provider] || MODELS_BY_PROVIDER.claude;
   const custom = ((settings && settings.customModels) || []).filter((m) => m.provider === provider);
   return base.concat(custom);
 }
@@ -202,7 +267,7 @@ export async function checkBridgeHealth(bridgeUrl, opts) {
   const base = (bridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
   const suffix = opts && opts.refresh ? "?refresh=1" : "";
   // Background checks don't re-prompt for a pairing code once the user has cancelled one.
-  const resp = await fetchWithTimeout(base + "/api/ai/health" + suffix, { method: "GET" }, 4500, null, { interactive: false });
+  const resp = await fetchWithTimeout(base + "/api/ai/health" + suffix, { method: "GET" }, macSetup({aiBridgeUrl:base}) ? 18000 : 4500, null, { interactive: false });
   if (!resp.ok) throw new Error("Bridge HTTP " + resp.status);
   return await resp.json();
 }
@@ -216,7 +281,7 @@ export async function askViaBridge(bridgeUrl, sel, prompt, opts) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         provider: sel.provider,
-        model: sel.model.id,
+        model: sel.model.variants?.[sel.effort] || sel.model.id,
         effort: sel.effort,
         prompt,
       }),
@@ -340,7 +405,7 @@ export function installAIProviders() {
 
     const sel = getSelection(s);
     if (isInClaudeHost() && sel.provider === "claude") {
-      return origAsk.call(app, prompt, tier, Object.assign({ model: sel.model.id, effort: sel.effort }, opts));
+      return origAsk.call(app, prompt, tier, Object.assign({ model: sel.model.variants?.[sel.effort] || sel.model.id, effort: sel.effort }, opts));
     }
 
     if (isNativeApp()) {
@@ -384,6 +449,7 @@ globalThis.OSRAI = {
   isInClaudeHost,
   getEnabledProviders,
   isAISetup,
+  macSetup, refreshCatalog,
   getProviderModels,
   getSelection,
   extractJsonReply,

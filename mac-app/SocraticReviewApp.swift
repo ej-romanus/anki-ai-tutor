@@ -34,7 +34,7 @@ func bridgeLog(_ line: String) {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
     var window: NSWindow!
     var webView: WKWebView!
     private var presented = false
@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
         config.userContentController.add(self, name: "socrates")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "providerSetup")
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
@@ -372,6 +373,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     @objc func saveNow() {
         webView.evaluateJavaScript("window.__socratesSaveNow && window.__socratesSaveNow()") { _, _ in }
+    }
+
+    // Only the local Mac window can request setup. Never take a command or URL from HTML.
+    private var connecting = false
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.webView === webView, message.frameInfo.isMainFrame,
+              origin.protocol == "http", origin.host == "127.0.0.1", origin.port == Int(port),
+              let body = message.body as? [String:String], let id = body["provider"],
+              let tool = MacProvider(rawValue:id) else {
+            replyHandler(nil, "Unavailable outside this Mac app.")
+            return
+        }
+        let server = CompanionServer.shared
+        if body["action"] == "models" {
+            Task { @MainActor in replyHandler(await server.modelChoices(tool), nil) }
+            return
+        }
+        guard body["action"] == "connect", !connecting else {
+            replyHandler(nil, "Finish the current connection first.")
+            return
+        }
+        connecting = true
+        Task { @MainActor in
+            defer { connecting = false }
+            var status = await server.authStatus(for:tool.account, refresh:true)
+            if !status.installed {
+                let prompt = NSAlert()
+                prompt.messageText = "Install \(tool.title)?"
+                prompt.informativeText = "Download and run the official installer from \(tool.source.host!) for your Mac account, then continue in your browser. The installer may update your shell settings."
+                prompt.addButton(withTitle:"Install and continue")
+                prompt.addButton(withTitle:"Cancel")
+                guard await prompt.beginSheetModal(for:window) == .alertFirstButtonReturn else {
+                    replyHandler(false,nil)
+                    return
+                }
+                do {
+                    try await server.installCLI(tool)
+                    status = await server.authStatus(for:tool.account,refresh:true)
+                } catch {
+                    replyHandler(nil,"Couldn’t install \(tool.title). Check your internet connection and try again.")
+                    return
+                }
+                guard status.installed else {
+                    replyHandler(nil,"Setup finished but \(tool.title) couldn’t be found. Restart the app and try again.")
+                    return
+                }
+            }
+            if !status.signedIn {
+                do { status = try await server.signIn(provider:tool.account) }
+                catch { status = await server.authStatus(for:tool.account,refresh:true) }
+            }
+            if status.signedIn { replyHandler(true,nil) }
+            else { replyHandler(nil,"\(tool.title) sign-in didn’t finish. Click the provider to retry.") }
+        }
     }
 
     // Writes from StudyRecorder.js, WASM engine loader, ready signal, and Mac study reminders.

@@ -931,6 +931,45 @@
   }
 
   // ---- Interactive AI Setup Modal (triggered from Tutor on a flashcard, or when clicking a greyed-out provider / Edit setup) ----
+  function connectButtons(ai) {
+    return '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
+      ai.PROVIDERS.map(function (p) {
+        return '<button type="button" class="osr-btn" style="flex:1 1 88px" data-prov="' + p.id + '">' + esc(p.label) + '</button>';
+      }).join("") + '</div><p class="dim small" role="status" data-connect-status>Choose a provider to connect. If needed, you can install its CLI here.</p>';
+  }
+
+  function wireConnections(box, ai, st, col, done) {
+    var buttons = Array.from(box.querySelectorAll("[data-prov]"));
+    var status = $("[data-connect-status]", box);
+    var initial = status.textContent;
+    buttons.forEach(function (btn) {
+      btn.onclick = async function () {
+        var id = btn.getAttribute("data-prov");
+        var name = {claude:"Claude Code", gemini:"Google Antigravity", chatgpt:"Codex"}[id];
+        buttons.forEach(function (b) { b.disabled = true; });
+        status.textContent = "Connecting to " + name + "… Complete any sign-in in your browser.";
+        try {
+          var connected = await ai.macSetup(st).postMessage({ action:"connect", provider:id });
+          if (!connected || !box.isConnected || !ai.macSetup(st)) { status.textContent = initial; return; }
+          var enabled = ai.getEnabledProviders(st);
+          if (!enabled.includes(id)) enabled.push(id);
+          if (id !== st.aiProvider || !st.aiModelId) st.aiModelId = ai.getProviderModels(id, st)[0].id;
+          st.aiEnabledProviders = enabled;
+          st.aiSetupDone = true;
+          st.aiPhoneHandoffOnly = false;
+          st.aiProvider = id;
+          col.touch();
+          save();
+          done(id);
+        } catch (err) {
+          status.textContent = err.message || "Couldn’t connect. Click the provider to retry.";
+        } finally {
+          buttons.forEach(function (b) { b.disabled = false; });
+        }
+      };
+    });
+  }
+
   tabs.aiSetupDialog = function (opts) {
     opts = opts || {};
     var ai = host.OSRAI;
@@ -948,6 +987,17 @@
         resolve(val);
       };
 
+      if (ai.macSetup(st) && !opts.manage) {
+        var chooser = modal('<h2>Connect AI</h2>' + connectButtons(ai) +
+          '<button type="button" class="osr-btn" data-cancel>Cancel</button>');
+        cleanupDismiss = bindModalDismiss(chooser, function () { finish(false); });
+        $("[data-cancel]", chooser).onclick = function () { finish(false); };
+        wireConnections(chooser, ai, st, col, function (id) {
+          ai.refreshCatalog(id, st).catch(function () {});
+          finish(true);
+        });
+        return;
+      }
       var currentEnabled = ai.getEnabledProviders(st);
       var selected = {};
       currentEnabled.forEach(function (p) { selected[p] = true; });
@@ -1184,6 +1234,36 @@
     var bridgeNeedsPairing = false;
     var draftSel = {};
 
+    var generation = 0;
+    function connected(id) {
+      var providers = Object.assign({}, bridgeHealthCache && bridgeHealthCache.providers);
+      providers[id] = true;
+      bridgeHealthCache = {providers:providers};
+      renderUI();
+      probeHealth();
+    }
+
+    async function refreshModels(id) {
+      if (!ai.macSetup(st) || id === "claude") return;
+      var note = $("[data-catalog]", wrap);
+      if (!note) return;
+      note.textContent = "Checking available models…";
+      try {
+        await ai.refreshCatalog(id, st);
+        if (note.isConnected && st.aiProvider === id && !wrap.querySelector("[data-prov]:disabled")) {
+          var current = ai.getProviderModels(id, st);
+          if (!current.some(function (m) { return m.id === st.aiModelId; })) {
+            st.aiModelId = current[0].id;
+            col.touch();
+            save();
+          }
+          renderUI();
+        }
+      } catch (_) {
+        note.textContent = "Couldn’t refresh models. Showing saved choices.";
+      }
+    }
+
     function updateHealthBadgesInPlace() {
       if (!wrap.isConnected) return;
       var enabled = ai.getEnabledProviders(st);
@@ -1230,6 +1310,12 @@
       var provMeta = ai.PROVIDERS.find(function (p) { return p.id === sel.provider; }) || ai.PROVIDERS[0];
 
       // First-time setup card shown when AI hasn't been configured yet!
+      var mac = ai.macSetup(st);
+      if (mac && (!isSetup || !enabled.length)) {
+        wrap.innerHTML = connectButtons(ai);
+        wireConnections(wrap, ai, st, col, connected);
+        return;
+      }
       if (!isSetup) {
         wrap.innerHTML =
           '<div style="border:1px solid color-mix(in srgb,var(--rf-accent, #0077c8) 42%, transparent);background:color-mix(in srgb,var(--rf-accent, #0077c8) 7%, transparent);border-radius:12px;padding:14px 16px;margin-bottom:12px;">' +
@@ -1299,7 +1385,7 @@
           var on = isEnabled && p.id === sel.provider;
           var detected = isEnabled && bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[p.id];
           var readyDot = '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';width:6px;height:6px;border-radius:99px;background:var(--rf-g3, #237a4b);margin-right:6px;vertical-align:middle;"></span>';
-          if (!isEnabled) {
+          if (!isEnabled && !mac) {
             return '<button type="button" role="tab" aria-selected="false" aria-disabled="true" data-prov-disabled="' + esc(p.id) + '" class="osr-btn" style="flex:1 1 88px;opacity:.38;filter:grayscale(1);" title="' + esc(p.label) + ' is not set up \u2014 click to set it up">' + esc(p.label) + '</button>';
           }
           return '<button type="button" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-prov="' + esc(p.id) + '" class="osr-btn' + (on ? " primary" : "") + '" style="flex:1 1 88px;">' + readyDot + esc(p.label) + '</button>';
@@ -1379,7 +1465,22 @@
           '</div>' +
         '</details>';
 
-      wrap.innerHTML = tabHtml + cardsHtml + effortHtml + footerHtml;
+      var linkNote = mac ? '<div data-connect-status role="status" class="dim small" style="margin-bottom:8px">Choose a provider to connect. A green dot means you’re signed in.</div>' : '';
+      wrap.innerHTML = tabHtml + linkNote + cardsHtml + effortHtml + footerHtml;
+      if (mac) {
+        var download = $('[data-x="dlBridge"]', wrap);
+        if (download) download.remove();
+        if (sel.provider !== "claude") {
+          var refresh = doc.createElement("button");
+          refresh.type = "button";
+          refresh.className = "osr-btn";
+          refresh.textContent = "Refresh models";
+          refresh.onclick = function () { refreshModels(sel.provider); };
+          var row = $('[data-x="editSetup"]', wrap).parentNode;
+          row.appendChild(refresh);
+          row.insertAdjacentHTML("afterend", '<div role="status" data-catalog class="dim small"></div>');
+        }
+      }
 
       // Wire active provider tabs
       [].slice.call(wrap.querySelectorAll("[data-prov]")).forEach(function (btn) {
@@ -1392,6 +1493,8 @@
           renderUI();
         };
       });
+
+      if (mac) wireConnections(wrap, ai, st, col, connected);
 
       // Clicking a greyed-out provider prompts to add/set it up
       [].slice.call(wrap.querySelectorAll("[data-prov-disabled]")).forEach(function (btn) {
@@ -1407,7 +1510,7 @@
       var editBtn = $('[data-x="editSetup"]', wrap);
       if (editBtn) {
         editBtn.onclick = function () {
-          tabs.aiSetupDialog({}).then(function (ok) {
+          tabs.aiSetupDialog({manage:true}).then(function (ok) {
             if (ok) renderUI();
           });
         };
@@ -1441,6 +1544,8 @@
       if (urlInp) {
         urlInp.onchange = function () {
           st.aiBridgeUrl = urlInp.value.trim() || ai.defaultBridgeUrl();
+          bridgeHealthCache = null;
+          renderUI();
           col.touch();
           save();
           probeHealth();
@@ -1502,9 +1607,22 @@
     }
 
     function probeHealth() {
-      ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(
-        function (h) { bridgeHealthCache = h; bridgeNeedsPairing = false; updateHealthBadgesInPlace(); },
-        function (err) { bridgeHealthCache = null; bridgeNeedsPairing = !!(err && err.code === "pairing_required"); updateHealthBadgesInPlace(); }
+      var ticket = ++generation;
+      var mac = ai.macSetup(st);
+      ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl(), {refresh:!!mac}).then(
+        function (h) {
+          if (ticket !== generation) return;
+          if (mac) {
+            var accounts = h.accounts || {};
+            h.providers = { gemini: !!accounts.antigravity?.signedIn,
+              claude: !!accounts.claude?.signedIn, chatgpt: !!accounts.chatgpt?.signedIn };
+            if (h.providers[st.aiProvider]) refreshModels(st.aiProvider);
+          }
+          bridgeHealthCache = h;
+          bridgeNeedsPairing = false;
+          updateHealthBadgesInPlace();
+        },
+        function (err) { if (ticket !== generation) return; bridgeHealthCache = null; bridgeNeedsPairing = !!(err && err.code === "pairing_required"); updateHealthBadgesInPlace(); }
       );
     }
 
