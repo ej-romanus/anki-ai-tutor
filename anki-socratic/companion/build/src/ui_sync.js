@@ -1115,7 +1115,7 @@
         '<h2>' + (opts.fromTutor ? 'Set up Socratic Tutor AI' : 'Set up AI Providers') + '</h2>' +
         '<p class="dim small" style="margin:0 0 12px;">' +
           (opts.fromTutor
-            ? 'Choose which AI provider(s) you want to use for tutoring — or open Settings to configure it there. Providers you leave unchecked stay greyed out.'
+            ? 'Choose which AI provider(s) you want to use for tutoring. No AI yet? Start without it: the tutor asks the question, checks your answer and gives hints. You can add an AI later in Settings.'
             : 'Choose only the AI providers you want to use. Any provider you leave unchecked will be greyed out in Settings.') +
         '</p>' +
         '<div data-x="provList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>' +
@@ -1140,7 +1140,7 @@
         '</div>' +
         '<div class="osr-actions" style="flex-wrap:wrap;gap:6px;">' +
           '<button type="button" class="osr-btn" data-x="cancel">Cancel</button>' +
-          (opts.fromTutor ? '<button type="button" class="osr-btn" data-x="goSettings">Go to Settings</button>' : '') +
+          (opts.fromTutor ? '<button type="button" class="osr-btn" data-x="noAI">Start without AI</button>' : '') +
           '<button type="button" class="osr-btn primary" data-x="save">' + (opts.fromTutor ? 'Enable &amp; start tutor' : 'Save AI setup') + '</button>' +
         '</div>';
 
@@ -1223,11 +1223,13 @@
       }
       $('[data-x="cancel"]', box).onclick = function () { finish(false); };
 
-      var goSetBtn = $('[data-x="goSettings"]', box);
-      if (goSetBtn) {
-        goSetBtn.onclick = function () {
-          finish(false);
-          app.go("settings", {});
+      var noAI = $('[data-x="noAI"]', box);
+      if (noAI) {
+        noAI.onclick = function () {
+          st.tutorOffline = true;
+          col.touch();
+          save();
+          finish(true);
         };
       }
 

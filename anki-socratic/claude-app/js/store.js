@@ -55,7 +55,8 @@
   // The browser mirror is a transactionally replaced set of ordinary
   // collection documents plus a small overlay for answers. A grade never
   // has to serialise a chunk, pack a month, or wait for the account.
-  var mirror, baseline, patches = {}, months = {}, writes = 0, deltaCount = 0;
+  /** @type {any} */ var mirror;
+  var baseline, patches = {}, months = {}, writes = 0, deltaCount = 0;
   function openMirror() {
     return new Promise(function (resolve) {
       // The iOS wrapper copies its old server origin via localStorage
@@ -69,6 +70,45 @@
       req.onsuccess = function () { resolve(req.result); };
     });
   }
+  // The browser copy's records (their keys and stored values) as a collection, or null.
+  /** @param {any[]} keys @param {any[]} values @returns {any} */
+  function decode(keys, values) {
+    /** @type {any} */ var map = {}; /** @type {any[]} */ var overlay = [];
+    keys.forEach(function (key, i) {
+      // Documents are stored as JSON text: reading text and parsing it
+      // is several times faster than structured-clone reads, above
+      // all in Safari. Older copies hold objects; rewrite them once.
+      var v = values[i];
+      if (typeof v === "string") v = JSON.parse(v); else if (v && !/^(grade-|delta-)/.test(key)) S.oldMirror = true;
+      if (/^(grade-|delta-)/.test(key)) overlay.push(v);
+      else map[key] = v;
+    });
+    if (!map.meta) return null;
+    var chunks = 0, bytes = 0;
+    keys.forEach(function (key, i) { if (key.indexOf("n-") === 0) { chunks++; bytes += typeof values[i] === "string" ? values[i].length : 0; } });
+    if (chunks > 2 * Math.ceil(bytes / CHUNK_BYTES) + 2) S.oldMirror = true;
+    var data = assemble(map);
+    if (overlay.length) {
+      /** @type {any} */ var notes = {}; /** @type {any} */ var cards = {};
+      overlay.sort(function (a, b) { return (a.rev ? a.rev.id : Infinity) - (b.rev ? b.rev.id : Infinity); }).forEach(function (g) {
+        if (g.change) {
+          if (g.change === "note") { deltaCount++; notes[g.note.id] = g.note; patches[g.note.k || 0] = 1; }
+          if (g.change === "card") cards[g.card.id] = g.card;
+          if (g.change === "review") { data.revlog.push(g.rev); months[month(g.rev.id)] = 1; deltaCount++; }
+          if (g.change === "meta" && /^(tutorLog|dayCounts)$/.test(g.key)) { data[g.key] = g.value; }
+          return;
+        }
+        notes[g.note.id] = g.note;
+        g.cards.forEach(function (/** @type {any} */ c) { cards[c.id] = c; });
+        data.revlog.push(g.rev);
+        patches[g.note.k || 0] = months[month(g.rev.id)] = 1;
+      });
+      data.notes = data.notes.map(function (/** @type {any} */ n) { return notes[n.id] || n; });
+      data.cards = data.cards.map(function (/** @type {any} */ c) { return cards[c.id] || c; });
+      data.revlog.sort(function (/** @type {any} */ a, /** @type {any} */ b) { return a.id - b.id; });
+    }
+    return data;
+  }
   function browserCopy() {
     return openMirror().then(function (db) {
       if (!db) return lsGet();
@@ -79,40 +119,8 @@
         tx.onabort = function () { reject(tx.error); };
         tx.oncomplete = function () {
           try {
-            var map = {}, overlay = [];
-            keys.result.forEach(function (key, i) {
-              // Documents are stored as JSON text: reading text and parsing it
-              // is several times faster than structured-clone reads, above
-              // all in Safari. Older copies hold objects; rewrite them once.
-              var v = values.result[i];
-              if (typeof v === "string") v = JSON.parse(v); else if (v && !/^(grade-|delta-)/.test(key)) S.oldMirror = true;
-              if (/^(grade-|delta-)/.test(key)) overlay.push(v);
-              else map[key] = v;
-            });
-            if (!map.meta) return resolve(lsGet());
-            var chunks = 0, bytes = 0;
-            keys.result.forEach(function (key, i) { if (key.indexOf("n-") === 0) { chunks++; bytes += typeof values.result[i] === "string" ? values.result[i].length : 0; } });
-            if (chunks > 2 * Math.ceil(bytes / CHUNK_BYTES) + 2) S.oldMirror = true;
-            var data = assemble(map);
-            if (overlay.length) {
-              var notes = {}, cards = {};
-              overlay.sort(function (a, b) { return (a.rev ? a.rev.id : Infinity) - (b.rev ? b.rev.id : Infinity); }).forEach(function (g) {
-                if (g.change) {
-                  if (g.change === "note") { deltaCount++; notes[g.note.id] = g.note; patches[g.note.k || 0] = 1; }
-                  if (g.change === "card") cards[g.card.id] = g.card;
-                  if (g.change === "review") { data.revlog.push(g.rev); months[month(g.rev.id)] = 1; deltaCount++; }
-                  if (g.change === "meta" && /^(tutorLog|dayCounts)$/.test(g.key)) { data[g.key] = g.value; }
-                  return;
-                }
-                notes[g.note.id] = g.note;
-                g.cards.forEach(function (c) { cards[c.id] = c; });
-                data.revlog.push(g.rev);
-                patches[g.note.k || 0] = months[month(g.rev.id)] = 1;
-              });
-              data.notes = data.notes.map(function (n) { return notes[n.id] || n; });
-              data.cards = data.cards.map(function (c) { return cards[c.id] || c; });
-              data.revlog.sort(function (a, b) { return a.id - b.id; });
-            }
+            var data = decode(keys.result, values.result);
+            if (!data) return resolve(lsGet());
             baseline = data;
             resolve({ d: data });
           } catch (e) { reject(e); }
@@ -453,6 +461,83 @@
   function remove(key) { if (mirror) persist({ [key]: null }, false, false); else lsRemove(key); if (S.mode === "db" && S.db) write(key, null); }
   function pending() { return writes > 0 || !!S.timer || S.idle != null || Object.keys(S.writing).some(function (k) { return S.writing[k]; }); }
 
-  G.OSRStore = { S: S, load: load, retry: retry, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
+  // Automatic backups: a copy of the browser's records, made at most once a day
+  // while the page is idle and before anything that replaces the collection.
+  // The records are copied as they are stored, so nothing is packed again, and
+  // compressed. The newest 7 days are kept, then one a week for 4 weeks.
+  /** @returns {Promise<any>} */
+  function backupDb() {
+    return new Promise(function (ok, no) {
+      var r = G.indexedDB.open("osr-backups", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("copies", { keyPath: "at" }); r.result.createObjectStore("list", { keyPath: "at" }); };
+      r.onsuccess = function () { ok(r.result); }; r.onerror = function () { no(r.error); };
+    });
+  }
+  /** @param {any} tx @param {() => any} [value] @returns {Promise<any>} */
+  function done(tx, value) { return new Promise(function (ok, no) { tx.oncomplete = function () { ok(value && value()); }; tx.onabort = tx.onerror = function () { no(tx.error); }; }); }
+  /** @param {any} blob @param {any} Stream */
+  function pipe(blob, Stream) { return new Response(blob.stream().pipeThrough(new Stream("gzip"))); }
+  function backups() {
+    return backupDb().then(function (db) { var tx = db.transaction("list"), r = tx.objectStore("list").getAll(); return done(tx, function () { db.close(); return r.result.reverse(); }); });
+  }
+  /** @param {{at: number, why: string}[]} list newest first @param {number} now */
+  function keepBackups(list, now) {
+    /** @type {any} */ var days = {}; /** @type {any} */ var weeks = {};
+    return list.filter(function (b, i) {
+      var age = (now - b.at) / 864e5, day = new Date(b.at).toDateString(), week = Math.floor(b.at / 6048e5);
+      if (i === 0) { days[day] = 1; return true; }
+      if (age < 7) { if (days[day] && !b.why) return false; days[day] = 1; return true; }
+      if (age > 35 || weeks[week]) return false;
+      weeks[week] = 1; return true;
+    }).slice(0, 14);
+  }
+  // why: "" for the daily one, else what was about to happen. Resolves true when a copy was made.
+  /** @param {string} why @returns {Promise<boolean>} */
+  function backup(why) {
+    var src = mirror;
+    if (!src || !G.CompressionStream) return Promise.resolve(false);
+    var now = Date.now();
+    if (why) flushPending();
+    return backups().then(function (/** @type {any[]} */ list) {
+      if (!why && list[0] && new Date(list[0].at).toDateString() === new Date(now).toDateString()) return false;
+      var tx = src.transaction("docs"), st = tx.objectStore("docs"), keys = st.getAllKeys(), values = st.getAll();
+      return done(tx).then(function () {
+        if (keys.result.indexOf("meta") < 0) return false;
+        var parts = ["["];
+        keys.result.forEach(function (/** @type {any} */ k, /** @type {number} */ i) { var v = values.result[i]; parts.push((i ? "," : "") + JSON.stringify([k, typeof v === "string" ? v : JSON.stringify(v)])); });
+        parts.push("]");
+        return pipe(new Blob(parts), G.CompressionStream).blob().then(function (/** @type {Blob} */ data) {
+          var entry = { at: now, why: why || "", bytes: data.size }; /** @type {any} */ var keep = {};
+          keepBackups([entry].concat(list), now).forEach(function (b) { keep[b.at] = 1; });
+          return backupDb().then(function (db) {
+            var w = db.transaction(["copies", "list"], "readwrite");
+            list.forEach(function (b) { if (!keep[b.at]) { w.objectStore("copies").delete(b.at); w.objectStore("list").delete(b.at); } });
+            w.objectStore("copies").put({ at: now, data: data }); w.objectStore("list").put(entry);
+            return done(w, function () { db.close(); return true; });
+          });
+        });
+      });
+    }).catch(function (e) { T("backup failed: " + ((e && e.message) || e)); return false; });
+  }
+  /** @param {number} at */
+  function readBackup(at) {
+    return backupDb().then(function (db) { var tx = db.transaction("copies"), r = tx.objectStore("copies").get(at); return done(tx, function () { db.close(); return r.result; }); })
+      .then(function (row) { return pipe(row.data, G.DecompressionStream).json(); })
+      .then(function (/** @type {any[]} */ rows) {
+        var data = decode(rows.map(function (r) { return r[0]; }), rows.map(function (r) { return r[1]; }));
+        if (!data) throw new Error("This backup can't be read.");
+        return data;
+      });
+  }
+  /** @param {any} col */
+  function daily(col) { if (col && !col.d.sample) { protect(); backup(""); } }
+  // Ask the browser not to clear this site's data when space runs low.
+  function protect() {
+    var st = G.navigator && G.navigator.storage;
+    if (!st || !st.persist) return Promise.resolve(null);
+    return st.persisted().then(function (yes) { return yes || st.persist(); }).catch(function () { return null; });
+  }
+
+  G.OSRStore = { backup: backup, keepBackups: keepBackups, backups: backups, readBackup: readBackup, protect: protect, daily: daily, S: S, load: load, retry: retry, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
     saveNote: saveNote, upgrade: upgrade, remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
 })(window);

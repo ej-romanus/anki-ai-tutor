@@ -235,7 +235,7 @@
     $('[data-x="goConcept"]', panel).onclick = function () { showConceptPicker(0); };
 
     // Compact Home tasks widget for narrow screens (desktop already shows sidebar tasks)
-    var tasksPanel = el('<section class="osr-card-panel osr-home-extra osr-home-tasks"><h3>Tasks</h3><form class="osr-row" data-x="tf"><input type="text" placeholder="Add a study task…" maxlength="200" data-x="ti"><button type="submit" class="osr-btn small">Add</button></form><ul class="osr-task-list" data-x="tl"></ul></section>');
+    var tasksPanel = el('<section class="osr-card-panel osr-home-extra osr-home-tasks"><h3>Tasks</h3><form data-x="tf"><input type="text" placeholder="Add a study task…" maxlength="200" data-x="ti"><button type="submit" class="osr-btn small">Add</button></form><ul class="osr-task-list" data-x="tl"></ul></section>');
     home.appendChild(tasksPanel);
     function renderHomeTasks() {
       var list = C.d.tasks || [], ul = $('[data-x="tl"]', tasksPanel);

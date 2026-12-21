@@ -204,7 +204,7 @@ const continuousTutorCss = `
 /* Frosted surfaces, custom thin scrollbars & tactile polish across app */
 .osr-menu,.osr-more{background:var(--rf-glass);-webkit-backdrop-filter:var(--rf-widgets-filter,none);backdrop-filter:var(--rf-widgets-filter,none)}
 /* The action buttons float as a tab bar over the page only on phones (osr.css, max-width 700px); wider, they sit on the sidebar and keep its colour */
-@media (max-width:700px){.ba-side-actions-grid{background:var(--rf-glass);-webkit-backdrop-filter:var(--rf-widgets-filter,none);backdrop-filter:var(--rf-widgets-filter,none)}}
+@media (max-width:700px){.ba-side-actions-grid{background:linear-gradient(var(--rf-glass) 0 0),var(--rf-paper);-webkit-backdrop-filter:var(--rf-widgets-filter,none);backdrop-filter:var(--rf-widgets-filter,none)}}
 .osr-tt-log,.osr-fb-body,.osr-dialog,.osr-tablewrap,.osr-editor{scrollbar-width:thin;scrollbar-color:var(--rf-line-2, rgba(127,127,127,.32)) transparent}
 .osr-tutor:not([hidden]){animation:osr-tutor-in .22s cubic-bezier(.2,.8,.2,1)}
 .osr-tutor .osr-msg{animation:osr-msg-in .22s cubic-bezier(.2,.8,.2,1)}

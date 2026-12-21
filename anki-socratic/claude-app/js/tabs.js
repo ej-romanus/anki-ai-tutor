@@ -95,7 +95,7 @@
     sheetDrag(m);
     var f = /** @type {HTMLElement} */ (m.querySelector("[autofocus], input, select, textarea, button.primary"));
     m.tabIndex = -1;
-    setTimeout(function () { if (m.classList.contains("osr-modal")) (f || m).focus(); }, 20);
+    setTimeout(function () { if (m.classList.contains("osr-modal")) (f || m).focus({ preventScroll: true }); }, 20);
     return m.firstElementChild;
   }
   // Phone bottom sheets: drag the top edge (the handle) down to close. A real grab

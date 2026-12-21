@@ -189,6 +189,8 @@ function createApplication(G) {
     }).then(function () {
       return applyInbox(loaded && loaded.map);
     }).then(function () {
+      // a daily copy of the collection, once start-up has settled
+      setTimeout(function () { idle(function () { Store.daily(app.col); }); }, 12000);
       app.sync = new Sync(app);
       app.sync.connect().then(function (ok) {
         if (ok && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) app.runSync({ quiet: true });
