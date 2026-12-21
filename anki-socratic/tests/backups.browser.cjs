@@ -54,6 +54,30 @@ const target = path.resolve(process.argv[2] || "companion/dist/Socratic Review.h
     await page.reload(); await open();
     assert.deepEqual(await page.evaluate(() => [OSR.col.d.notes.length, OSR.col.d.revlog.length]), [40, 1]);
 
+    // a folder on the computer gets the day's file too, and only its own old files go
+    if (!process.env.WEBKIT) {
+      await page.evaluate(async () => {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("Backups", { create: true });
+        for (let i = 10; i < 26; i++) { const w = await (await dir.getFileHandle("neurogenesis-2026-01-" + i + ".json", { create: true })).createWritable(); await w.write("{}"); await w.close(); }
+        const w = await (await dir.getFileHandle("essay.txt", { create: true })).createWritable(); await w.write("mine"); await w.close();
+        window.showDirectoryPicker = async () => dir;
+        OSROnigiri.openSettingsPage("data_backup");
+      });
+      await page.getByRole("button", { name: "Also save to a folder…" }).click();
+      await page.getByRole("button", { name: "Stop saving there" }).waitFor();
+      const got = await page.evaluate(async () => {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("Backups"), names = [];
+        for await (const n of dir.keys()) names.push(n);
+        names.sort();
+        const last = names.filter(n => /^neuro/.test(n)).pop(), data = JSON.parse(await (await (await dir.getFileHandle(last)).getFile()).text());
+        return { names, kind: data.kind, notes: data.col.notes.length, again: await OSRStore.toFolder(OSR.col) };
+      });
+      assert.equal(got.names.length, 15, got.names.join()); assert.ok(got.names.includes("essay.txt"), "other files are left alone");
+      assert.deepEqual([got.kind, got.notes, got.again], ["osr-backup", 40, false]);
+      await page.getByRole("button", { name: "Stop saving there" }).click();
+      await page.getByRole("button", { name: "Also save to a folder…" }).waitFor();
+    }
+
     // old copies are thinned: a week of daily ones, then one a week, nothing past five weeks
     const kept = await page.evaluate(() => { const now = Date.now(); return OSRStore.keepBackups(Array.from({ length: 60 }, (_, i) => ({ at: now - i * 864e5, why: "" })), now).map(b => Math.round((now - b.at) / 864e5)); });
     assert.deepEqual(kept.slice(0, 7), [0, 1, 2, 3, 4, 5, 6]);

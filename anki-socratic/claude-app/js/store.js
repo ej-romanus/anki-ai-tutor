@@ -468,8 +468,11 @@
   /** @returns {Promise<any>} */
   function backupDb() {
     return new Promise(function (ok, no) {
-      var r = G.indexedDB.open("osr-backups", 1);
-      r.onupgradeneeded = function () { r.result.createObjectStore("copies", { keyPath: "at" }); r.result.createObjectStore("list", { keyPath: "at" }); };
+      var r = G.indexedDB.open("osr-backups", 2);
+      r.onupgradeneeded = function (/** @type {any} */ e) {
+        if (!e.oldVersion) { r.result.createObjectStore("copies", { keyPath: "at" }); r.result.createObjectStore("list", { keyPath: "at" }); }
+        r.result.createObjectStore("folder");
+      };
       r.onsuccess = function () { ok(r.result); }; r.onerror = function () { no(r.error); };
     });
   }
@@ -531,7 +534,33 @@
       });
   }
   /** @param {any} col */
-  function daily(col) { if (col && !col.d.sample) { protect(); backup(""); } }
+  function daily(col) { if (col && !col.d.sample) { protect(); backup("").then(function () { return toFolder(col); }).catch(function (e) { T("folder backup failed: " + ((e && e.message) || e)); }); } }
+  // A folder on the computer the daily copy also goes to (browsers that can: Chrome, Edge).
+  // Row "now" is {dir, day, ok}. Pass a row to set it, null to forget it, nothing to read it.
+  /** @param {any} [row] @returns {Promise<any>} */
+  function folder(row) {
+    return backupDb().then(function (db) {
+      var tx = db.transaction("folder", row === undefined ? "readonly" : "readwrite"), st = tx.objectStore("folder");
+      var r = row === undefined ? st.get("now") : row ? st.put(row, "now") : st.delete("now");
+      return done(tx, function () { db.close(); return row === undefined ? r.result : row; });
+    });
+  }
+  // One file a day, the newest 14 kept. Resolves false when there is nothing to do.
+  /** @param {any} col */
+  async function toFolder(col) {
+    var f = await folder(), now = new Date(), day = now.getFullYear() + "-" + ("0" + (now.getMonth() + 1)).slice(-2) + "-" + ("0" + now.getDate()).slice(-2);
+    if (!f || f.day === day) return false;
+    var ok = await f.dir.queryPermission({ mode: "readwrite" }) === "granted";
+    if (ok) try {
+      var w = await (await f.dir.getFileHandle("neurogenesis-" + day + ".json", { create: true })).createWritable();
+      await w.write(JSON.stringify({ kind: "osr-backup", ver: 1, at: +now, col: col.d })); await w.close();
+      var old = [];
+      for await (var name of f.dir.keys()) if (/^neurogenesis-\d{4}-\d\d-\d\d\.json$/.test(name)) old.push(name);
+      for (name of old.sort().slice(0, -14)) await f.dir.removeEntry(name);
+    } catch (e) { ok = false; }
+    await folder({ dir: f.dir, day: ok ? day : f.day, ok: ok });
+    return ok;
+  }
   // Ask the browser not to clear this site's data when space runs low.
   function protect() {
     var st = G.navigator && G.navigator.storage;
@@ -539,6 +568,6 @@
     return st.persisted().then(function (yes) { return yes || st.persist(); }).catch(function () { return null; });
   }
 
-  G.OSRStore = { backup: backup, keepBackups: keepBackups, backups: backups, readBackup: readBackup, protect: protect, daily: daily, S: S, load: load, retry: retry, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
+  G.OSRStore = { backup: backup, keepBackups: keepBackups, backups: backups, readBackup: readBackup, protect: protect, daily: daily, folder: folder, toFolder: toFolder, S: S, load: load, retry: retry, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
     saveNote: saveNote, upgrade: upgrade, remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
 })(window);

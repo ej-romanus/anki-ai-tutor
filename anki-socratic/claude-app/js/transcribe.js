@@ -86,7 +86,11 @@
 
   // Runs in the worker, as text. It gets the checked files, then one piece at a time.
   function workerMain() {
-    /** @type {any} */ var W = self; /** @type {any} */ var asr = null; var lang = "en";
+    /** @type {any} */
+    var W = self;
+    /** @type {any} */
+    var asr = null;
+    var lang = "en";
     /** @param {BlobPart} b @param {string} t */
     function url(b, t) { return URL.createObjectURL(new Blob([b], { type: t })); }
     W.onmessage = async function (/** @type {any} */ e) {

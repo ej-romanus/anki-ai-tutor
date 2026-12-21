@@ -142,7 +142,7 @@
 
       '<section class="osr-card-panel"><h3>Your data</h3><p><span id="osr-store-note"></span>. ' + plural(C.d.notes.length, "note") + ", " + plural(C.d.cards.length, "card") + ", " + plural(C.d.revlog.length, "review") + ".</p>" +
       '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="apkg">Export for Anki (.apkg)…</button><button type="button" class="osr-btn" data-x="backup">Download a backup</button><button type="button" class="osr-btn" data-x="diagnostics">Download diagnostics</button><button type="button" class="osr-btn" data-x="restore">Restore a backup…</button><button type="button" class="osr-btn danger" data-x="reset">Start over…</button></div>' +
-      '<h4>Automatic backups</h4><p class="dim small" role="status" data-x="autoBackupNote"></p><ul class="osr-task-list osr-backups" data-x="autoBackups"></ul></section>' +
+      '<h4>Automatic backups</h4><p class="dim small" role="status" data-x="autoBackupNote"></p><div class="osr-actions left" data-x="backupFolder"></div><ul class="osr-task-list osr-backups" data-x="autoBackups"></ul></section>' +
       '<section class="osr-card-panel osr-credits"><h3>About</h3><p class="dim small">The deck list, sidebar, reviewer and congratulations screens are Onigiri’s “Things” theme by Noah Lloyd Robson (MIT licence), running here as it does in Anki. Type is Poppins (SIL Open Font Licence); icons are Lucide (ISC). Scheduling is FSRS-6, matching Anki’s.</p></section>';
     $$('input[name="model"]', body).forEach(function (r) {
       r.onchange = function () {
@@ -251,7 +251,7 @@
     };
     $('[data-x="restore"]', body).onclick = function () { O.go("import", {}); };
     $('[data-x="apkg"]', body).onclick = function () { T.exportDeck(null); };
-    showBackups(body);
+    showBackups(body); showBackupFolder(body);
     $('[data-x="reset"]', body).onclick = function () {
       ask("Start over?", "Type DELETE to remove every deck, card and review in this app. Anki keeps its own copy.", "", "Delete everything", function (v) { if (v.trim() === "DELETE") W.OSRStore.backup("Before starting over").then(function () { O.restore(null); }); else T.toast("Nothing was deleted."); });
     };
@@ -286,6 +286,34 @@
     }
     T.refreshSettings();
   };
+  // A copy outside the browser: a folder the person picks, or the Mac app's own.
+  function showBackupFolder(/** @type {HTMLElement} */ body) {
+    var St = W.OSRStore, box = $('[data-x="backupFolder"]', body);
+    /** @type {any} */ var host = W;
+    /** @param {string} text @param {string} [label] @param {() => any} [run] */
+    function draw(text, label, run) {
+      box.innerHTML = "";
+      if (label) { var b = el('<button type="button" class="osr-btn"></button>'); b.textContent = label; b.onclick = run; box.appendChild(b); }
+      var p = el('<span class="dim small" role="status"></span>'); p.textContent = text; box.appendChild(p);
+    }
+    if (host.webkit && host.webkit.messageHandlers && host.webkit.messageHandlers.socrates) return draw("The Mac app also saves a copy every day in Documents, in the Socrates Study Data folder.");
+    if (!host.showDirectoryPicker || !St.folder) return;
+    function pick() {
+      host.showDirectoryPicker({ id: "backups", mode: "readwrite" }).then(function (/** @type {any} */ dir) {
+        return St.folder({ dir: dir, day: "", ok: true }).then(function () { return St.toFolder(col()); }).then(show);
+      }).catch(function (/** @type {any} */ e) { if (e && e.name !== "AbortError") T.toast("That folder can't be used. Pick another one.", "error"); });
+    }
+    function show() {
+      return St.folder().then(function (/** @type {any} */ f) {
+        if (!f) draw("Keeps a copy if this browser's data is ever cleared.", "Also save to a folder…", pick);
+        else if (f.ok) draw("Also saved every day you study in the folder " + f.dir.name + ".", "Stop saving there", function () { St.folder(null).then(show); });
+        else draw("The browser stopped saving to the folder " + f.dir.name + ".", "Allow again", function () {
+          f.dir.requestPermission({ mode: "readwrite" }).then(function (/** @type {string} */ p) { return p === "granted" ? St.folder({ dir: f.dir, day: "", ok: true }).then(function () { return St.toFolder(col()); }).then(show) : null; }).catch(pick);
+        });
+      }).catch(function () { box.innerHTML = ""; });
+    }
+    show();
+  }
   // Settings > Data & Backup: the copies store.js keeps by itself.
   function showBackups(/** @type {HTMLElement} */ body) {
     var St = W.OSRStore, list = $('[data-x="autoBackups"]', body), note = $('[data-x="autoBackupNote"]', body);

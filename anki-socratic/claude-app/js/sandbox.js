@@ -549,7 +549,7 @@
                     '<button type="button" class="osr-btn" data-addlink>Add link</button>' +
                   '</div>'
                 : state.addTab === "file"
-                  ? '<label class="osr-sb-drop"><span>Drop files here or choose from your device</span><small class="dim">PDF, DOCX, TXT, Markdown, HTML, CSV, JSON, code, subtitles (.srt/.vtt) or images</small><input type="file" data-files multiple></label>'
+                  ? '<label class="osr-sb-drop"><span>Drop files here or choose from your device</span><small class="dim">PDF, DOCX, TXT, Markdown, HTML, CSV, JSON, code, subtitles (.srt/.vtt), images or recordings</small><input type="file" data-files multiple></label>'
                   : '<input type="text" data-pname placeholder="Title (optional)" aria-label="Note title">' +
                     '<textarea rows="4" data-ptext placeholder="Paste notes, lecture transcript, mark scheme or reading extract…" aria-label="Paste notes"></textarea>' +
                     '<div class="osr-actions left"><button type="button" class="osr-btn" data-addpaste>Add text source</button></div>') +
@@ -662,7 +662,8 @@
         for (const f of fileList) {
           try {
             if (status) status.textContent = "Reading " + f.name + "…";
-            const text = await readAnyFile(f);
+            const rec = O.studyLab && O.studyLab.isRecording && O.studyLab.isRecording(f);
+            const text = await (rec ? O.studyLab.transcribeInto(f, status) : readAnyFile(f));
             addSource({ kind: "file", name: f.name, text });
           } catch (e) {
             failures.push(f.name + " · " + e.message);
