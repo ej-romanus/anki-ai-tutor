@@ -1442,6 +1442,9 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
     :is(.ba-side-tasks-add-btn, .ba-side-task-del, .ad-list-gear, .ad-list-chev, .ad-list-deck-icon)::after {
       content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
     }
+    /* neighbours on one row: each keeps its own side */
+    .ad-list-chev::after { left: auto; right: 2px; transform: translateY(-50%); }
+    .ad-list-deck-icon::after { width: 24px; }
   }
 }
 
