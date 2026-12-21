@@ -1,8 +1,11 @@
-"""Speech to text, on this Mac.
+"""Speech to text, on this computer.
 
 Speaking an answer in the tutor window, and audio or video sources
 (lectures, voice notes), both go through Apple's on-device speech
 recognition (SpeechAnalyzer, macOS 26 or later): free, private, and fast.
+Elsewhere (Windows x64 or ARM64, older Macs, Linux) whisper.cpp does it, with
+a speech model downloaded once and checked against its SHA-256; the
+"transcribe_language" setting picks a multilingual model for other languages.
 Anki's Python can't call it directly, so a small Swift helper
 (transcribe/Transcribe.swift) is compiled the first time it is needed and
 kept in user_files/bin.
@@ -23,6 +26,7 @@ import hashlib
 import os
 import platform
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -71,50 +75,74 @@ def macos_major() -> int:
 
 
 class Transcriber:
-    """Apple's recogniser on a Mac; whisper.cpp, downloaded once, on Windows."""
+    """Apple's recogniser on a Mac with macOS 26; whisper.cpp everywhere else: downloaded
+    once on Windows (x64 or ARM64), or the whisper-cli already installed on an older Mac
+    (Homebrew's whisper-cpp) or on Linux, with only the speech model downloaded."""
 
-    def __init__(self, src_dir: str, bin_dir: str, whisper_dir: str = "", model: str = "base.en") -> None:
+    def __init__(self, src_dir: str, bin_dir: str, whisper_dir: str = "", model: str = "base.en",
+                 language: str = "en") -> None:
         self.src = os.path.join(src_dir, "Transcribe.swift")
         self.bin = os.path.join(bin_dir, HELPER)
         self.whisper_dir = whisper_dir or os.path.join(os.path.dirname(bin_dir), "whisper")
         self.model = model if model in WHISPER_MODELS else "base.en"
+        self.language = language_code(language)
         self._lock = threading.RLock()  # one build or download, and one recogniser, at a time
 
     @property
     def engine(self) -> str:
-        return "whisper" if IS_WINDOWS else "apple"
+        return "apple" if not IS_WINDOWS and macos_major() >= 26 else "whisper"
 
     def problem(self) -> str:
         """Why transcription can't work here, or ""."""
         if IS_WINDOWS:
-            if platform.machine().lower() not in ("amd64", "x86_64", "arm64", "aarch64"):
+            if windows_arch() not in WHISPER_ZIPS:
                 return "Transcription needs 64-bit Windows."
             return ""
-        major = macos_major()
-        if major == 0:
-            return "Transcription works on a Mac (macOS 26 or later) or on Windows."
-        if major < 26:
-            return "Transcription needs macOS 26 (Tahoe) or later."
+        if self.engine == "whisper":
+            if self.cli:
+                return ""
+            if platform.system() == "Darwin":
+                return ("Transcription on this Mac needs macOS 26 (Tahoe), or whisper.cpp: "
+                        "install Homebrew, then run: brew install whisper-cpp, and try again.")
+            return ("Transcription needs whisper.cpp's whisper-cli. Install it (your package manager's "
+                    "whisper-cpp, or build it from github.com/ggml-org/whisper.cpp), then try again.")
         if not os.path.isfile(self.src):
             return "The add-on's transcription helper is missing. Reinstall the add-on."
         return ""
 
-    # -- Windows: whisper.cpp ----------------------------------------------------------
+    # -- whisper.cpp -------------------------------------------------------------------
 
     @property
     def cli(self) -> str:
-        return os.path.join(self.whisper_dir, "bin", "whisper-cli.exe")
+        """whisper-cli: the downloaded one on Windows, else one on the PATH (or Homebrew's), or ""."""
+        if IS_WINDOWS:
+            return os.path.join(self.whisper_dir, "bin", "whisper-cli.exe")
+        for name in ("whisper-cli", "whisper-cpp"):
+            found = shutil.which(name) or next((p for p in (f"/opt/homebrew/bin/{name}", f"/usr/local/bin/{name}")
+                                                if os.access(p, os.X_OK)), "")
+            if found:
+                return found
+        return ""
+
+    @property
+    def model_name(self) -> str:
+        """English-only models are better at English; any other language needs a multilingual one."""
+        if self.language != "en" and self.model.endswith(".en"):
+            return self.model[:-3]
+        return self.model
 
     @property
     def model_path(self) -> str:
-        return os.path.join(self.whisper_dir, f"ggml-{self.model}.bin")
+        return os.path.join(self.whisper_dir, f"ggml-{self.model_name}.bin")
 
     def needs_download(self) -> bool:
-        """Windows: whisper.cpp or its model isn't here yet (ask before fetching)."""
-        return self.engine == "whisper" and not (os.path.isfile(self.cli) and _is_model(self.model_path))
+        """whisper.cpp (Windows) or its model isn't here yet (ask before fetching)."""
+        if self.engine != "whisper":
+            return False
+        return not ((not IS_WINDOWS or os.path.isfile(self.cli)) and _is_model(self.model_path))
 
     def download_size_mb(self) -> int:
-        return WHISPER_MODELS[self.model] + 3
+        return WHISPER_MODELS[self.model_name] + (3 if IS_WINDOWS else 0)
 
     def download(self, stage: Callable[[str], None] = lambda _s: None) -> None:
         """Fetch whisper.cpp and the model into user_files/whisper. Background thread."""
@@ -123,16 +151,18 @@ class Transcriber:
 
     def _download(self, stage: Callable[[str], None]) -> None:
         os.makedirs(self.whisper_dir, exist_ok=True)
-        if not os.path.isfile(self.cli):
+        if IS_WINDOWS and not os.path.isfile(self.cli):
+            name, digest = WHISPER_ZIPS[windows_arch()]
             zip_path = os.path.join(self.whisper_dir, "whisper-bin.zip")
-            _fetch(WHISPER_ZIP_URL, zip_path, "speech recognition", stage)
+            _fetch(WHISPER_ZIP_URL.format(tag=WHISPER_RELEASE, name=name), zip_path, "speech recognition", stage, digest)
             try:
                 _unpack_whisper(zip_path, os.path.dirname(self.cli))
             finally:
                 _remove(zip_path)
         if not _is_model(self.model_path):
-            _fetch(WHISPER_MODEL_URL.format(model=self.model), self.model_path,
-                   f"the speech model ({WHISPER_MODELS[self.model]} MB)", stage)
+            model = self.model_name
+            _fetch(WHISPER_MODEL_URL.format(model=model), self.model_path,
+                   f"the speech model ({WHISPER_MODELS[model]} MB)", stage, WHISPER_MODEL_SHA256[model])
             if not _is_model(self.model_path):
                 _remove(self.model_path)
                 raise TranscribeError("The speech model didn't download properly. Try again.")
@@ -231,7 +261,7 @@ class Transcriber:
                 raise TranscribeError(f"Couldn't read the sound in {label} ({e}). Save it as MP3 or WAV and add that.") from None
             path = tmp
         try:
-            args = [self.cli, "-m", self.model_path, "-f", path, "-l", "en",
+            args = [self.cli, "-m", self.model_path, "-f", path, "-l", self.language,
                     "-t", str(max(1, min(8, os.cpu_count() or 4))), "-nt", "-pp"]
             if terms:  # whisper takes a prompt: the subject's words help it spell them
                 args += ["--prompt", "Glossary: " + ", ".join(terms[:40]) + "."]
@@ -241,7 +271,10 @@ class Transcriber:
                 _remove(tmp)
 
     def _run(self, path: str, terms_file: str, stage: Callable[[str], None], label: str) -> str:
-        return self._follow([self.bin, path, "--terms", terms_file], label, stage, _apple_progress)
+        args = [self.bin, path, "--terms", terms_file]
+        if self.language != "auto":  # "auto": the Mac's own language
+            args += ["--locale", self.language]
+        return self._follow(args, label, stage, _apple_progress)
 
     def _follow(self, args: list[str], label: str, stage: Callable[[str], None],
                 progress: Callable[[str], Optional[str]]) -> str:
@@ -319,12 +352,43 @@ def whisper_output(text: str, label: str) -> str:
 
 # -- Windows downloads --------------------------------------------------------------
 
-WHISPER_ZIP_URL = "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip"
+# A fixed release, checked against its SHA-256 (newer whisper.cpp releases don't always ship
+# Windows builds, so "latest" can't be trusted to have one).
+WHISPER_RELEASE = "b5907"
+WHISPER_ZIP_URL = "https://github.com/ggml-org/whisper.cpp/releases/download/{tag}/{name}"
+WHISPER_ZIPS = {
+    "x64": ("whisper-bin-x64.zip", "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b"),
+    "arm64": ("whisper-bin-win-cpu-arm64.zip", "4e522946827dcbc517d3cd7ee8d6cfe760e8143076924ac8513622694aa3ccfd"),
+}
 WHISPER_MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{model}.bin"
-WHISPER_MODELS = {"base.en": 148, "small.en": 488}  # MB
+# ".en" models are English only; the others recognise about 100 languages
+WHISPER_MODELS = {"base.en": 148, "small.en": 488, "base": 148, "small": 488}  # MB
+WHISPER_MODEL_SHA256 = {
+    "base.en": "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
+    "small.en": "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d",
+    "base": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+    "small": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+}
 WHISPER_READS = {".wav", ".mp3", ".flac", ".ogg"}
-NEED_DOWNLOAD = ("Speech recognition isn't set up on this PC yet. Click the mic in a session on the PC, "
-                 "or add a recording from the PC, and say yes to the download.")
+NEED_DOWNLOAD = ("Speech recognition isn't set up on this computer yet. Click the mic in a session on it, "
+                 "or add a recording from it, and say yes to the download.")
+
+
+def windows_arch() -> str:
+    """x64 or arm64 (an ARM PC runs the native ARM64 build), or "" for 32-bit Windows."""
+    m = platform.machine().lower()
+    if m in ("arm64", "aarch64") or os.environ.get("PROCESSOR_ARCHITEW6432", "").lower() == "arm64":
+        return "arm64"
+    return "x64" if m in ("amd64", "x86_64") else ""
+
+
+def language_code(value: str) -> str:
+    """A language for the recogniser: "auto", or a code like "es" or "pt-BR" (whisper uses
+    the part before the dash). Anything else means English."""
+    v = (value or "en").strip()
+    if v.lower() == "auto":
+        return "auto"
+    return v.split("-")[0].split("_")[0].lower() if re.fullmatch(r"[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?", v) else "en"
 
 
 def _is_model(path: str) -> bool:
@@ -343,7 +407,7 @@ def _remove(path: str) -> None:
         pass
 
 
-def _fetch(url: str, dest: str, what: str, stage: Callable[[str], None]) -> None:
+def _fetch(url: str, dest: str, what: str, stage: Callable[[str], None], sha256: str = "") -> None:
     import urllib.request
 
     from .claude import _ssl_context
@@ -355,14 +419,19 @@ def _fetch(url: str, dest: str, what: str, stage: Callable[[str], None]) -> None
         with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as r, open(part, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0
+            digest = hashlib.sha256()
             while True:
                 chunk = r.read(1 << 20)
                 if not chunk:
                     break
                 f.write(chunk)
+                digest.update(chunk)
                 done += len(chunk)
                 if total:
                     stage(f"Downloading {what}… {done * 100 // total}%")
+        if sha256 and digest.hexdigest() != sha256:
+            _remove(part)
+            raise TranscribeError(f"The download of {what} didn't match its checksum, so it wasn't used. Try again.")
         os.replace(part, dest)
     except OSError as e:
         _remove(part)

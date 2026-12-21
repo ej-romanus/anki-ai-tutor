@@ -223,8 +223,8 @@ class MakeService:
             if recordings and self._needs_download():
                 assert self.transcriber is not None
                 allow_download = self.confirm_download(
-                    "Transcribing recordings on Windows uses whisper.cpp, free speech recognition that runs "
-                    f"on this PC. Download it now (about {self.transcriber.download_size_mb()} MB, once)?")
+                    "Transcribing recordings here uses whisper.cpp, free speech recognition that runs "
+                    f"on this computer. Download it now (about {self.transcriber.download_size_mb()} MB, once)?")
                 if not allow_download:
                     errors.append("Recordings weren't added: speech recognition wasn't downloaded.")
                     recordings = []

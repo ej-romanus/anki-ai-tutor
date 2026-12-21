@@ -105,6 +105,92 @@ def test_whisper_helpers():
         assert not T._is_model(z)
 
 
+def test_whisper_languages_arm64_and_checksums(monkeypatch):
+    """Other languages use the multilingual model; ARM PCs get the ARM64 build; every
+    download is checked against its SHA-256; older Macs and Linux use an installed whisper-cli."""
+    import hashlib
+    import io
+    import urllib.request
+
+    assert T.language_code("pt-BR") == "pt" and T.language_code("AUTO") == "auto"
+    assert T.language_code("") == "en" and T.language_code("Spanish please") == "en"
+    monkeypatch.setattr(T, "IS_WINDOWS", True)
+    with tempfile.TemporaryDirectory() as tmp:
+        t = T.Transcriber(os.path.join(tmp, "src"), os.path.join(tmp, "bin"), language="es")
+        assert t.model_name == "base" and t.model_path.endswith("ggml-base.bin")
+        t.language = "en"
+        assert t.model_name == "base.en"
+
+        monkeypatch.setattr(T.platform, "machine", lambda: "ARM64")
+        assert T.windows_arch() == "arm64" and t.problem() == ""
+        monkeypatch.setattr(T.platform, "machine", lambda: "x86")
+        monkeypatch.delenv("PROCESSOR_ARCHITEW6432", raising=False)
+        assert T.windows_arch() == "" and "64-bit" in t.problem()
+        monkeypatch.setattr(T.platform, "machine", lambda: "AMD64")
+
+        # the download the add-on asks for, and what it does with a file that doesn't match
+        body = b"pretend model"
+        seen: list[str] = []
+
+        class Resp(io.BytesIO):
+            headers = {"Content-Length": str(len(body))}
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        monkeypatch.setattr(urllib.request, "urlopen", lambda req, **k: seen.append(req.full_url) or Resp(body))
+        dest = os.path.join(tmp, "m.bin")
+        T._fetch("https://example.invalid/m", dest, "the model", lambda _s: None, hashlib.sha256(body).hexdigest())
+        assert open(dest, "rb").read() == body
+        try:
+            T._fetch("https://example.invalid/m", dest + "2", "the model", lambda _s: None, "0" * 64)
+            raise AssertionError("expected a checksum error")
+        except T.TranscribeError as e:
+            assert "checksum" in str(e)
+        assert not os.path.exists(dest + "2") and not os.path.exists(dest + "2.part")
+
+        # Windows on ARM fetches the pinned ARM64 build of whisper.cpp
+        monkeypatch.setattr(T.platform, "machine", lambda: "ARM64")
+        try:
+            t.download()
+        except T.TranscribeError:
+            pass  # the fake body is no zip; only the URL matters here
+        assert seen[-1] == T.WHISPER_ZIP_URL.format(tag=T.WHISPER_RELEASE, name="whisper-bin-win-cpu-arm64.zip")
+    assert set(T.WHISPER_MODEL_SHA256) == set(T.WHISPER_MODELS)
+    assert all(len(h) == 64 for h in T.WHISPER_MODEL_SHA256.values())
+
+    # Linux, or a Mac before macOS 26: an installed whisper-cli, and only the model to download
+    monkeypatch.setattr(T, "IS_WINDOWS", False)
+    monkeypatch.setattr(T, "macos_major", lambda: 0)
+    with tempfile.TemporaryDirectory() as tmp:
+        t = T.Transcriber(os.path.join(tmp, "src"), os.path.join(tmp, "bin"))
+        monkeypatch.setattr(T.shutil, "which", lambda name: None)
+        monkeypatch.setattr(T.os, "access", lambda p, m: False)
+        assert t.engine == "whisper" and "whisper-cli" in t.problem()
+        monkeypatch.undo()
+        monkeypatch.setattr(T, "IS_WINDOWS", False)
+        monkeypatch.setattr(T, "macos_major", lambda: 0)
+        cli = os.path.join(tmp, "path", "whisper-cli")
+        _script(cli, FAKE_WHISPER)
+        monkeypatch.setattr(T.shutil, "which", lambda name: cli if name == "whisper-cli" else None)
+        assert t.cli == cli and t.problem() == "" and t.needs_download() and t.download_size_mb() == 148
+        os.makedirs(t.whisper_dir)
+        with open(t.model_path, "wb") as f:
+            f.write(b"lmgg")
+            f.truncate(11_000_000)
+        assert not t.needs_download()
+        t.language = "auto"
+        t.model = "small.en"
+        with open(t.model_path, "wb") as f:  # ggml-small.bin
+            f.write(b"lmgg")
+            f.truncate(11_000_000)
+        monkeypatch.setenv("ARGS_OUT", os.path.join(tmp, "args.json"))
+        wav = os.path.join(tmp, "a.wav")
+        open(wav, "wb").write(b"RIFF")
+        assert t.transcribe(wav, [], label="a").startswith("Enzymes")
+        args = json.load(open(os.path.join(tmp, "args.json")))
+        assert args[args.index("-l") + 1] == "auto" and args[args.index("-m") + 1].endswith("ggml-small.bin")
+
+
 def test_claude_code_on_windows(monkeypatch):
     monkeypatch.setattr(CC, "IS_WINDOWS", True)
     with tempfile.TemporaryDirectory() as tmp:

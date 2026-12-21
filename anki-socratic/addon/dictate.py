@@ -100,8 +100,8 @@ class Dictation:
         from aqt.utils import askUser
 
         engine = transcribe.shared()
-        if not askUser("Answering out loud on Windows uses whisper.cpp, free speech recognition that runs "
-                       f"on this PC. Download it now (about {engine.download_size_mb()} MB, once)?",
+        if not askUser("Answering out loud here uses whisper.cpp, free speech recognition that runs "
+                       f"on this computer. Download it now (about {engine.download_size_mb()} MB, once)?",
                        parent=self.parent):
             return
         self._set("working")
