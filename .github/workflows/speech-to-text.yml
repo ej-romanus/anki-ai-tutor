@@ -1,0 +1,49 @@
+# Writes out a real recording with the pinned Whisper runner and model, in a
+# browser. It needs the internet, so it runs apart from the other tests and the
+# release doesn't wait for it.
+name: Speech to text
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/tests/transcribe.browser.cjs", ".github/workflows/speech-to-text.yml"]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-recording:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    defaults:
+      run:
+        working-directory: anki-socratic
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        working-directory: anki-socratic/companion/build
+      - run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+      - run: |
+          stage="$RUNNER_TEMP/osr-app"
+          NODE_PATH=companion/build/node_modules node tools/build_app.mjs claude-app "$stage"
+          (cd "$stage" && zip -qr "$RUNNER_TEMP/osr-app.zip" .)
+          NODE_PATH=companion/build/node_modules OSR_SRC_ZIP="$RUNNER_TEMP/osr-app.zip" node companion/build/build.mjs
+      - env:
+          REAL: "1"
+          WEBKIT: ${{ matrix.browser == 'webkit' && '1' || '' }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/jfk.wav" https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.0/samples/jfk.wav
+          SPEECH="$RUNNER_TEMP/jfk.wav" node tests/transcribe.browser.cjs "$PWD/companion/dist/Socratic Review.html"

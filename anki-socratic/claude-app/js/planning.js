@@ -520,8 +520,10 @@
       fr.readAsDataURL(file);
     });
   };
-  S.importSourceFile = function (file) {
+  // box: where a recording shows its progress and Stop button (js/transcribe.js)
+  S.importSourceFile = function (file, box) {
     if (!file) return Promise.reject(new Error("No file selected."));
+    if (S.isRecording && S.isRecording(file)) return S.transcribeInto(file, box);
     if (file.size > 12 * 1024 * 1024) return Promise.reject(new Error("Choose a file under 12 MB."));
     if (/^image\//.test(file.type) || /\.(png|jpe?g|webp|heic|gif)$/i.test(file.name)) return S.scanImageFile(file);
     return (O.readTextFile ? O.readTextFile(file) : file.text()).then(function (raw) {

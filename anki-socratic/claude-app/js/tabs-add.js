@@ -191,17 +191,18 @@
       '<ul class="osr-srcs">' + (srcs.length ? srcs.map(function (s) { return '<li><div><b>' + esc(s.name) + '</b><span class="dim small">' + esc(c.deck[s.did] ? c.deck[s.did].name : "") + " · " + ((s.text || "").length / 1000).toFixed(1) + 'k characters</span></div><button type="button" class="osr-btn" data-del="' + esc(s.id) + '">Remove</button></li>'; }).join("") : '<li class="dim">No sources for this deck yet.</li>') + "</ul></div>" +
       '<div class="osr-card-panel"><h3>Add a source</h3><label class="osr-field"><span>Name</span><input type="text" data-x="name" placeholder="e.g. Lecture 4: membrane potentials"></label>' +
       '<label class="osr-field"><span>Text</span><textarea rows="8" data-x="text" placeholder="Paste notes here, or choose a text file."></textarea></label>' +
-      '<div class="osr-actions"><label class="osr-btn"><input type="file" accept=".txt,.md,.csv,.html,.htm,.srt,.vtt,text/*,image/*" data-x="file" hidden>Choose a file or photo…</label><button type="button" class="osr-btn primary" data-x="add">Add source</button></div></div>';
+      '<div class="osr-actions"><label class="osr-btn"><input type="file" accept=".txt,.md,.csv,.html,.htm,.srt,.vtt,text/*,image/*,audio/*,video/*" data-x="file" hidden>Choose a file, photo or recording…</label><button type="button" class="osr-btn primary" data-x="add">Add source</button><span class="dim small" data-x="fstat"></span></div></div>';
     $('[data-x="did"]', body).onchange = function (e) { addState.did = +e.target.value; addSources(body); };
     $('[data-x="file"]', body).onchange = function (e) {
       var f = e.target.files[0]; if (!f) return;
-      if (f.size > 3e6) { T.toast("That file is too big; paste the part you need."); return; }
+      var talk = O.studyLab && O.studyLab.isRecording && O.studyLab.isRecording(f), stat = $('[data-x="fstat"]', body);
+      if (f.size > 3e6 && !talk) { T.toast("That file is too big; paste the part you need."); return; }
       // transcripts and page photos go through the same reader as Incremental reading
-      var read = !/\.html?$/i.test(f.name) && O.studyLab && O.studyLab.importSourceFile ? O.studyLab.importSourceFile(f) : O.readTextFile(f);
+      var read = !/\.html?$/i.test(f.name) && O.studyLab && O.studyLab.importSourceFile ? O.studyLab.importSourceFile(f, stat) : O.readTextFile(f);
       read.then(function (t) {
         if (/\.html?$/i.test(f.name)) t = K.stripHtml(t.replace(/<(br|p|div|li|h\d)[^>]*>/gi, "\n$&"));
-        $('[data-x="text"]', body).value = t; if (!$('[data-x="name"]', body).value) $('[data-x="name"]', body).value = f.name.replace(/\.[^.]+$/, "");
-      }, function (err) { T.toast(err.message, "error"); });
+        $('[data-x="text"]', body).value = t; if (!$('[data-x="name"]', body).value) $('[data-x="name"]', body).value = f.name.replace(/\.[^.]+$/, ""); stat.textContent = "";
+      }, function (err) { stat.textContent = ""; T.toast(err.message, "error"); });
     };
     $('[data-x="add"]', body).onclick = function () {
       var name = $('[data-x="name"]', body).value.trim() || "Notes", text = $('[data-x="text"]', body).value.trim();
