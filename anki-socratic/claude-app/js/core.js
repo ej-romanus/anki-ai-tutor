@@ -582,12 +582,13 @@
     }
     return out(parseCloze(txt));
   }
-  function clozeOnly(txt, ord) {
-    var n = ord + 1, got = [];
-    (function walk(nodes) {
+  /** @param {string} txt @param {number} ord @param {boolean} [question] */
+  function clozeOnly(txt, ord, question) {
+    var n = ord + 1; /** @type {string[]} */ var got = [];
+    (function walk(/** @type {any[]} */ nodes) {
       nodes.forEach(function (x) {
         if (typeof x === "string") return;
-        if (x.ords.indexOf(n) >= 0) got.push(flat(x.kids)); else walk(x.kids);
+        if (x.ords.indexOf(n) >= 0) got.push(question ? x.hint || "..." : flat(x.kids)); else walk(x.kids);
       });
     })(parseCloze(txt));
     return got.join(", ");
@@ -632,13 +633,16 @@
     fmap.Tags = esc((note.tags || []).join(" "));
     fmap.Deck = esc(ctx.deck || ""); fmap.Subdeck = esc((ctx.deck || "").split("::").pop());
     fmap.Type = esc(m.name); fmap.Card = esc((m.tmpls[ord] || m.tmpls[0]).name);
-    fmap.CardFlag = ctx.flag ? "flag" + ctx.flag : "";
+    fmap.CardFlag = "flag" + (ctx.flag || 0);
     if (ctx.front != null) fmap.FrontSide = String(ctx.front).replace(/<input[^>]*id="typeans"[^>]*>/, "");
     function has(name) {
       var v = fmap[name] || "";
       if (m.cloze && ctx.ord != null && /\{\{c\d/.test(v) && clozeFields(m).indexOf(name) >= 0) return clozeOrds(v).indexOf(ord + 1) >= 0;
-      return stripHtml(v).trim() !== "" || /<img/i.test(v);
+      return !/^(?:[ \t-\r]|<\/?(?:br|div) ?\/?>)*$/i.test(v);  // Anki's own rule: &nbsp; or an empty <b> counts as filled
     }
+    /** @type {Record<string, string>} */ var fields = fmap;
+    if (m.cloze && !fields["c" + (ord + 1)]) fields["c" + (ord + 1)] = "1";  // {{#c1}}: only on that cloze's card
+    tmpl = tmpl.replace(/<!--[\s\S]*?-->/g, "");
     // sections, innermost first
     var prev;
     do {
@@ -667,11 +671,11 @@
         var fl = filters[i], arg = "", sp = fl.indexOf(" ");
         if (sp > 0) { arg = fl.slice(sp + 1).trim(); fl = fl.slice(0, sp); }
         if (fl === "cloze") v = cloze(v, ord, ctx.answer);
-        else if (fl === "cloze-only") v = clozeOnly(v, ord);
+        else if (fl === "cloze-only") v = clozeOnly(v, ord, !ctx.answer);
         else if (fl === "text") v = esc(stripHtml(v));
         else if (fl === "tts") v = "[anki:tts " + esc(arg) + "]" + esc(stripHtml(v)) + "[/anki:tts]";
         else if (fl === "hint") v = has(name) ? '<a class="hint" href="#" onclick="this.style.display=\'none\';this.nextSibling.style.display=\'block\';return false;" draggable="false">' + esc(name) + '</a><div class="hint" style="display:none">' + v + "</div>" : "";
-        else if (/^(furigana|kana|kanji)$/.test(fl)) v = v.replace(/ ?([^ >]+?)\[(.+?)\]/g, fl === "kanji" ? "$1" : fl === "kana" ? "$2" : "<ruby><rb>$1</rb><rt>$2</rt></ruby>");
+        else if (/^(furigana|kana|kanji)$/.test(fl)) v = v.replace(/ ?([^ >]+?)\[(?!sound:)(.+?)\]/g, fl === "kanji" ? "$1" : fl === "kana" ? "$2" : "<ruby><rb>$1</rb><rt>$2</rt></ruby>");
       }
       return v;
     });
@@ -1452,64 +1456,7 @@
     cids.forEach(function (id) { var c = self.card[id]; if (!c) return; c.flags = c.flags === n ? 0 : n; c.flagEdited = true; c.mod = nowS(); c.dirty = 1; self.touch(self.note[c.nid]); });
   };
 
-  // ------------------------------------------------------------ search
-  // A practical subset of Anki's search syntax.
-  P.search = function (q) {
-    var self = this, t = today();
-    var toks = [], re = /(-?)(\w+:)?("([^"]*)"|\S+)/g, m;
-    q = String(q || "").trim();
-    while ((m = re.exec(q))) {
-      var neg = !!m[1], key = (m[2] || "").slice(0, -1).toLowerCase(), val = m[4] != null ? m[4] : m[3];
-      if (!m[2] && /^".*"$/.test(m[3])) val = m[4];
-      if (!key && (val === "and" || val === "AND")) continue;
-      toks.push({ neg: neg, key: key, val: val });
-    }
-    function glob(s) { return new RegExp("^" + s.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/_/g, ".") + "$", "i"); }
-    function test(c, tk) {
-      var note = self.note[c.nid], dk = self.deck[c.did] || { name: "" }, v = tk.val;
-      switch (tk.key) {
-        case "deck":
-          if (v === "current") v = (self.deck[self.d.conf.curDeck] || {}).name || "";
-          var g = glob(v), n = dk.name;
-          return g.test(n) || n.split("::").some(function (_, i, a) { return g.test(a.slice(0, i + 1).join("::")); });
-        case "tag": return note.tags.some(function (tg) { var gg = glob(v); return gg.test(tg) || gg.test(tg.split("::")[0]); });
-        case "is":
-          if (v === "new") return c.type === 0;
-          if (v === "learn") return c.type === 1 || c.type === 3;
-          if (v === "review") return c.type === 2 || c.type === 3;
-          if (v === "due") return (c.queue === 2 || c.queue === 3) && c.due <= t || c.queue === 1;
-          if (v === "suspended") return c.queue === -1;
-          if (v === "buried") return c.queue === -2 || c.queue === -3;
-          if (v === "flagged") return !!c.flags;
-          if (v === "local") return !c.anki;
-          if (v === "unsynced") return !!c.dirty || !!note.dirty;
-          return false;
-        case "flag": return String(c.flags || 0) === v;
-        case "note": return glob(v).test(self.d.models[note.mid].name);
-        case "card": return /^\d+$/.test(v) ? c.ord === +v - 1 : true;
-        case "rated": var days = +v.split(":")[0] || 1;
-          return (self.revByCard[c.id] || []).some(function (r) { return dayKey(r.id) > t - days; });
-        case "added": var ad = +v || 1; return dayKey(idMs(c.id)) > t - ad;
-        case "prop":
-          var pm = /^(ivl|due|reps|lapses|ease|s|d|r)(<=|>=|!=|=|<|>)(-?[\d.]+)$/.exec(v); if (!pm) return false;
-          var val = pm[1] === "due" ? c.due - t : pm[1] === "r" ? (c.s ? fsrs(self.cconf(c).w).R(elapsedDays(c), c.s) : 0) : c[pm[1]] || 0, x = +pm[3];
-          return { "<": val < x, ">": val > x, "<=": val <= x, ">=": val >= x, "=": val === x, "!=": val !== x }[pm[2]];
-        case "":
-          var hay = stripHtml(note.f.join(" ")).toLowerCase();
-          return v.indexOf("*") >= 0 ? glob("*" + v + "*").test(hay) : hay.indexOf(v.toLowerCase()) >= 0;
-        default:
-          var mm = self.d.models[note.mid], fi = mm.fields.findIndex(function (f) { return f.toLowerCase() === tk.key; });
-          if (fi < 0) return stripHtml(note.f.join(" ")).toLowerCase().indexOf((tk.key + ":" + v).toLowerCase()) >= 0;
-          return glob(v).test(stripHtml(note.f[fi] || ""));
-      }
-    }
-    return this.d.cards.filter(function (c) {
-      if (!self.note[c.nid]) return false;
-      for (var i = 0; i < toks.length; i++) if (test(c, toks[i]) === toks[i].neg) return false;
-      return true;
-    });
-  };
-
+  // Searching (P.search, Anki's whole syntax) is in colx.js.
   // ------------------------------------------------------------ stats
   // Reviews per study day. Kept until the review log, the day counts from
   // Anki or the rollover hour change; callers only read it.
@@ -1556,7 +1503,8 @@
       if (!body) continue;
       var v = attempt(body);
       if (v !== undefined) return v;
-      v = attempt(repairJSON(body));
+      // curly quotes are usually part of the text, so straighten them only as a last try
+      v = attempt(repairJSON(body)) || attempt(repairJSON(body.replace(/[\u201C-\u201F]/g, '"').replace(/[\u2018\u2019]/g, "'")));
       if (v !== undefined) return v;
     }
     return null;
@@ -1580,7 +1528,7 @@
     return start >= 0 ? t.slice(start) : "";
   }
   function repairJSON(s) {
-    var out = String(s).replace(/[\u201C\u201D\u201E\u201F]/g, '"').replace(/[\u2018\u2019]/g, "'");
+    var out = String(s);
     // drop // and /* */ comments outside strings, and trailing commas
     var res = "", inStr = false, esc2 = false, stack = [];
     for (var i = 0; i < out.length; i++) {

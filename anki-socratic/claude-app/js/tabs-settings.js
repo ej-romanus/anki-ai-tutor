@@ -141,7 +141,8 @@
       '<label class="osr-field"><span>New day starts at</span><select data-x="rollover">' + Array.apply(null, Array(24)).map(function (_, h) { return '<option value="' + h + '"' + ((C.d.conf.rollover == null ? 4 : C.d.conf.rollover) === h ? " selected" : "") + ">" + (h < 10 ? "0" : "") + h + ":00</option>"; }).join("") + "</select></label></section>" +
 
       '<section class="osr-card-panel"><h3>Your data</h3><p><span id="osr-store-note"></span>. ' + plural(C.d.notes.length, "note") + ", " + plural(C.d.cards.length, "card") + ", " + plural(C.d.revlog.length, "review") + ".</p>" +
-      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="apkg">Export for Anki (.apkg)…</button><button type="button" class="osr-btn" data-x="backup">Download a backup</button><button type="button" class="osr-btn" data-x="diagnostics">Download diagnostics</button><button type="button" class="osr-btn" data-x="restore">Restore a backup…</button><button type="button" class="osr-btn danger" data-x="reset">Start over…</button></div></section>' +
+      '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="apkg">Export for Anki (.apkg)…</button><button type="button" class="osr-btn" data-x="backup">Download a backup</button><button type="button" class="osr-btn" data-x="diagnostics">Download diagnostics</button><button type="button" class="osr-btn" data-x="restore">Restore a backup…</button><button type="button" class="osr-btn danger" data-x="reset">Start over…</button></div>' +
+      '<h4>Automatic backups</h4><p class="dim small" role="status" data-x="autoBackupNote"></p><ul class="osr-task-list osr-backups" data-x="autoBackups"></ul></section>' +
       '<section class="osr-card-panel osr-credits"><h3>About</h3><p class="dim small">The deck list, sidebar, reviewer and congratulations screens are Onigiri’s “Things” theme by Noah Lloyd Robson (MIT licence), running here as it does in Anki. Type is Poppins (SIL Open Font Licence); icons are Lucide (ISC). Scheduling is FSRS-6, matching Anki’s.</p></section>';
     $$('input[name="model"]', body).forEach(function (r) {
       r.onchange = function () {
@@ -162,7 +163,7 @@
     $('[data-x="lookpage"]', body).onclick = function () { O.go("appearance", {}); };
     $('[data-x="profpage"]', body).onclick = function () { O.go("profile", {}); };
     $('[data-x="dyn"]', body).onclick = function () { if (T.filteredDialog) T.filteredDialog(null); };
-    $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); };
+    $('[data-x="checkdb"]', body).onclick = function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" data-do="close">Close</button></div>'); };
     if (O.localModel) {
       var local = O.localModel() || {server:"", model:"", timeout:60};
       var server = $("[data-local-server]",body), model = $("[data-local-model]",body);
@@ -250,8 +251,9 @@
     };
     $('[data-x="restore"]', body).onclick = function () { O.go("import", {}); };
     $('[data-x="apkg"]', body).onclick = function () { T.exportDeck(null); };
+    showBackups(body);
     $('[data-x="reset"]', body).onclick = function () {
-      ask("Start over?", "Type DELETE to remove every deck, card and review in this app. Anki keeps its own copy.", "", "Delete everything", function (v) { if (v.trim() === "DELETE") O.restore(null); else T.toast("Nothing was deleted."); });
+      ask("Start over?", "Type DELETE to remove every deck, card and review in this app. Anki keeps its own copy.", "", "Delete everything", function (v) { if (v.trim() === "DELETE") W.OSRStore.backup("Before starting over").then(function () { O.restore(null); }); else T.toast("Nothing was deleted."); });
     };
     var Oni = W.OSROnigiri;
     if (Oni && typeof Oni.openSettingsUI === "function") {
@@ -284,6 +286,32 @@
     }
     T.refreshSettings();
   };
+  // Settings > Data & Backup: the copies store.js keeps by itself.
+  function showBackups(/** @type {HTMLElement} */ body) {
+    var St = W.OSRStore, list = $('[data-x="autoBackups"]', body), note = $('[data-x="autoBackupNote"]', body);
+    if (!St || !St.backups) return;
+    Promise.all([St.backups().catch(function () { return null; }), W.navigator.storage && W.navigator.storage.persisted ? W.navigator.storage.persisted().catch(function () { return false; }) : false]).then(function (r) {
+      var copies = r[0];
+      if (!copies) { note.textContent = "This browser can't keep automatic backups. Download a backup now and then."; return; }
+      note.textContent = "A copy is kept here every day you study, and before you replace or delete everything. " +
+        (r[1] ? "The browser has agreed not to clear this data." : "The browser may still clear this site's data, so download a backup now and then.");
+      list.innerHTML = copies.length ? "" : '<li class="dim small">The first copy is made shortly after you start studying.</li>';
+      copies.forEach(function (/** @type {any} */ b) {
+        var row = el('<li><span><span data-when></span><span class="dim small" data-why></span></span><button type="button" class="osr-btn small">Restore</button></li>');
+        var when = new Date(b.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+        $("[data-when]", row).textContent = when;
+        if (b.why) { $("[data-why]", row).textContent = b.why; $("[data-why]", row).before(" · "); }
+        $("button", row).setAttribute("aria-label", "Restore " + when);
+        $("button", row).onclick = function () {
+          T.confirm("Restore this backup?", "Your collection goes back to " + when + ". What's here now is backed up first.", "Restore", function () {
+            St.readBackup(b.at).then(function (/** @type {any} */ data) { return St.backup("Before restoring").then(function () { O.restore(data); }); })
+              .catch(function (/** @type {any} */ e) { T.toast((e && e.message) || "This backup can't be read.", "error"); });
+          });
+        };
+        list.appendChild(row);
+      });
+    });
+  }
   T.refreshSettings = function () {
     var box = $('main.osr-tab [data-x="sync"]'); if (!box) return;
     var sy = O.sync, C = col(), s = O.settings();

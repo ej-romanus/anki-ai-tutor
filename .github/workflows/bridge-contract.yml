@@ -10,6 +10,7 @@ on:
     branches: ["main", "claude/**", "codex/**"]
   pull_request:
   workflow_dispatch:
+  workflow_call: # the release waits for these tests
 
 permissions:
   contents: read

@@ -275,9 +275,30 @@ jobs:
           path: Socrates-Windows.zip
           retention-days: 30
 
+  # A release goes out only when the app, bridge and add-on tests pass on the
+  # same commit. (Branch builds don't publish, and run these tests on their own.)
+  app-tests:
+    name: App tests
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/web-app-tests.yml
+  bridge-tests:
+    name: Bridge tests
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bridge-contract.yml
+  addon-tests:
+    name: Add-on tests
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/addon-tests.yml
+
   publish:
     name: Publish release
-    needs: [web, mac, ios, windows]
+    needs: [web, mac, ios, windows, app-tests, bridge-tests, addon-tests]
     if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.publish)
     runs-on: ubuntu-latest
     timeout-minutes: 10

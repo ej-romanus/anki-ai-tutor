@@ -424,6 +424,13 @@
       fx(p, [{ opacity: 1 }, { opacity: 0 }], 170, EASE_IN).then(function () { if (!tutor.open) p.hidden = true; });
     }
   };
+  // The card changes without a page load or a focus move, so a screen reader is told what is on it now.
+  T.announce = function (/** @type {boolean} */ answer) {
+    var r = O.review, box = $("#osr-say");
+    if (T.tutorOpen()) return;  // the tutor reads its own messages out
+    if (!box) { box = el('<div id="osr-say" role="status"></div>'); document.body.appendChild(box); }
+    box.textContent = (answer ? col().renderCard(r.card, { typed: r.typed }).aText : r.html.qText).slice(0, 600);
+  };
   T.newCard = function (c) {
     var was = tutor.open, keep = tutor.keep || O.settings().tutorAuto;
     if (tutor.vc) tutor.vc.next();
@@ -640,4 +647,23 @@
       tutor.busy = false; tutor.err = O.askError(e); syncChat();
     });
   }
+  // Runs inside the frame: it inherits the page's ban on inline handlers, so a
+  // template's own onclick="" becomes a script, now and in markup it adds later.
+  T.bindHandlers = function () {
+    var n = 0;
+    function bind() {
+      document.querySelectorAll("*").forEach(function (el) {
+        Array.from(el.attributes).forEach(function (a) {
+          if (!/^on/i.test(a.name)) return;
+          var s = document.createElement("script"), id = "osrOn" + n++;
+          s.textContent = "window." + id + "=function(event){" + a.value + "\n}";
+          document.body.appendChild(s).remove();
+          el.removeAttribute(a.name);
+          Reflect.set(el, a.name.toLowerCase(), Reflect.get(window, id));
+        });
+      });
+    }
+    bind();
+    new MutationObserver(bind).observe(document, { subtree: true, childList: true });
+  };
 })(window);

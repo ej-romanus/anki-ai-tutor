@@ -13,6 +13,7 @@ on:
     branches: ["main", "claude/**", "codex/**"]
   pull_request:
   workflow_dispatch:
+  workflow_call: # the release waits for these tests
 
 permissions:
   contents: read
@@ -112,6 +113,12 @@ jobs:
           node tests/wallpaper_scrim.browser.cjs "$html"
           node tests/languages.browser.cjs "$html"
           node tests/a11y.browser.cjs "$html"
+          node tests/tap_targets.browser.cjs "$html"
+          node tests/backups.browser.cjs "$html"
+          node tests/card_code.browser.cjs "$html"
+          node tests/keyboard.browser.cjs "$html"
+          node tests/sandbox.browser.cjs "$html"
+          node tests/study.browser.cjs "$html"
           CHECK=1 node tools/perf/measure.cjs "$html" 4
           CHECK=1 node tools/perf/measure.cjs companion/dist/web 4
 

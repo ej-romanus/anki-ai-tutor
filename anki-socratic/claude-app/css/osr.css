@@ -35,6 +35,8 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 
 .osr-card-panel { background: var(--rf-panel); border: 1px solid var(--rf-line); border-radius: var(--rf-radius, 14px); padding: 18px 20px; box-sizing: border-box; }
 .osr-card-panel h3 { font: 600 15px/1.3 var(--rf-sans); margin: 0 0 10px; }
+.osr-card-panel fieldset { min-width: 0; margin: 14px 0; padding: 4px 14px 12px; border: 1px solid var(--rf-line); border-radius: 12px; }
+.osr-card-panel legend { padding: 0 6px; margin-left: -6px; font: 600 13px/1.3 var(--rf-sans); }
 .osr-card-panel h4 { font: 600 13px/1.3 var(--rf-sans); margin: 16px 0 4px; }
 .osr-card-panel p { margin: 0 0 10px; line-height: 1.5; }
 .osr-pad { padding: 14px 4px; }
@@ -82,7 +84,7 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
 .osr-field.off { display: none; }
 .osr-field > span { font: 500 12px/1.2 var(--rf-sans); color: var(--rf-ink-dim); }
-.osr-field input, .osr-field select, .osr-field textarea, .osr-search, .osr-card-panel > textarea {
+.osr-field input, .osr-field select, .osr-field textarea, .osr-search, .osr-home-tasks input[type=text], .osr-card-panel > textarea {
   font: 14px/1.4 var(--rf-sans); color: var(--rf-ink); background: var(--rf-paper); border: 1px solid var(--rf-line-2); border-radius: 9px; padding: 8px 10px; box-sizing: border-box; width: 100%; }
 .osr-card-panel > textarea { margin-bottom: 10px; }
 .osr-field input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--rf-accent); }
@@ -158,7 +160,7 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-bside-x { border: 0; background: none; color: var(--rf-ink-faint); cursor: pointer; border-radius: 6px; padding: 3px 6px; }
 .osr-flagdot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 .osr-bulk .osr-bside-tog { margin-right: 4px; }
-.osr-cards th.colpick { width: 24px; text-align: right; }
+.osr-cards th.colpick { width: 24px; text-align: right; right: 0; z-index: 1; }
 .osr-cards tr.flag5 td.ck { box-shadow: inset 3px 0 var(--rf-flag5, #e46fb5); } .osr-cards tr.flag6 td.ck { box-shadow: inset 3px 0 var(--rf-flag6, #2bb3b0); } .osr-cards tr.flag7 td.ck { box-shadow: inset 3px 0 var(--rf-flag7, #8a5cd1); }
 .osr-btn.icon { min-width: 36px; padding-left: 8px; padding-right: 8px; }
 .osr-seg.small button { padding: 5px 12px; font-size: 12.5px; }
@@ -366,6 +368,8 @@ body.osr-tutoring { overflow: hidden; }
 @keyframes osr-dots { 50% { opacity: .25; } }
 #_flag { position: fixed; top: 62px; right: 22px; font-size: 22px; }
 #_flag[data-flag="1"] { color: #d64545; } #_flag[data-flag="2"] { color: #e8913a; } #_flag[data-flag="3"] { color: #4caf50; } #_flag[data-flag="4"] { color: #3b7fc4; }
+/* read out by screen readers, never seen */
+#osr-say { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #_mark { position: fixed; top: 62px; right: 48px; font-size: 20px; color: #d9a52e; }
 .osr-img-wait { min-width: 40px; min-height: 30px; background: var(--rf-row-hover); border-radius: 6px; }
 .osr-img-missing { outline: 1px dashed var(--rf-line-2); }
@@ -475,8 +479,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 60;
     width: auto; display: flex; flex-direction: row; flex-wrap: nowrap; gap: 0; grid-template-columns: none; justify-content: space-around;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
-    background: var(--rf-sidebar-bg, var(--rf-paper)); border-top: 1px solid var(--rf-line);
+    /* the sidebar colour can be see-through: keep the page's text from showing under the labels */
+    background: linear-gradient(var(--rf-sidebar-bg, var(--rf-paper)) 0 0), var(--rf-paper); border-top: 1px solid var(--rf-line);
   }
+  /* a pinned Save / Cancel bar sits above the tab bar, not under it */
+  body.ba-with-side .osr-actions.sticky { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 3; }
   .ba-side-actions-grid > .ba-side-item {
     flex: 1 1 0; min-width: 0; flex-direction: column; gap: 4px; height: auto; min-height: 50px;
     padding: 6px 2px; justify-content: center; align-items: center; border-radius: 10px; touch-action: manipulation;
@@ -1328,6 +1335,9 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 .osr-welcome-dots span.on { background: var(--rf-accent, #0077c8); }
 .osr-spread-list { margin: 8px 0 12px; padding-left: 18px; font-size: 13px; }
 .osr-home-tasks { display: none; }
+.osr-home-tasks form { display: flex; align-items: center; gap: 8px; }
+.osr-home-tasks form input { flex: 1 1 0; min-width: 0; }
+.osr-backups li { min-height: 36px; font-variant-numeric: tabular-nums; }
 .osr-task-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
 .osr-task-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .osr-task-list li.done span { text-decoration: line-through; opacity: .6; }
@@ -1417,13 +1427,25 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
   @media (pointer: coarse) {
     .osr-btn, .osr-seg button, .osr-menu button, .osr-dialog button, .osr-tab .osr-btn,
     .ba-side-item, .ba-side-cmdk { min-height: 44px; }
+    .osr-check, .osr-home-tasks label { min-height: 32px; }
+    .osr-field input[type=range] { min-height: 32px; }
+    .ba-side-donut-item { min-height: 28px; }
+    .osr-prof-colors [data-c], .osr-pin { min-width: 28px; min-height: 28px; }
+    .osr-cards th button { min-height: 32px; min-width: 32px; }
+    .osr-cards th.colpick { width: 44px; }
+    .osr-link { min-height: 32px; min-width: 32px; }
+    p .osr-link, li p .osr-link { min-height: 28px; }
     summary { min-height: 44px; display: flex; align-items: center; gap: 8px; }
     .osr-btn.icon { min-width: 44px; }
-    .osr-cards td.ck input[type="checkbox"], .osr-cards th.ck input[type="checkbox"] { width: 22px; height: 22px; }
-    :is(.ba-side-tasks-add-btn, .ba-side-task-del, .ad-list-gear, .ad-list-chev, .osr-btn.icon) { position: relative; }
-    :is(.ba-side-tasks-add-btn, .ba-side-task-del, .ad-list-gear, .ad-list-chev)::after {
+    .osr-cards td.ck input[type="checkbox"], .osr-cards th.ck input[type="checkbox"] { width: 24px; height: 24px; }
+    :is(.ba-side-tasks-add-btn, .ba-side-task-del, .ad-list-gear, .ad-list-chev, .ad-list-deck-icon, .osr-btn.icon) { position: relative; }
+    :is(.ba-side-tasks-add-btn, .ba-side-task-del, .ad-list-gear, .ad-list-chev, .ad-list-deck-icon)::after {
       content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
     }
+    /* neighbours on one row: each keeps its own side */
+    .ad-list-chev::after { left: auto; right: 2px; transform: translateY(-50%); }
+    .ad-list .ad-list-deck-icon { margin-left: 3px; }
+    .ad-list-deck-icon::after { width: 24px; }
   }
 }
 

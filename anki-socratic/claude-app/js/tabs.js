@@ -95,7 +95,7 @@
     sheetDrag(m);
     var f = /** @type {HTMLElement} */ (m.querySelector("[autofocus], input, select, textarea, button.primary"));
     m.tabIndex = -1;
-    setTimeout(function () { if (m.classList.contains("osr-modal")) (f || m).focus(); }, 20);
+    setTimeout(function () { if (m.classList.contains("osr-modal")) (f || m).focus({ preventScroll: true }); }, 20);
     return m.firstElementChild;
   }
   // Phone bottom sheets: drag the top edge (the handle) down to close. A real grab
@@ -645,7 +645,7 @@
       (revs.length ? '<table class="osr-table compact"><thead><tr><th>Date</th><th>Type</th><th>Rating</th><th>Interval</th><th>Time</th></tr></thead><tbody>' +
         revs.map(function (r) { return "<tr><td>" + fmtDate(r.id) + "</td><td>" + (TYPES[r.type] || "") + '</td><td class="g' + r.ease + '">' + ["", "Again", "Hard", "Good", "Easy"][r.ease] + "</td><td>" + (r.ivl > 0 ? K.fmtIvl(r.ivl * 86400) : r.ivl < 0 ? K.fmtIvl(-r.ivl) : "—") + "</td><td>" + Math.round((r.time || 0) / 1000) + "s</td></tr>"; }).join("") +
         "</tbody></table>" : "<p class='dim'>No reviews yet.</p>") +
-      '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>', { wide: true });
+      '<div class="osr-actions"><button type="button" class="osr-btn primary" data-do="close">Close</button></div>', { wide: true });
   }
   T.close = closeModal;
   // Shortcuts are written "Ctrl+Shift+D" in the code and shown the way this

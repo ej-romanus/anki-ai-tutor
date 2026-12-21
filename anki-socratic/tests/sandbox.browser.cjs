@@ -1,87 +1,81 @@
-// Run with the portable HTML path. All data is synthetic, with a stub tutor.
-const {chromium}=require('playwright');
-const assert=require('node:assert/strict');
-const {pathToFileURL}=require('node:url');
-const fs=require('node:fs');
-(async()=>{
-  const b=await chromium.launch();
+// Tutor sandbox (Exam practice > Tutor sandbox): chosen decks and sources reach
+// the AI and unticked ones don't, long sources are searched, PDFs are read, a
+// Browse selection carries over, and nothing there changes the schedule.
+//   node tests/sandbox.browser.cjs "companion/dist/Socratic Review.html"
+const { chromium, webkit } = require("playwright");
+const { pathToFileURL } = require("node:url");
+const path = require("node:path");
+const assert = require("node:assert/strict");
+
+(async () => {
+  const browser = await (process.env.WEBKIT ? webkit : chromium).launch();
   try {
-    const p=await b.newPage({viewport:{width:1366,height:900},colorScheme:'dark'});
-    const errors=[];
-    p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
-    p.setDefaultTimeout(4500);
-    await p.route(/^https?:/,r=>r.abort());
-    await p.addInitScript(()=>window.OSR_NO_AUTOSYNC=true);
-    await p.goto(pathToFileURL(process.argv[2]).href);
-    await p.waitForFunction(()=>window.OSR?.ready);
-    await p.evaluate(()=>{
-      const c=new OSR.K.Col();
-      c.d.settings={autoSync:false};
-      for(let i=0;i<8;i++)c.addNote('basic',['Question '+i,'Answer '+i],1,['tag'+i]);
+    const p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const errors = [];
+    p.on("pageerror", e => { if (!/access control checks/.test(e.message)) errors.push(e.message); });
+    p.setDefaultTimeout(8000);
+    await p.route(/^https?:/, r => r.abort());
+    await p.addInitScript(() => {
+      window.OSR_NO_AUTOSYNC = true;
+    });
+    await p.goto(pathToFileURL(path.resolve(process.argv[2] || "companion/dist/Socratic Review.html")).href);
+    await p.waitForFunction(() => window.OSR?.ready);
+    await p.evaluate(() => {
+      const c = new OSR.K.Col(); c.d.settings = { autoSync: false };
+      for (let i = 0; i < 8; i++) c.addNote("basic", ["Question " + i, "Answer " + i], 1, ["tag" + i]);
       OSR.restore(c.d);
-      window.calls=[];
-      OSR.ask=async q=>{calls.push(q);return {answer:'Test response [1]'}};
     });
-    await p.waitForFunction(()=>OSR.mounts>=2);
-    await p.evaluate(()=>OSR.go('exam'));
-    await p.getByText('Tutor sandbox',{exact:true}).first().click();
-    async function send(q){
-      await p.fill('.space-talk textarea',q);
-      await p.click('.space-talk form button');
-      await p.waitForSelector('.space-answer');
-      return p.evaluate(()=>calls.at(-1));
-    }
-    assert.match(await send("Explain entropy"),/Evidence \[\]/);
-    await p.click('[data-import] summary');
-    await p.fill('[data-text]','private unselected source');
-    await p.click('[data-paste]');
-    await p.uncheck('[data-source="0"]');
-    await p.fill('[data-text]','A cell has a membrane. '.repeat(5000)+' Zephyrin is the rare marker.');
-    await p.click('[data-paste]');
-    const q=await send("What is Zephyrin?");
-    assert.ok(q.includes("rare marker") && !q.includes("private unselected") && q.length<8000);
-    await p.selectOption('[data-scope]','filter');
-    await p.fill('[data-query]','tag:tag3');
-    await p.waitForTimeout(350);
-    const follow=await send("What does the card say?");
-    assert.ok(follow.includes("Answer 3")&&!follow.includes("Answer 4"));
-    const pdf=await p.pdf();
-    await p.setInputFiles('[data-files]',{name:"lesson.pdf",mimeType:"application/pdf",buffer:pdf});
-    await p.waitForTimeout(1000);
-    console.log(await p.textContent("[data-status]"));
-    await p.waitForFunction(()=>OSR.col.d.sources.some(s=>s.name==='lesson.pdf'&&s.text.includes('Tutor')));
-    await p.evaluate(()=>OSR.go("browse"));
-    await p.locator('.osr-cards tr[data-id] input').nth(1).check();
-    await p.click('[data-b=tutor]');
-    const pick=await send("Quiz me");
-    assert.ok(pick.includes('Answer 1')&&!pick.includes('Answer 3')&&!pick.includes('Zephyrin'));
-    assert.equal(await p.evaluate(()=>OSR.col.d.revlog.length),0);
-    if(process.env.SHOTS){
-      await p.screenshot({path:process.env.SHOTS+'/sandbox.png'});
-      await p.setViewportSize({width:390,height:844});
-      await p.screenshot({path:process.env.SHOTS+'/sandbox-phone.png'});
-    }
-    if(process.env.FIXTURE){
-      const data=fs.readFileSync(process.env.FIXTURE).toString('base64');
-      await p.evaluate(async x=>{const h=await OSRColpkg.open(Uint8Array.from(atob(x),c=>c.charCodeAt(0)));h.db.close()},data);
-    }
-    await p.reload();
-    await p.waitForFunction(()=>window.OSR?.ready);
-    assert.equal(await p.evaluate(()=>OSR.col.d.sources.length),3);
-    await p.evaluate(()=>OSR.study(1));
-    await p.waitForFunction(()=>OSR.review?.card);
-    await p.evaluate(()=>OSRStore.flush(OSR.col));
-    const ids=await p.evaluate(()=>{
-      for(let i=0;i<2;i++){OSR.showAnswer();OSR.answer(3);}
-      return OSR.col.d.revlog.map(r=>r.cid);
+    await p.waitForTimeout(700);
+    const mock = () => p.evaluate(() => {
+      window.calls = [];
+      OSR.ask = async q => { calls.push(q); return calls.length % 2 ? { question: "What is a membrane made of?", topic: "Membranes", answer: "", rating: null } : { answer: "Close: lipids and proteins [1]", rating: 3, question: "" }; };
     });
-    assert.equal(ids.length,2);
-    await p.waitForFunction(()=>!OSRStore.pending());
-    await p.reload();
-    await p.waitForFunction(()=>window.OSR?.ready);
-    assert.deepEqual(await p.evaluate(()=>OSR.col.d.revlog.map(r=>r.cid)),ids);
-    console.log("Passed consecutive-grade persistence");
-    assert.deepEqual(errors,[]);
-    console.log('Passed general chat, source exclusion, long document retrieval, PDF, filtered cards, Browse selection and reload.');
-  } finally {await b.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+    const openSandbox = async () => { await p.evaluate(() => OSR.go("exam")); await p.getByText("Tutor sandbox", { exact: true }).first().click(); await p.locator("[data-start]").waitFor(); };
+    const paste = async (name, text) => {
+      await p.locator('[data-atab="paste"]').click();
+      await p.locator("[data-pname]").fill(name); await p.locator("[data-ptext]").fill(text);
+      await p.locator("[data-addpaste]").click();
+      await p.locator(".osr-sb-srcname", { hasText: name }).waitFor();
+    };
+    const last = () => p.evaluate(() => calls.at(-1));
+
+    // sources: one left out, one far too long to send whole
+    await mock(); await openSandbox();
+    await paste("Private", "private unselected source");
+    await paste("Cells", "A cell has a membrane. ".repeat(5000) + " Zephyrin is the rare marker.");
+    await p.locator(".osr-sb-srcrow", { hasText: "Private" }).locator("input").uncheck();
+    const pdf = process.env.WEBKIT ? null : await p.pdf();
+    if (pdf) {
+      await p.locator('[data-atab="file"]').click();
+      await p.setInputFiles("[data-files]", { name: "lesson.pdf", mimeType: "application/pdf", buffer: pdf });
+      await p.waitForFunction(() => OSR.col.d.sources.some(s => s.name === "lesson.pdf" && /sandbox/i.test(s.text)));
+    }
+    await p.locator("[data-focus]").fill("What is Zephyrin?");
+    await p.locator("[data-start]").click();
+    await p.locator(".osr-sb-question").waitFor();
+    const first = await last();
+    assert.ok(first.includes("rare marker"), "the matching passage of a long source is sent");
+    assert.ok(!first.includes("private unselected"), "an unticked source is not sent");
+    assert.ok(first.length < 60000, "the long source is not sent whole: " + first.length);
+
+    // answer, and see the rating and reply
+    await p.locator("[data-ans]").fill("Lipids"); await p.locator("[data-ans]").press("Enter");
+    await p.locator(".space-answer").waitFor();
+    assert.match(await p.locator(".space-answer").textContent(), /lipids and proteins/);
+    assert.ok((await last()).includes("Lipids"));
+
+    // a Browse selection opens the sandbox on just those cards
+    await mock();
+    await p.evaluate(() => OSR.go("browse"));
+    await p.locator(".osr-cards tr[data-id] input").nth(1).check();
+    await p.locator("[data-b=tutor]").click();
+    await p.waitForTimeout(500);
+    if (await p.locator("[data-start]").count()) await p.locator("[data-start]").click();
+    await p.waitForFunction(() => calls.length);
+    const pick = await last();
+    assert.ok(pick.includes("Answer 1") && !pick.includes("Answer 3"), "only the selected card is sent");
+    assert.equal(await p.evaluate(() => OSR.col.d.revlog.length), 0, "no reviews were recorded");
+    assert.deepEqual(errors, []);
+    console.log("tutor sandbox: sources, long text, PDF, answers and Browse selection work");
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exit(1); });

@@ -46,7 +46,7 @@ await esbuild.build({
 const bundlePath = path.join(process.env.OSR_APP_DIR || path.join(HERE, "out", "app"), "js/app.bundle.js");
 if (!fs.existsSync(bundlePath)) throw new Error("No " + bundlePath + ": run build.mjs first, or set OSR_APP_DIR");
 const bundleSrc = fs.readFileSync(bundlePath, "utf8");
-const syncEndRe = /\.OSRSync=\w+\}\)?\(window\);?/g;
+const syncEndRe = /\.OSRSync=[\w$]+\}\)?\(window\);?/g;
 const syncEnds = [...bundleSrc.matchAll(syncEndRe)];
 if (syncEnds.length !== 1) throw new Error("Couldn't find the end of OSRSync in app.bundle.js (" + syncEnds.length + " matches)");
 let headSrc = bundleSrc.slice(0, syncEnds[0].index + syncEnds[0][0].length);

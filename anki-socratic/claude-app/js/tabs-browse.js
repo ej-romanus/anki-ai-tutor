@@ -380,13 +380,13 @@
       { label: "Find duplicates…", fn: function () { findDupes(body); } },
       { label: "Note types…", key: "Ctrl+Shift+N", fn: function () { O.go("notetypes", {}); } },
       { label: "Empty cards…", fn: emptyCards },
-      { label: "Check database", fn: function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); run(body); } },
+      { label: "Check database", fn: function () { var rep = C.checkDatabase(); save(); modal("<h2>Check database</h2>" + (rep.length ? "<ul>" + rep.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" : "<p>Nothing needed fixing.</p>") + '<div class="osr-actions"><button type="button" class="osr-btn primary" data-do="close">Close</button></div>'); run(body); } },
       { label: "Clear unused tags", fn: function () { T.toast("Tags live on notes here, so unused tags vanish by themselves."); } }
     ]);
   }
   function emptyCards() {
     var C = col(), ids = C.emptyCards();
-    if (!ids.length) { modal('<h2>Empty cards</h2><p>No empty cards.</p><div class="osr-actions"><button type="button" class="osr-btn primary" onclick="OSRTabs.close()">Close</button></div>'); return; }
+    if (!ids.length) { modal('<h2>Empty cards</h2><p>No empty cards.</p><div class="osr-actions"><button type="button" class="osr-btn primary" data-do="close">Close</button></div>'); return; }
     var byType = {}; ids.forEach(function (id) { var c = C.card[id], m = C.d.models[C.note[c.nid].mid]; byType[m.name] = (byType[m.name] || 0) + 1; });
     var d = modal("<h2>Empty cards</h2><p>" + plural(ids.length, "card") + " have nothing on the front any more (or their cloze number is gone):</p><ul>" + Object.keys(byType).map(function (k) { return "<li>" + esc(k) + ": " + byType[k] + "</li>"; }).join("") + '</ul><label class="osr-check"><input type="checkbox" data-x="keep" checked> Keep notes that would lose all their cards</label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary danger" data-x="go">Delete them</button></div>');
     $('[data-x="no"]', d).onclick = closeModal;

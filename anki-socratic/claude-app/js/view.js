@@ -8,6 +8,12 @@
 /** @param {ScreenWindow} W */
 export function createView(W) {
   document.addEventListener("touchstart", function () {}, { passive: true });
+  // The page's policy refuses inline handlers (script-src-attr 'none'), so a
+  // button names its command in data-do instead of an onclick attribute.
+  document.addEventListener("click", function (e) {
+    const b = e.target instanceof Element && e.target.closest("[data-do]"), cmd = b && b.getAttribute("data-do");
+    if (cmd === "close") Reflect.get(W, "OSRTabs").close(); else if (cmd) W.pycmd?.(cmd);
+  });
 
   // Fill the document D of window W with spec's screen; done() once its
   // scripts have run.

@@ -61,8 +61,9 @@ test('offline tutor: self-rated recall only passes as Hard', () => {
 test('offline tutor: hints reveal step by step and cap the grade at Again', () => {
   const { col, card } = oneCard('What do enzymes do?', 'Enzymes lower the activation energy of reactions');
   const out = talk(col, card, ['hint', 'hint', 'hint', 'hint', 'enzymes lower activation energy', '2']);
-  assert.match(out[0].message, /5 key terms/);
-  assert.match(out[1].message, /E······ l···· the a········· e····· of r········/);
+  // 'enzymes' is in the question, so it isn't a key term of the answer
+  assert.match(out[0].message, /4 key terms/);
+  assert.match(out[1].message, /Enzymes l···· the a········· e····· of r········/);
   assert.match(out[2].message, /Enzymes/);
   assert.match(out[3].message, /The answer/);
   assert.ok(out.slice(0, 4).every(r => r.assisted));
@@ -73,14 +74,38 @@ test('offline tutor: hints reveal step by step and cap the grade at Again', () =
 
 test('offline tutor: a second try adds to the first, three weak tries end at Again', () => {
   const { col, card } = oneCard('What do enzymes do?', 'Enzymes lower the activation energy of reactions');
-  const out = talk(col, card, ['enzymes', 'energy', 'activation']);
-  assert.match(out[0].message, /1 of 5/);
-  assert.match(out[1].message, /2 of 5/);
+  const out = talk(col, card, ['energy', 'activation', 'reactions']);
+  assert.match(out[0].message, /1 of 4/);
+  assert.match(out[1].message, /2 of 4/);
   assert.equal(out[2].phase, undefined);
-  assert.match(out[2].message, /How deep/, 'three of five terms is enough to move on');
+  assert.match(out[2].message, /How deep/, 'three of four terms is enough to move on');
   const weak = talk(col, card, ['no idea really', 'something else', 'still wrong']);
   assert.equal(weak[2].done, true);
   assert.equal(weak[2].grade, 1);
+});
+
+test('offline tutor: the first message asks the question', () => {
+  const { col, card } = oneCard('What do enzymes do?', 'Enzymes lower the activation energy of reactions');
+  assert.match(talk(col, card, [''])[0].message, /^\*\*What do enzymes do\?\*\*/);
+});
+
+test('offline tutor: a good answer passes even when the card adds an explanation', () => {
+  const q = "Why does a neuron's resting membrane potential sit close to the potassium equilibrium potential?";
+  const { col, card } = oneCard(q, 'At rest the membrane is far more permeable to K⁺ than to Na⁺.');
+  const said = talk(col, card, ['Leak K+ channels make the resting membrane far more permeable to potassium than sodium']);
+  assert.match(said[0].message, /How deep/);
+  assert.match(talk(col, card, ['because of chloride pumps'])[0].message, /So far 0 of/);
+});
+
+test('offline tutor: short symbols still count after they are said', () => {
+  const { col, card } = oneCard('What falls when acid is added?', 'pH');
+  assert.match(talk(col, card, ['the pH'])[0].message, /You covered 1 of 1/);
+});
+
+test('key terms keep symbols and match their names', () => {
+  assert.deepEqual(S.keyTerms('K⁺ leaves and Na⁺ enters').map(x => x.word), ['K', 'leaves', 'Na', 'enters']);
+  assert.equal(S.keywordCheck('Na⁺ and K⁺', 'sodium and potassium').ratio, 1);
+  assert.deepEqual(S.keyTerms('It is a gas in the air').map(x => x.word), ['gas', 'air']);
 });
 
 test('offline tutor: a cloze card is checked against its own deletion', () => {

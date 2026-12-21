@@ -250,7 +250,7 @@
   }
   function importData(data) {
     if (data && data.kind === "osr-backup" && data.col) {
-      T.confirm("Replace your collection with this backup?", "From " + fmtDate(data.at || Date.now()) + ": " + plural((data.col.notes || []).length, "note") + ". What's here now is replaced.", "Restore", function () { O.restore(data.col); }, true);
+      T.confirm("Replace your collection with this backup?", "From " + fmtDate(data.at || Date.now()) + ": " + plural((data.col.notes || []).length, "note") + ". What's here now is replaced.", "Restore", function () { W.OSRStore.backup("Before restoring").then(function () { O.restore(data.col); }); }, true);
       return;
     }
     if (data && data.kind === "osr-deck") {
