@@ -1,6 +1,6 @@
 # en | es-ES | fr-FR | de-DE | pt-BR | ja-JP | zh-CN | ko-KR   ({name} = a value kept as is)
-6-digit Strict Lock PIN|PIN de bloqueo estricto de 6 dígitos|Code PIN strict à 6 chiffres|6-stellige PIN für strenge Sperre|PIN de bloqueio estrito de 6 dígitos|6桁の厳格ロックPIN|6 位严格锁定 PIN|6자리 엄격 잠금 PIN
-7 Custom Flags|7 banderas personalizadas|7 drapeaux personnalisés|7 eigene Markierungen|7 sinalizadores personalizados|7つのカスタムフラグ|7 个自定义标记|사용자 지정 플래그 7개
+6-digit strict lock PIN|PIN de bloqueo estricto de 6 dígitos|Code PIN strict à 6 chiffres|6-stellige PIN für strenge Sperre|PIN de bloqueio estrito de 6 dígitos|6桁の厳格ロックPIN|6 位严格锁定 PIN|6자리 엄격 잠금 PIN
+7 custom flags|7 banderas personalizadas|7 drapeaux personnalisés|7 eigene Markierungen|7 sinalizadores personalizados|7つのカスタムフラグ|7 个自定义标记|사용자 지정 플래그 7개
 AI Model|Modelo de IA|Modèle d'IA|KI-Modell|Modelo de IA|AIモデル|AI 模型|AI 모델
 About|Acerca de|À propos|Über|Sobre|情報|关于|정보
 Accent|Acento|Accent|Akzent|Destaque|アクセント|强调色|강조
@@ -8,7 +8,7 @@ Accent Color|Color de acento|Couleur d'accent|Akzentfarbe|Cor de destaque|アク
 Accuracy by deck|Precisión por mazo|Précision par paquet|Genauigkeit pro Stapel|Precisão por baralho|デッキ別の正答率|各牌组准确率|덱별 정확도
 Actions|Acciones|Actions|Aktionen|Ações|操作|操作|작업
 Active|Activas|Actives|Aktiv|Ativos|アクティブ|活跃|활성
-Active Cards donut chart|Gráfico de anillo de tarjetas activas|Graphique en anneau des cartes actives|Ringdiagramm aktiver Karten|Gráfico de rosca dos cartões ativos|アクティブカードのドーナツグラフ|活跃卡片环形图|활성 카드 도넛 차트
+Active cards donut chart|Gráfico de anillo de tarjetas activas|Graphique en anneau des cartes actives|Ringdiagramm aktiver Karten|Gráfico de rosca dos cartões ativos|アクティブカードのドーナツグラフ|活跃卡片环形图|활성 카드 도넛 차트
 Active Cards: {s}|Tarjetas activas: {s}|Cartes actives : {s}|Aktive Karten: {s}|Cartões ativos: {s}|アクティブカード: {s}|活跃卡片：{s}|활성 카드: {s}
 Learning|Aprendiendo|En apprentissage|Lernen|Aprendendo|学習中|学习中|학습 중
 Mature|Maduras|Matures|Ausgereift|Maduros|成熟|成熟|성숙
@@ -59,9 +59,9 @@ Auto-start next focus session|Iniciar la siguiente sesión de concentración aut
 Automatic|Automático|Automatique|Automatisch|Automático|自動|自动|자동
 Automatic (AnkiWeb via your server, then AnkiMCP / AnkiConnect)|Automático (AnkiWeb mediante tu servidor, luego AnkiMCP / AnkiConnect)|Automatique (AnkiWeb via votre serveur, puis AnkiMCP / AnkiConnect)|Automatisch (AnkiWeb über deinen Server, dann AnkiMCP / AnkiConnect)|Automático (AnkiWeb pelo seu servidor, depois AnkiMCP / AnkiConnect)|自動（サーバー経由のAnkiWeb、次にAnkiMCP／AnkiConnect）|自动（先经你的服务器同步 AnkiWeb，再用 AnkiMCP / AnkiConnect）|자동 (서버를 통한 AnkiWeb, 그다음 AnkiMCP / AnkiConnect)
 Automatic (as your Anki shows it)|Automático (como lo muestra tu Anki)|Automatique (comme dans votre Anki)|Automatisch (wie dein Anki es zeigt)|Automático (como seu Anki mostra)|自動（Ankiでの表示どおり）|自动（与你的 Anki 显示一致）|자동 (Anki에 보이는 대로)
-Avatar & Milestones|Avatar e hitos|Avatar et étapes|Avatar und Meilensteine|Avatar e marcos|アバターと節目|头像与里程碑|아바타 및 이정표
-Background Color (Dark)|Color de fondo (oscuro)|Couleur de fond (sombre)|Hintergrundfarbe (dunkel)|Cor de fundo (escuro)|背景色（ダーク）|背景色（深色）|배경 색상 (다크)
-Background Color (Light)|Color de fondo (claro)|Couleur de fond (clair)|Hintergrundfarbe (hell)|Cor de fundo (claro)|背景色（ライト）|背景色（浅色）|배경 색상 (라이트)
+Avatar & milestones|Avatar e hitos|Avatar et étapes|Avatar und Meilensteine|Avatar e marcos|アバターと節目|头像与里程碑|아바타 및 이정표
+Background color (dark)|Color de fondo (oscuro)|Couleur de fond (sombre)|Hintergrundfarbe (dunkel)|Cor de fundo (escuro)|背景色（ダーク）|背景色（深色）|배경 색상 (다크)
+Background color (light)|Color de fondo (claro)|Couleur de fond (clair)|Hintergrundfarbe (hell)|Cor de fundo (claro)|背景色（ライト）|背景色（浅色）|배경 색상 (라이트)
 Backgrounds|Fondos|Arrière-plans|Hintergründe|Fundos|背景|背景|배경
 Balanced|Equilibrado|Équilibré|Ausgewogen|Equilibrado|バランス|均衡|균형
 Bar|Barra|Barre|Balken|Barra|バー|条形|막대
@@ -88,7 +88,7 @@ Bury new siblings until the next day|Enterrar hermanas nuevas hasta el día sigu
 Bury review siblings until the next day|Enterrar hermanas en repaso hasta el día siguiente|Enfouir les sœurs en révision jusqu'au lendemain|Wiederholungs-Geschwister bis zum nächsten Tag zurückstellen|Ocultar irmãos em revisão até o dia seguinte|復習の兄弟カードを翌日まで延期|将复习中的兄弟卡片搁置到第二天|복습 형제 카드를 다음 날까지 묻기
 Burying|Enterrar|Enfouissement|Zurückstellen|Ocultação|延期|搁置|묻기
 Buttons, links, the current deck and highlights|Botones, enlaces, el mazo actual y resaltados|Boutons, liens, paquet actuel et surlignages|Tasten, Links, der aktuelle Stapel und Hervorhebungen|Botões, links, o baralho atual e destaques|ボタン、リンク、現在のデッキ、ハイライト|按钮、链接、当前牌组和高亮|버튼, 링크, 현재 덱, 강조
-Card Canvas & Controls|Lienzo de la tarjeta y controles|Zone de carte et commandes|Kartenfläche und Bedienelemente|Área do cartão e controles|カード表示と操作|卡片画布与控件|카드 캔버스 및 컨트롤
+Card canvas & controls|Lienzo de la tarjeta y controles|Zone de carte et commandes|Kartenfläche und Bedienelemente|Área do cartão e controles|カード表示と操作|卡片画布与控件|카드 캔버스 및 컨트롤
 Card state|Estado de la tarjeta|État de la carte|Kartenstatus|Estado do cartão|カードの状態|卡片状态|카드 상태
 Card text|Texto de la tarjeta|Texte de la carte|Kartentext|Texto do cartão|カードの文字|卡片文字|카드 텍스트
 Card text size|Tamaño del texto de la tarjeta|Taille du texte de la carte|Textgröße der Karte|Tamanho do texto do cartão|カードの文字サイズ|卡片文字大小|카드 글자 크기
@@ -108,7 +108,7 @@ Check status|Comprobar estado|Vérifier l'état|Status prüfen|Verificar status|
 Check the link|Comprueba el enlace|Vérifiez le lien|Link prüfen|Verifique o link|リンクを確認|检查链接|링크 확인
 Check understanding before revealing answer|Comprobar la comprensión antes de mostrar la respuesta|Vérifier la compréhension avant d'afficher la réponse|Verständnis prüfen, bevor die Antwort erscheint|Verificar a compreensão antes de mostrar a resposta|解答を見せる前に理解度を確認|显示答案前先检查理解|답을 보여 주기 전에 이해도 점검
 Chime volume|Volumen del aviso|Volume du carillon|Lautstärke des Signaltons|Volume do aviso|チャイムの音量|提示音音量|알림음 볼륨
-Chimes & Sound (7 Tone Pairs)|Avisos y sonido (7 pares de tonos)|Carillons et son (7 paires de tons)|Signaltöne und Klang (7 Tonpaare)|Avisos e som (7 pares de tons)|チャイムとサウンド（7組の音）|提示音与声音（7 组音调）|알림음 및 소리 (7쌍의 음)
+Chimes & sound (7 tone pairs)|Avisos y sonido (7 pares de tonos)|Carillons et son (7 paires de tons)|Signaltöne und Klang (7 Tonpaare)|Avisos e som (7 pares de tons)|チャイムとサウンド（7組の音）|提示音与声音（7 组音调）|알림음 및 소리 (7쌍의 음)
 Choose a card to edit it. Double-click to preview.|Elige una tarjeta para editarla. Haz doble clic para previsualizar.|Choisissez une carte pour la modifier. Double-cliquez pour l'aperçu.|Wähle eine Karte zum Bearbeiten. Doppelklick zeigt die Vorschau.|Escolha um cartão para editar. Clique duas vezes para visualizar.|カードを選んで編集します。ダブルクリックでプレビュー。|选择卡片进行编辑。双击预览。|카드를 선택해 편집하세요. 두 번 클릭하면 미리 보기.
 Choose a concept…|Elige un concepto…|Choisir un concept…|Konzept wählen…|Escolha um conceito…|概念を選ぶ…|选择一个概念…|개념 선택…
 Choose a date to forecast recall for the selected deck.|Elige una fecha para prever el recuerdo del mazo seleccionado.|Choisissez une date pour prévoir le rappel du paquet sélectionné.|Wähle ein Datum, um das Erinnern für den gewählten Stapel vorherzusagen.|Escolha uma data para prever a lembrança do baralho selecionado.|選んだデッキの記憶率を予測する日付を選びます。|选择日期，预测所选牌组的记忆情况。|선택한 덱의 기억률을 예측할 날짜를 고르세요.
@@ -130,8 +130,8 @@ Cloze|Huecos|Texte à trous|Lückentext|Omissão|穴埋め|填空|빈칸
 Cloze, next number (Ctrl+Shift+C)|Hueco, número siguiente (Ctrl+Mayús+C)|Trou, numéro suivant (Ctrl+Maj+C)|Lücke, nächste Nummer (Strg+Umschalt+C)|Omissão, próximo número (Ctrl+Shift+C)|穴埋め・次の番号（Ctrl+Shift+C）|填空，下一个编号（Ctrl+Shift+C）|빈칸, 다음 번호 (Ctrl+Shift+C)
 Cloze, same number (Ctrl+Shift+Alt+C)|Hueco, mismo número (Ctrl+Mayús+Alt+C)|Trou, même numéro (Ctrl+Maj+Alt+C)|Lücke, gleiche Nummer (Strg+Umschalt+Alt+C)|Omissão, mesmo número (Ctrl+Shift+Alt+C)|穴埋め・同じ番号（Ctrl+Shift+Alt+C）|填空，相同编号（Ctrl+Shift+Alt+C）|빈칸, 같은 번호 (Ctrl+Shift+Alt+C)
 Collapse the sidebar to icons|Contraer la barra lateral a iconos|Réduire la barre latérale aux icônes|Seitenleiste auf Symbole einklappen|Recolher a barra lateral para ícones|サイドバーをアイコンだけにする|将侧边栏折叠为图标|사이드바를 아이콘으로 접기
-Collection Data & Backups|Datos de la colección y copias de seguridad|Données de la collection et sauvegardes|Sammlungsdaten und Backups|Dados da coleção e backups|コレクションデータとバックアップ|收藏数据与备份|컬렉션 데이터 및 백업
-Color Mode|Modo de color|Mode de couleur|Farbmodus|Modo de cor|カラーモード|颜色模式|색상 모드
+Collection data & backups|Datos de la colección y copias de seguridad|Données de la collection et sauvegardes|Sammlungsdaten und Backups|Dados da coleção e backups|コレクションデータとバックアップ|收藏数据与备份|컬렉션 데이터 및 백업
+Color mode|Modo de color|Mode de couleur|Farbmodus|Modo de cor|カラーモード|颜色模式|색상 모드
 Color only|Solo color|Couleur seulement|Nur Farbe|Somente cor|色のみ|仅颜色|색상만
 Colours for every part of the app, in light and dark, a wallpaper behind your decks, and the type.|Colores para cada parte de la app, en claro y oscuro, un fondo detrás de tus mazos y la tipografía.|Les couleurs de chaque partie de l'app, en clair et en sombre, un fond derrière vos paquets et la typographie.|Farben für jeden Teil der App, hell und dunkel, ein Hintergrundbild hinter deinen Stapeln und die Schrift.|Cores para cada parte do app, em claro e escuro, um papel de parede atrás dos baralhos e a tipografia.|アプリ各部のライト／ダークの色、デッキの背景画像、書体。|应用各部分的浅色和深色配色、牌组背后的壁纸以及字体。|앱 각 부분의 라이트/다크 색상, 덱 뒤의 배경 화면, 글꼴.
 Colours, wallpaper and fonts…|Colores, fondo y fuentes…|Couleurs, fond et polices…|Farben, Hintergrund und Schriften…|Cores, papel de parede e fontes…|色、壁紙、フォント…|颜色、壁纸和字体…|색상, 배경 화면, 글꼴…
@@ -146,30 +146,30 @@ Configure|Configurar|Configurer|Einrichten|Configurar|設定|配置|설정
 Congratulations headline|Titular de enhorabuena|Titre de félicitations|Glückwunsch-Überschrift|Título de parabéns|お祝いの見出し|祝贺标题|축하 제목
 Congratulations!|¡Enhorabuena!|Félicitations !|Glückwunsch!|Parabéns!|おめでとうございます！|恭喜！|축하해요!
 Congratulations! You have finished this deck for now.|¡Enhorabuena! Has terminado este mazo por ahora.|Félicitations ! Vous avez terminé ce paquet pour le moment.|Glückwunsch! Du hast diesen Stapel vorerst geschafft.|Parabéns! Você terminou este baralho por enquanto.|おめでとうございます！このデッキは今のところ完了です。|恭喜！你暂时完成了这个牌组。|축하해요! 이 덱은 지금은 끝났어요.
-Content Type|Tipo de contenido|Type de contenu|Inhaltstyp|Tipo de conteúdo|コンテンツの種類|内容类型|콘텐츠 유형
+Content type|Tipo de contenido|Type de contenu|Inhaltstyp|Tipo de conteúdo|コンテンツの種類|内容类型|콘텐츠 유형
 Continue|Continuar|Continuer|Weiter|Continuar|続ける|继续|계속
 Copy theme|Copiar tema|Copier le thème|Design kopieren|Copiar tema|テーマをコピー|复制主题|테마 복사
 Corner radius|Radio de las esquinas|Arrondi des coins|Eckenradius|Raio dos cantos|角の丸み|圆角半径|모서리 둥글기
 Count a card as Again when I needed a hint or saw the answer first|Contar la tarjeta como Otra vez si necesité una pista o vi antes la respuesta|Compter la carte comme À revoir si j'ai eu besoin d'un indice ou vu la réponse avant|Karte als Nochmal werten, wenn ich einen Hinweis brauchte oder die Antwort zuerst sah|Contar o cartão como De novo quando precisei de dica ou vi a resposta antes|ヒントが必要だった、または先に解答を見たときは「もう一度」とする|如果我需要提示或先看了答案，则算作“重来”|힌트가 필요했거나 답을 먼저 봤다면 ‘다시’로 처리
 Count tutor-assisted cards as Again|Contar como Otra vez las tarjetas con ayuda del tutor|Compter comme À revoir les cartes aidées par le tuteur|Karten mit Tutorhilfe als Nochmal werten|Contar cartões com ajuda do tutor como De novo|チューターの助けを受けたカードは「もう一度」とする|导师协助过的卡片算作“重来”|튜터 도움을 받은 카드는 ‘다시’로 처리
 Create filtered deck…|Crear mazo filtrado…|Créer un paquet filtré…|Gefilterten Stapel erstellen…|Criar baralho filtrado…|フィルターデッキを作成…|创建筛选牌组…|필터 덱 만들기…
-Custom Avatar Letter|Letra del avatar personalizada|Lettre d'avatar personnalisée|Eigener Avatar-Buchstabe|Letra de avatar personalizada|アバターの文字|自定义头像字母|사용자 지정 아바타 글자
+Custom avatar letter|Letra del avatar personalizada|Lettre d'avatar personnalisée|Eigener Avatar-Buchstabe|Letra de avatar personalizada|アバターの文字|自定义头像字母|사용자 지정 아바타 글자
 Custom bottom answer bar colors|Colores personalizados de la barra de respuestas|Couleurs personnalisées de la barre de réponses|Eigene Farben für die Antwortleiste|Cores personalizadas da barra de respostas|下部の回答バーの色をカスタマイズ|自定义底部答题栏颜色|하단 답 바 색상 사용자 지정
 Custom colour overrides|Colores personalizados|Couleurs personnalisées|Eigene Farbanpassungen|Cores personalizadas|色の個別設定|自定义颜色覆盖|색상 개별 지정
 Custom messages|Mensajes personalizados|Messages personnalisés|Eigene Nachrichten|Mensagens personalizadas|カスタムメッセージ|自定义消息|사용자 지정 메시지
 Custom session progress bar colors|Colores personalizados de la barra de progreso|Couleurs personnalisées de la barre de progression|Eigene Farben für den Fortschrittsbalken|Cores personalizadas da barra de progresso|進捗バーの色をカスタマイズ|自定义进度条颜色|진행 막대 색상 사용자 지정
 Custom study|Estudio personalizado|Étude personnalisée|Benutzerdefiniertes Lernen|Estudo personalizado|カスタム学習|自定义学习|사용자 지정 학습
 DYNAMIC MODE|MODO DINÁMICO|MODE DYNAMIQUE|DYNAMISCHER MODUS|MODO DINÂMICO|ダイナミックモード|动态模式|동적 모드
-Daily Progress & streak row|Fila de progreso diario y racha|Ligne de progression du jour et série|Zeile mit Tagesfortschritt und Serie|Linha de progresso diário e sequência|今日の進捗と連続記録の行|每日进度与连续天数行|오늘 진행 및 연속 기록 줄
+Daily progress & streak row|Fila de progreso diario y racha|Ligne de progression du jour et série|Zeile mit Tagesfortschritt und Serie|Linha de progresso diário e sequência|今日の進捗と連続記録の行|每日进度与连续天数行|오늘 진행 및 연속 기록 줄
 Daily goal (reviews)|Objetivo diario (repasos)|Objectif quotidien (révisions)|Tagesziel (Wiederholungen)|Meta diária (revisões)|1日の目標（復習数）|每日目标（复习数）|하루 목표 (복습 수)
 Daily limits|Límites diarios|Limites quotidiennes|Tageslimits|Limites diários|1日の上限|每日上限|하루 한도
 Dark|Oscuro|Sombre|Dunkel|Escuro|ダーク|深色|다크
-Dashboard Widgets|Widgets del panel|Widgets du tableau de bord|Dashboard-Widgets|Widgets do painel|ダッシュボードのウィジェット|仪表板小组件|대시보드 위젯
+Dashboard widgets|Widgets del panel|Widgets du tableau de bord|Dashboard-Widgets|Widgets do painel|ダッシュボードのウィジェット|仪表板小组件|대시보드 위젯
 Day|Día|Jour|Tag|Dia|日|天|일
 Dec|dic|déc.|Dez.|dez|12月|12月|12월
 Deck|Mazo|Paquet|Stapel|Baralho|デッキ|牌组|덱
-Deck List Glass Blur|Desenfoque de cristal de la lista de mazos|Flou verre de la liste des paquets|Glasunschärfe der Stapelliste|Desfoque de vidro da lista de baralhos|デッキ一覧のガラスぼかし|牌组列表玻璃模糊|덱 목록 유리 흐림
-Deck List Opacity|Opacidad de la lista de mazos|Opacité de la liste des paquets|Deckkraft der Stapelliste|Opacidade da lista de baralhos|デッキ一覧の不透明度|牌组列表不透明度|덱 목록 불투명도
+Deck list glass blur|Desenfoque de cristal de la lista de mazos|Flou verre de la liste des paquets|Glasunschärfe der Stapelliste|Desfoque de vidro da lista de baralhos|デッキ一覧のガラスぼかし|牌组列表玻璃模糊|덱 목록 유리 흐림
+Deck list opacity|Opacidad de la lista de mazos|Opacité de la liste des paquets|Deckkraft der Stapelliste|Opacidade da lista de baralhos|デッキ一覧の不透明度|牌组列表不透明度|덱 목록 불투명도
 Deck counts|Recuentos del mazo|Compteurs des paquets|Stapelzahlen|Contagens do baralho|デッキの枚数|牌组计数|덱 개수
 Deck list blur|Desenfoque de la lista de mazos|Flou de la liste des paquets|Unschärfe der Stapelliste|Desfoque da lista de baralhos|デッキ一覧のぼかし|牌组列表模糊|덱 목록 흐림
 Deck list opacity|Opacidad de la lista de mazos|Opacité de la liste des paquets|Deckkraft der Stapelliste|Opacidade da lista de baralhos|デッキ一覧の不透明度|牌组列表不透明度|덱 목록 불투명도

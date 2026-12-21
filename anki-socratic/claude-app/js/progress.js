@@ -250,7 +250,7 @@
       ".osr-pg-goal > div:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }",
       ".osr-pg-ring { position: relative; width: 52px; height: 52px; flex: none; }",
       ".osr-pg-ring i { position: absolute; inset: 0; display: grid; place-items: center; font: 600 12px/1 var(--rf-sans); font-style: normal; color: var(--rf-ink-strong); font-variant-numeric: tabular-nums; }",
-      ".osr-pg-k { font: 600 11.5px/1.2 var(--rf-sans); letter-spacing: .04em; text-transform: uppercase; color: var(--rf-ink-dim); }",
+      ".osr-pg-k { font: 600 12px/1.2 var(--rf-sans); color: var(--rf-ink-dim); }",
       ".osr-pg-stat b { font: 650 30px/1.1 var(--rf-sans); color: var(--rf-ink-strong); font-variant-numeric: tabular-nums; }",
       ".osr-pg-stat b small { font-size: 14px; font-weight: 500; color: var(--rf-ink-dim); }",
       ".osr-pg-s { font-size: 12.5px; color: var(--rf-ink-dim); }",

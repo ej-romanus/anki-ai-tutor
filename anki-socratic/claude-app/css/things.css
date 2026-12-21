@@ -34,13 +34,13 @@
 .osr-today-cta { flex: 0 0 auto; }
 .osr-today-cta .osr-continue { max-width: none; white-space: nowrap; }
 .osr-today-slot { width: 100%; }
-.osr-plan-inline { border-top: 1px solid var(--rf-line); padding-top: 8px; margin-top: 2px; }
+:root .osr-plan-inline { max-width: none; border-top: 1px solid var(--rf-line); padding-top: 10px; margin: 2px 0 0; }
 .osr-plan-inline .osr-plan-details > summary { font-size: 12.5px; color: var(--rf-subtle); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .osr-recent-decks button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
 .osr-recent-decks { display: flex; width: 100%; gap: 12px; font-size: 12px; color: var(--rf-subtle); }
 :root .ad-list-row { height: var(--rf-row-height); box-sizing: border-box; padding-block: 3px; }
 :root .ad-list { overflow-anchor: none; }
-:root main.osr-tab[data-tab="browse"] { max-width: none; padding-inline: clamp(12px,2vw,30px); padding-bottom: 12px; }
+:root main.osr-tab[data-tab="browse"] { max-width: none; padding-inline: clamp(12px,2.5vw,32px); padding-bottom: 12px; }
 :root .osr-browse { position: relative; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); gap: var(--rf-gap); }
 :root .osr-browse > * { min-width: 0; }
 :root .osr-browse.editing { grid-template-columns: minmax(0,1fr) min(var(--editor),48%); }
@@ -268,7 +268,7 @@ html:not([data-rf-cardstyle=native]) #qa .sc-answer { line-height: 1.5; }
   background: var(--rf-tint); color: var(--rf-ink);
 }
 .osr-sb-stage { padding: 22px 24px; }
-.osr-sb-topic { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--rf-link); margin-bottom: 8px; }
+.osr-sb-topic { font-size: 12px; font-weight: 600; color: var(--rf-link); margin-bottom: 8px; }
 .osr-sb-question { font-size: clamp(18px, 2.2vw, 22px); line-height: 1.5; font-weight: 500; color: var(--rf-ink-strong); white-space: pre-wrap; }
 .osr-sb-loading { color: var(--rf-subtle); font-size: 14px; padding: 8px 0; }
 .osr-sb-thread { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rf-line); font-size: 15px; line-height: 1.65; white-space: pre-wrap; }

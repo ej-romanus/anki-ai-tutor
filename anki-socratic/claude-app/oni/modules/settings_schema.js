@@ -7,12 +7,12 @@
   // Seven sections, in this order (blueprint 3B). SECTION_PAGES puts every page
   // in one of them; a page missing from it lands in Optional extras.
   var GROUPS = [
-    { id: "sec_general", label: "General & Profile" },
-    { id: "sec_appearance", label: "Appearance & Themes" },
+    { id: "sec_general", label: "General & profile" },
+    { id: "sec_appearance", label: "Appearance & themes" },
     { id: "sec_study", label: "Studying & FSRS" },
-    { id: "sec_tutor", label: "AI Tutor & Voice" },
-    { id: "sec_sync", label: "Sync & Backup" },
-    { id: "sec_focus", label: "Focus & Reminders" },
+    { id: "sec_tutor", label: "AI tutor & voice" },
+    { id: "sec_sync", label: "Sync & backup" },
+    { id: "sec_focus", label: "Focus & reminders" },
     { id: "sec_extras", label: "Optional extras" }
   ];
   var SECTION_PAGES = {
@@ -54,15 +54,15 @@
   ];
 
   var SCENARIOS = [
-    { label: "Meadow Default", path: "oni/assets/games/onigimon/scenarios/nature/default.jpg" },
-    { label: "Forest Glade", path: "oni/assets/games/onigimon/scenarios/nature/nature 1.jpg" },
-    { label: "Sunbeam Woods", path: "oni/assets/games/onigimon/scenarios/nature/nature 2.jpg" },
-    { label: "Emerald Meadow", path: "oni/assets/games/onigimon/scenarios/nature/nature 3.jpg" },
-    { label: "Sakura Horizon", path: "oni/assets/games/onigimon/scenarios/nature/nature 4.jpg" },
-    { label: "Cloud Drift", path: "oni/assets/games/onigimon/scenarios/clouds/Clouds 1.jpg" },
-    { label: "Golden Sky", path: "oni/assets/games/onigimon/scenarios/clouds/Clouds 2.jpg" },
-    { label: "Evening City", path: "oni/assets/games/onigimon/scenarios/cities/8.jpg" },
-    { label: "Starlit Skyline", path: "oni/assets/games/onigimon/scenarios/cities/10.jpg" }
+    { label: "Meadow default", path: "oni/assets/games/onigimon/scenarios/nature/default.jpg" },
+    { label: "Forest glade", path: "oni/assets/games/onigimon/scenarios/nature/nature 1.jpg" },
+    { label: "Sunbeam woods", path: "oni/assets/games/onigimon/scenarios/nature/nature 2.jpg" },
+    { label: "Emerald meadow", path: "oni/assets/games/onigimon/scenarios/nature/nature 3.jpg" },
+    { label: "Sakura horizon", path: "oni/assets/games/onigimon/scenarios/nature/nature 4.jpg" },
+    { label: "Cloud drift", path: "oni/assets/games/onigimon/scenarios/clouds/Clouds 1.jpg" },
+    { label: "Golden sky", path: "oni/assets/games/onigimon/scenarios/clouds/Clouds 2.jpg" },
+    { label: "Evening city", path: "oni/assets/games/onigimon/scenarios/cities/8.jpg" },
+    { label: "Starlit skyline", path: "oni/assets/games/onigimon/scenarios/cities/10.jpg" }
   ];
 
   function toneOptions(which) {
@@ -94,9 +94,9 @@
         id: "profile", group: "general", navGroup: "General", title: tMode("nav.profile", "Profile"), icon: "user",
         desc: "Your name, picture and level, and how they show in the sidebar.",
         subtabs: [
-          { id: "picture", label: "Profile Picture" },
-          { id: "sidebar", label: "Profile Sidebar" },
-          { id: "level", label: "Profile Level" }
+          { id: "picture", label: "Profile picture" },
+          { id: "sidebar", label: "Profile sidebar" },
+          { id: "level", label: "Profile level" }
         ],
         sections: [
           {
@@ -118,63 +118,63 @@
             ]
           },
           {
-            id: "profile_picture_cfg", subtab: "picture", title: "Profile Picture",
+            id: "profile_picture_cfg", subtab: "picture", title: "Profile picture",
             fields: [
-              { id: "profilePictureMode", type: "segmented", label: "Picture Mode", path: "profilePictureMode", options: [["image", "Image"], ["color", "Color only"], ["accent", "Accent Color"]] },
-              { id: "profile_pic_picker", type: "profile_pic_picker", label: "Profile Picture" },
-              { id: "profilePictureContentType", type: "segmented", label: "Content Type", path: "profilePictureContentType", options: [["image", "Image"], ["letter", "Letter"], ["icon", "Icon"]] },
-              { id: "profilePictureLetter", type: "text", label: "Custom Avatar Letter", path: "profilePictureLetter", placeholder: "U" },
-              { id: "profilePictureColorLight", type: "color", label: "Background Color (Light)", path: "profilePictureColorLight" },
-              { id: "profilePictureColorDark", type: "color", label: "Background Color (Dark)", path: "profilePictureColorDark", advanced: true }
+              { id: "profilePictureMode", type: "segmented", label: "Picture mode", path: "profilePictureMode", options: [["image", "Image"], ["color", "Color only"], ["accent", "Accent Color"]] },
+              { id: "profile_pic_picker", type: "profile_pic_picker", label: "Profile picture" },
+              { id: "profilePictureContentType", type: "segmented", label: "Content type", path: "profilePictureContentType", options: [["image", "Image"], ["letter", "Letter"], ["icon", "Icon"]] },
+              { id: "profilePictureLetter", type: "text", label: "Custom avatar letter", path: "profilePictureLetter", placeholder: "U" },
+              { id: "profilePictureColorLight", type: "color", label: "Background color (light)", path: "profilePictureColorLight" },
+              { id: "profilePictureColorDark", type: "color", label: "Background color (dark)", path: "profilePictureColorDark", advanced: true }
             ]
           },
           {
-            id: "profile_identity", subtab: "picture", title: "Profile Information & Ring",
+            id: "profile_identity", subtab: "picture", title: "Profile information & ring",
             fields: [
               { id: "userName", type: "text", label: "Display name", path: "userName", placeholder: "Your name" },
               { id: "profile_bio", type: "text", label: "Study motto / bio", path: "profile_bio", placeholder: "e.g. OCR Biology A-Level" },
               { id: "userBirthday", type: "text", label: "Birthday (MM-DD)", path: "userBirthday", placeholder: "MM-DD, e.g. 04-21", advanced: true },
-              { id: "studyMusicUrl", type: "text", label: "Music Link", path: "studyMusicUrl", placeholder: "https://open.spotify.com/... | https://music.apple.com/...", advanced: true },
-              { id: "profileRingColorLight", type: "color", label: "Ring / Accent Color (Light)", path: "profileRingColorLight" },
-              { id: "profileRingColorDark", type: "color", label: "Ring / Accent Color (Dark)", path: "profileRingColorDark", advanced: true },
-              { id: "profileNameFont", type: "select", label: "Name Font", path: "profileNameFont", advanced: true, options: [["sync", "Sync with theme"], ["poppins", "Poppins"], ["rounded", "SF Rounded"], ["serif", "Editorial Serif"], ["mono", "Monospace"]] },
-              { id: "profileNameSize", type: "number", label: "Name Font Size (px)", path: "profileNameSize", min: 10, max: 32, advanced: true }
+              { id: "studyMusicUrl", type: "text", label: "Music link", path: "studyMusicUrl", placeholder: "https://open.spotify.com/... | https://music.apple.com/...", advanced: true },
+              { id: "profileRingColorLight", type: "color", label: "Ring / accent color (light)", path: "profileRingColorLight" },
+              { id: "profileRingColorDark", type: "color", label: "Ring / accent color (dark)", path: "profileRingColorDark", advanced: true },
+              { id: "profileNameFont", type: "select", label: "Name font", path: "profileNameFont", advanced: true, options: [["sync", "Sync with theme"], ["poppins", "Poppins"], ["rounded", "SF Rounded"], ["serif", "Editorial Serif"], ["mono", "Monospace"]] },
+              { id: "profileNameSize", type: "number", label: "Name font size (px)", path: "profileNameSize", min: 10, max: 32, advanced: true }
             ]
           },
-          { id: "profile_socrates", subtab: "picture", title: "Avatar & Milestones", type: "socrates_slot", bundle: "profile" },
+          { id: "profile_socrates", subtab: "picture", title: "Avatar & milestones", type: "socrates_slot", bundle: "profile" },
 
           {
-            id: "profile_panel_toggles", subtab: "sidebar", title: "Show in Profile Sidebar",
+            id: "profile_panel_toggles", subtab: "sidebar", title: "Show in profile sidebar",
             fields: [
-              { id: "pp_active", type: "toggle", label: "Active Cards", path: "onigiriProfilePanel.show_active_cards" },
-              { id: "pp_today", type: "toggle", label: "Today's Study Stats", path: "onigiriProfilePanel.show_today_stats" },
-              { id: "pp_weekly", type: "toggle", label: "Weekly Study Chart", path: "onigiriProfilePanel.show_weekly_chart" },
-              { id: "pp_nook", type: "toggle", label: "Nook Level Progress", path: "onigiriProfilePanel.show_nook_level" },
-              { id: "pp_hex", type: "toggle", label: "Hexagon Land Count", path: "onigiriProfilePanel.show_hexagon_land" },
+              { id: "pp_active", type: "toggle", label: "Active cards", path: "onigiriProfilePanel.show_active_cards" },
+              { id: "pp_today", type: "toggle", label: "Today's study stats", path: "onigiriProfilePanel.show_today_stats" },
+              { id: "pp_weekly", type: "toggle", label: "Weekly study chart", path: "onigiriProfilePanel.show_weekly_chart" },
+              { id: "pp_nook", type: "toggle", label: "Nook Level progress", path: "onigiriProfilePanel.show_nook_level" },
+              { id: "pp_hex", type: "toggle", label: "Hexagon Land count", path: "onigiriProfilePanel.show_hexagon_land" },
               { id: "pp_mon", type: "toggle", label: "Onigimon HP", path: "onigiriProfilePanel.show_onigimon_hp" }
             ]
           },
           {
-            id: "profile_page_bg", subtab: "sidebar", title: "Profile Page & Bar Background",
+            id: "profile_page_bg", subtab: "sidebar", title: "Profile page & bar background",
             fields: [
-              { id: "profilePageBgMode", type: "segmented", label: "Page Background Mode", path: "profilePageBgMode", options: [["color", "Color only"], ["gradient", "Gradient"]] },
-              { id: "profileBgMode", type: "segmented", label: "Bar Background Mode", path: "profileBgMode", options: [["color", "Color"], ["image", "Image"]] },
-              { id: "profileBgColorLight", type: "color", label: "Profile Surface (Light)", path: "profileBgColorLight" },
-              { id: "profileBgColorDark", type: "color", label: "Profile Surface (Dark)", path: "profileBgColorDark" },
-              { id: "profileBgOpacity", type: "slider", label: "Profile Bar Opacity", path: "profileBgOpacity", min: 20, max: 100, step: 5, unit: "%" },
-              { id: "profileBgBlur", type: "slider", label: "Profile Bar Blur", path: "profileBgBlur", min: 0, max: 30, step: 1, unit: " px", advanced: true }
+              { id: "profilePageBgMode", type: "segmented", label: "Page background mode", path: "profilePageBgMode", options: [["color", "Color only"], ["gradient", "Gradient"]] },
+              { id: "profileBgMode", type: "segmented", label: "Bar background mode", path: "profileBgMode", options: [["color", "Color"], ["image", "Image"]] },
+              { id: "profileBgColorLight", type: "color", label: "Profile surface (light)", path: "profileBgColorLight" },
+              { id: "profileBgColorDark", type: "color", label: "Profile surface (dark)", path: "profileBgColorDark" },
+              { id: "profileBgOpacity", type: "slider", label: "Profile bar opacity", path: "profileBgOpacity", min: 20, max: 100, step: 5, unit: "%" },
+              { id: "profileBgBlur", type: "slider", label: "Profile bar blur", path: "profileBgBlur", min: 0, max: 30, step: 1, unit: " px", advanced: true }
             ]
           },
 
           {
-            id: "profile_level_cfg", subtab: "level", title: "Profile Level Bar & Actions",
+            id: "profile_level_cfg", subtab: "level", title: "Profile level bar & actions",
             fields: [
-              { id: "profileLevelBarMode", type: "segmented", label: "Level Bar Style", path: "profileLevelBarMode", options: [["accent", "Theme Accent"], ["custom", "Custom Color"], ["nook", "Nook Style"]] },
-              { id: "profileLevelBarCustomColor", type: "color", label: "Custom Level Bar Color", path: "profileLevelBarCustomColor" },
-              { id: "profileLevelSize", type: "number", label: "Level Font Size (px)", path: "profileLevelSize", min: 9, max: 20, advanced: true },
+              { id: "profileLevelBarMode", type: "segmented", label: "Level bar style", path: "profileLevelBarMode", options: [["accent", "Theme Accent"], ["custom", "Custom Color"], ["nook", "Nook Style"]] },
+              { id: "profileLevelBarCustomColor", type: "color", label: "Custom level bar color", path: "profileLevelBarCustomColor" },
+              { id: "profileLevelSize", type: "number", label: "Level font size (px)", path: "profileLevelSize", min: 9, max: 20, advanced: true },
               { id: "g_nook_profile_bar", type: "toggle", label: "Show profile bar on decks & study screens", path: "g_nook_profile_bar" },
               { id: "g_nook_profile_page", type: "toggle", label: "Show sidebar profile level widget", path: "g_nook_profile_page" },
-              { id: "open_bday_preview", needsPack: true, type: "action", label: "Birthday Celebration Preview", desc: "Preview the interactive birthday celebration confetti card.", buttonText: "Preview Birthday", action: "open:birthday" },
+              { id: "open_bday_preview", needsPack: true, type: "action", label: "Birthday celebration preview", desc: "Preview the interactive birthday celebration confetti card.", buttonText: "Preview Birthday", action: "open:birthday" },
               { id: "open_tour_btn", type: "action", label: "Quick tour", desc: "A one-minute walk through studying, the tutor and sync.", buttonText: "Show the tour", action: "open:tour" }
             ]
           }
@@ -230,9 +230,9 @@
         desc: "Ready-made colour palettes, plus importing and exporting your own.",
         sections: [
           {
-            id: "theme_color_mode_sec", title: "Color Mode",
+            id: "theme_color_mode_sec", title: "Color mode",
             fields: [
-              { id: "onigiriThemeMode", type: "segmented", label: "Theme Polarity", path: "onigiriThemeMode", options: [["system", "Sync with System"], ["light", "Light"], ["dark", "Dark"]] }
+              { id: "onigiriThemeMode", type: "segmented", label: "Theme polarity", path: "onigiriThemeMode", options: [["system", "Sync with System"], ["light", "Light"], ["dark", "Dark"]] }
             ]
           },
           {
@@ -269,7 +269,7 @@
         desc: "What Home shows: greeting, deck counts, heatmap and charts.",
         sections: [
           {
-            id: "main_menu_widgets", title: "Dashboard Widgets",
+            id: "main_menu_widgets", title: "Dashboard widgets",
             fields: [
               { id: "statsTitle", type: "text", label: "Welcome title", path: "statsTitle", placeholder: "Welcome back!" },
               { id: "studyNowText", type: "text", label: "Study button label", path: "studyNowText", placeholder: "Study Now" },
@@ -279,18 +279,18 @@
               { id: "heatmap_particles", type: "toggle", label: "Interactive heatmap particle physics", path: "things_theme.heatmap_particles", defaultVal: true },
               { id: "show_review_chart", type: "toggle", label: "Show review forecast / summary widget", path: "things_theme.show_review_chart" },
               { id: "deck_drag_move", type: "toggle", label: "Allow deck drag-and-drop reordering", path: "things_theme.deck_drag_move", advanced: true },
-              { id: "cmdk", type: "toggle", label: "Enable Command Palette (" + (window.OSRIcon ? window.OSRIcon.keys("Mod+K") : "Cmd/Ctrl+K") + ")", path: "things_theme.cmdk", advanced: true }
+              { id: "cmdk", type: "toggle", label: "Enable command palette (" + (window.OSRIcon ? window.OSRIcon.keys("Mod+K") : "Cmd/Ctrl+K") + ")", path: "things_theme.cmdk", advanced: true }
             ]
           },
           {
             id: "kome_main_surface", title: "Surface & charts",
             fields: [
-              { id: "main_bg_light", type: "color", label: "Main Background (Light)", path: "things_theme.background_light" },
-              { id: "main_bg_dark", type: "color", label: "Main Background (Dark)", path: "things_theme.background_dark" },
-              { id: "heatmap_color", type: "color", label: "Heatmap Accent Color", path: "things_theme.heatmap_color" },
-              { id: "weekly_reviews_color", type: "color", label: "Weekly Chart Color", path: "things_theme.weekly_reviews_color" },
-              { id: "deck_opacity", type: "slider", label: "Deck List Opacity", path: "things_theme.surface_effects.deck.opacity", min: 20, max: 100, step: 5, unit: "%", advanced: true },
-              { id: "deck_blur", type: "slider", label: "Deck List Glass Blur", path: "things_theme.surface_effects.deck.blur", min: 0, max: 30, step: 1, unit: " px", advanced: true }
+              { id: "main_bg_light", type: "color", label: "Main background (light)", path: "things_theme.background_light" },
+              { id: "main_bg_dark", type: "color", label: "Main background (dark)", path: "things_theme.background_dark" },
+              { id: "heatmap_color", type: "color", label: "Heatmap accent color", path: "things_theme.heatmap_color" },
+              { id: "weekly_reviews_color", type: "color", label: "Weekly chart color", path: "things_theme.weekly_reviews_color" },
+              { id: "deck_opacity", type: "slider", label: "Deck list opacity", path: "things_theme.surface_effects.deck.opacity", min: 20, max: 100, step: 5, unit: "%", advanced: true },
+              { id: "deck_blur", type: "slider", label: "Deck list glass blur", path: "things_theme.surface_effects.deck.blur", min: 0, max: 30, step: 1, unit: " px", advanced: true }
             ]
           }
         ]
@@ -300,36 +300,36 @@
         desc: "Which side the sidebar sits on and what it shows.",
         sections: [
           {
-            id: "sidebar_layout", title: "Placement & Appearance",
+            id: "sidebar_layout", title: "Placement & appearance",
             fields: [
               { id: "sidebarPosition", type: "segmented", label: "Sidebar side", path: "sidebarPosition", options: [["left", "Left"], ["right", "Right"]] },
               { id: "sidebarCollapsed", type: "toggle", label: "Collapse the sidebar to icons", path: "sidebarCollapsed" },
-              { id: "sidebar_hero", type: "toggle", label: "Show Hero Standing counter", path: "things_theme.sidebar_hero" },
+              { id: "sidebar_hero", type: "toggle", label: "Show hero standing counter", path: "things_theme.sidebar_hero" },
               { id: "sidebar_hero_stat", type: "segmented", label: "Hero stat focus", path: "things_theme.sidebar_hero_stat", options: [["all", "To Study"], ["due", "Due"], ["new", "New"], ["learn", "Learning"]], advanced: true }
             ]
           },
           {
             id: "sidebar_widgets", title: "Widgets",
             fields: [
-              { id: "sidebar_donut", type: "toggle", label: "Active Cards donut chart", path: "things_theme.sidebar_donut" },
-              { id: "sidebar_tasks", type: "toggle", label: "Study Tasks / Ready to Go strip", path: "things_theme.sidebar_tasks" },
-              { id: "sidebar_progress", type: "toggle", label: "Daily Progress & streak row", path: "things_theme.sidebar_progress" },
-              { id: "sidebar_games_strip", type: "toggle", label: "Show Pomodoro & Game quick-launchers", path: "things_theme.sidebar_games_strip", defaultVal: false }
+              { id: "sidebar_donut", type: "toggle", label: "Active cards donut chart", path: "things_theme.sidebar_donut" },
+              { id: "sidebar_tasks", type: "toggle", label: "Study tasks / ready to go strip", path: "things_theme.sidebar_tasks" },
+              { id: "sidebar_progress", type: "toggle", label: "Daily progress & streak row", path: "things_theme.sidebar_progress" },
+              { id: "sidebar_games_strip", type: "toggle", label: "Show Pomodoro & game quick-launchers", path: "things_theme.sidebar_games_strip", defaultVal: false }
             ]
           },
           {
             id: "kome_sidebar_surface", title: "Sidebar colours & surface",
             fields: [
-              { id: "sb_bg_light", type: "color", label: "Sidebar Background (Light)", path: "things_theme.sidebar_background_light" },
-              { id: "sb_bg_dark", type: "color", label: "Sidebar Background (Dark)", path: "things_theme.sidebar_background_dark" },
-              { id: "sb_opacity", type: "slider", label: "Sidebar Opacity", path: "things_theme.surface_effects.sidebar.opacity", min: 20, max: 100, step: 5, unit: "%", advanced: true },
-              { id: "sb_blur", type: "slider", label: "Sidebar Blur", path: "things_theme.surface_effects.sidebar.blur", min: 0, max: 30, step: 1, unit: " px", advanced: true },
-              { id: "sb_prog_col", type: "color", label: "Progress Bar Color", path: "things_theme.progress_color" },
-              { id: "ac_new_col", type: "color", label: "Active Cards: New", path: "things_theme.active_cards_colors.new", advanced: true },
-              { id: "ac_lrn_col", type: "color", label: "Active Cards: Learning", path: "things_theme.active_cards_colors.learning", advanced: true },
-              { id: "ac_rlrn_col", type: "color", label: "Active Cards: Relearning", path: "things_theme.active_cards_colors.relearning", advanced: true },
-              { id: "ac_yng_col", type: "color", label: "Active Cards: Young", path: "things_theme.active_cards_colors.young", advanced: true },
-              { id: "ac_mat_col", type: "color", label: "Active Cards: Mature", path: "things_theme.active_cards_colors.mature", advanced: true }
+              { id: "sb_bg_light", type: "color", label: "Sidebar background (light)", path: "things_theme.sidebar_background_light" },
+              { id: "sb_bg_dark", type: "color", label: "Sidebar background (dark)", path: "things_theme.sidebar_background_dark" },
+              { id: "sb_opacity", type: "slider", label: "Sidebar opacity", path: "things_theme.surface_effects.sidebar.opacity", min: 20, max: 100, step: 5, unit: "%", advanced: true },
+              { id: "sb_blur", type: "slider", label: "Sidebar blur", path: "things_theme.surface_effects.sidebar.blur", min: 0, max: 30, step: 1, unit: " px", advanced: true },
+              { id: "sb_prog_col", type: "color", label: "Progress bar color", path: "things_theme.progress_color" },
+              { id: "ac_new_col", type: "color", label: "Active cards: new", path: "things_theme.active_cards_colors.new", advanced: true },
+              { id: "ac_lrn_col", type: "color", label: "Active cards: learning", path: "things_theme.active_cards_colors.learning", advanced: true },
+              { id: "ac_rlrn_col", type: "color", label: "Active cards: relearning", path: "things_theme.active_cards_colors.relearning", advanced: true },
+              { id: "ac_yng_col", type: "color", label: "Active cards: young", path: "things_theme.active_cards_colors.young", advanced: true },
+              { id: "ac_mat_col", type: "color", label: "Active cards: mature", path: "things_theme.active_cards_colors.mature", advanced: true }
             ]
           }
         ]
@@ -337,17 +337,17 @@
 
       // ── STUDY PAGES ───────────────────────────────────────────────────
       {
-        id: "overviewer", group: "study", navGroup: "Study pages", title: tMode("nav.overviewer", "Overview & Congrats"), icon: "checkCircle",
+        id: "overviewer", group: "study", navGroup: "Study pages", title: tMode("nav.overviewer", "Overview & congrats"), icon: "checkCircle",
         desc: "Customize deck overview notices and the congratulations screen.",
         sections: [
           {
-            id: "overviewer_fields", title: "Overview & Congrats Screen",
+            id: "overviewer_fields", title: "Overview & congrats screen",
             fields: [
               { id: "skip_overview", type: "toggle", label: "Skip deck overview and start reviewing immediately", path: "things_theme.skip_overview" },
-              { id: "showOverviewProfileBar", type: "toggle", label: "Show profile strip on Overview", path: "showOverviewProfileBar" },
-              { id: "showCongratsProfileBar", type: "toggle", label: "Show profile strip on Congrats", path: "showCongratsProfileBar" },
-              { id: "showNextLearningCardNoticeOnOverview", type: "toggle", label: "Show 'due later today' learning notice on Overview", path: "showNextLearningCardNoticeOnOverview", advanced: true },
-              { id: "showNextLearningCardNoticeOnCongrats", type: "toggle", label: "Show 'due later today' learning notice on Congrats", path: "showNextLearningCardNoticeOnCongrats", advanced: true },
+              { id: "showOverviewProfileBar", type: "toggle", label: "Show profile strip on overview", path: "showOverviewProfileBar" },
+              { id: "showCongratsProfileBar", type: "toggle", label: "Show profile strip on congrats", path: "showCongratsProfileBar" },
+              { id: "showNextLearningCardNoticeOnOverview", type: "toggle", label: "Show 'due later today' learning notice on overview", path: "showNextLearningCardNoticeOnOverview", advanced: true },
+              { id: "showNextLearningCardNoticeOnCongrats", type: "toggle", label: "Show 'due later today' learning notice on congrats", path: "showNextLearningCardNoticeOnCongrats", advanced: true },
               { id: "congratsMessage", type: "text", label: "Congratulations headline", path: "congratsMessage" }
             ]
           }
@@ -358,7 +358,7 @@
         desc: "How cards look while you review, flag names and colours, and the progress bar.",
         sections: [
           {
-            id: "reviewer_canvas", title: "Card Canvas & Controls",
+            id: "reviewer_canvas", title: "Card canvas & controls",
             fields: [
               { id: "click_to_reveal", type: "toggle", label: "Click anywhere on front card to reveal answer", path: "things_theme.click_to_reveal" },
               { id: "show_progress", type: "toggle", label: "Show top session progress bar", path: "things_theme.show_progress" },
@@ -368,17 +368,17 @@
             ]
           },
           {
-            id: "reviewer_bars_sec", title: "Progress Bar & Bottom Bar Colors",
+            id: "reviewer_bars_sec", title: "Progress bar & bottom bar colors",
             fields: [
               { id: "prog_col_en", type: "toggle", label: "Custom session progress bar colors", path: "things_theme.reviewer_progress_bar_colors.enabled" },
               { id: "prog_col_fg", type: "color", label: "Progress fill color", path: "things_theme.reviewer_progress_bar_colors.fg" },
               { id: "bar_col_en", type: "toggle", label: "Custom bottom answer bar colors", path: "things_theme.reviewer_bottom_bar_colors.enabled" },
               { id: "bar_col_bg", type: "color", label: "Bottom bar surface color", path: "things_theme.reviewer_bottom_bar_colors.bg" },
-              { id: "open_tutor_sec", type: "action", label: "Hashi Note & Reviewer Scratchpad", desc: "Open your floating study scratchpad right beside cards.", buttonText: "Open Hashi Notes", action: "open:hashi" }
+              { id: "open_tutor_sec", type: "action", label: "Hashi note & reviewer scratchpad", desc: "Open your floating study scratchpad right beside cards.", buttonText: "Open Hashi Notes", action: "open:hashi" }
             ]
           },
           {
-            id: "custom_flags_sec", title: "7 Custom Flags",
+            id: "custom_flags_sec", title: "7 custom flags",
             fields: [
               { id: "flags_editor", type: "flags_editor" }
             ]
@@ -392,10 +392,10 @@
         desc: "Quick notes, on their own or linked to a card.",
         sections: [
           {
-            id: "hashi_actions", title: "Quick Notes & Gallery",
+            id: "hashi_actions", title: "Quick Notes & gallery",
             fields: [
-              { id: "open_hashi_btn", type: "action", label: "Hashi Notes Scratchpad", desc: "Write or pin study notes linked directly to decks or cards.", buttonText: "Open Hashi Notes", action: "open:hashi" },
-              { id: "open_hashi_gal_btn", type: "action", label: "Hashi Gallery", desc: "Browse, search, and restore notes across your collection.", buttonText: "Open Gallery", action: "open:hashi_gallery" },
+              { id: "open_hashi_btn", type: "action", label: "Hashi Notes scratchpad", desc: "Write or pin study notes linked directly to decks or cards.", buttonText: "Open Hashi Notes", action: "open:hashi" },
+              { id: "open_hashi_gal_btn", type: "action", label: "Hashi gallery", desc: "Browse, search, and restore notes across your collection.", buttonText: "Open Gallery", action: "open:hashi_gallery" },
               { id: "hashi_sort", type: "segmented", label: "Default sort order", path: "hashi_notes.sort", options: [["updated", "Recent"], ["title", "Title"], ["pinned", "Pinned"]] }
             ]
           }
@@ -406,7 +406,7 @@
         desc: "Focus and break lengths, chimes, and the timer on the review screen.",
         sections: [
           {
-            id: "pomo_timers", title: "Durations & Flow",
+            id: "pomo_timers", title: "Durations & flow",
             fields: [
               { id: "pomo_work", type: "slider", label: "Focus session", path: "pomodoro.work_minutes", min: 5, max: 90, step: 5, unit: " min" },
               { id: "pomo_short", type: "slider", label: "Short break", path: "pomodoro.short_break_minutes", min: 1, max: 30, step: 1, unit: " min" },
@@ -414,11 +414,11 @@
               { id: "pomo_interval", type: "number", label: "Sessions before long break", path: "pomodoro.long_break_interval", min: 2, max: 8 },
               { id: "pomo_auto_brk", type: "toggle", label: "Auto-start breaks", path: "pomodoro.auto_start_breaks" },
               { id: "pomo_auto_wrk", type: "toggle", label: "Auto-start next focus session", path: "pomodoro.auto_start_work" },
-              { id: "pomo_chip", type: "toggle", label: "Show Pomodoro pill in Reviewer Dock & Sidebar", path: "pomodoro.show_reviewer_chip" }
+              { id: "pomo_chip", type: "toggle", label: "Show Pomodoro pill in reviewer dock & sidebar", path: "pomodoro.show_reviewer_chip" }
             ]
           },
           {
-            id: "pomo_audio", title: "Chimes & Sound (7 Tone Pairs)",
+            id: "pomo_audio", title: "Chimes & sound (7 tone pairs)",
             fields: [
               { id: "pomo_sound_en", type: "toggle", label: "Play chime when intervals start/finish", path: "pomodoro.sound_enabled" },
               { id: "pomo_start_tone", type: "select", label: "Session start chime", path: "pomodoro.start_sound", options: toneOptions("start") },
@@ -438,7 +438,7 @@
         subtabs: [
           { id: "select_games", label: "Select Games" },
           { id: "notifications", label: "Notifications" },
-          { id: "profile_level", label: "Profile Level" }
+          { id: "profile_level", label: "Profile level" }
         ],
         sections: [
           {
@@ -448,14 +448,14 @@
             ]
           },
           {
-            id: "games_gallery_sec", subtab: "select_games", title: "Games & Store",
+            id: "games_gallery_sec", subtab: "select_games", title: "Games & store",
             fields: [
               { id: "games_launcher", type: "games_launcher" },
-              { id: "open_store_row", needsPack: true, type: "action", label: "Mr. Taiyaki's Store", desc: "Spend Taiyaki Coins on characters, badges, and Onigiri-san items.", buttonText: "Open Store", action: "open:store" }
+              { id: "open_store_row", needsPack: true, type: "action", label: "Mr. Taiyaki's store", desc: "Spend Taiyaki Coins on characters, badges, and Onigiri-san items.", buttonText: "Open Store", action: "open:store" }
             ]
           },
           {
-            id: "notif_sec", subtab: "notifications", title: "Reviewer Notification Overlay",
+            id: "notif_sec", subtab: "notifications", title: "Reviewer notification overlay",
             fields: [
               { id: "notif_mode", type: "segmented", label: "Toast visual style", path: "onigiri_reviewer_notification_mode", options: [["classic", "Pill"], ["minimal", "Compact"]] },
               { id: "notif_pos", type: "notification_position", path: "onigiri_reviewer_notification_position" },
@@ -465,7 +465,7 @@
             ]
           },
           {
-            id: "profile_lvl_sec", subtab: "profile_level", title: "Profile Level Source",
+            id: "profile_lvl_sec", subtab: "profile_level", title: "Profile level source",
             fields: [
               { id: "profile_level_game", type: "profile_level_picker", path: "profile_level_game" }
             ]
@@ -483,7 +483,7 @@
             ]
           },
           {
-            id: "nook_visibility", title: "Where to Display",
+            id: "nook_visibility", title: "Where to display",
             fields: [
               { id: "nook_notifs", type: "toggle", label: "Level-up alerts", path: "restaurant_level.notifications_enabled" },
               { id: "nook_bar", type: "toggle", label: "Deck screen chip", path: "g_nook_profile_bar" },
@@ -491,12 +491,12 @@
             ]
           },
           {
-            id: "nook_goal", title: "Progression & Daily Special",
+            id: "nook_goal", title: "Progression & daily special",
             fields: [
-              { id: "nook_diff", type: "segmented", label: "XP Difficulty", path: "restaurant_level.difficulty", options: [["Apprendice", "Apprentice (1x)"], ["Chef", "Chef (1.2x)"], ["Master", "Master (1.5x)"]] },
-              { id: "nook_target", type: "slider", label: "Daily Special card target", path: "restaurant_level.daily_special.target", min: 10, max: 300, step: 5, unit: " cards" },
-              { id: "nook_name", type: "text", label: "Custom Nook Name (Unlocks at Lv 5)", path: "restaurant_level.name", placeholder: "Nook Level" },
-              { id: "nook_store", type: "action", label: "Mr. Taiyaki's Store", desc: "Buy companions, badges, and themes with Taiyaki Coins.", buttonText: "Visit Store", action: "open:store" }
+              { id: "nook_diff", type: "segmented", label: "XP difficulty", path: "restaurant_level.difficulty", options: [["Apprendice", "Apprentice (1x)"], ["Chef", "Chef (1.2x)"], ["Master", "Master (1.5x)"]] },
+              { id: "nook_target", type: "slider", label: "Daily special card target", path: "restaurant_level.daily_special.target", min: 10, max: 300, step: 5, unit: " cards" },
+              { id: "nook_name", type: "text", label: "Custom Nook name (unlocks at Lv 5)", path: "restaurant_level.name", placeholder: "Nook Level" },
+              { id: "nook_store", type: "action", label: "Mr. Taiyaki's store", desc: "Buy companions, badges, and themes with Taiyaki Coins.", buttonText: "Visit Store", action: "open:store" }
             ]
           },
           {
@@ -513,7 +513,7 @@
         desc: "Raise your Ankimon companion while you study. Requires the Ankimon add-on (1908235722).",
         sections: [
           {
-            id: "onigimon_dep", title: "Ankimon Add-on Status",
+            id: "onigimon_dep", title: "Ankimon add-on status",
             fields: [
               { id: "onigimon_status_banner", type: "addon_status_banner", addonId: "1908235722", gameTitle: "Onigimon", openAction: "open:onigimon" }
             ]
@@ -535,7 +535,7 @@
             ]
           },
           {
-            id: "onigimon_scenes", title: "Scenario Backdrop",
+            id: "onigimon_scenes", title: "Scenario backdrop",
             fields: [
               { id: "onigimon_scenario_pick", type: "scenario_picker", path: "onigimon.scenario", scenarios: SCENARIOS }
             ]
@@ -556,7 +556,7 @@
             id: "hex_keys", title: "Keys of the Island",
             fields: [
               { id: "hex_notifs", type: "toggle", label: "Level-up & coin notifications", path: "hexagon_land.notifications_enabled" },
-              { id: "hex_name", type: "text", label: "Island name (Keys of the Island)", path: "hexagon_land.island_name", placeholder: "Hexagon Land" },
+              { id: "hex_name", type: "text", label: "Island name (keys of the Island)", path: "hexagon_land.island_name", placeholder: "Hexagon Land" },
               { id: "hex_buy_keys", type: "action", label: "Keys of the Island (5,000 Hexagon Coins)", desc: "Permanent upgrade: earn +0.5 extra Hexagon Coin per review and unlock custom island naming.", buttonText: "Unlock Keys / Check", action: "hex:keys" }
             ]
           }
@@ -567,7 +567,7 @@
         desc: "Mini-games that come with supported add-ons.",
         sections: [
           {
-            id: "bento_list", title: "Add-on Powered Games",
+            id: "bento_list", title: "Add-on powered Games",
             fields: [
               { id: "bento_cards", type: "bento_cards" }
             ]
@@ -585,10 +585,10 @@
             ]
           },
           {
-            id: "dango_rules", title: "Lock Behavior",
+            id: "dango_rules", title: "Lock behavior",
             fields: [
-              { id: "dango_strict", type: "toggle", label: "Strict Self-Sabotage Lock (require 6-digit PIN instead of 3 attempts)", path: "focus_dango.self_sabotage" },
-              { id: "dango_pin", type: "text", label: "6-digit Strict Lock PIN", path: "focus_dango.pin", placeholder: "e.g. 123456" },
+              { id: "dango_strict", type: "toggle", label: "Strict self-sabotage lock (require 6-digit PIN instead of 3 attempts)", path: "focus_dango.self_sabotage" },
+              { id: "dango_pin", type: "text", label: "6-digit strict lock PIN", path: "focus_dango.pin", placeholder: "e.g. 123456" },
               { id: "dango_msgs", type: "message_list", label: "Encouragement messages", path: "focus_dango.messages", placeholder: "Add a Focus Dango encouragement message..." }
             ]
           }
@@ -605,7 +605,7 @@
             ]
           },
           {
-            id: "mochi_cfg", title: "Schedule & Copy",
+            id: "mochi_cfg", title: "Schedule & copy",
             fields: [
               { id: "mochi_interval", type: "slider", label: "Show every N reviews", path: "mochi_messages.interval", min: 3, max: 60, step: 1, unit: " cards" },
               { id: "mochi_msgs", type: "message_list", label: "Custom messages", path: "mochi_messages.messages", placeholder: "Add an encouraging message…" }
@@ -616,12 +616,12 @@
 
       // ── SOCRATES ──────────────────────────────────────────────────────
       {
-        id: "ai_tutor", group: "socrates", navGroup: "Neurogenesis", dataGroup: "AI", title: "AI & Tutor", icon: "sparkles",
+        id: "ai_tutor", group: "socrates", navGroup: "Neurogenesis", dataGroup: "AI", title: "AI & tutor", icon: "sparkles",
         desc: "Which AI the tutor uses, how hard it thinks, voice, and its rules.",
         sections: [
-          { id: "ai_tutor_slots", title: "AI Tutor & Voice", type: "socrates_slot", bundle: "ai_tutor" },
+          { id: "ai_tutor_slots", title: "AI tutor & voice", type: "socrates_slot", bundle: "ai_tutor" },
           {
-            id: "tutor_rules_sec", title: "Tutor Rules & Offline Hints",
+            id: "tutor_rules_sec", title: "Tutor rules & offline hints",
             fields: [
               { id: "tutor_check", type: "toggle", label: "Check understanding before revealing answer", path: "tutorRules.preCheck", defaultVal: false, storeIn: "osr" },
               { id: "tutor_restate", type: "toggle", label: "Prompt restatement after reveal", path: "tutorRules.restate", defaultVal: true, storeIn: "osr" },
@@ -635,15 +635,15 @@
         id: "studying_fsrs", group: "socrates", navGroup: "Neurogenesis", dataGroup: "Studying", title: "Studying & FSRS", icon: "chart",
         desc: "Scheduling, daily limits, the study plan and collection tools.",
         sections: [
-          { id: "studying_slots", title: "Studying & Collection Tools", type: "socrates_slot", bundle: "studying_fsrs" }
+          { id: "studying_slots", title: "Studying & collection tools", type: "socrates_slot", bundle: "studying_fsrs" }
         ]
       },
       {
-        needsPack: true, id: "addons", group: "socrates", navGroup: "Neurogenesis", title: "Add-ons & Extensions", icon: "plug",
+        needsPack: true, id: "addons", group: "socrates", navGroup: "Neurogenesis", title: "Add-ons & extensions", icon: "plug",
         desc: "Install supported Anki add-ons.",
         sections: [
           {
-            id: "addons_manager_sec", title: "Installed & Supported Add-ons",
+            id: "addons_manager_sec", title: "Installed & supported add-ons",
             fields: [
               { id: "addons_manager", type: "addons_manager" }
             ]
@@ -651,17 +651,17 @@
         ]
       },
       {
-        id: "data_backup", group: "socrates", navGroup: "Neurogenesis", dataGroup: "Data", title: "Data & Backup", icon: "database",
+        id: "data_backup", group: "socrates", navGroup: "Neurogenesis", dataGroup: "Data", title: "Data & backup", icon: "database",
         desc: "Export decks, back up and restore your collection, or start over.",
         sections: [
-          { id: "data_slots", title: "Collection Data & Backups", type: "socrates_slot", bundle: "data_backup" }
+          { id: "data_slots", title: "Collection data & backups", type: "socrates_slot", bundle: "data_backup" }
         ]
       },
       {
-        id: "app_updates", group: "socrates", navGroup: "Neurogenesis", title: "App Updates & About", icon: "download",
+        id: "app_updates", group: "socrates", navGroup: "Neurogenesis", title: "App updates & about", icon: "download",
         desc: "Updates for the desktop apps, the build you're running, and credits.",
         sections: [
-          { id: "updates_slots", title: "Updates & Credits", type: "socrates_slot", bundle: "app_updates" }
+          { id: "updates_slots", title: "Updates & credits", type: "socrates_slot", bundle: "app_updates" }
         ]
       }
     ];

@@ -285,7 +285,7 @@
     return col._standing.data = {
       streak: streak(byDay, t), all: readyTotal, dueTotal: readyTotal, due: r, new: n, learn: l,
       heroValue: { all: readyTotal, due: r, new: n, learn: l }[hs],
-      heroLabel: { all: "To Study Today", due: "Due Today", new: "New Today", learn: "Learning Today" }[hs],
+      heroLabel: { all: "To study today", due: "Due today", new: "New today", learn: "Learning today" }[hs],
       today: byDay[t] || 0, todayMin: Math.floor(rt.ms / 60000), total: total, singleDeck: false,
       last7: [6, 5, 4, 3, 2, 1, 0].map(function (i) { return (byDay[t - i] || 0) > 0; }),
       last14: [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(function (i) { return byDay[t - i] || 0; }),

@@ -277,7 +277,7 @@
     searchIcon.innerHTML = SVG_ICONS.search;
     var searchInput = el(doc, "input");
     searchInput.type = "search";
-    searchInput.placeholder = "Search settings…";
+    searchInput.placeholder = "Search";
     searchInput.setAttribute("aria-label", "Search settings");
     searchBox.appendChild(searchIcon);
     searchBox.appendChild(searchInput);
@@ -788,7 +788,7 @@
       }
       if (field.type === "profile_pic_picker") {
         var pk = el(doc, "div", "osw-picdrop");
-        var lblP = el(doc, "div", "osw-row-label", field.label || "Profile Picture");
+        var lblP = el(doc, "div", "osw-row-label", field.label || "Profile picture");
         var rowP = el(doc, "div", "osw-picdrop-box");
         var fileInpP = el(doc, "input"); fileInpP.type = "file"; fileInpP.accept = "image/*"; fileInpP.style.display = "none";
         fileInpP.onchange = function () {

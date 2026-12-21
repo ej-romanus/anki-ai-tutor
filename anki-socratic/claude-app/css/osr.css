@@ -117,8 +117,8 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 }
 .osr-fieldrow { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
 .osr-fieldrow > span, .osr-fieldname { font: 500 12px/1.2 var(--rf-sans); color: var(--rf-ink-dim); display: flex; align-items: center; gap: 6px; }
-.osr-pin { border: 0; background: none; cursor: pointer; opacity: .25; font-size: 12px; padding: 2px 4px; border-radius: 6px; filter: grayscale(1); }
-.osr-pin.on { opacity: 1; filter: none; background: var(--rf-row-hover); }
+.osr-pin { border: 0; background: none; cursor: pointer; color: var(--rf-ink-faint); font-size: 14px; padding: 2px 4px; border-radius: 6px; }
+.osr-pin.on { color: var(--rf-link); background: var(--rf-row-hover); } .osr-pin.on svg { fill: currentColor; }
 .osr-htmled { width: 100%; box-sizing: border-box; min-height: 90px; margin-top: 6px; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 8px 10px; border: 1px dashed var(--rf-line-2); border-radius: 9px; background: var(--rf-panel); color: var(--rf-ink); resize: vertical; }
 .osr-dupe { color: #b5462a; font-size: 12.5px; }
 .osr-dupe button { font: inherit; }
@@ -150,7 +150,7 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-bside { display: none; }
 .osr-browse.with-side .osr-bulk { grid-column: 2 / -1; }
 .osr-browse.with-side .osr-bside { display: block; grid-row: 1 / span 2; background: var(--rf-panel); border: 1px solid var(--rf-line); border-radius: var(--rf-radius, 14px); padding: 6px 6px 12px; overflow: auto; max-height: calc(100dvh - 130px); box-sizing: border-box; }
-.osr-bside h4 { font: 600 10.5px/1 var(--rf-sans); text-transform: uppercase; letter-spacing: .06em; color: var(--rf-ink-faint); margin: 14px 8px 6px; display: flex; justify-content: space-between; align-items: center; }
+.osr-bside h4 { font: 600 12px/1 var(--rf-sans); color: var(--rf-ink-faint); margin: 14px 8px 6px; display: flex; justify-content: space-between; align-items: center; }
 .osr-bside-row { display: flex; align-items: center; }
 .osr-bside-row .osr-bside-i { flex: 1; min-width: 0; }
 .osr-bside-i { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; text-align: left; padding: 5px 10px; border-radius: 7px; font: 13px/1.3 var(--rf-sans); color: var(--rf-ink); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -307,7 +307,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-log::before { content: ""; flex: 1 1 auto; }
 .osr-tutor .osr-msg { max-width: 100%; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .osr-tutor .osr-msg.t { align-self: stretch; padding: 2px 2px 0; }
-.osr-who { font: 600 11px/1.2 var(--rf-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--rf-ink-dim); margin-bottom: 6px; white-space: normal; }
+.osr-who { font: 600 12px/1.2 var(--rf-sans); color: var(--rf-ink-dim); margin-bottom: 6px; white-space: normal; }
 .osr-say em { font-style: italic; } .osr-say b, .osr-tt-final b { font-weight: 700; }
 .osr-tutor .osr-msg.s { align-self: flex-end; max-width: 82%; padding: 10px 15px; border-radius: 16px; background: var(--rf-panel); border: 1px solid var(--rf-line); color: var(--rf-ink); }
 .osr-tutor .osr-msg.note { align-self: center; padding: 4px; }
@@ -330,7 +330,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-res { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 18px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 14px; }
 .osr-tt-grade { --g: var(--rf-good, #4caf50); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 22px 16px 18px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--g) 45%, transparent); background: color-mix(in srgb, var(--g) 12%, var(--rf-panel)); }
 .osr-tt-grade.g1 { --g: var(--rf-again, #e5484d); } .osr-tt-grade.g2 { --g: var(--rf-hard, #e8913a); } .osr-tt-grade.g4 { --g: var(--rf-easy, #3b7fc4); }
-.osr-tt-grade-k { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--rf-ink-dim); }
+.osr-tt-grade-k { font-size: 12px; color: var(--rf-ink-dim); }
 .osr-tt-grade-w { font: 700 34px/1.15 var(--rf-sans); color: var(--g); }
 .osr-tt-grade-y { font-size: 14px; color: var(--rf-ink-dim); }
 .osr-tt-final p { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
@@ -339,7 +339,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-depth b { color: var(--rf-ink); font-weight: 600; }
 .osr-tt-depth.d1 b { color: var(--rf-hard); }
 .osr-tt-sec { background: var(--rf-panel); border: 1px solid var(--rf-line); border-radius: 16px; padding: 14px 16px; }
-.osr-tt-sec h4 { margin: 0 0 6px; font: 600 12px var(--rf-sans); text-transform: uppercase; letter-spacing: .07em; color: var(--rf-ink-dim); }
+.osr-tt-sec h4 { margin: 0 0 6px; font: 600 12px var(--rf-sans); color: var(--rf-ink-dim); }
 .osr-tt-sec h5 { margin: 12px 0 4px; font: 600 13px var(--rf-sans); color: var(--rf-ink-dim); }
 .osr-tt-sec p { margin: 0; font-size: 15.5px; line-height: 1.55; }
 .osr-tt-sec ol { font-size: 15px; }
@@ -864,7 +864,7 @@ main.osr-tab > * { animation: osr-rise .15s cubic-bezier(.2,.8,.2,1) both; }
 .osr-preset.on .osr-preset-v { box-shadow: 0 0 0 2px var(--rf-accent); }
 .osr-preset.on { color: var(--rf-ink); }
 .osr-look-head, .osr-look-row { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px 28px; gap: 10px; align-items: center; }
-.osr-look-head { position: sticky; top: 0; z-index: 2; background: var(--rf-panel); padding: 4px 0; font: 600 10.5px/1 var(--rf-sans); text-transform: uppercase; letter-spacing: .12em; color: var(--rf-ink-faint); text-align: center; }
+.osr-look-head { position: sticky; top: 0; z-index: 2; background: var(--rf-panel); padding: 4px 0; font: 600 12px/1 var(--rf-sans); color: var(--rf-ink-faint); text-align: center; }
 .osr-look-row { padding: 5px 0; border-bottom: 1px solid var(--rf-line); font-size: 14px; }
 .osr-look-row:last-of-type { border-bottom: 0; }
 .osr-look-colors .osr-sub { margin: 16px 0 4px; }

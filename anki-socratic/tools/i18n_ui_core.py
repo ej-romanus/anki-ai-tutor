@@ -15,12 +15,12 @@ LANGS = ["es-ES", "fr-FR", "de-DE", "pt-BR", "ja-JP", "zh-CN", "ko-KR"]
 # English: [Spanish, French, German, Portuguese (Brazil), Japanese, Chinese (Simplified), Korean]
 UI = {
     # Settings sections
-    "General & Profile": ["General y perfil", "Général et profil", "Allgemein & Profil", "Geral e perfil", "一般とプロフィール", "常规与个人资料", "일반 및 프로필"],
-    "Appearance & Themes": ["Apariencia y temas", "Apparence et thèmes", "Darstellung & Designs", "Aparência e temas", "外観とテーマ", "外观与主题", "모양 및 테마"],
+    "General & profile": ["General y perfil", "Général et profil", "Allgemein & Profil", "Geral e perfil", "一般とプロフィール", "常规与个人资料", "일반 및 프로필"],
+    "Appearance & themes": ["Apariencia y temas", "Apparence et thèmes", "Darstellung & Designs", "Aparência e temas", "外観とテーマ", "外观与主题", "모양 및 테마"],
     "Studying & FSRS": ["Estudio y FSRS", "Étude et FSRS", "Lernen & FSRS", "Estudo e FSRS", "学習と FSRS", "学习与 FSRS", "학습 및 FSRS"],
-    "AI Tutor & Voice": ["Tutor IA y voz", "Tuteur IA et voix", "KI-Tutor & Sprache", "Tutor IA e voz", "AI チューターと音声", "AI 导师与语音", "AI 튜터 및 음성"],
-    "Sync & Backup": ["Sincronización y copia", "Synchronisation et sauvegarde", "Sync & Backup", "Sincronização e backup", "同期とバックアップ", "同步与备份", "동기화 및 백업"],
-    "Focus & Reminders": ["Concentración y avisos", "Concentration et rappels", "Fokus & Erinnerungen", "Foco e lembretes", "集中とリマインダー", "专注与提醒", "집중 및 알림"],
+    "AI tutor & voice": ["Tutor IA y voz", "Tuteur IA et voix", "KI-Tutor & Sprache", "Tutor IA e voz", "AI チューターと音声", "AI 导师与语音", "AI 튜터 및 음성"],
+    "Sync & backup": ["Sincronización y copia", "Synchronisation et sauvegarde", "Sync & backup", "Sincronização e backup", "同期とバックアップ", "同步与备份", "동기화 및 백업"],
+    "Focus & reminders": ["Concentración y avisos", "Concentration et rappels", "Fokus & Erinnerungen", "Foco e lembretes", "集中とリマインダー", "专注与提醒", "집중 및 알림"],
     "Optional extras": ["Extras opcionales", "Extras facultatifs", "Optionale Extras", "Extras opcionais", "オプション機能", "可选附加功能", "선택 기능"],
     # Settings pages
     "Profile": ["Perfil", "Profil", "Profil", "Perfil", "プロフィール", "个人资料", "프로필"],
@@ -32,11 +32,11 @@ UI = {
     "Gallery": ["Galería", "Galerie", "Galerie", "Galeria", "ギャラリー", "图库", "갤러리"],
     "Modes": ["Modos", "Modes", "Modi", "Modos", "モード", "模式", "모드"],
     "Reviewer": ["Repaso", "Révision", "Abfrage", "Revisão", "復習画面", "复习界面", "복습 화면"],
-    "Overview & Congrats": ["Resumen y felicitación", "Aperçu et félicitations", "Übersicht & Glückwunsch", "Visão geral e parabéns", "概要とお祝い", "概览与祝贺", "개요 및 축하"],
-    "AI & Tutor": ["IA y tutor", "IA et tuteur", "KI & Tutor", "IA e tutor", "AI とチューター", "AI 与导师", "AI 및 튜터"],
+    "Overview & congrats": ["Resumen y felicitación", "Aperçu et félicitations", "Übersicht & Glückwunsch", "Visão geral e parabéns", "概要とお祝い", "概览与祝贺", "개요 및 축하"],
+    "AI & tutor": ["IA y tutor", "IA et tuteur", "KI & Tutor", "IA e tutor", "AI とチューター", "AI 与导师", "AI 및 튜터"],
     "Sync": ["Sincronizar", "Synchroniser", "Synchronisieren", "Sincronizar", "同期", "同步", "동기화"],
-    "Data & Backup": ["Datos y copia", "Données et sauvegarde", "Daten & Backup", "Dados e backup", "データとバックアップ", "数据与备份", "데이터 및 백업"],
-    "App Updates & About": ["Actualizaciones e información", "Mises à jour et à propos", "Updates & Info", "Atualizações e sobre", "アップデートと情報", "更新与关于", "업데이트 및 정보"],
+    "Data & backup": ["Datos y copia", "Données et sauvegarde", "Daten & Backup", "Dados e backup", "データとバックアップ", "数据与备份", "데이터 및 백업"],
+    "App updates & about": ["Actualizaciones e información", "Mises à jour et à propos", "Updates & Info", "Atualizações e sobre", "アップデートと情報", "更新与关于", "업데이트 및 정보"],
     "Gamification": ["Juegos", "Jeux", "Spiele", "Jogos", "ゲーム", "游戏化", "게임"],
     # Page descriptions
     "Your name, picture and level, and how they show in the sidebar.": ["Tu nombre, foto y nivel, y cómo aparecen en la barra lateral.", "Votre nom, votre photo et votre niveau, et leur affichage dans la barre latérale.", "Dein Name, Bild und Level und wie sie in der Seitenleiste erscheinen.", "Seu nome, foto e nível, e como aparecem na barra lateral.", "名前・写真・レベルと、サイドバーでの表示。", "你的名字、头像和等级，以及它们在侧边栏中的显示方式。", "이름, 사진, 레벨과 사이드바 표시 방식."],
@@ -97,7 +97,7 @@ UI = {
     "Settings": ["Ajustes", "Réglages", "Einstellungen", "Configurações", "設定", "设置", "설정"],
     "Reading": ["Lectura", "Lecture", "Lesen", "Leitura", "読書", "阅读", "읽기"],
     "More": ["Más", "Plus", "Mehr", "Mais", "その他", "更多", "더보기"],
-    "To Study Today": ["Para estudiar hoy", "À étudier aujourd'hui", "Heute zu lernen", "Para estudar hoje", "今日の学習", "今日待学", "오늘 학습할 카드"],
+    "To study today": ["Para estudiar hoy", "À étudier aujourd'hui", "Heute zu lernen", "Para estudar hoje", "今日の学習", "今日待学", "오늘 학습할 카드"],
     "cards": ["tarjetas", "cartes", "Karten", "cartões", "枚", "张卡片", "장"],
     "Open command palette": ["Abrir la paleta de comandos", "Ouvrir la palette de commandes", "Befehlspalette öffnen", "Abrir a paleta de comandos", "コマンドパレットを開く", "打开命令面板", "명령 팔레트 열기"],
     "Search anything…": ["Buscar cualquier cosa…", "Rechercher…", "Alles durchsuchen…", "Pesquisar qualquer coisa…", "何でも検索…", "搜索任何内容…", "무엇이든 검색…"],
