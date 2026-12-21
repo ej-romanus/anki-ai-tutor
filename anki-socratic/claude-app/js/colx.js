@@ -87,6 +87,8 @@
   P.compileTerm = function (raw) {
     var self = this, t = K.today(), now = K.nowS(), sk = splitKey(raw), key = sk[0] == null ? "" : unesc(sk[0]).toLowerCase(), v = sk[1];
     function fieldsText(note) { return self.indexNote(note).plain; }
+    // "tag:re:…" and "re:…": a regular expression, keeping its backslashes
+    function regex(/** @type {string} */ v) { try { return new RegExp(v.replace(/\\([":])/g, "$1").replace(/^\(\?i\)/, ""), "i"); } catch (e) { throw new Error("That regular expression has a mistake: " + (e instanceof Error ? e.message : e)); } }
     function cmpOp(op, a, b) { return { "<": a < b, ">": a > b, "<=": a <= b, ">=": a >= b, "=": a === b, ":": a === b, "!=": a !== b }[op]; }
     function nameGlob(dkName, g) {
       if (g.test(dkName)) return true;
@@ -97,7 +99,9 @@
     if (!key) {
       if (!v) return function () { return true; };
       var g0 = globRe(v, false);
-      return function (c, note) { return g0.test(fieldsText(note)); };
+      // like Anki, "heart.jpg" finds a picture's file name and "<b>" or "&amp;" the field's own HTML
+      var html = /[<&]/.test(v);
+      return function (/** @type {any} */ c, /** @type {any} */ note) { return g0.test(fieldsText(note)) || g0.test(self.indexNote(note).files) || html && g0.test(note.f.join("\u001f")); };
     }
     switch (key) {
       case "deck":
@@ -114,6 +118,7 @@
         return function (c) { return gp.test(self.cconf(c).name || ""); };
       case "tag":
         if (unesc(v).toLowerCase() === "none") return function (c, note) { return !note.tags.length; };
+        if (/^re:/i.test(v)) { var tr = regex(v.slice(3)); return function (/** @type {any} */ c, /** @type {any} */ note) { return note.tags.some(function (/** @type {string} */ tg) { return tr.test(tg); }); }; }
         var gt = globRe(v, true);
         return function (c, note) { return note.tags.some(function (tg) { return nameGlob(tg, gt); }); };
       case "is":
@@ -144,7 +149,7 @@
       case "card":
         if (/^\d+$/.test(v)) { var cn = +v - 1; return function (c) { return c.ord === cn; }; }
         var gc = globRe(v, true);
-        return function (c, note) { var m = self.d.models[note.mid]; return !!m && (m.cloze ? false : gc.test((m.tmpls[c.ord] || {}).name || "")); };
+        return function (c, note) { var m = self.d.models[note.mid]; return !!m && gc.test((m.tmpls[c.ord] || {}).name || ""); };
       case "mid":
         return function (c, note) { var m = self.d.models[note.mid]; return String(note.mid) === unesc(v) || (!!m && String(m.anki) === unesc(v)); };
       case "nid":
@@ -176,14 +181,14 @@
         return function (c) {
           var val;
           switch (pm[1]) {
-            case "due": if (c.type === 0 || c.queue < 0 && c.type === 0) return false;
+            case "due": if (c.queue < 1) return false;
               val = c.queue === 1 ? K.dayKey(c.due * 1000) - t : c.due - t; break;
             case "pos": if (c.type !== 0) return false; val = c.due; break;
-            case "ease": val = (c.factor || 2500) / 1000; break;
+            case "ease": val = c.type === 2 || c.type === 3 ? (c.factor || 2500) / 1000 : 0; break;
             case "s": if (!c.s) return false; val = c.s; break;
             case "d": if (!c.d) return false; val = (c.d - 1) / 9; break;
             case "r": var R = self.retrievability(c); if (R == null) return false; val = R; break;
-            case "ivl": if (c.type !== 2 && c.type !== 3) return false; val = c.ivl; break;
+            case "ivl": val = c.type === 2 || c.type === 3 ? c.ivl : 0; break;
             default: val = c[pm[1]] || 0;
           }
           return cmpOp(pm[2], Math.round(val * 1e6) / 1e6, x);
@@ -193,7 +198,7 @@
         return function (c, note) { var m = self.d.models[note.mid]; return (String(note.mid) === dmid || (m && String(m.anki) === dmid)) && normDupe(note.f[0]) === dtext; };
       case "re":
         // a regex keeps its backslashes (re:\d{3}); only the search's own quoting is undone
-        var rx; try { rx = new RegExp(String(v).replace(/\\([":])/g, "$1").replace(/^\(\?i\)/, ""), "i"); } catch (e) { throw new Error("That regular expression has a mistake: " + e.message); }
+        var rx = regex(v);
         return function (c, note) { return note.f.some(function (f) { return rx.test(stripHtml(f)) || rx.test(f); }); };
       case "nc":
         var gnc = globRe(noComb(v), false);
@@ -230,7 +235,7 @@
     if (tree.op === "all") return this.d.cards.slice();
     // A single simple term can use the compact inverted lists. Use the
     // normal parser for wildcards, escaped values and compound searches.
-    if (tree.op === "term" && /^(?:deck:(?!current$|filtered$)[^*\\_]+|tag:(?!none::)[^*\\_]+|is:(?:new|learn|review|buried|suspended)|flag:[0-7])$/i.test(tree.v)) {
+    if (tree.op === "term" && /^(?:deck:(?!current$|filtered$)[^*\\_]+|tag:(?!none::|re:)[^*\\_]+|is:(?:new|learn|review|buried|suspended)|flag:[0-7])$/i.test(tree.v)) {
       var index = this._facets;
       if (!index || index.gen !== this.gen) {
         index = this._facets = { gen: this.gen, lists: new Map() };
@@ -351,6 +356,7 @@
     index.duplicates.get(key).add(n.id);
     var texts = n.f.map(stripHtml);
     row = { fields: n.f, tags: n.tags, mid: n.mid, key: key, plain: texts.join("\u001f"),
+      files: (n.f.join(" ").match(/\ssrc=("[^"]*"|'[^']*'|[^\s>]+)/gi) || []).map(function (/** @type {string} */ x) { return x.slice(5).replace(/^["']|["']$/g, ""); }).join("\u001f"),
       summary: texts.join(" · "), cards: {} };
     row.lower = row.summary.toLowerCase();
     index.notes.set(n.id, row);
