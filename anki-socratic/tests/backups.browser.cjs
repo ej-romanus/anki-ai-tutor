@@ -7,9 +7,12 @@ const assert = require("node:assert/strict");
 const target = path.resolve(process.argv[2] || "companion/dist/Socratic Review.html");
 
 (async () => {
-  const browser = await (process.env.WEBKIT ? webkit : chromium).launch();
+  // A normal profile, as people have. In a private window Chromium 153 on Linux closes itself
+  // when a stored folder is read back (seen on GitHub's machines, with no app code involved).
+  const view = { viewport: { width: 1280, height: 900 } };
+  const browser = process.env.WEBKIT ? await webkit.launch() : await chromium.launchPersistentContext("", view);
   try {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    const page = await (process.env.WEBKIT ? await browser.newContext(view) : browser).newPage();
     const errors = [];
     page.on("pageerror", e => { if (!/access control checks/.test(e.message)) errors.push(e.message); });
     await page.route(/^https?:/, r => r.request().url() === "https://socrates.test/" ? r.fulfill({ path: target, contentType: "text/html" }) : r.abort());
