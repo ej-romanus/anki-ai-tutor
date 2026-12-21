@@ -1444,6 +1444,7 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
     }
     /* neighbours on one row: each keeps its own side */
     .ad-list-chev::after { left: auto; right: 2px; transform: translateY(-50%); }
+    .ad-list .ad-list-deck-icon { margin-left: 3px; }
     .ad-list-deck-icon::after { width: 24px; }
   }
 }
