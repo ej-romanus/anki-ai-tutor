@@ -13,6 +13,14 @@ const assert = require("node:assert/strict");
       let loggedIn=false;
       window.calls=[];
       window.webkit={messageHandlers:{socratesNative:{postMessage(msg){
+        if(msg.op==="keys") return {providers:{}};
+        if(msg.op==="http") throw new Error("Unexpected API request");
+        if(msg.op==="openGemini") { window.openedPrompt=msg.prompt; return {}; }
+        if(msg.op==="shortcut") {
+          if(window.failShortcut) return {error:"No text returned"};
+          window.lastProvider=msg.provider;
+          return {text:msg.prompt.includes("only the word READY")?"READY":'{"message":"Shortcut reply"}'};
+        }
         if(msg.op!=="ankiweb")return {};
         calls.push(msg.action);
         if(msg.action==="login")loggedIn=true;
@@ -40,5 +48,29 @@ const assert = require("node:assert/strict");
     assert(await sync.isDisabled());
     assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x!=="status")),["login","meta","logout"]);
     console.log("Native iPhone settings, login, sync error recovery and logout passed");
+    await page.evaluate(()=>OSR.go("settings",{onigiriPage:"ai_tutor"}));
+    await page.locator('[data-prov="chatgpt"]').first().click();
+    await page.evaluate(()=>window.failShortcut=true);
+    await page.locator("[data-ios-test]").click();
+    await page.getByText("No text returned").waitFor();
+    await page.evaluate(()=>window.failShortcut=false);
+    for (const provider of ["chatgpt","claude","gemini"]) {
+      if(provider!=="chatgpt") await page.locator('[data-x="editSetup"]').click();
+      await page.locator('[data-ios-provider="'+provider+'"]').click();
+      await page.locator("[data-ios-test]").click();
+      await page.waitForFunction(id=>OSR.settings().aiIOSRoutes?.[id]==="shortcut",provider);
+      await page.locator("[data-ios-test]").waitFor({state:"detached"});
+      assert.equal(await page.evaluate(async()=>(await OSR.ask("Explain","quick")).message),"Shortcut reply");
+      assert.equal(await page.evaluate(()=>window.lastProvider),provider);
+    }
+    await page.locator('[data-x="editSetup"]').click();
+    await page.locator("[data-ios-manual]").click();
+    await page.evaluate(()=>{window.answer=OSR.ask("Question for Gemini","quick");});
+    await page.getByText("1. Copy & open Gemini").click();
+    assert.equal(await page.evaluate(()=>window.openedPrompt),"Question for Gemini");
+    await page.locator('[data-x="reply"]').fill('{"message":"Pasted reply"}');
+    await page.locator('[data-x="submit"]').click();
+    assert.equal(await page.evaluate(async()=>(await window.answer).message),"Pasted reply");
+    console.log("iOS Shortcut setup, failure, routing and manual Gemini passed");
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

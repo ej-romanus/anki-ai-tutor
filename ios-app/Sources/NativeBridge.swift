@@ -158,11 +158,60 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         }
         let reply: ([String: Any]) -> Void = { r in DispatchQueue.main.async { replyHandler(r, nil) } }
         switch op {
+        case "shortcut": Task { @MainActor in self.shortcut(body,reply:reply) }
+        case "openShortcuts": Task { @MainActor in
+            let opened = await UIApplication.shared.open(URL(string:"shortcuts://")!,options:[:])
+            reply(opened ? [:] : ["error":"Install Apple Shortcuts first."])
+        }
+        case "openGemini": Task { @MainActor in
+            guard let prompt = body["prompt"] as? String, !prompt.isEmpty else { reply(["error":"Empty prompt."]); return }
+            UIPasteboard.general.setItems([["public.utf8-plain-text":prompt]], options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(300)])
+            let opened = await UIApplication.shared.open(URL(string:"https://gemini.google.com/app")!,options:[:])
+            reply(opened ? [:] : ["error":"Prompt copied. Open Gemini and paste it."])
+        }
         case "http": http(body, reply)
         case "keys": keys(body, reply)
         case "ankiweb": Task { @MainActor in reply(await self.ankiWeb.handle(body, controller:self.controller)) }
         case "ankimcp": Task { @MainActor in reply(await self.ankimcp(body)) }
         default: replyHandler(nil, "Unknown request")
+        }
+    }
+
+    @MainActor private var pendingShortcut: (request:TutorShortcut, id:String, reply:([String:Any])->Void)?
+
+    @MainActor private func finishShortcut(_ token:String, _ result:[String:String]) {
+        guard let pending = pendingShortcut, pending.request.token == token else { return }
+        pendingShortcut = nil
+        pending.reply(result)
+    }
+
+    @MainActor func receiveShortcut(_ url:URL) {
+        guard let request = pendingShortcut?.request, let response = request.receive(url) else { return }
+        finishShortcut(request.token,response)
+    }
+
+    @MainActor private func shortcut(_ body:[String:Any], reply:@escaping ([String:Any])->Void) {
+        guard let id = body["id"] as? String else { reply(["error":"Missing request ID."]); return }
+        if body["cancel"] as? Bool == true {
+            if let pending = pendingShortcut, pending.id == id {
+                finishShortcut(pending.request.token, ["cancelled":"yes"])
+            }
+            reply([:])
+            return
+        }
+        guard pendingShortcut == nil else { reply(["error":"Finish the current shortcut first."]); return }
+        guard let provider = body["provider"] as? String, let prompt = body["prompt"] as? String,
+              let request = TutorShortcut(provider:provider,prompt:prompt) else {
+            reply(["error":"The prompt is too large for Shortcuts. Try a smaller selection."])
+            return
+        }
+        pendingShortcut = (request,id,reply)
+        let token = request.token
+        UIApplication.shared.open(request.url, options:[:]) { [weak self] opened in
+            if !opened { self?.finishShortcut(token,["error":"Couldn’t open Shortcuts. Check that it’s installed."]) }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+180) { [weak self] in
+            self?.finishShortcut(token,["error":"Shortcut timed out. Check its output and try again."])
         }
     }
 

@@ -31,6 +31,7 @@
       return nat.saveKey(pid, inp.value.trim()).then(function () {
         inp.value = "";
         if (selected) selected[pid] = true;
+        if (st.aiIOSRoutes) delete st.aiIOSRoutes[pid];
         return nat.fetchModels(pid).then(function (list) {
           st.aiDirectModels = st.aiDirectModels || {};
           st.aiDirectModels[pid] = list.slice(0, 40);
@@ -830,7 +831,7 @@
   }
 
   // ---- Phone / Offline Zero-API Handoff Modal (Copy prompt -> Claude / ChatGPT / Gemini -> Paste reply) ----
-  tabs.aiHandoffDialog = function (promptText, note) {
+  tabs.aiHandoffDialog = function (promptText, note, geminiOnly) {
     return new Promise(function (resolve, reject) {
       var settled = false;
       var cleanupDismiss = null;
@@ -872,7 +873,16 @@
       var replyEl = $('[data-x="reply"]', box);
       var copyBtn = $('[data-x="copy"]', box);
 
+      if (geminiOnly && nat) {
+        $("h2",box).textContent = "Ask Gemini";
+        copyBtn.textContent = "1. Copy & open Gemini";
+        box.querySelectorAll("a").forEach(function (link) { link.remove(); });
+      }
       copyBtn.onclick = function () {
+        if (geminiOnly && nat) {
+          nat.openGemini(promptText).catch(function (e) { tabs.toast(e.message, "error"); });
+          return;
+        }
         var doneCopy = function (ok) {
           copyBtn.textContent = ok ? "Copied! Now open your AI app" : "Select & copy from Preview";
           tabs.toast(ok ? "Prompt copied to clipboard." : "Open Preview prompt above to copy.", ok ? "" : "error");
@@ -970,12 +980,103 @@
     });
   }
 
+  // iOS Shortcuts are user-created. Check the round trip before enabling a provider.
+  function chooseIOSProvider(ai, st, col, opts) {
+    return new Promise(function (resolve) {
+      var provider = opts.precheck || st.aiProvider || "chatgpt";
+      var box = modal('<h2>Connect AI on this device</h2>' +
+        '<div class="osr-actions left" style="display:flex;flex-wrap:wrap;gap:6px">' +
+        ai.PROVIDERS.map(function (p) {
+          return '<button class="osr-btn" type="button" data-ios-provider="' + p.id + '">' + esc(p.label) + '</button>';
+        }).join("") + '</div><div data-ios-guide></div>' +
+        '<div class="osr-actions left" style="flex-wrap:wrap;gap:6px">' +
+        '<button type="button" class="osr-btn" data-ios-library>Open Shortcuts</button>' +
+        '<button type="button" class="osr-btn primary" data-ios-test>Test &amp; connect</button></div>' +
+        '<p role="status" class="dim small" data-ios-feedback></p>' +
+        '<div class="osr-actions" style="flex-wrap:wrap;gap:6px"><button type="button" class="osr-btn" data-ios-dismiss>Cancel</button>' +
+        '<button type="button" class="osr-btn" data-ios-api>Use API keys</button></div>');
+      var abort = new AbortController(), closed = false;
+      var feedback = $("[data-ios-feedback]", box);
+      var unbind = bindModalDismiss(box, function () { finish(false); });
+      function finish(ok) {
+        if (closed) return;
+        closed = true;
+        abort.abort();
+        if (unbind) unbind();
+        closeModal();
+        resolve(ok);
+      }
+      function enable(route) {
+        if (closed) return;
+        st.aiIOSRoutes = Object.assign({}, st.aiIOSRoutes, { [provider]:route });
+        st.aiEnabledProviders = Array.from(new Set(ai.getEnabledProviders(st).concat(provider)));
+        st.aiSetupDone = true;
+        st.aiPhoneHandoffOnly = false;
+        st.aiProvider = provider;
+        st.aiModelId = ai.getProviderModels(provider, st)[0].id;
+        col.touch();
+        save();
+        finish(true);
+      }
+      function guide(id) {
+        provider = id;
+        feedback.textContent = "";
+        box.querySelectorAll("[data-ios-provider]").forEach(function (btn) {
+          var active = btn.dataset.iosProvider === id;
+          btn.classList.toggle("primary", active);
+          btn.setAttribute("aria-pressed", String(active));
+          btn.onclick = function () { guide(btn.dataset.iosProvider); };
+        });
+        var name = nat.KEY_LINKS[id].label;
+        var action = id === "claude" ? "Sign in to the Claude app and add <b>Ask Claude</b>." :
+          id === "chatgpt" ? "Add <b>Use Model</b> and choose ChatGPT on a compatible device, or use <b>Ask ChatGPT</b> if available." :
+          "Only use a Gemini action that takes text and returns an answer. An action that just opens Gemini won’t work.";
+        $("[data-ios-guide]", box).innerHTML =
+          (id === "gemini" ? '<p>If Gemini has no text action, copy your question and paste the answer back here.</p><button type="button" class="osr-btn primary" data-ios-manual>Use Gemini with copy &amp; paste</button>' : '') +
+          '<p><b>Apple Shortcuts</b> · No API key or computer needed</p>' +
+          '<ol style="padding-left:20px;line-height:1.45"><li>Create a shortcut named <b>Neurogenesis ' + esc(name) + '</b>.</li>' +
+          '<li>' + action + ' Set the prompt to <b>Shortcut Input</b>.</li>' +
+          '<li>Add <b>Stop and Output</b> with the response as text. Return here to test it.</li></ol>' +
+          '<p class="dim small">The test sends a sample question. Tutor requests send your question and relevant card text to this shortcut. Use only a shortcut you trust.</p>';
+        var manual = $("[data-ios-manual]", box);
+        if (manual) manual.onclick = function () { enable("paste"); };
+      }
+      guide(ai.PROVIDERS.some(function (p) { return p.id === provider; }) ? provider : "chatgpt");
+      $("[data-ios-dismiss]", box).onclick = function () { finish(false); };
+      $("[data-ios-api]", box).onclick = function () {
+        if (closed) return;
+        closed = true;
+        abort.abort();
+        if (unbind) unbind();
+        closeModal();
+        tabs.aiSetupDialog({keysOnly:true, precheck:provider, fromTutor:opts.fromTutor}).then(resolve);
+      };
+      $("[data-ios-library]", box).onclick = function () {
+        nat.openShortcuts().catch(function (e) { feedback.textContent = e.message; });
+      };
+      $("[data-ios-test]", box).onclick = async function () {
+        var buttons = box.querySelectorAll("button:not([data-ios-dismiss])");
+        buttons.forEach(function (b) { b.disabled = true; });
+        feedback.textContent = "Waiting for a text reply from Shortcuts…";
+        try {
+          var reply = await nat.runShortcut(provider, "Reply with only the word READY.", abort.signal);
+          if (!/^ready[.!]?$/i.test(reply.text.trim())) throw new Error("Expected READY. Check that the shortcut returns only the model’s answer.");
+          enable("shortcut");
+        } catch (e) {
+          feedback.textContent = e.message || "The shortcut didn’t return text.";
+          buttons.forEach(function (b) { b.disabled = false; });
+        }
+      };
+    });
+  }
+
   tabs.aiSetupDialog = function (opts) {
     opts = opts || {};
     var ai = host.OSRAI;
     var col = app.col;
     var st = app.settings();
 
+    if (nat && !opts.keysOnly) return chooseIOSProvider(ai, st, col, opts);
     return new Promise(function (resolve) {
       var settled = false;
       var cleanupDismiss = null;
@@ -1151,7 +1252,7 @@
         }
         box.__keysSaved = false;
         if (nat && bridgeHealth) {
-          var keyless = ai.PROVIDERS.filter(function (p) { return selected[p.id] && !(bridgeHealth.providers || {})[p.id]; });
+          var keyless = ai.PROVIDERS.filter(function (p) { return selected[p.id] && !st.aiIOSRoutes?.[p.id] && !(bridgeHealth.providers || {})[p.id]; });
           // keys just saved aren't in bridgeHealth yet: look again before warning
           if (keyless.length) {
             ai.checkBridgeHealth().then(function (h) {
@@ -1168,6 +1269,11 @@
         }
         st.aiSetupDone = true;
         st.aiPhoneHandoffOnly = false;
+        if (nat && opts.keysOnly && st.aiIOSRoutes && bridgeHealth?.providers?.[opts.precheck] && selected[opts.precheck]) {
+          delete st.aiIOSRoutes[opts.precheck];
+          st.aiProvider = opts.precheck;
+          st.aiModelId = ai.getProviderModels(st.aiProvider, st)[0].id;
+        }
         st.aiEnabledProviders = chosen;
         if (chosen.indexOf(st.aiProvider) < 0) {
           st.aiProvider = chosen[0];
@@ -1268,7 +1374,7 @@
       if (!wrap.isConnected) return;
       var enabled = ai.getEnabledProviders(st);
       var statusEl = $('[data-x="aiStatus"]', wrap);
-      if (statusEl) {
+      if (statusEl && !(nat && st.aiIOSRoutes?.[st.aiProvider])) {
         if (bridgeHealthCache) {
           var readyNames = enabled.filter(function (id) { return bridgeHealthCache.providers && bridgeHealthCache.providers[id]; }).map(function (id) {
             var pm = ai.PROVIDERS.find(function (x) { return x.id === id; });
@@ -1293,7 +1399,7 @@
       }
       [].slice.call(wrap.querySelectorAll("[data-ready-dot]")).forEach(function (dot) {
         var pid = dot.getAttribute("data-ready-dot");
-        dot.style.display = (bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[pid]) ? "inline-block" : "none";
+        dot.style.display = ((nat && st.aiIOSRoutes?.[pid]) || bridgeHealthCache?.providers?.[pid]) ? "inline-block" : "none";
       });
     }
 
@@ -1311,6 +1417,14 @@
 
       // First-time setup card shown when AI hasn't been configured yet!
       var desktop = ai.desktopSetup(st);
+      if (nat && (!isSetup || !enabled.length)) {
+        wrap.innerHTML = connectButtons(ai);
+        $("[data-connect-status]", wrap).textContent = "Choose a provider to use Apple Shortcuts or an API key. Gemini also supports copy and paste.";
+        wrap.querySelectorAll("[data-prov]").forEach(function (btn) {
+          btn.onclick = function () { tabs.aiSetupDialog({precheck:btn.dataset.prov}).then(function (ok) { if (ok) { renderUI(); probeHealth(); } }); };
+        });
+        return;
+      }
       if (desktop && (!isSetup || !enabled.length)) {
         wrap.innerHTML = connectButtons(ai);
         wireConnections(wrap, ai, st, col, connected);
@@ -1353,7 +1467,7 @@
         if (!nat) $('[data-x="dlBridge"]', wrap).onclick = downloadSocraticBridge;
         $('[data-x="finishSetup"]', wrap).onclick = function () {
           if (nat) {
-            tabs.aiSetupDialog({ precheck: ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; })[0] }).then(function (ok) { if (ok) renderUI(); });
+            tabs.aiSetupDialog({ precheck: ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; })[0] }).then(function (ok) { if (ok) { renderUI(); probeHealth(); } });
             return;
           }
           var chosen = ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!draftSel[id]; });
@@ -1383,7 +1497,7 @@
         ai.PROVIDERS.map(function (p) {
           var isEnabled = ai.isInClaudeHost() ? (p.id === "claude" || enabled.indexOf(p.id) >= 0) : enabled.indexOf(p.id) >= 0;
           var on = isEnabled && p.id === sel.provider;
-          var detected = isEnabled && bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[p.id];
+          var detected = isEnabled && ((nat && st.aiIOSRoutes?.[p.id]) || bridgeHealthCache?.providers?.[p.id]);
           var readyDot = '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';width:6px;height:6px;border-radius:99px;background:var(--rf-g3, #237a4b);margin-right:6px;vertical-align:middle;"></span>';
           if (!isEnabled && !desktop) {
             return '<button type="button" role="tab" aria-selected="false" aria-disabled="true" data-prov-disabled="' + esc(p.id) + '" class="osr-btn" style="flex:1 1 88px;opacity:.38;filter:grayscale(1);" title="' + esc(p.label) + ' is not set up \u2014 click to set it up">' + esc(p.label) + '</button>';
@@ -1405,7 +1519,8 @@
           }).join("") +
           '</div>';
 
-      var effortHtml = st.aiPhoneHandoffOnly && !enabled.length
+      var iosRoute = nat && st.aiIOSRoutes && st.aiIOSRoutes[sel.provider];
+      var effortHtml = iosRoute ? '<button type="button" class="osr-btn" data-x="aiTest">Test</button>' : st.aiPhoneHandoffOnly && !enabled.length
         ? ''
         : '<div class="osr-row" style="margin:10px 0 8px;align-items:flex-end;gap:10px;">' +
             '<label class="osr-field" style="flex:1;margin-bottom:0;"><span>' + esc(provMeta.effortLabel) + '</span>' +
@@ -1434,7 +1549,7 @@
       var footerHtml =
         '<div data-x="aiStatus" class="dim small" style="margin:4px 0 8px;">' + esc(statusText) + '</div>' +
         '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;margin:6px 0 8px;">' +
-          '<button type="button" class="osr-btn" data-x="editSetup">' + (nat ? 'API keys &amp; providers\u2026' : 'Edit AI setup\u2026') + '</button>' +
+          '<button type="button" class="osr-btn" data-x="editSetup">' + (nat ? 'Shortcuts &amp; API keys…' : 'Edit AI setup\u2026') + '</button>' +
           (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Neurogenesis Bridge (.zip)</button>') +
         '</div>' +
         '<details style="margin-top:4px;">' +
@@ -1494,6 +1609,10 @@
         };
       });
 
+      if (nat) {
+        var status = $('[data-x="aiStatus"]', wrap);
+        status.textContent = iosRoute ? (iosRoute === "shortcut" ? "Connected via Apple Shortcuts" : "Gemini · copy and paste") : "Direct API";
+      }
       if (desktop) wireConnections(wrap, ai, st, col, connected);
 
       // Clicking a greyed-out provider prompts to add/set it up
@@ -1501,7 +1620,7 @@
         btn.onclick = function () {
           var pid = btn.getAttribute("data-prov-disabled");
           tabs.aiSetupDialog({ precheck: pid }).then(function (ok) {
-            if (ok) renderUI();
+            if (ok) { renderUI(); probeHealth(); }
           });
         };
       });
@@ -1511,7 +1630,7 @@
       if (editBtn) {
         editBtn.onclick = function () {
           tabs.aiSetupDialog({manage:true}).then(function (ok) {
-            if (ok) renderUI();
+            if (ok) { renderUI(); probeHealth(); }
           });
         };
       }
@@ -1559,7 +1678,7 @@
         testBtn.onclick = function () {
           var cur = ai.getSelection(st);
           testBtn.disabled = true;
-          statusEl.textContent = "Testing " + cur.model.label + " (" + (ai.EFFORT_LABELS[cur.effort] || cur.effort) + " effort)\u2026";
+          statusEl.textContent = "Testing " + cur.model.label + (iosRoute ? "…" : " (" + (ai.EFFORT_LABELS[cur.effort] || cur.effort) + " effort)…");
           app.ask('Reply with JSON only: {"message": "Ready (' + cur.model.label + ', ' + cur.effort + ')", "done": false, "grade": null, "missed": null, "summary": null}', "quick").then(
             function (res) {
               if (!wrap.isConnected) return;

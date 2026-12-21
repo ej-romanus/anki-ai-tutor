@@ -411,6 +411,12 @@ export function installAIProviders() {
     }
 
     if (isNativeApp()) {
+      if (sel.model.id === "ios-paste") {
+        return app.win.OSRTabs.aiHandoffDialog(prompt, "Copy the prompt, paste it into Gemini, then return with the answer.", true).then(text => {
+          app.lastModel = "Gemini · copied reply";
+          return extractJsonReply(text);
+        });
+      }
       return askDirect(sel, prompt, { signal: opts.signal }).then((res) => {
         app.lastModel = (res && res.modelApplied) || sel.model.label;
         return extractJsonReply(res && res.text);

@@ -106,6 +106,10 @@ export const DIRECT_MODELS = {
 };
 
 export function directModels(provider, settings) {
+  const route = settings?.aiIOSRoutes?.[provider];
+  if (route === "shortcut" || route === "paste") {
+    return [{id:"ios-" + route, label:KEY_LINKS[provider].label, sub:route === "paste" ? "Copy & paste" : "Model chosen in Shortcuts", efforts:["medium"]}];
+  }
   const base = DIRECT_MODELS[provider] || [];
   const seen = {};
   base.forEach((m) => { seen[m.id] = 1; });
@@ -223,7 +227,24 @@ async function askOpenAI(model, effort, prompt) {
   return { text, modelApplied: j.model || model };
 }
 
+export async function runShortcut(provider, prompt, signal) {
+  const id = Date.now() + "-" + Math.random();
+  const cancel = () => native("shortcut", {id, cancel:true}).catch(() => {});
+  if (signal?.aborted) throw new DOMException("Stopped.", "AbortError");
+  signal?.addEventListener("abort", cancel, {once:true});
+  try {
+    const result = await withAbort(native("shortcut", {provider, prompt, id}), signal);
+    if (result?.cancelled) throw new DOMException("Shortcut cancelled.", "AbortError");
+    if (!result?.text?.trim()) throw new Error("The shortcut returned no text.");
+    return {text:result.text, modelApplied:KEY_LINKS[provider].label + " · Shortcuts"};
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
 export function askDirect(sel, prompt, opts) {
+  if (sel.model.id === "ios-shortcut") return runShortcut(sel.provider, prompt, opts?.signal);
+  if (sel.model.id === "ios-paste") return Promise.reject(new Error("Use the copy and paste dialog."));
   const model = sel.model.id;
   const fn = sel.provider === "gemini" ? askGemini : sel.provider === "chatgpt" ? askOpenAI : askClaude;
   return withAbort(fn(model, sel.effort, prompt), opts && opts.signal);
@@ -439,6 +460,9 @@ export function installNativeApp() {
     ankiWeb: args => native("ankiweb",args),
     active: true,
     KEY_LINKS,
+    runShortcut,
+    openShortcuts: () => native("openShortcuts"),
+    openGemini: prompt => native("openGemini", {prompt}),
     keyStatus,
     saveKey,
     clearKey,

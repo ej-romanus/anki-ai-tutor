@@ -33,6 +33,9 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Neurogenesis
+        CFBundleURLTypes:
+          - CFBundleURLName: com.socraticreview.ios.tutor
+            CFBundleURLSchemes: [neurogenesis-ai]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: LaunchScreen
