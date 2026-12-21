@@ -54,6 +54,7 @@ function createApplication(G) {
   // The starter collection a new user sees: a few decks in different subjects and note types
   // (Socratic Cards with an explanation, a cloze, plain front/back), all marked as examples.
   // Examples never sync to Anki, and they go once real cards arrive.
+  /** @type {Array<[string, string, string[][]]>} */
   var SAMPLE = [
     ["Examples::Biology::Nerves", "socratic", [
       ["Why does a neuron's resting membrane potential sit close to the potassium equilibrium potential?", "At rest the membrane is far more permeable to K⁺ than to Na⁺.", "Leak K⁺ channels stay open; the Na⁺/K⁺-ATPase keeps the gradients, but permeability sets the voltage."],
@@ -72,13 +73,13 @@ function createApplication(G) {
   ];
   var SAMPLE_NOTES = SAMPLE.reduce(function (n, g) { return n + g[2].length; }, 0);
   function sampleCol() {
-    var col = new K.Col(), first = null;
+    var col = new K.Col(), /** @type {number|null} */ first = null;
     SAMPLE.forEach(function (g) {
       var did = col.deckId(g[0], true);
       if (!first) first = did;
       g[2].forEach(function (f) { col.addNote(g[1], f.map(function (x) { return g[1] === "cloze" ? x : esc(x); }), did).example = 1; });
     });
-    col.d.decks.forEach(function (x) { if (x.id !== 1) x.example = true; });
+    col.d.decks.forEach(function (/** @type {any} */ x) { if (x.id !== 1) x.example = true; });
     col.d.decks = col.d.decks.filter(function (x) { return x.id !== 1; }); col.reindex();
     col.d.conf.curDeck = (col.deckByName.examples || { id: first }).id; col.d.sample = true;
     return col;

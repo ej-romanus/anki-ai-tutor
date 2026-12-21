@@ -589,7 +589,7 @@
       if (parts.length) return cleanText(parts.join(" · "));
     }
     // a front/back note's own answer field, without the explanation or extra fields the back also shows
-    var fi = m && card.ord === 0 && m.fields ? m.fields.findIndex(function (f, i) { return i > 0 && /^(answer|back)$/i.test(String(f.name || f)); }) : -1;
+    var fi = m && card.ord === 0 && m.fields ? m.fields.findIndex(function (/** @type {any} */ f, /** @type {number} */ i) { return i > 0 && /^(answer|back)$/i.test(String(f.name || f)); }) : -1;
     if (fi > 0 && cleanText(K.stripHtml(note.f[fi] || ""))) return cleanText(K.stripHtml(note.f[fi]));
     return cleanText(col.renderCard(card).aText || "");
   };
