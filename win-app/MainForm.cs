@@ -137,6 +137,66 @@ public sealed class MainForm : Form
                 "}catch(e){}})();";
             await core.AddScriptToExecuteOnDocumentCreatedAsync(pairJs);
 
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("""
+                (() => {
+                  if (window !== top || location.origin !== 'http://127.0.0.1:PORT') return;
+                  const pending = new Map();
+                  chrome.webview.addEventListener('message', ({data}) => {
+                    const request = pending.get(data?.id);
+                    if (!request) return;
+                    pending.delete(data.id);
+                    clearTimeout(request.timer);
+                    if (data.error) request.reject(new Error(data.error));
+                    else request.resolve(data.result);
+                  });
+                  window.osrWindowsSetup = {postMessage({action, provider}) {
+                    return new Promise((resolve, reject) => {
+                      const id = crypto.randomUUID();
+                      const timer = setTimeout(() => {
+                        pending.delete(id);
+                        reject(new Error("Setup timed out. Click the provider to retry."));
+                      }, 540000);
+                      pending.set(id, {resolve, reject, timer});
+                      chrome.webview.postMessage({op:'providerSetup', action, provider, id});
+                    });
+                  }};
+                })();
+                """.Replace(":PORT", ":" + _port));
+            bool connecting = false;
+            core.WebMessageReceived += async (sender, args) =>
+            {
+                var origin = $"http://127.0.0.1:{_port}/";
+                if (!args.Source.StartsWith(origin, StringComparison.Ordinal)) return;
+                string? id = null, error = null;
+                object? result = null;
+                try
+                {
+                    using var doc = JsonDocument.Parse(args.WebMessageAsJson);
+                    var root = doc.RootElement;
+                    if (!root.TryGetProperty("op", out var op) || op.GetString() != "providerSetup") return;
+                    id = root.GetProperty("id").GetString();
+                    if (!Guid.TryParseExact(id, "D", out _)) return;
+                    var provider = root.GetProperty("provider").GetString() ?? "";
+                    var action = root.GetProperty("action").GetString();
+                    if (action == "models") result = await BridgeServer.ProviderModels(provider);
+                    else if (action != "connect" || connecting) error = "Finish the current connection first.";
+                    else
+                    {
+                        connecting = true;
+                        try
+                        {
+                            result = await BridgeServer.ConnectProvider(provider, (name, host) =>
+                                MessageBox.Show(this, $"Download and run the official {name} installer from {host} for your Windows account, then continue in your browser?",
+                                    $"Install {name}?", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
+                        }
+                        finally { connecting = false; }
+                    }
+                }
+                catch { error = "Setup didn’t finish. Check your connection and Windows installation permissions, then retry."; }
+                if (id != null && !IsDisposed && core.Source.StartsWith(origin, StringComparison.Ordinal))
+                    core.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, result, error }));
+            };
+
             core.NewWindowRequested += (_, args) =>
             {
                 if (!string.IsNullOrEmpty(args.Uri) &&

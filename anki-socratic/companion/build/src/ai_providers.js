@@ -69,13 +69,15 @@ export function isAISetup(settings) {
   return !!(s.aiSetupDone && (getEnabledProviders(s).length > 0 || s.aiPhoneHandoffOnly));
 }
 
-export function macSetup(settings) {
-  if (typeof window === "undefined" || !window.webkit?.messageHandlers?.providerSetup) return null;
+export function desktopSetup(settings) {
+  if (typeof window === "undefined") return null;
+  const handler = window.osrWindowsSetup || window.webkit?.messageHandlers?.providerSetup;
+  if (!handler) return null;
   const address = (settings?.aiBridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
-  return address === window.location.origin ? window.webkit.messageHandlers.providerSetup : null;
+  return address === window.location.origin ? handler : null;
 }
 
-const macChoices = {};
+const desktopChoices = {};
 const effortOrder = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
 function applyCatalog(provider, rows) {
   const grouped = new Map();
@@ -104,7 +106,7 @@ function applyCatalog(provider, rows) {
     }
     list.sort((a,b) => Number(b.id === "gemini-helium") - Number(a.id === "gemini-helium"));
   } else list.unshift(MODELS_BY_PROVIDER.chatgpt[0]);
-  macChoices[provider] = list;
+  desktopChoices[provider] = list;
   return true;
 }
 
@@ -113,15 +115,15 @@ for (const id of ["gemini", "chatgpt"]) {
   try { applyCatalog(id, JSON.parse(localStorage.getItem(catalogKey(id)) || "[]")); } catch {}
 }
 export async function refreshCatalog(id, settings) {
-  const handler = macSetup(settings);
+  const handler = desktopSetup(settings);
   if (!handler || id === "claude") return;
   const rows = await handler.postMessage({ action: "models", provider: id });
   if (!applyCatalog(id, rows)) throw new Error("No model list available.");
   try { localStorage.setItem(catalogKey(id), JSON.stringify(rows)); } catch {}
 }
 
-function macModels(id) {
-  if (macChoices[id]) return macChoices[id];
+function desktopModels(id) {
+  if (desktopChoices[id]) return desktopChoices[id];
   const base = MODELS_BY_PROVIDER[id];
   if (id === "claude") return ["sonnet", "opus", "haiku"].map(name => ({
     id: name, label: "Claude " + name[0].toUpperCase() + name.slice(1),
@@ -137,7 +139,7 @@ function macModels(id) {
 export function getProviderModels(provider, settings) {
   // The iPad app calls each provider's API directly, so it lists API models.
   if (isNativeApp()) return directModels(MODELS_BY_PROVIDER[provider] ? provider : "claude", settings);
-  const base = (macSetup(settings) && macModels(provider)) || MODELS_BY_PROVIDER[provider] || MODELS_BY_PROVIDER.claude;
+  const base = (desktopSetup(settings) && desktopModels(provider)) || MODELS_BY_PROVIDER[provider] || MODELS_BY_PROVIDER.claude;
   const custom = ((settings && settings.customModels) || []).filter((m) => m.provider === provider);
   return base.concat(custom);
 }
@@ -267,7 +269,7 @@ export async function checkBridgeHealth(bridgeUrl, opts) {
   const base = (bridgeUrl || defaultBridgeUrl()).replace(/\/+$/, "");
   const suffix = opts && opts.refresh ? "?refresh=1" : "";
   // Background checks don't re-prompt for a pairing code once the user has cancelled one.
-  const resp = await fetchWithTimeout(base + "/api/ai/health" + suffix, { method: "GET" }, macSetup({aiBridgeUrl:base}) ? 18000 : 4500, null, { interactive: false });
+  const resp = await fetchWithTimeout(base + "/api/ai/health" + suffix, { method: "GET" }, desktopSetup({aiBridgeUrl:base}) ? 18000 : 4500, null, { interactive: false });
   if (!resp.ok) throw new Error("Bridge HTTP " + resp.status);
   return await resp.json();
 }
@@ -449,7 +451,7 @@ globalThis.OSRAI = {
   isInClaudeHost,
   getEnabledProviders,
   isAISetup,
-  macSetup, refreshCatalog,
+  desktopSetup, refreshCatalog,
   getProviderModels,
   getSelection,
   extractJsonReply,

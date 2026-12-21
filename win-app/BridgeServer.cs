@@ -320,6 +320,8 @@ public sealed class BridgeServer : IDisposable
         if (path == "/api/ai/health")
         {
             var tools = DetectCliTools();
+            var checks = tools.ToDictionary(t => t.Key, t => SignedIn(t.Key, t.Value));
+            await Task.WhenAll(checks.Values);
             var accounts = new Dictionary<string, object>();
             foreach (var (key, label) in new[] { ("claude", "Claude"), ("gemini", "Gemini"), ("chatgpt", "ChatGPT"), ("antigravity", "Antigravity") })
             {
@@ -329,7 +331,7 @@ public sealed class BridgeServer : IDisposable
                 {
                     provider = key,
                     installed,
-                    signedIn = installed,
+                    signedIn = installed && await checks[bin],
                     account = installed ? $"{label} CLI" : "",
                     detail = installed ? "Detected on Windows PATH" : $"Install {bin} CLI to use {label} without an API key",
                     canSignInInApp = installed,
@@ -409,7 +411,7 @@ public sealed class BridgeServer : IDisposable
             }
             try
             {
-                var (answer, usedModel, usedProvider) = await RunCliAskAsync(provider, model, prompt);
+                var (answer, usedModel, usedProvider) = await RunCliAskAsync(provider, model, prompt, root.TryGetProperty("effort", out var effort) ? effort.GetString() : null);
                 await WriteJsonAsync(res, 200, new { ok = true, answer, text = answer, model = usedModel, provider = usedProvider });
             }
             finally { AskSlots.Release(); }
@@ -707,6 +709,147 @@ public sealed class BridgeServer : IDisposable
         }
     }
 
+    // Setup is called only by the local WebView2 window, never by a bridge HTTP request.
+    internal static (string Bin, string Name, string Url) ProviderTool(string provider) => provider switch
+    {
+        "claude" => ("claude", "Claude Code", "https://claude.ai/install.ps1"),
+        "gemini" => ("agy", "Google Antigravity CLI", "https://antigravity.google/cli/install.ps1"),
+        "chatgpt" => ("codex", "OpenAI Codex CLI", "https://chatgpt.com/codex/install.ps1"),
+        _ => throw new ArgumentException("Unknown provider.")
+    };
+
+    private static async Task<(int Code, string Output)> SetupProcess(string file, string[] args, int seconds, bool installer = false)
+    {
+        var temp = Directory.CreateTempSubdirectory("osr-setup-");
+        try
+        {
+            var psi = CliStart(file, args, temp.FullName);
+            if (installer) psi.Environment["CODEX_NON_INTERACTIVE"] = "1";
+            using var process = Process.Start(psi) ?? throw new InvalidOperationException();
+            process.StandardInput.Close();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+                await Task.WhenAll(stdout, stderr);
+                return (process.ExitCode, await stdout);
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(true); } catch { }
+                throw;
+            }
+        }
+        finally { try { temp.Delete(true); } catch { } }
+    }
+
+    private static async Task<bool> SignedIn(string bin, string exe)
+    {
+        try
+        {
+            if (bin == "gemini") return false; // Legacy Gemini has no noninteractive status command.
+            var args = bin switch
+            {
+                "claude" => new[] { "auth", "status" },
+                "agy" => new[] { "login", "--status" },
+                _ => new[] { "login", "status" }
+            };
+            var result = await SetupProcess(exe, args, 10);
+            if (result.Code != 0) return false;
+            if (bin != "claude") return true;
+            using var doc = JsonDocument.Parse(result.Output);
+            return doc.RootElement.GetProperty("loggedIn").GetBoolean();
+        }
+        catch { return false; }
+    }
+
+    internal static async Task<bool> ConnectProvider(string provider, Func<string, string, bool> confirm)
+    {
+        var (bin, name, url) = ProviderTool(provider);
+        if (!DetectCliTools().TryGetValue(bin, out var exe))
+        {
+            if (!confirm(name, new Uri(url).Host)) return false;
+            var powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var script = "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " +
+                $"& ([scriptblock]::Create((Invoke-RestMethod -Uri '{url}')))";
+            await SetupProcess(powershell, new[] { "-NoProfile", "-NonInteractive", "-Command", script }, 300, true);
+            if (!DetectCliTools().TryGetValue(bin, out exe)) throw new InvalidOperationException();
+        }
+        if (await SignedIn(bin, exe)) return true;
+        var args = bin == "claude" ? new[] { "auth", "login", "--claudeai" } : new[] { "login" };
+        await SetupProcess(exe, args, 180);
+        if (!await SignedIn(bin, exe)) throw new InvalidOperationException();
+        return true;
+    }
+
+    internal static async Task<object> ProviderModels(string provider)
+    {
+        var (bin, _, _) = ProviderTool(provider);
+        if (bin == "agy" && DetectCliTools().TryGetValue(bin, out var exe))
+        {
+            var result = await SetupProcess(exe, new[] { "models" }, 35);
+            if (result.Code != 0) return Array.Empty<object>();
+            return result.Output.Split('\n').Select(line => line.Trim().Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries))
+                .Where(parts => parts.Length > 0 && parts[0].StartsWith("gemini-", StringComparison.Ordinal) && SanitizeModel(parts[0]) != "")
+                .Select(parts => new { id = parts[0], label = parts[^1] }).ToArray();
+        }
+        if (bin != "codex") return Array.Empty<object>();
+        var home = Environment.GetEnvironmentVariable("CODEX_HOME") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(home, "models_cache.json")));
+        return doc.RootElement.GetProperty("models").EnumerateArray()
+            .Where(m => m.TryGetProperty("visibility", out var v) && v.GetString() == "list")
+            .Select(m => new {
+                id = m.GetProperty("slug").GetString(),
+                label = m.GetProperty("display_name").GetString() ?? m.GetProperty("slug").GetString(),
+                levels = m.TryGetProperty("supported_reasoning_levels", out var levels) && levels.ValueKind == JsonValueKind.Array
+                    ? string.Join(",", levels.EnumerateArray().Select(l => l.GetProperty("effort").GetString())) : ""
+            }).ToArray();
+    }
+
+    private static ProcessStartInfo CliStart(string exe, IEnumerable<string> args, string workDir)
+    {
+        var psi = new ProcessStartInfo
+        {
+            WorkingDirectory = workDir,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+        var shim = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+        var (node, script) = shim ? ResolveNodeShim(exe) : (null, null);
+        if (node != null && script != null)
+        {
+            // npm's .cmd shim just runs node on a script: run that directly, with no cmd.exe parsing.
+            psi.FileName = node;
+            psi.ArgumentList.Add(script);
+            foreach (var a in args) psi.ArgumentList.Add(a);
+        }
+        else if (shim)
+        {
+            // An unknown shim: cmd.exe is the only way to run it. Every argument is a fixed flag
+            // or a model id limited to letters, digits and . _ : - (no cmd.exe metacharacters).
+            psi.FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            psi.Arguments = $"/d /s /c \"\"{exe}\" {string.Join(" ", args.Select(a => a.Length == 0 ? "\"\"" : a))}\"";
+        }
+        else
+        {
+            psi.FileName = exe;
+            foreach (var a in args) psi.ArgumentList.Add(a);
+        }
+        // Signed-in subscriptions only: never bill an API key that happens to be in the environment.
+        foreach (var k in new[] { "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX" })
+            psi.Environment.Remove(k);
+
+        return psi;
+    }
+
     private static Dictionary<string, string> DetectCliTools()
     {
         var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -715,6 +858,8 @@ public sealed class BridgeServer : IDisposable
             .ToList();
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        pathDirs.Add(Path.Combine(localAppData, "agy", "bin"));
+        pathDirs.Add(Path.Combine(localAppData, "Programs", "OpenAI", "Codex", "bin"));
         pathDirs.Add(Path.Combine(appData, "npm"));
         pathDirs.Add(Path.Combine(localAppData, "Programs", "claude"));
         pathDirs.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));
@@ -724,7 +869,7 @@ public sealed class BridgeServer : IDisposable
             foreach (var dir in pathDirs)
             {
                 if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
-                foreach (var ext in new[] { ".cmd", ".exe", ".bat", "" })
+                foreach (var ext in new[] { ".exe", ".cmd", ".bat", "" })
                 {
                     var full = Path.Combine(dir, bin + ext);
                     if (File.Exists(full))
@@ -763,21 +908,22 @@ public sealed class BridgeServer : IDisposable
         return sb.ToString().Trim();
     }
 
-    private static async Task<(string Answer, string Model, string Provider)> RunCliAskAsync(string provider, string model, string prompt)
+    private static async Task<(string Answer, string Model, string Provider)> RunCliAskAsync(string provider, string model, string prompt, string? effort)
     {
         var tools = DetectCliTools();
         string bin = provider switch
         {
-            "gemini" when tools.ContainsKey("gemini") => "gemini",
-            "chatgpt" when tools.ContainsKey("codex") => "codex",
-            "antigravity" when tools.ContainsKey("agy") => "agy",
-            _ when tools.ContainsKey("claude") => "claude",
-            _ when tools.ContainsKey("gemini") => "gemini",
-            _ when tools.ContainsKey("codex") => "codex",
-            _ when tools.ContainsKey("agy") => "agy",
-            _ => throw new InvalidOperationException("No AI CLI (claude, gemini, codex, or agy) found on Windows PATH. Install one or add an API key in Settings.")
+            "gemini" when tools.ContainsKey("agy") && !model.StartsWith("gemini-2.5-") => "agy",
+            "gemini" => "gemini",
+            "chatgpt" => "codex",
+            "antigravity" => "agy",
+            "claude" => "claude",
+            _ => throw new HttpError(400, "Unknown provider.")
         };
-
+        if (!tools.ContainsKey(bin)) throw new InvalidOperationException("Connect this provider in AI settings first.");
+        if (model == "auto") model = "";
+        if (effort is not ("low" or "medium" or "high" or "xhigh" or "max" or "ultra" or "persistent")) effort = "medium";
+        if (bin != "codex" && effort is ("ultra" or "persistent")) effort = "high";
         var exe = tools[bin];
         var safeModel = "";
         if (!string.IsNullOrWhiteSpace(model))
@@ -791,62 +937,35 @@ public sealed class BridgeServer : IDisposable
             // The tutor only needs text back: no tools, no project settings or MCP servers,
             // and Codex sandboxed read-only (same flags as socratic-bridge.mjs).
             case "claude":
-                args.AddRange(new[] { "-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config" });
+                args.AddRange(new[] { "-p", "--effort", effort, "--tools", "", "--setting-sources", "", "--strict-mcp-config" });
                 if (safeModel.Length > 0) args.AddRange(new[] { "--model", safeModel });
                 break;
             case "gemini":
                 if (safeModel.Length > 0) args.AddRange(new[] { "-m", safeModel });
                 break;
             case "codex":
-                args.AddRange(new[] { "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only" });
+                args.AddRange(new[] { "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-c", "model_reasoning_effort=" + effort });
                 if (safeModel.Length > 0) args.AddRange(new[] { "-m", safeModel });
                 args.Add("-");
                 break;
-            default:
-                args.Add("chat");
+            case "agy":
+                // Antigravity's native executable accepts the prompt as one literal argument.
+                if (!exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Install the native Antigravity CLI.");
+                if (safeModel is "gemini-helium" or "gemini-4-neon" or "gemini-4-carbon" or "gemini-4-hydrogen")
+                    safeModel += "-" + effort;
+                args.AddRange(new[] { "-p", prompt, "--disable-slash-commands", "--effort", effort });
+                if (safeModel.Length > 0) args.AddRange(new[] { "--model", safeModel });
+                prompt = "";
+
                 break;
         }
 
         // A scratch folder of its own, so the CLI never reads a project's files or settings.
         var workDir = Directory.CreateTempSubdirectory("osr-ai-").FullName;
-        var psi = new ProcessStartInfo
-        {
-            WorkingDirectory = workDir,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        var shim = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
-        var (node, script) = shim ? ResolveNodeShim(exe) : (null, null);
-        if (node != null && script != null)
-        {
-            // npm's .cmd shim just runs node on a script: run that directly, with no cmd.exe parsing.
-            psi.FileName = node;
-            psi.ArgumentList.Add(script);
-            foreach (var a in args) psi.ArgumentList.Add(a);
-        }
-        else if (shim)
-        {
-            // An unknown shim: cmd.exe is the only way to run it. Every argument is a fixed flag
-            // or a model id limited to letters, digits and . _ : - (no cmd.exe metacharacters).
-            psi.FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe");
-            psi.Arguments = $"/d /s /c \"\"{exe}\" {string.Join(" ", args.Select(a => a.Length == 0 ? "\"\"" : a))}\"";
-        }
-        else
-        {
-            psi.FileName = exe;
-            foreach (var a in args) psi.ArgumentList.Add(a);
-        }
-        // Signed-in subscriptions only: never bill an API key that happens to be in the environment.
-        foreach (var k in new[] { "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX" })
-            psi.Environment.Remove(k);
-
         try
         {
+            var psi = CliStart(exe, args, workDir);
             using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {bin}.");
             using var timeout = new CancellationTokenSource(AskTimeout);
             var stdoutTask = proc.StandardOutput.ReadToEndAsync();
@@ -873,7 +992,7 @@ public sealed class BridgeServer : IDisposable
             {
                 throw new InvalidOperationException(string.IsNullOrEmpty(stderr) ? $"{bin} exited with code {proc.ExitCode}" : stderr);
             }
-            return (stdout, string.IsNullOrWhiteSpace(model) ? bin : safeModel, bin == "codex" ? "chatgpt" : bin);
+            return (stdout, string.IsNullOrWhiteSpace(model) ? bin : safeModel, provider);
         }
         finally
         {

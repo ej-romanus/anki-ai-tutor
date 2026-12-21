@@ -949,8 +949,8 @@
         buttons.forEach(function (b) { b.disabled = true; });
         status.textContent = "Connecting to " + name + "… Complete any sign-in in your browser.";
         try {
-          var connected = await ai.macSetup(st).postMessage({ action:"connect", provider:id });
-          if (!connected || !box.isConnected || !ai.macSetup(st)) { status.textContent = initial; return; }
+          var connected = await ai.desktopSetup(st).postMessage({ action:"connect", provider:id });
+          if (!connected || !box.isConnected || !ai.desktopSetup(st)) { status.textContent = initial; return; }
           var enabled = ai.getEnabledProviders(st);
           if (!enabled.includes(id)) enabled.push(id);
           if (id !== st.aiProvider || !st.aiModelId) st.aiModelId = ai.getProviderModels(id, st)[0].id;
@@ -987,7 +987,7 @@
         resolve(val);
       };
 
-      if (ai.macSetup(st) && !opts.manage) {
+      if (ai.desktopSetup(st) && !opts.manage) {
         var chooser = modal('<h2>Connect AI</h2>' + connectButtons(ai) +
           '<button type="button" class="osr-btn" data-cancel>Cancel</button>');
         cleanupDismiss = bindModalDismiss(chooser, function () { finish(false); });
@@ -1244,7 +1244,7 @@
     }
 
     async function refreshModels(id) {
-      if (!ai.macSetup(st) || id === "claude") return;
+      if (!ai.desktopSetup(st) || id === "claude") return;
       var note = $("[data-catalog]", wrap);
       if (!note) return;
       note.textContent = "Checking available models…";
@@ -1310,8 +1310,8 @@
       var provMeta = ai.PROVIDERS.find(function (p) { return p.id === sel.provider; }) || ai.PROVIDERS[0];
 
       // First-time setup card shown when AI hasn't been configured yet!
-      var mac = ai.macSetup(st);
-      if (mac && (!isSetup || !enabled.length)) {
+      var desktop = ai.desktopSetup(st);
+      if (desktop && (!isSetup || !enabled.length)) {
         wrap.innerHTML = connectButtons(ai);
         wireConnections(wrap, ai, st, col, connected);
         return;
@@ -1385,7 +1385,7 @@
           var on = isEnabled && p.id === sel.provider;
           var detected = isEnabled && bridgeHealthCache && bridgeHealthCache.providers && bridgeHealthCache.providers[p.id];
           var readyDot = '<span data-ready-dot="' + esc(p.id) + '" style="display:' + (detected ? "inline-block" : "none") + ';width:6px;height:6px;border-radius:99px;background:var(--rf-g3, #237a4b);margin-right:6px;vertical-align:middle;"></span>';
-          if (!isEnabled && !mac) {
+          if (!isEnabled && !desktop) {
             return '<button type="button" role="tab" aria-selected="false" aria-disabled="true" data-prov-disabled="' + esc(p.id) + '" class="osr-btn" style="flex:1 1 88px;opacity:.38;filter:grayscale(1);" title="' + esc(p.label) + ' is not set up \u2014 click to set it up">' + esc(p.label) + '</button>';
           }
           return '<button type="button" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-prov="' + esc(p.id) + '" class="osr-btn' + (on ? " primary" : "") + '" style="flex:1 1 88px;">' + readyDot + esc(p.label) + '</button>';
@@ -1465,9 +1465,9 @@
           '</div>' +
         '</details>';
 
-      var linkNote = mac ? '<div data-connect-status role="status" class="dim small" style="margin-bottom:8px">Choose a provider to connect. A green dot means you’re signed in.</div>' : '';
+      var linkNote = desktop ? '<div data-connect-status role="status" class="dim small" style="margin-bottom:8px">Choose a provider to connect. A green dot means you’re signed in.</div>' : '';
       wrap.innerHTML = tabHtml + linkNote + cardsHtml + effortHtml + footerHtml;
-      if (mac) {
+      if (desktop) {
         var download = $('[data-x="dlBridge"]', wrap);
         if (download) download.remove();
         if (sel.provider !== "claude") {
@@ -1494,7 +1494,7 @@
         };
       });
 
-      if (mac) wireConnections(wrap, ai, st, col, connected);
+      if (desktop) wireConnections(wrap, ai, st, col, connected);
 
       // Clicking a greyed-out provider prompts to add/set it up
       [].slice.call(wrap.querySelectorAll("[data-prov-disabled]")).forEach(function (btn) {
@@ -1608,11 +1608,11 @@
 
     function probeHealth() {
       var ticket = ++generation;
-      var mac = ai.macSetup(st);
-      ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl(), {refresh:!!mac}).then(
+      var desktop = ai.desktopSetup(st);
+      ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl(), {refresh:!!desktop}).then(
         function (h) {
           if (ticket !== generation) return;
-          if (mac) {
+          if (desktop) {
             var accounts = h.accounts || {};
             h.providers = { gemini: !!accounts.antigravity?.signedIn,
               claude: !!accounts.claude?.signedIn, chatgpt: !!accounts.chatgpt?.signedIn };
