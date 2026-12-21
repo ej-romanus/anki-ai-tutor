@@ -998,6 +998,95 @@
             }
           }
         }
+      },
+      "shortcut": {
+        "summary": "Run the provider's bundled Apple Shortcut with the prompt and wait (up to 180 s) for its verified callback; {id, cancel:true} cancels the one waiting.",
+        "request": {
+          "type": "object",
+          "required": [
+            "op",
+            "id"
+          ],
+          "properties": {
+            "op": {
+              "const": "shortcut"
+            },
+            "id": {
+              "type": "string"
+            },
+            "provider": {
+              "enum": [
+                "claude",
+                "chatgpt",
+                "gemini"
+              ]
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "cancel": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "installShortcut": {
+        "summary": "Offer the provider's bundled shortcut to Shortcuts (or the share sheet when save is true).",
+        "request": {
+          "type": "object",
+          "required": [
+            "op",
+            "provider"
+          ],
+          "properties": {
+            "op": {
+              "const": "installShortcut"
+            },
+            "provider": {
+              "enum": [
+                "claude",
+                "chatgpt",
+                "gemini"
+              ]
+            },
+            "save": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "openShortcuts": {
+        "summary": "Open the Shortcuts app.",
+        "request": {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "openShortcuts"
+            }
+          }
+        }
+      },
+      "openGemini": {
+        "summary": "Copy the prompt (local only, 5 minutes) and open Gemini to paste it.",
+        "request": {
+          "type": "object",
+          "required": [
+            "op",
+            "prompt"
+          ],
+          "properties": {
+            "op": {
+              "const": "openGemini"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
       }
     }
   },

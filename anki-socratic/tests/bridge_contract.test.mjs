@@ -38,7 +38,7 @@ for (const [platform, file] of Object.entries(SOURCES)) {
 
 test('iOS: the native handler takes exactly the contract\'s messages', () => {
   const body = read('../ios-app/Sources/NativeBridge.swift').split('switch op {')[1].split('default:')[0];
-  const ops = [...body.matchAll(/case "([a-z]+)"/g)].map((m) => m[1]).sort();
+  const ops = [...body.matchAll(/case "([A-Za-z]+)"/g)].map((m) => m[1]).sort();
   assert.deepEqual(ops, Object.keys(spec['x-osr-native'].messages).sort());
   assert.deepEqual(ops, load('anki-call.v1.schema.json').$defs.iosNativeOperation.enum.slice().sort());
   const actions = read('../ios-app/Sources/NativeBridge.swift').split('func ankimcp(')[1].split('default:')[0];
