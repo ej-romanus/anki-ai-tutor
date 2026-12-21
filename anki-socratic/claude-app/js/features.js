@@ -290,8 +290,8 @@
         '<label class="osr-field"><span>Source or URL (optional)</span><input type="text" data-r="source" placeholder="Textbook p. 84"></label></div>' +
         '<div class="osr-row"><label class="osr-field"><span>Deck</span><select data-r="did">' + deckOptionsHtml(C.d.conf.curDeck) + '</select></label>' +
         '<label class="osr-field narrow"><span>Priority (1 highest)</span><select data-r="pri">' + [1, 2, 3, 4, 5].map(function (p) { return '<option value="' + p + '"' + (p === 3 ? " selected" : "") + '>P' + p + '</option>'; }).join("") + '</select></label></div>' +
-        '<div class="osr-actions left"><label class="osr-btn">Import transcript or scan photo…<input type="file" accept=".txt,.md,.srt,.vtt,image/*" data-r="file" hidden></label><span class="dim small" data-r="fstat"></span></div>' +
-        '<label class="osr-field"><span>Text (separate paragraphs with blank lines)</span><textarea rows="7" data-r="text" placeholder="Paste an article, notes, or import a .srt/.vtt transcript or page photo…"></textarea></label>' +
+        '<div class="osr-actions left"><label class="osr-btn">Import a recording, transcript or photo…<input type="file" accept=".txt,.md,.srt,.vtt,image/*,audio/*,video/*" data-r="file" hidden></label><span class="dim small" data-r="fstat"></span></div>' +
+        '<label class="osr-field"><span>Text (separate paragraphs with blank lines)</span><textarea rows="7" data-r="text" placeholder="Paste an article, notes, or import a recording, .srt/.vtt transcript or page photo…"></textarea></label>' +
         '<div class="osr-actions left"><button type="button" class="osr-btn primary" data-r="save">Save to reading inbox</button></div></section>';
     }
 
@@ -343,7 +343,7 @@
       var f = fileIn.files && fileIn.files[0]; if (!f) return;
       var stat = $('[data-r="fstat"]', body), ta = $('[data-r="text"]', body), ti = $('[data-r="title"]', body);
       stat.textContent = "Reading " + f.name + "…";
-      S.importSourceFile(f).then(function (txt) {
+      S.importSourceFile(f, stat).then(function (txt) {
         ta.value = (ta.value ? ta.value + "\n\n" : "") + txt;
         if (!ti.value.trim()) ti.value = f.name.replace(/\.[^.]+$/, "");
         stat.textContent = "Imported " + f.name + ".";
@@ -446,13 +446,13 @@
     var ta = $('[data-x="text"]', body) || $("textarea", body);
     // (Sources has its own file button, which reads transcripts and photos too: one button, not two.)
     if (ta && !body.querySelector(".osr-src-import") && !body.querySelector('[data-x="file"]')) {
-      var bar = el('<div class="osr-actions left osr-src-import"><label class="osr-btn small">Import transcript (.srt/.vtt/.txt) or scan photo…<input type="file" accept=".txt,.md,.srt,.vtt,image/*" hidden></label><span class="dim small" data-x="sstat"></span></div>');
+      var bar = el('<div class="osr-actions left osr-src-import"><label class="osr-btn small">Import a recording, transcript or photo…<input type="file" accept=".txt,.md,.srt,.vtt,image/*,audio/*,video/*" hidden></label><span class="dim small" data-x="sstat"></span></div>');
       ta.parentNode.insertBefore(bar, ta);
       var inp = $("input", bar), stat = $('[data-x="sstat"]', bar);
       inp.onchange = function () {
         var f = inp.files && inp.files[0]; if (!f) return;
         stat.textContent = "Reading " + f.name + "…";
-        S.importSourceFile(f).then(function (txt) {
+        S.importSourceFile(f, stat).then(function (txt) {
           ta.value = (ta.value ? ta.value + "\n\n" : "") + txt;
           stat.textContent = "Added " + f.name + ".";
         }, function (e) { stat.textContent = (e && e.message) || "Couldn't read file."; });

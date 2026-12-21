@@ -456,7 +456,7 @@ globalThis.OSRAI = {
   defaultBridgeUrl,
   isInClaudeHost,
   getEnabledProviders,
-  isAISetup,
+  isAISetup, browserModel: WEBGPU_MODELS[0].id,
   desktopSetup, refreshCatalog,
   getProviderModels,
   getSelection,

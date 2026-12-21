@@ -1076,6 +1076,41 @@
     });
   }
 
+  // The first time the tutor needs an AI in a browser and no helper app answers:
+  // each way in, in plain words, one press each.
+  function chooseWay(ai, st, col) {
+    // a phone or tablet runs out of memory with a model this size
+    var gpu = !!(host.navigator && host.navigator.gpu) && !(host.matchMedia && host.matchMedia("(pointer: coarse)").matches);
+    var ways = [
+      ["app", "Use my Claude, Gemini or ChatGPT account", "Get the free Mac or Windows app. It signs you in, with no key to copy."],
+      gpu && ["browser", "Run a small AI in this browser", "No account. It downloads about 1 GB once, then works offline. Less sharp than the big ones."],
+      ["paste", "Copy and paste", "Works on any phone or computer: paste the tutor's question into any AI chat and bring the reply back."],
+      ["none", "Start without AI", "The tutor asks the question, checks your answer for the key points and gives hints."]
+    ].filter(Boolean);
+    return new Promise(function (resolve) {
+      var cleanup = null;
+      function finish(val) { if (cleanup) cleanup(); cleanup = null; closeModal(); resolve(val); }
+      var box = modal('<h2>Choose how the tutor thinks</h2><p class="dim small">You can change this later in Settings.</p><div class="osr-ways">' +
+        ways.map(function (w) { return '<button type="button" class="osr-way" data-way="' + w[0] + '"><b>' + esc(w[1]) + '</b><span>' + esc(w[2]) + '</span></button>'; }).join("") +
+        '</div><div class="osr-actions"><button type="button" class="osr-link" data-way="more">I already have the app or the bridge</button><button type="button" class="osr-btn" data-way="cancel">Cancel</button></div>');
+      cleanup = bindModalDismiss(box, function () { finish(false); });
+      [].slice.call(box.querySelectorAll("[data-way]")).forEach(function (b) {
+        b.onclick = function () {
+          var way = b.getAttribute("data-way");
+          if (way === "cancel") return finish(false);
+          if (way === "app") { host.open("https://github.com/ej-romanus/anki-ai-tutor/releases/latest", "_blank", "noopener"); return; }
+          if (way === "more") { if (cleanup) cleanup(); cleanup = null; closeModal(); tabs.aiSetupDialog({ fromTutor: true, manage: true }).then(resolve); return; }
+          if (way === "browser") {
+            try { host.localStorage.setItem("osr.localModel", JSON.stringify({ server: "webgpu", model: ai.browserModel, timeout: 120 })); }
+            catch (e) { tabs.toast("This browser can't save that choice.", "error"); return; }
+          } else if (way === "paste") { st.aiSetupDone = true; st.aiPhoneHandoffOnly = true; st.aiEnabledProviders = []; }
+          else st.tutorOffline = true;
+          col.touch(); save(); finish(true);
+        };
+      });
+    });
+  }
+
   tabs.aiSetupDialog = function (opts) {
     opts = opts || {};
     var ai = host.OSRAI;
@@ -1083,6 +1118,16 @@
     var st = app.settings();
 
     if (nat && !opts.keysOnly) return chooseIOSProvider(ai, st, col, opts);
+    if (opts.fromTutor && !nat && !opts.manage && !ai.desktopSetup(st)) {
+      return ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(function (h) {
+        if (h.offlineFile) return chooseWay(ai, st, col); // opened as a file: nothing was asked
+        // a helper app is running: offer what it found, ready to accept
+        var found = ai.PROVIDERS.filter(function (p) { return h.providers && h.providers[p.id]; })[0];
+        return tabs.aiSetupDialog({ fromTutor: true, manage: true, precheck: found && found.id });
+      }, function (e) {
+        return e && e.code === "pairing_required" ? tabs.aiSetupDialog({ fromTutor: true, manage: true }) : chooseWay(ai, st, col);
+      });
+    }
     return new Promise(function (resolve) {
       var settled = false;
       var cleanupDismiss = null;

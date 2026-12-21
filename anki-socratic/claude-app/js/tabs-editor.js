@@ -129,7 +129,7 @@
   }
   function fieldsHtml(m, values, pins) {
     return m.fields.map(function (name, i) {
-      return '<div class="osr-fieldrow"><div class="osr-fieldname"><span id="fl' + i + '">' + esc(name) + "</span>" + (pins ? '<button type="button" class="osr-pin' + (pins[i] ? " on" : "") + '" data-pin="' + i + '" title="Keep this field’s text for the next note" aria-pressed="' + !!pins[i] + '">&#128204;</button>' : "") + '</div><div class="osr-fld" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fl' + i + '" data-i="' + i + '">' + K.sanitize(values && values[i] || "") + "</div></div>";
+      return '<div class="osr-fieldrow"><div class="osr-fieldname"><span id="fl' + i + '">' + esc(name) + "</span>" + (pins ? '<button type="button" class="osr-pin' + (pins[i] ? " on" : "") + '" data-pin="' + i + '" title="Keep this field’s text for the next note" aria-pressed="' + !!pins[i] + '">' + W.OSRIcon("pin") + '</button>' : "") + '</div><div class="osr-fld" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fl' + i + '" data-i="' + i + '">' + K.sanitize(values && values[i] || "") + "</div></div>";
     }).join("");
   }
   function fieldHtml(f) {

@@ -7,9 +7,12 @@ const assert = require("node:assert/strict");
 const target = path.resolve(process.argv[2] || "companion/dist/Socratic Review.html");
 
 (async () => {
-  const browser = await (process.env.WEBKIT ? webkit : chromium).launch();
+  // A normal profile, as people have. In a private window Chromium 153 on Linux closes itself
+  // when a stored folder is read back (seen on GitHub's machines, with no app code involved).
+  const view = { viewport: { width: 1280, height: 900 } };
+  const browser = process.env.WEBKIT ? await webkit.launch() : await chromium.launchPersistentContext("", view);
   try {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    const page = await (process.env.WEBKIT ? await browser.newContext(view) : browser).newPage();
     const errors = [];
     page.on("pageerror", e => { if (!/access control checks/.test(e.message)) errors.push(e.message); });
     await page.route(/^https?:/, r => r.request().url() === "https://socrates.test/" ? r.fulfill({ path: target, contentType: "text/html" }) : r.abort());
@@ -53,6 +56,30 @@ const target = path.resolve(process.argv[2] || "companion/dist/Socratic Review.h
     await saved();
     await page.reload(); await open();
     assert.deepEqual(await page.evaluate(() => [OSR.col.d.notes.length, OSR.col.d.revlog.length]), [40, 1]);
+
+    // a folder on the computer gets the day's file too, and only its own old files go
+    if (!process.env.WEBKIT) {
+      await page.evaluate(async () => {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("Backups", { create: true });
+        for (let i = 10; i < 26; i++) { const w = await (await dir.getFileHandle("neurogenesis-2026-01-" + i + ".json", { create: true })).createWritable(); await w.write("{}"); await w.close(); }
+        const w = await (await dir.getFileHandle("essay.txt", { create: true })).createWritable(); await w.write("mine"); await w.close();
+        window.showDirectoryPicker = async () => dir;
+        OSROnigiri.openSettingsPage("data_backup");
+      });
+      await page.getByRole("button", { name: "Also save to a folder…" }).click();
+      await page.getByRole("button", { name: "Stop saving there" }).waitFor();
+      const got = await page.evaluate(async () => {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("Backups"), names = [];
+        for await (const n of dir.keys()) names.push(n);
+        names.sort();
+        const last = names.filter(n => /^neuro/.test(n)).pop(), data = JSON.parse(await (await (await dir.getFileHandle(last)).getFile()).text());
+        return { names, kind: data.kind, notes: data.col.notes.length, again: await OSRStore.toFolder(OSR.col) };
+      });
+      assert.equal(got.names.length, 15, got.names.join()); assert.ok(got.names.includes("essay.txt"), "other files are left alone");
+      assert.deepEqual([got.kind, got.notes, got.again], ["osr-backup", 40, false]);
+      await page.getByRole("button", { name: "Stop saving there" }).click();
+      await page.getByRole("button", { name: "Also save to a folder…" }).waitFor();
+    }
 
     // old copies are thinned: a week of daily ones, then one a week, nothing past five weeks
     const kept = await page.evaluate(() => { const now = Date.now(); return OSRStore.keepBackups(Array.from({ length: 60 }, (_, i) => ({ at: now - i * 864e5, why: "" })), now).map(b => Math.round((now - b.at) / 864e5)); });

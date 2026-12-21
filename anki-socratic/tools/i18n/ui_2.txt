@@ -21,7 +21,7 @@ Due date, then deck|Fecha de vencimiento, luego mazo|Date d'échéance, puis paq
 Due date, then random|Fecha de vencimiento, luego aleatorio|Date d'échéance, puis aléatoire|Fälligkeit, dann zufällig|Data de vencimento, depois aleatório|期日、次にランダム|到期日，然后随机|기한, 그다음 무작위
 Due today|Para hoy|À réviser aujourd'hui|Heute fällig|Para hoje|今日が期日|今天到期|오늘 예정
 Due width|Ancho de la columna Vence|Largeur de la colonne Échéance|Breite der Spalte Fällig|Largura da coluna Vencimento|期日列の幅|到期列宽|예정 열 너비
-Durations & Flow|Duraciones y ritmo|Durées et rythme|Dauer und Ablauf|Durações e ritmo|時間と流れ|时长与节奏|시간 및 흐름
+Durations & flow|Duraciones y ritmo|Durées et rythme|Dauer und Ablauf|Durações e ritmo|時間と流れ|时长与节奏|시간 및 흐름
 ENGLISH|INGLÉS|ANGLAIS|ENGLISCH|INGLÊS|英語|英语|영어
 FRENCH|FRANCÉS|FRANÇAIS|FRANZÖSISCH|FRANCÊS|フランス語|法语|프랑스어
 GERMAN|ALEMÁN|ALLEMAND|DEUTSCH|ALEMÃO|ドイツ語|德语|독일어
@@ -88,14 +88,14 @@ From the FSRS Helper add-on. They act on this deck and its subdecks now; nothing
 Front|Anverso|Recto|Vorderseite|Frente|表面|正面|앞면
 Full|Completo|Complet|Voll|Completo|フル|完整|전체
 Full width|Ancho completo|Pleine largeur|Volle Breite|Largura total|全幅|全宽|전체 너비
-Games & Store|Juegos y tienda|Jeux et boutique|Spiele und Shop|Jogos e loja|ゲームとストア|游戏与商店|게임 및 상점
+Games & store|Juegos y tienda|Jeux et boutique|Spiele und Shop|Jogos e loja|ゲームとストア|游戏与商店|게임 및 상점
 Glass|Cristal|Verre|Glas|Vidro|ガラス|玻璃|유리
 Glass effect|Efecto cristal|Effet verre|Glaseffekt|Efeito vidro|ガラス効果|玻璃效果|유리 효과
 Grading rules|Reglas de calificación|Règles de notation|Bewertungsregeln|Regras de avaliação|評価のルール|评分规则|평가 규칙
 Green|Verde|Vert|Grün|Verde|緑|绿色|초록
 Habit formed|Hábito creado|Habitude prise|Gewohnheit entstanden|Hábito formado|習慣化|养成习惯|습관 형성
 Hear the voice|Escuchar la voz|Écouter la voix|Stimme anhören|Ouvir a voz|声を聞く|试听声音|목소리 듣기
-Heatmap Accent Color|Color de acento del mapa de calor|Couleur d'accent de la carte de chaleur|Akzentfarbe der Heatmap|Cor de destaque do mapa de calor|ヒートマップのアクセントカラー|热力图强调色|히트맵 강조 색상
+Heatmap accent color|Color de acento del mapa de calor|Couleur d'accent de la carte de chaleur|Akzentfarbe der Heatmap|Cor de destaque do mapa de calor|ヒートマップのアクセントカラー|热力图强调色|히트맵 강조 색상
 Helper tools|Herramientas auxiliares|Outils d'aide|Hilfswerkzeuge|Ferramentas auxiliares|補助ツール|辅助工具|도우미 도구
 Hero stat focus|Estadística destacada|Statistique mise en avant|Hervorgehobene Kennzahl|Estatística em destaque|注目の統計|重点统计|주요 통계
 Hidden|Oculto|Masqué|Ausgeblendet|Oculto|非表示|隐藏|숨김
@@ -120,7 +120,7 @@ Import a theme file, or export your current look to start one.|Importa un archiv
 Import pack file…|Importar archivo de paquete…|Importer un fichier de pack…|Paketdatei importieren…|Importar arquivo de pacote…|パックファイルを読み込む…|导入包文件…|팩 파일 가져오기…
 Import spec|Importar temario|Importer le programme|Lehrplan importieren|Importar conteúdo programático|出題範囲を読み込む|导入考纲|출제 범위 가져오기
 Import theme (.json)|Importar tema (.json)|Importer un thème (.json)|Design importieren (.json)|Importar tema (.json)|テーマを読み込む（.json）|导入主题（.json）|테마 가져오기 (.json)
-Import transcript or scan photo…|Importar transcripción o escanear foto…|Importer une transcription ou scanner une photo…|Transkript importieren oder Foto scannen…|Importar transcrição ou digitalizar foto…|文字起こしを読み込む／写真をスキャン…|导入字幕或扫描照片…|자막 가져오기 또는 사진 스캔…
+Import a recording, transcript or photo…|Importar una grabación, transcripción o foto…|Importer un enregistrement, une transcription ou une photo…|Aufnahme, Transkript oder Foto importieren…|Importar gravação, transcrição ou foto…|録音・文字起こし・写真を読み込む…|导入录音、字幕或照片…|녹음, 자막 또는 사진 가져오기…
 In conversation|En conversación|En conversation|Im Gespräch|Em conversa|会話中|对话中|대화 중
 Include subdecks|Incluir submazos|Inclure les sous-paquets|Unterstapel einbeziehen|Incluir sub-baralhos|サブデッキを含める|包含子牌组|하위 덱 포함
 Inline maths \( \) (Ctrl+M)|Fórmula en línea \( \) (Ctrl+M)|Maths en ligne \( \) (Ctrl+M)|Formel im Text \( \) (Strg+M)|Fórmula em linha \( \) (Ctrl+M)|インライン数式 \( \)（Ctrl+M）|行内公式 \( \)（Ctrl+M）|인라인 수식 \( \) (Ctrl+M)
@@ -154,12 +154,12 @@ Light · Dark|Claro · Oscuro|Clair · Sombre|Hell · Dunkel|Claro · Escuro|ラ
 Limits start from top (subdecks can’t go over the deck you clicked)|Los límites empiezan arriba (los submazos no superan el mazo que pulsaste)|Les limites partent du haut (les sous-paquets ne dépassent pas le paquet cliqué)|Limits gelten von oben (Unterstapel können den angeklickten Stapel nicht überschreiten)|Os limites começam no topo (sub-baralhos não passam do baralho clicado)|上限は上位から適用（サブデッキはクリックしたデッキを超えない）|上限从顶层开始（子牌组不会超过你点击的牌组）|한도는 위에서부터 적용 (하위 덱은 클릭한 덱을 넘지 않음)
 Listen again after the tutor has spoken (hands-free)|Volver a escuchar cuando el tutor termine de hablar (manos libres)|Réécouter après que le tuteur a parlé (mains libres)|Nach der Antwort des Tutors wieder zuhören (freihändig)|Ouvir de novo depois que o tutor falar (mãos livres)|チューターが話し終えたら再び聞き取る（ハンズフリー）|导师说完后继续聆听（免提）|튜터가 말한 뒤 다시 듣기 (핸즈프리)
 Load balancing (spread reviews evenly across days)|Equilibrio de carga (repartir los repasos entre días)|Équilibrage (répartir les révisions sur les jours)|Lastverteilung (Wiederholungen gleichmäßig auf Tage verteilen)|Balanceamento (distribuir revisões pelos dias)|負荷分散（復習を日ごとに均等に）|负载均衡（将复习均匀分布到各天）|부하 분산 (복습을 날마다 고르게)
-Lock Behavior|Comportamiento del bloqueo|Comportement du verrou|Sperrverhalten|Comportamento do bloqueio|ロックの動作|锁定行为|잠금 동작
+Lock behavior|Comportamiento del bloqueo|Comportement du verrou|Sperrverhalten|Comportamento do bloqueio|ロックの動作|锁定行为|잠금 동작
 Long|Largo|Long|Lang|Longo|長い|长|길게
 Long break|Descanso largo|Longue pause|Lange Pause|Pausa longa|長い休憩|长休息|긴 휴식
 Low|Baja|Basse|Niedrig|Baixa|低|低|낮음
-Main Background (Dark)|Fondo principal (oscuro)|Fond principal (sombre)|Haupthintergrund (dunkel)|Fundo principal (escuro)|メイン背景（ダーク）|主背景（深色）|기본 배경 (다크)
-Main Background (Light)|Fondo principal (claro)|Fond principal (clair)|Haupthintergrund (hell)|Fundo principal (claro)|メイン背景（ライト）|主背景（浅色）|기본 배경 (라이트)
+Main background (dark)|Fondo principal (oscuro)|Fond principal (sombre)|Haupthintergrund (dunkel)|Fundo principal (escuro)|メイン背景（ダーク）|主背景（深色）|기본 배경 (다크)
+Main background (light)|Fondo principal (claro)|Fond principal (clair)|Haupthintergrund (hell)|Fundo principal (claro)|メイン背景（ライト）|主背景（浅色）|기본 배경 (라이트)
 Main Wallpapers|Fondos principales|Fonds principaux|Haupthintergründe|Papéis de parede principais|メインの壁紙|主壁纸|기본 배경 화면
 Main background|Fondo principal|Fond principal|Haupthintergrund|Fundo principal|メイン背景|主背景|기본 배경
 Make it yours|Hazlo tuyo|Personnalisez-le|Mach es zu deinem|Deixe do seu jeito|自分らしく|个性化|나만의 스타일로
@@ -185,8 +185,8 @@ Monospace|Monoespaciada|Chasse fixe|Monospace|Monoespaçada|等幅|等宽|고정
 Monthly FSRS optimiser check on launch (suggests weights without applying automatically)|Comprobación mensual del optimizador FSRS al abrir (sugiere parámetros sin aplicarlos)|Vérification mensuelle de l'optimiseur FSRS au lancement (suggère des paramètres sans les appliquer)|Monatliche FSRS-Optimierungsprüfung beim Start (schlägt Parameter vor, ohne sie anzuwenden)|Verificação mensal do otimizador FSRS ao abrir (sugere parâmetros sem aplicar)|起動時に月1回FSRS最適化を確認（パラメータを提案し、自動適用はしない）|启动时每月检查 FSRS 优化（只建议参数，不自动应用）|실행 시 매월 FSRS 최적화 확인 (매개변수를 제안만 하고 자동 적용 안 함)
 Most capable|Más capaz|Le plus performant|Am leistungsfähigsten|Mais capaz|最も高性能|最强|가장 뛰어남
 Motivation & strict PIN shield before backing out of unfinished review sessions.|Ánimo y bloqueo con PIN antes de salir de sesiones de repaso sin terminar.|Encouragement et verrou PIN avant de quitter une session de révision inachevée.|Motivation und PIN-Sperre, bevor du eine unfertige Lernsitzung verlässt.|Incentivo e bloqueio por PIN antes de sair de sessões de revisão inacabadas.|未完了の復習セッションを抜ける前の励ましとPINロック。|退出未完成复习前的鼓励与 PIN 锁。|끝나지 않은 복습 세션을 떠나기 전 응원과 PIN 잠금.
-Name Font|Fuente del nombre|Police du nom|Schrift des Namens|Fonte do nome|名前のフォント|名字字体|이름 글꼴
-Name Font Size (px)|Tamaño de fuente del nombre (px)|Taille de police du nom (px)|Schriftgröße des Namens (px)|Tamanho da fonte do nome (px)|名前の文字サイズ（px）|名字字号（px）|이름 글자 크기 (px)
+Name font|Fuente del nombre|Police du nom|Schrift des Namens|Fonte do nome|名前のフォント|名字字体|이름 글꼴
+Name font size (px)|Tamaño de fuente del nombre (px)|Taille de police du nom (px)|Schriftgröße des Namens (px)|Tamanho da fonte do nome (px)|名前の文字サイズ（px）|名字字号（px）|이름 글자 크기 (px)
 Name the exam to match its style, such as an exam board and level. Leave it empty and the tutor works out the subject from your cards.|Nombra el examen para imitar su estilo, como el organismo y el nivel. Déjalo vacío y el tutor deduce la asignatura de tus tarjetas.|Nommez l'examen pour reprendre son style, par exemple l'organisme et le niveau. Laissez vide et le tuteur déduit la matière de vos cartes.|Nenne die Prüfung, um ihren Stil zu treffen, etwa Prüfungsamt und Niveau. Leer lassen, dann erkennt der Tutor das Fach aus deinen Karten.|Dê o nome da prova para seguir o estilo dela, como a banca e o nível. Deixe vazio e o tutor descobre a matéria pelos seus cartões.|試験の形式に合わせるため、試験団体やレベルなど試験名を入力します。空欄ならチューターがカードから科目を判断します。|填写考试名称（如考试局和级别）以匹配其风格。留空则导师会根据你的卡片判断科目。|시험 스타일에 맞추려면 시험 기관과 수준 등 시험 이름을 적어요. 비워 두면 튜터가 카드에서 과목을 알아내요.
 Narrow|Estrecho|Étroit|Schmal|Estreito|狭い|窄|좁게
 Never synced|Nunca sincronizado|Jamais synchronisé|Nie synchronisiert|Nunca sincronizado|未同期|从未同步|동기화한 적 없음
@@ -234,7 +234,7 @@ Orange|Naranja|Orange|Orange|Laranja|オレンジ|橙色|주황
 Order added|Orden de adición|Ordre d'ajout|Hinzufüge-Reihenfolge|Ordem de adição|追加順|添加顺序|추가 순서
 Order gathered|Orden de recogida|Ordre de collecte|Sammelreihenfolge|Ordem de coleta|収集順|收集顺序|수집 순서
 Overdue|Atrasadas|En retard|Überfällig|Atrasados|期限切れ|逾期|기한 지남
-Overview & Congrats Screen|Pantalla de resumen y enhorabuena|Écran d'aperçu et de félicitations|Übersicht und Glückwunschbildschirm|Tela de visão geral e parabéns|概要とお祝い画面|概览与祝贺页面|개요 및 축하 화면
+Overview & congrats screen|Pantalla de resumen y enhorabuena|Écran d'aperçu et de félicitations|Übersicht und Glückwunschbildschirm|Tela de visão geral e parabéns|概要とお祝い画面|概览与祝贺页面|개요 및 축하 화면
 PROFILE STYLE|ESTILO DEL PERFIL|STYLE DU PROFIL|PROFILSTIL|ESTILO DO PERFIL|プロフィールのスタイル|个人资料样式|프로필 스타일
 Palette selection, import and export live in Themes.|La elección, importación y exportación de paletas están en Temas.|Le choix, l'import et l'export des palettes se font dans Thèmes.|Palettenauswahl, Import und Export findest du unter Designs.|Escolha, importação e exportação de paletas ficam em Temas.|パレットの選択・読み込み・書き出しは「テーマ」にあります。|配色的选择、导入和导出在“主题”中。|팔레트 선택, 가져오기, 내보내기는 테마에 있어요.
 Panels and cards|Paneles y tarjetas|Panneaux et cartes|Felder und Karten|Painéis e cartões|パネルとカード|面板和卡片|패널 및 카드
@@ -244,10 +244,10 @@ Pause and show sweet motivation or require a 6-digit PIN when backing out before
 Pause before sending:|Pausa antes de enviar:|Pause avant l'envoi :|Pause vor dem Senden:|Pausa antes de enviar:|送信前の間:|发送前停顿：|전송 전 대기:
 Photo colour|Color de la foto|Couleur de la photo|Fotofarbe|Cor da foto|写真の色|照片颜色|사진 색상
 Pick something below to start.|Elige algo abajo para empezar.|Choisissez quelque chose ci-dessous pour commencer.|Wähle unten etwas aus, um zu beginnen.|Escolha algo abaixo para começar.|下から選んで始めましょう。|从下方选择一项开始。|아래에서 하나를 골라 시작하세요.
-Picture Mode|Modo imagen|Mode image|Bildmodus|Modo imagem|画像モード|图片模式|사진 모드
+Picture mode|Modo imagen|Mode image|Bildmodus|Modo imagem|画像モード|图片模式|사진 모드
 Pink|Rosa|Rose|Rosa|Rosa|ピンク|粉色|분홍
 Pinned|Fijadas|Épinglées|Angeheftet|Fixados|固定済み|已置顶|고정됨
-Placement & Appearance|Ubicación y apariencia|Emplacement et apparence|Position und Darstellung|Posição e aparência|配置と外観|位置与外观|위치 및 모양
+Placement & appearance|Ubicación y apariencia|Emplacement et apparence|Position und Darstellung|Posição e aparência|配置と外観|位置与外观|위치 및 모양
 Planning & reminders|Planificación y recordatorios|Planification et rappels|Planung und Erinnerungen|Planejamento e lembretes|計画とリマインダー|计划与提醒|계획 및 알림
 Play audio automatically|Reproducir audio automáticamente|Lire l'audio automatiquement|Audio automatisch abspielen|Reproduzir áudio automaticamente|音声を自動再生|自动播放音频|오디오 자동 재생
 Play chime when intervals start/finish|Sonar un aviso al empezar/terminar intervalos|Jouer un carillon au début/à la fin des intervalles|Signalton bei Beginn/Ende eines Intervalls|Tocar aviso ao iniciar/terminar intervalos|時間の開始・終了時にチャイムを鳴らす|时段开始/结束时播放提示音|시간 시작/종료 시 알림음 재생
@@ -264,14 +264,14 @@ Preview screen|Pantalla de vista previa|Écran d'aperçu|Vorschaubildschirm|Tela
 Preview sound|Escuchar sonido|Écouter le son|Klang anhören|Ouvir som|サウンドを試聴|试听声音|소리 미리 듣기
 Preview sync|Vista previa de la sincronización|Aperçu de la synchronisation|Synchronisierung vorab ansehen|Prévia da sincronização|同期のプレビュー|同步预览|동기화 미리 보기
 Profile Backgrounds|Fondos del perfil|Arrière-plans du profil|Profilhintergründe|Fundos do perfil|プロフィールの背景|个人资料背景|프로필 배경
-Profile Information & Ring|Información del perfil y anillo|Informations du profil et anneau|Profilinfos und Ring|Informações do perfil e anel|プロフィール情報とリング|个人资料信息与圆环|프로필 정보 및 링
-Profile Level|Nivel del perfil|Niveau du profil|Profilstufe|Nível do perfil|プロフィールのレベル|个人资料等级|프로필 레벨
-Profile Picture|Foto de perfil|Photo de profil|Profilbild|Foto do perfil|プロフィール画像|头像|프로필 사진
+Profile information & ring|Información del perfil y anillo|Informations du profil et anneau|Profilinfos und Ring|Informações do perfil e anel|プロフィール情報とリング|个人资料信息与圆环|프로필 정보 및 링
+Profile level|Nivel del perfil|Niveau du profil|Profilstufe|Nível do perfil|プロフィールのレベル|个人资料等级|프로필 레벨
+Profile picture|Foto de perfil|Photo de profil|Profilbild|Foto do perfil|プロフィール画像|头像|프로필 사진
 Profile Pictures|Fotos de perfil|Photos de profil|Profilbilder|Fotos do perfil|プロフィール画像|头像|프로필 사진
-Profile Sidebar|Barra lateral del perfil|Barre latérale du profil|Profil-Seitenleiste|Barra lateral do perfil|プロフィールのサイドバー|个人资料侧边栏|프로필 사이드바
+Profile sidebar|Barra lateral del perfil|Barre latérale du profil|Profil-Seitenleiste|Barra lateral do perfil|プロフィールのサイドバー|个人资料侧边栏|프로필 사이드바
 Profile…|Perfil…|Profil…|Profil…|Perfil…|プロフィール…|个人资料…|프로필…
-Progress Bar & Bottom Bar Colors|Colores de la barra de progreso y la barra inferior|Couleurs de la barre de progression et de la barre du bas|Farben für Fortschrittsbalken und untere Leiste|Cores da barra de progresso e da barra inferior|進捗バーと下部バーの色|进度条与底栏颜色|진행 막대 및 하단 바 색상
-Progress Bar Color|Color de la barra de progreso|Couleur de la barre de progression|Farbe des Fortschrittsbalkens|Cor da barra de progresso|進捗バーの色|进度条颜色|진행 막대 색상
+Progress bar & bottom bar colors|Colores de la barra de progreso y la barra inferior|Couleurs de la barre de progression et de la barre du bas|Farben für Fortschrittsbalken und untere Leiste|Cores da barra de progresso e da barra inferior|進捗バーと下部バーの色|进度条与底栏颜色|진행 막대 및 하단 바 색상
+Progress bar color|Color de la barra de progreso|Couleur de la barre de progression|Farbe des Fortschrittsbalkens|Cor da barra de progresso|進捗バーの色|进度条颜色|진행 막대 색상
 Progress bars|Barras de progreso|Barres de progression|Fortschrittsbalken|Barras de progresso|進捗バー|进度条|진행 막대
 Progress fill color|Color de relleno del progreso|Couleur de remplissage de la progression|Füllfarbe des Fortschritts|Cor de preenchimento do progresso|進捗の塗りつぶし色|进度填充颜色|진행 채움 색상
 Prompt restatement after reveal|Pedir que lo reformule tras mostrar la respuesta|Demander une reformulation après l'affichage|Nach dem Aufdecken zum Wiederholen auffordern|Pedir reformulação depois de mostrar|解答表示後に言い直しを促す|显示答案后提示复述|답 공개 후 다시 말하기 요청

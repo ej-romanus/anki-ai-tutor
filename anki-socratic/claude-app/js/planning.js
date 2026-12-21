@@ -520,8 +520,10 @@
       fr.readAsDataURL(file);
     });
   };
-  S.importSourceFile = function (file) {
+  // box: where a recording shows its progress and Stop button (js/transcribe.js)
+  S.importSourceFile = function (file, box) {
     if (!file) return Promise.reject(new Error("No file selected."));
+    if (S.isRecording && S.isRecording(file)) return S.transcribeInto(file, box);
     if (file.size > 12 * 1024 * 1024) return Promise.reject(new Error("Choose a file under 12 MB."));
     if (/^image\//.test(file.type) || /\.(png|jpe?g|webp|heic|gif)$/i.test(file.name)) return S.scanImageFile(file);
     return (O.readTextFile ? O.readTextFile(file) : file.text()).then(function (raw) {
@@ -532,175 +534,10 @@
   };
 
   // ------------------------------------------------------------ Offline tutor & Tutor rules
-  // The tutor with no AI: a short, honest routine instead of a conversation.
-  //   1. Answer in your own words. Each answer is checked against the answer's key terms
-  //      (stopwords left out, plurals and -ing/-ed endings folded), and you hear which you missed.
-  //   2. "Hint" reveals the answer step by step, like a cloze: how many key terms and their first
-  //      letters, then the answer with every key term masked, then half of them shown, then all.
-  //      Any hint marks the card as helped (capped at Again under the tutor rules).
-  //   3. Once you've covered most of it, you rate your own depth (1 recalled, 2 could explain,
-  //      3 could apply), and the turn finishes with a grade for FSRS from what you covered,
-  //      the hints you used and the depth you claimed.
-  // State lives per card here, not in the chat: a new card (or a new chat) starts again.
-  var OFFLINE_STOP = {};
-  ("a an the and or but if then than so of to in on at by for from with without into onto over under about above below " +
-   "between through during before after is are was were be been being am do does did done has have had having it its " +
-   "this that these those there here which who whom whose what when where why how not no nor can could will would " +
-   "shall should may might must also just very more most less least such some any each every both all other another " +
-   "same own only as while because until via per i you he she we they me him her us them my your his our their " +
-   "one two etc ie eg e.g i.e out up down off again further once toward towards quickly slowly rapidly usually often always never mainly mostly largely").split(" ").forEach(function (w) { OFFLINE_STOP[w] = 1; });
-  function offStem(w) {
-    w = w.toLowerCase();
-    if (w.length > 5) w = w.replace(/(ations?|ing|edly|ed|ies|es|ly|s)$/, function (m) { return m === "ies" ? "y" : ""; });
-    else if (w.length > 3) w = w.replace(/s$/, "");
-    return w;
-  }
-  // Symbols and their names count as the same word ("K+" answers "potassium").
-  /** @type {Record<string, string>} */
-  var SYMBOL = { na: "sodium", k: "potassium", ca: "calcium", cl: "chloride", mg: "magnesium", fe: "iron", zn: "zinc", cu: "copper", h: "hydrogen", o2: "oxygen", h2o: "water", n2: "nitrogen" };
-  // The key terms of an answer, in the order they first appear: [{ word, stem }]
-  S.keyTerms = function (text, all) {
-    var seen = {}, out = [];
-    var words = String(text || "").match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
-    words.forEach(function (w) {
-      var lw = w.toLowerCase().replace(/['’]s$/, "");
-      // two letters or fewer is noise unless it is written like a symbol: Na, K, pH, CO2
-      var symbol = /\d/.test(lw) || (w !== lw && !OFFLINE_STOP[lw]);
-      if (!all && (OFFLINE_STOP[lw] || (lw.length < 3 && !symbol))) return;
-      var st = offStem(symbol && SYMBOL[lw] || lw);
-      if (seen[st]) return;
-      seen[st] = 1; out.push({ word: w, stem: st });
-    });
-    // a very short answer ("A", "pH", "Na"): every word is a key term
-    return out.length || all ? out : S.keyTerms(text, true);
-  };
-  // Which key terms a student's answer covers: { hit: [terms], miss: [terms], ratio }
-  // Words the question already gives away don't count, unless nothing else is left.
-  S.answerTerms = function (/** @type {string} */ answer, /** @type {string} */ question) {
-    /** @type {any} */ var given = {}; var terms = S.keyTerms(answer);
-    S.keyTerms(question || "").forEach(function (/** @type {any} */ t) { given[t.stem] = 1; });
-    var own = terms.filter(function (/** @type {any} */ t) { return !given[t.stem]; });
-    return own.length ? own : terms;
-  };
-  // said: the student's words, or the stems collected from earlier answers.
-  S.keywordCheck = function (answer, said, /** @type {string} */ question) {
-    var terms = S.answerTerms(answer, question), have = said && typeof said === "object" ? said : {};
-    if (have !== said) S.keyTerms(said).forEach(function (t) { have[t.stem] = 1; });
-    var hit = [], miss = [];
-    terms.forEach(function (t) {
-      var ok = have[t.stem] || Object.keys(have).some(function (h) { return h.length >= 5 && t.stem.length >= 5 && (h.indexOf(t.stem) === 0 || t.stem.indexOf(h) === 0); });
-      (ok ? hit : miss).push(t);
-    });
-    return { hit: hit, miss: miss, ratio: terms.length ? hit.length / terms.length : 0 };
-  };
-  // The answer the offline tutor checks against: a cloze card's own deletions, else the back.
-  S.offlineAnswer = function (col, card) {
-    var note = col.note[card.nid], m = note && col.d.models[note.mid];
-    if (m && m.cloze) {
-      var re = new RegExp("\\{\\{c" + (card.ord + 1) + "::([\\s\\S]*?)(?:::[\\s\\S]*?)?\\}\\}", "g"), parts = [], x;
-      (note.f || []).forEach(function (f) { re.lastIndex = 0; while ((x = re.exec(f))) parts.push(K.stripHtml(x[1])); });
-      if (parts.length) return cleanText(parts.join(" · "));
-    }
-    // a front/back note's own answer field, without the explanation or extra fields the back also shows
-    var fi = m && card.ord === 0 && m.fields ? m.fields.findIndex(function (/** @type {any} */ f, /** @type {number} */ i) { return i > 0 && /^(answer|back)$/i.test(String(f.name || f)); }) : -1;
-    if (fi > 0 && cleanText(K.stripHtml(note.f[fi] || ""))) return cleanText(K.stripHtml(note.f[fi]));
-    return cleanText(col.renderCard(card).aText || "");
-  };
-  // The question as asked: the front field itself when the front only adds things
-  // around it (a deck name, a tag), else everything the front shows.
-  S.offlineQuestion = function (/** @type {any} */ col, /** @type {any} */ card) {
-    var front = cleanText(col.renderCard(card).qText || ""), note = col.note[card.nid];
-    var first = card.ord === 0 && note ? cleanText(K.stripHtml(note.f[0] || "")) : "";
-    return first && front.indexOf(first) >= 0 ? first : front;
-  };
-  function maskWord(w) { return w.slice(0, 1) + new Array(Math.min(10, Math.max(1, w.length - 1)) + 1).join("·"); }
-  // The answer with key terms masked, except those whose stems are in `show`.
-  function maskAnswer(answer, show, terms) {
-    var isTerm = {};
-    terms.forEach(function (t) { isTerm[t.stem] = 1; });
-    return answer.replace(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu, function (w) {
-      var st = offStem(w.toLowerCase().replace(/['’]s$/, ""));
-      return !isTerm[st] || show[st] ? w : maskWord(w);
-    });
-  }
   // Errors that mean "no AI to talk to" (not a mistake by one that answered): fall back to offline.
   S.offlineFallback = function (e) {
     return !e || e.code === "unavailable" || e.code === "not_setup" || e.code === "local_unreachable" || !!(O.isNetError && O.isNetError(e)) ||
       /Set up AI|Set up an AI|works when this page is open on claude\.ai|isn't reachable|not reachable/i.test(String(e.message || ""));
-  };
-  var offline = { cid: null };
-  S.offlineReset = function () { offline = { cid: null }; };
-  S.offlineTutor = function (col, card, input, turns) {
-    var answer = S.offlineAnswer(col, card), q = cleanText(input || ""), question = S.offlineQuestion(col, card);
-    var studentTurns = (turns || []).filter(function (t) { return t.who === "s"; }).length;
-    if (offline.cid !== card.id || studentTurns <= 1 && offline.turns > 1) offline = { cid: card.id, hints: 0, tries: 0, best: null, phase: "answer", said: {}, turns: 0 };
-    var st = offline; st.turns = studentTurns;
-    var terms = S.answerTerms(answer, question), N = terms.length;
-    // the tutor covers the card, so its first message has to ask the question
-    var ask = question ? "**" + question.slice(0, 600).replace(/\*/g, "") + "**\n\n" : "";
-    function reply(o) { return Object.assign({ done: false, grade: null, assisted: st.hints > 0, offline: true }, o); }
-    function finish(grade, depth, verdict, extra) {
-      st.phase = "done";
-      var b = st.best || { hit: [], miss: terms };
-      return reply(Object.assign({
-        done: true, grade: grade, depth: depth || null, verdict: verdict,
-        gotRight: b.hit.length ? ["Key terms you used: " + b.hit.slice(0, 12).map(function (t) { return t.word; }).join(", ")] : [],
-        wrong: b.miss.length ? ["Key terms you left out: " + b.miss.slice(0, 12).map(function (t) { return t.word; }).join(", ")] : [],
-        improve: st.hints ? ["You needed " + st.hints + (st.hints === 1 ? " hint" : " hints") + ". Try it again from memory before your next review."] : [],
-        missed: b.miss.length ? "Left out: " + b.miss.slice(0, 6).map(function (t) { return t.word; }).join(", ") : null,
-        summary: "Offline check: " + b.hit.length + " of " + N + " key terms" + (st.hints ? ", with hints" : "") + (depth ? ", self-rated depth " + depth : "") + "."
-      }, extra || {}));
-    }
-    if (!N) {
-      // nothing to check against (a picture-only answer): rate it yourself
-      if (/^[1-4]\b/.test(q)) return finish(+q[0], null, null, { summary: "Offline: you rated this yourself." });
-      return reply({ message: ask + "Offline tutor: this answer has no words to check against. Say your answer aloud or in the box, reveal the card, then reply 1 (Again), 2 (Hard), 3 (Good) or 4 (Easy)." });
-    }
-    if (st.phase === "done") return reply({ message: "This card is finished. Rate it below, or move on." });
-    if (st.phase === "depth") {
-      var dm = /^\s*([123])\b/.exec(q) || (/recall/i.test(q) ? [0, "1"] : /explain/i.test(q) ? [0, "2"] : /apply/i.test(q) ? [0, "3"] : null);
-      if (!dm) return reply({ message: "Reply 1, 2 or 3: 1 = I recalled it, 2 = I could explain why it's true, 3 = I could apply it to a new case." });
-      var depth = +dm[1], ratio = st.best.ratio, grade;
-      if (st.hints) grade = 1;
-      else if (depth === 1 || ratio < 0.6) grade = 2;
-      else if (depth === 3 && ratio >= 0.9) grade = 4;
-      else grade = 3;
-      return finish(grade, depth, grade >= 3 ? "right" : grade === 2 ? "partly" : "wrong", {
-        message: grade === 1 ? "You got there with hints, so this one comes back soon. Read the answer once more and say it in your own words." :
-          grade === 2 ? "Close enough to pass, but not secure: it comes back sooner." :
-          "Good. Your answer covered the key terms" + (depth === 3 ? " and you say you could apply it." : ".")
-      });
-    }
-    if (!q) {
-      return reply({ message: ask + "Offline tutor (no AI connected). Answer in your own words and I'll check it against the key terms. Type “hint” for a clue (it counts as help), or “1/2/3” after you answer to rate your depth." });
-    }
-    if (/^go deeper/i.test(q)) {
-      return reply({ message: "What changes if you reverse the premise? Give a concrete counterexample, then explain where the original answer still holds." });
-    }
-    if (/^(i don['’]t know|hint|help|clue|tell me|give me the answer|show)/i.test(q)) {
-      st.hints++;
-      var shown = {};
-      Object.keys(st.said).forEach(function (k) { shown[k] = 1; });
-      if (st.hints === 1) return reply({ assisted: true, message: "Hint 1 of 4: the answer has " + N + " key " + (N === 1 ? "term" : "terms") + ". They start with: " + terms.slice(0, 20).map(function (t) { return maskWord(t.word); }).join("  ") + (N > 20 ? " …" : "") });
-      if (st.hints === 2) return reply({ assisted: true, message: "Hint 2 of 4, the answer with its key terms masked:\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
-      if (st.hints === 3) {
-        terms.forEach(function (t, i) { if (i % 2 === 0) shown[t.stem] = 1; });
-        return reply({ assisted: true, message: "Hint 3 of 4, half the key terms shown:\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
-      }
-      st.phase = "depth"; st.best = st.best || { hit: [], miss: terms, ratio: 0 };
-      return reply({ assisted: true, message: "The answer:\n\n" + answer.slice(0, 800) + "\n\nSay it back in your own words, then rate your depth: 1 recalled, 2 could explain, 3 could apply." });
-    }
-    var chk = S.keywordCheck(answer, q, question);
-    chk.hit.forEach(function (t) { st.said[t.stem] = 1; });
-    // what counts is everything said so far: a second try can add what the first left out
-    var all = S.keywordCheck(answer, st.said, question);
-    st.best = all; st.tries++;
-    if (all.ratio >= 0.6) {
-      st.phase = "depth";
-      return reply({ message: "You covered " + all.hit.length + " of " + N + " key terms" + (all.miss.length ? " (not yet: " + all.miss.slice(0, 5).map(function (t) { return maskWord(t.word); }).join(", ") + ")" : "") + ". How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
-    }
-    if (st.tries >= 3) return finish(1, 1, "wrong", { message: "That's three tries with " + all.hit.length + " of " + N + " key terms. Reveal the answer and study the gap: it comes back soon." });
-    return reply({ message: "So far " + all.hit.length + " of " + N + " key terms. Still missing " + all.miss.length + ", starting with: " + all.miss.slice(0, 4).map(function (t) { return maskWord(t.word); }).join(", ") + ". Try again with what's missing, or type “hint”." });
   };
 
   // Strict Socratic guardrails matching native Teaching.swift:

@@ -53,13 +53,13 @@
     var f = {
       w: w,
       R: function (t, s) { return Math.pow(1 + factor * t / s, decay); },
+      days: function (s, r) { return s / factor * (Math.pow(r, 1 / decay) - 1); },
       ivl: function (s, r, max) {
-        var i = s / factor * (Math.pow(r, 1 / decay) - 1);
-        return Math.min(max || 36500, Math.max(1, Math.round(i)));
+        return Math.min(max || 36500, Math.max(1, Math.round(f.days(s, r))));
       },
       init: function (g) { return { s: Math.max(w[g - 1], 0.001), d: clampD(d0(g)) }; },
       next: function (mem, g, elapsed) {
-        var s = mem.s, d = mem.d, ns;
+        var s = Math.min(36500, mem.s), d = mem.d, ns;
         var nd = clampD(w[7] * d0(4) + (1 - w[7]) * (d + (-w[6] * (g - 3)) * (10 - d) / 9));
         if (elapsed < 1) {
           var inc = Math.exp(w[17] * (g - 3 + w[18])) * Math.pow(s, -w[19]);
@@ -105,16 +105,16 @@
     var x = (seed >>> 0) || 1;
     return function () { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
   }
-  function fuzzRange(ivl, elapsed, max) {
-    var delta = 1, R = [[2.5, 7, 0.15], [7, 20, 0.1], [20, Infinity, 0.05]];
-    for (var i = 0; i < 3; i++) delta += R[i][2] * Math.max(Math.min(ivl, R[i][1]) - R[i][0], 0);
-    var lo = Math.max(2, Math.round(ivl - delta)), hi = Math.min(max, Math.round(ivl + delta));
-    if (ivl > elapsed) lo = Math.max(lo, elapsed + 1);
-    return [Math.min(lo, hi), hi];
+  // The days Anki may pick from for an interval, none below min.
+  function fuzzRange(ivl, min, max) {
+    min = Math.min(Math.max(1, min || 1), max); ivl = Math.min(max, Math.max(min, ivl));
+    var delta = 0, R = [[2.5, 7, 0.15], [7, 20, 0.1], [20, Infinity, 0.05]];
+    if (ivl >= 2.5) { delta = 1; for (var i = 0; i < 3; i++) delta += R[i][2] * Math.max(Math.min(ivl, R[i][1]) - R[i][0], 0); }
+    var lo = Math.min(max, Math.max(min, Math.round(ivl - delta))), hi = Math.min(max, Math.max(min, Math.round(ivl + delta)));
+    return [lo, hi === lo && hi > 2 && hi < max ? lo + 1 : hi];
   }
-  function fuzz(ivl, elapsed, max, seed) {
-    if (ivl < 2.5) return Math.max(1, Math.round(ivl));
-    var r = fuzzRange(ivl, elapsed, max);
+  function fuzz(ivl, min, max, seed) {
+    var r = fuzzRange(ivl, min, max);
     return Math.floor(rng(seed)() * (r[1] - r[0] + 1)) + r[0];
   }
   // A stable per-card, per-day number for "random" orders.
@@ -1225,10 +1225,16 @@
     var deadline = plan && plan.days > 1 ? plan.days - 1 : max;
     var memNow = c.s ? { s: c.s, d: c.d } : null;
     function mem(g) { return memNow ? F.next(memNow, g, el) : F.init(g); }
-    function grad(m, g, minIvl) {
-      var iv = F.ivl(m.s, plan ? plan.target : cf.retention, max);
-      iv = self.pickIvl(Math.max(iv, minIvl || 1), el, max, seed + g, cf);
-      return { type: 2, queue: 2, due: t + iv, ivl: iv, left: 0, s: m.s, d: m.d, secs: iv * DAY };
+    // Interval in days before rounding, and the day picked for it (Anki's fuzz).
+    function raw(m) { return F.days(m.s, plan ? plan.target : cf.retention); }
+    function days(iv, m) { return { type: 2, queue: 2, due: t + iv, ivl: iv, left: 0, s: m.s, d: m.d, secs: iv * DAY }; }
+    function whole(m) { return F.ivl(m.s, plan ? plan.target : cf.retention, max); }
+    // With no steps set, FSRS picks the delay, which can be under a day.
+    function short(type, m) { return raw(m) < 0.5 ? stepState(type, 0, m, Math.floor(raw(m) * DAY)) : null; }
+    // A learning card leaves its steps; Easy is always later than Good.
+    function grad(m, g) {
+      function pick(x, min) { return self.pickIvl(Math.max(1, Math.round(x)), min, max, seed, cf); }
+      return days(pick(raw(m), g === 4 ? self.pickIvl(raw(mem(3)), 1, max, seed, cf) + 1 : 1), m);
     }
     function stepState(type, idx, m, delaySecs) {
       var due = now + delaySecs, st = { type: type, ivl: c.ivl, left: idx, s: m.s, d: m.d, secs: delaySecs };
@@ -1242,29 +1248,31 @@
         var learning = c.type !== 3, S = learning ? cf.learnSteps : cf.relearnSteps;
         // steps may have been shortened since the card was last seen
         var idx = c.type === 0 ? 0 : Math.max(0, Math.min(c.left || 0, S.length - 1));
-        if (!S.length) { st = grad(m, g); }
-        else if (g === 1) st = stepState(c.type === 0 ? 1 : c.type, 0, m, S[0] * 60);
+        var kind = learning ? 1 : 3;
+        if (!S.length) st = (g < 4 && short(kind, m)) || (g === 1 && !learning ? days(whole(m), m) : grad(m, g));
+        else if (g === 1) st = stepState(kind, 0, m, S[0] * 60);
         else if (g === 2) {
           var hs = idx === 0 ? (S.length > 1 ? (S[0] + S[1]) / 2 : Math.min(S[0] * 1.5, S[0] + 1440)) : S[idx];
-          st = stepState(c.type === 0 ? 1 : c.type, idx, m, Math.round(hs * 60));
+          if (hs > 1440) hs = Math.round(hs / 1440) * 1440;
+          st = stepState(kind, idx, m, Math.round(hs * 60));
         } else if (g === 3) {
-          if (idx + 1 < S.length) st = stepState(c.type === 0 ? 1 : c.type, idx + 1, m, S[idx + 1] * 60);
-          else st = c.type === 3 ? grad(m, g) : grad(m, g);
+          if (idx + 1 < S.length) st = stepState(kind, idx + 1, m, S[idx + 1] * 60);
+          else st = grad(m, g);
         } else st = grad(m, g);
       } else {
         // review card
         if (g === 1) {
           if (cf.relearnSteps.length) st = stepState(3, 0, m, cf.relearnSteps[0] * 60);
-          else st = grad(m, g);
+          else st = short(3, m) || days(whole(m), m);
           st.lapse = 1;
-        } else st = grad(m, g);
+        } else {
+          // an interval no shorter than the last one stays that way, and Hard < Good < Easy
+          var iv = raw(m), least = Math.round(iv) > c.ivl ? c.ivl + 1 : fuzzRange(iv, 1, max)[1] >= c.ivl ? c.ivl : 1;
+          st = days(self.pickIvl(iv, g > 2 ? Math.max(least, out[g - 1].ivl + 1) : least, max, seed, cf), m);
+        }
       }
       out[g] = st;
     }
-    // keep Hard <= Good < Easy for day intervals (Anki does the same)
-    if (out[3].queue === 2 && out[2].queue === 2 && out[2].ivl > out[3].ivl) { out[2].ivl = out[3].ivl; out[2].due = t + out[2].ivl; out[2].secs = out[2].ivl * DAY; }
-    if (out[3].queue === 2 && out[4].queue === 2 && out[4].ivl <= out[3].ivl) { out[4].ivl = Math.min(max, out[3].ivl + 1); out[4].due = t + out[4].ivl; out[4].secs = out[4].ivl * DAY; }
-    if (c.type === 2 && out[3].ivl <= out[2].ivl && out[2].queue === 2) { out[3].ivl = Math.min(max, out[2].ivl + 1); out[3].due = t + out[3].ivl; out[3].secs = out[3].ivl * DAY; if (out[4].ivl <= out[3].ivl) { out[4].ivl = Math.min(max, out[3].ivl + 1); out[4].due = t + out[4].ivl; out[4].secs = out[4].ivl * DAY; } }
     // Apply after fuzz, load balancing and grade ordering. Never change FSRS memory.
     var scale = opts && opts.ivlScale;
     if (scale > 0 && scale < 1) for (g = 3; g <= 4; g++) {
@@ -1389,11 +1397,10 @@
   };
   // The interval to use from the fuzz range: as Anki's load balancer, days
   // with fewer reviews are likelier, and easy days are avoided.
-  P.pickIvl = function (ivl, elapsed, max, seed, cf) {
-    if (ivl < 2.5) return Math.max(1, Math.round(ivl));
+  P.pickIvl = function (ivl, min, max, seed, cf) {
     var ed = cf.easyDays || [1, 1, 1, 1, 1, 1, 1], plain = ed.every(function (x) { return x >= 1; });
-    if (!cf.loadBalance && plain) return fuzz(ivl, elapsed, max, seed);
-    var r = fuzzRange(ivl, elapsed, max), t = today(), dbd = this.dueByDay(), ws = [], tot = 0;
+    if (!cf.loadBalance && plain) return fuzz(ivl, min, max, seed);
+    var r = fuzzRange(ivl, min, max), t = today(), dbd = this.dueByDay(), ws = [], tot = 0;
     for (var d = r[0]; d <= r[1]; d++) {
       var e = ed[weekday(t + d)], w = cf.loadBalance ? Math.pow(1 / ((dbd[t + d] || 0) + 1), 2.15) : 1;
       w *= e >= 1 ? 1 : e > 0 ? e : 0.0001;

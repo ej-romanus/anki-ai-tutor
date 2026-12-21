@@ -17,20 +17,20 @@
    values are picked up by the .ba-home spacing block further down, and
    by the row-padding on deck rows. Default is "comfortable". */
 :root[data-rf-density="compact"] {
-  --rf-pad-page: 26px;
+  --rf-pad-page: 24px;
   --rf-pad-page-bottom: 20px;
   --rf-pad-row: 12px;
   --rf-gap-section: 26px;
 }
 :root[data-rf-density="cozy"] {
-  --rf-pad-page: 32px;
+  --rf-pad-page: 28px;
   --rf-pad-page-bottom: 26px;
   --rf-pad-row: 16px;
   --rf-gap-section: 32px;
 }
 :root[data-rf-density="comfortable"],
 :root:not([data-rf-density]) {
-  --rf-pad-page: 40px;
+  --rf-pad-page: 32px;
   --rf-pad-page-bottom: 32px;
   --rf-pad-row: 20px;
   --rf-gap-section: 40px;
@@ -293,8 +293,8 @@ body::before {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--rf-pad-page, 40px)
-           var(--rf-pad-page, 40px)
+  padding: var(--rf-pad-page, 32px)
+           var(--rf-pad-page, 32px)
            var(--rf-pad-page-bottom, 32px);
   min-height: 100dvh;
   box-sizing: border-box;
@@ -584,9 +584,7 @@ body::before {
   justify-content: space-between;
   margin: 0 2px 8px;
   color: var(--rf-ink-faint);
-  font: 650 10px/1 var(--rf-sans);
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  font: 600 12px/1 var(--rf-sans);
 }
 .ba-analytics-head strong {
   color: var(--rf-ink);
@@ -648,16 +646,12 @@ body::before {
 }
 .ba-home .rf-hm-title {
   color: var(--rf-ink-faint);
-  font-size: 10px;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  font-size: 12px;
 }
 .ba-home .rf-hm-stats { font-size: 9px; }
 .ba-home .rf-hm-foot {
   margin-top: 14px;
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 12px;
   color: var(--rf-ink-faint);
 }
 @media (max-width: 980px) {
@@ -736,12 +730,10 @@ body::before {
 .ba-today-u,
 .ba-today-sep {
   font-family: var(--rf-sans);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   font-weight: 600;
   color: var(--rf-ink-faint);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
 }
 .ba-today-sep {
   margin: 0 4px;
@@ -857,9 +849,7 @@ body::before {
 }
 .ba-today-bar-tip-h {
   display: block;
-  font: 600 9.5px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-faint);
   margin-bottom: 6px;
 }
@@ -914,9 +904,7 @@ body::before {
 .ba-today-labels {
   display: flex;
   justify-content: space-between;
-  font: 600 9.5px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-faint);
 }
 .ba-today-labels--solo {
@@ -1151,9 +1139,7 @@ body::before {
   color: var(--rf-ink);
 }
 .ba-hero-l {
-  font: 600 10px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1207,9 +1193,7 @@ body::before {
 .ba-over .smallLink {
   display: inline-block;
   color: var(--rf-ink-faint);
-  font: 600 10px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
+  font: 600 12px/1 var(--rf-sans);
   margin: 0 0 26px;
   text-decoration: none;
 }
@@ -1269,9 +1253,7 @@ body::before {
   gap: 6px;
 }
 .ba-over > table > tbody > tr > td > table td {
-  font: 600 10px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-dim);
 }
 .ba-over > table > tbody > tr > td > table td b {
@@ -1304,8 +1286,6 @@ body::before {
   min-width: 220px;
   padding: 16px 30px;
   font: 600 14px/1 var(--rf-sans);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--rf-on-accent, #fff);
   background: var(--rf-accent, #0077c8);
   border: 0;

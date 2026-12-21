@@ -119,6 +119,7 @@ jobs:
           node tests/keyboard.browser.cjs "$html"
           node tests/sandbox.browser.cjs "$html"
           node tests/study.browser.cjs "$html"
+          node tests/transcribe.browser.cjs "$html"
           CHECK=1 node tools/perf/measure.cjs "$html" 4
           CHECK=1 node tools/perf/measure.cjs companion/dist/web 4
 

@@ -8,6 +8,7 @@ globalThis.OSR = {};
 await import('../claude-app/js/study.js');
 await import('../claude-app/js/calibration.js');
 await import('../claude-app/js/planning.js');
+await import('../claude-app/js/offline_tutor.js');
 
 const K = globalThis.OSRCore;
 const S = globalThis.OSR.studyLab;
@@ -153,4 +154,51 @@ test('Mistake Notebook: reflections persist, concepts span decks, overconfident 
   assert.equal(O.mistakesSession(null, { confidentOnly: true }), true);
   assert.deepEqual(O.review.custom, [ca.id]);
   assert.match(went[1].name, /Overconfident/);
+});
+
+test('offline tutor: 40 cards answered well and badly are told apart', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cards = JSON.parse(readFileSync(new URL('./fixtures/offline_answers.json', import.meta.url), 'utf8'));
+  const refused = [], accepted = []; let good = 0, bad = 0;
+  for (const [q, a, right, wrong] of cards) {
+    const { col, card } = oneCard(q, a);
+    const passes = said => /How deep/.test(talk(col, card, [said])[0].message);
+    for (const said of right) { good++; if (!passes(said)) refused.push(a + ' | ' + said); }
+    for (const said of wrong) { bad++; if (passes(said)) accepted.push(a + ' | ' + said); }
+  }
+  assert.ok(refused.length <= good * 0.03, 'good answers refused:\n' + refused.join('\n'));
+  assert.deepEqual(accepted, [], 'wrong answers accepted');
+  assert.ok(bad > 80);
+});
+
+test('offline tutor: an answer the wrong way round is named, and costs the top grades', () => {
+  const { col, card } = oneCard('What does ADH do in the kidney?', 'It increases water reabsorption in the collecting duct');
+  const out = talk(col, card, ['it decreases water reabsorption in the collecting duct', 'it increases water reabsorption in the collecting duct', '3']);
+  assert.match(out[0].message, /Check the direction: you said “decreases”/);
+  assert.equal(out[2].grade, 2);
+});
+
+test('an AI tutor\'s first question that gives the answer away is asked for once more', async () => {
+  const q = 'What was the main cause of the 1931 sterling crisis?', a = "Loss of confidence in the pound after the European banking crisis, which drained Britain's gold reserves.";
+  assert.equal(S.givenAway('Why did investors sell pounds in 1931, and what started it?', a, q), '');
+  assert.match(S.givenAway("What was draining Britain's gold reserves in 1931?", a, q), /gold/);
+  assert.equal(S.givenAway('What does this enzyme inhibitor compete for?', 'Vmax is unchanged and Km increases.', 'What does competitive inhibition do to Vmax and Km?'), '');
+  assert.match(S.givenAway('Is it oublier?', 'oublier', "What is the French for 'to forget'?"), /oublier/);
+  const { col, card } = oneCard(q, a), sent = [];
+  const app = { col, settings: () => ({}), cardFront: () => q, tutorPrompt: () => 'PROMPT',
+    ask: async p => { sent.push(p); return { message: sent.length === 1 ? 'What drained the gold reserves?' : 'What made people sell sterling?' }; } };
+  assert.equal((await S.askTutor(app, card, [])).message, 'What made people sell sterling?');
+  assert.equal(sent.length, 2); assert.match(sent[1], /GAVE AWAY PART OF THE ANSWER \(drained, gold, reserves\)/);
+  sent.length = 0;
+  await S.askTutor(app, card, [{ who: 't', text: 'x' }, { who: 's', text: 'y' }]);
+  assert.equal(sent.length, 1, 'only the first question is checked');
+});
+
+test('a first question may use small words the answer also has', () => {
+  const neuron = "Why does a neuron's resting membrane potential sit close to the potassium equilibrium potential?", k = 'At rest the membrane is far more permeable to K+ than to Na+.';
+  assert.equal(S.givenAway('Why does it end up near the potassium value rather than the sodium one (Na+)?', k, neuron), '');
+  assert.match(S.givenAway('Which ion is the resting membrane most permeable to?', k, neuron), /permeable/);
+  const km = 'What does competitive inhibition do to Vmax and Km?';
+  assert.equal(S.givenAway('What happens to Vmax and Km as the substrate increases?', 'Vmax is unchanged and Km increases.', km), '');
+  assert.match(S.givenAway('Why is Vmax unchanged?', 'Vmax is unchanged and Km increases.', km), /unchanged/);
 });

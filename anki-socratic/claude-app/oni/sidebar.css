@@ -102,9 +102,7 @@ body.ba-with-side.ba-side-right {
   padding: 2px 4px 16px;
 }
 .ba-side-hero-label {
-  font: 600 10.5px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-faint);
   margin: 0 0 8px;
 }
@@ -133,9 +131,7 @@ body.ba-with-side.ba-side-right {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font: 600 10.5px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-faint);
   margin: 0 4px 14px;
 }
@@ -305,9 +301,7 @@ body.ba-with-side.ba-side-right {
   justify-content: space-between;
   margin: 6px 4px 0;
   color: var(--rf-ink-faint);
-  font: 600 7.5px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: .07em;
+  font: 600 12px/1 var(--rf-sans);
 }
 .ba-side .ba-side-tasks-add-btn, .ba-side .ba-side-tasks-add-btn:active, .ba-side .ba-side-tasks-add-btn:focus {
   -webkit-appearance: none;
@@ -786,10 +780,10 @@ body.ba-with-side.ba-side-right {
 }
 
 .ba-side-item[data-active="true"] {
-  color: var(--rf-ink);
-  background: var(--rf-row-current) !important;
+  color: var(--rf-link);
+  background: color-mix(in srgb, var(--rf-accent) 12%, transparent) !important;
 }
-.ba-side-item[data-active="true"] .ba-side-icon { color: var(--rf-ink); }
+.ba-side-item[data-active="true"] .ba-side-icon { color: inherit; }
 
 /* Quick actions — slightly lighter weight to read as actions. The fixed
    height on .ba-side-item keeps these the same row height as the nav,
@@ -1393,4 +1387,14 @@ body.ba-with-side .ba-cog { display: none; }
   .ba-side > .ba-side-exam:has(+ .ba-side-reading) { margin-bottom: 2px; }
   .ba-side > .ba-side-exam:has(+ .ba-side-reading)::after { display: none; }
 }
+}
+
+/* A short window keeps every control in view: the summaries that Statistics
+   also shows go first, then the empty task list. */
+@media (min-width: 701px) and (max-height: 980px) {
+  .ba-side .ba-side-progress-block { display: none; }
+}
+@media (min-width: 701px) and (max-height: 820px) {
+  .ba-side .ba-side-donut-block, .ba-side .ba-side-tasks-empty { display: none; }
+  .ba-side .ba-side-tasks-block:has(.ba-side-tasks-empty) .ba-side-section-title { margin-bottom: 0; }
 }

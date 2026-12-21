@@ -75,6 +75,24 @@ const path = require('node:path');
     });
     assert.deepEqual(down, ['local_unreachable', true]);
     console.log('An unreachable local server falls back to the offline tutor');
+
+    // First time the tutor needs an AI and no helper app answers: one press per way in.
+    const ask = () => page.evaluate(() => { const s = OSR.settings(); s.aiSetupDone = false; s.aiEnabledProviders = []; delete s.aiPhoneHandoffOnly; delete s.tutorOffline; s.aiDailyCap = 0;
+      window.setupDone = undefined; OSR.win.OSRTabs.aiSetupDialog({ fromTutor: true }).then(v => { window.setupDone = v; }); });
+    await ask();
+    await page.locator('[data-way="none"]').last().click();
+    await page.waitForFunction(() => window.setupDone === true);
+    assert.equal(await page.evaluate(() => OSR.settings().tutorOffline), true);
+    await ask();
+    await page.locator('[data-way="paste"]').last().click();
+    await page.waitForFunction(() => window.setupDone === true);
+    assert.equal(await page.evaluate(() => OSR.settings().aiPhoneHandoffOnly), true);
+    await ask();
+    await page.locator('[data-way="more"]').last().click();
+    await page.locator('[data-x="dlBridge"]').last().waitFor();
+    await page.locator('[data-x="cancel"]').last().click();
+    await page.waitForFunction(() => window.setupDone === false);
+    console.log('Setting up the tutor takes one press per choice');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

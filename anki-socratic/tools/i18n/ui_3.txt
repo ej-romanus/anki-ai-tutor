@@ -1,4 +1,4 @@
-Quick Notes & Gallery|Notas rápidas y galería|Notes rapides et galerie|Schnellnotizen und Galerie|Notas rápidas e galeria|クイックメモとギャラリー|快速笔记与图库|빠른 메모 및 갤러리
+Quick Notes & gallery|Notas rápidas y galería|Notes rapides et galerie|Schnellnotizen und Galerie|Notas rápidas e galeria|クイックメモとギャラリー|快速笔记与图库|빠른 메모 및 갤러리
 Quick replies, lightest model|Respuestas rápidas, el modelo más ligero|Réponses rapides, modèle le plus léger|Schnelle Antworten, leichtestes Modell|Respostas rápidas, modelo mais leve|素早い返答・最軽量モデル|快速回复，最轻量模型|빠른 답변, 가장 가벼운 모델
 Random|Aleatorio|Aléatoire|Zufällig|Aleatório|ランダム|随机|무작위
 Random cards|Tarjetas aleatorias|Cartes aléatoires|Zufällige Karten|Cartões aleatórios|ランダムなカード|随机卡片|무작위 카드
@@ -36,8 +36,8 @@ Reviews|Repasos|Révisions|Wiederholungen|Revisões|復習|复习|복습
 Reviews width|Ancho de la columna Repasos|Largeur de la colonne Révisions|Breite der Spalte Wiederholungen|Largura da coluna Revisões|復習列の幅|复习列宽|복습 열 너비
 Right|Derecha|Droite|Rechts|Direita|右|右侧|오른쪽
 Ring|Anillo|Anneau|Ring|Anel|リング|圆环|링
-Ring / Accent Color (Dark)|Anillo / color de acento (oscuro)|Anneau / couleur d'accent (sombre)|Ring / Akzentfarbe (dunkel)|Anel / cor de destaque (escuro)|リング／アクセントカラー（ダーク）|圆环 / 强调色（深色）|링 / 강조 색상 (다크)
-Ring / Accent Color (Light)|Anillo / color de acento (claro)|Anneau / couleur d'accent (clair)|Ring / Akzentfarbe (hell)|Anel / cor de destaque (claro)|リング／アクセントカラー（ライト）|圆环 / 强调色（浅色）|링 / 강조 색상 (라이트)
+Ring / accent color (dark)|Anillo / color de acento (oscuro)|Anneau / couleur d'accent (sombre)|Ring / Akzentfarbe (dunkel)|Anel / cor de destaque (escuro)|リング／アクセントカラー（ダーク）|圆环 / 强调色（深色）|링 / 강조 색상 (다크)
+Ring / accent color (light)|Anillo / color de acento (claro)|Anneau / couleur d'accent (clair)|Ring / Akzentfarbe (hell)|Anel / cor de destaque (claro)|リング／アクセントカラー（ライト）|圆环 / 强调色（浅色）|링 / 강조 색상 (라이트)
 Roomy|Amplio|Aéré|Großzügig|Espaçoso|広め|宽松|넓게
 Rounded|Redondeada|Arrondie|Abgerundet|Arredondada|丸ゴシック|圆体|둥근꼴
 Run optimiser check now|Comprobar el optimizador ahora|Lancer la vérification de l'optimiseur|Optimierungsprüfung jetzt ausführen|Verificar o otimizador agora|今すぐ最適化を確認|立即检查优化|지금 최적화 확인
@@ -47,7 +47,7 @@ Saturday reviews|Repasos del sábado|Révisions du samedi|Wiederholungen am Sams
 Sat|sáb|sam.|Sa.|sáb|土|周六|토
 Save to reading inbox|Guardar en la bandeja de lectura|Enregistrer dans la boîte de lecture|In den Lese-Eingang speichern|Salvar na caixa de leitura|読書の受信箱に保存|保存到阅读收件箱|읽기 받은 편지함에 저장
 Saved in this browser only|Guardado solo en este navegador|Enregistré dans ce navigateur uniquement|Nur in diesem Browser gespeichert|Salvo apenas neste navegador|このブラウザーにのみ保存|仅保存在此浏览器中|이 브라우저에만 저장됨
-Schedule & Copy|Frecuencia y textos|Fréquence et textes|Zeitplan und Texte|Frequência e textos|頻度と文面|频率与文案|빈도 및 문구
+Schedule & copy|Frecuencia y textos|Fréquence et textes|Zeitplan und Texte|Frequência e textos|頻度と文面|频率与文案|빈도 및 문구
 Search|Buscar|Rechercher|Suchen|Pesquisar|検索|搜索|검색
 Search cards or notes|Buscar tarjetas o notas|Rechercher des cartes ou des notes|Karten oder Notizen suchen|Pesquisar cartões ou notas|カードやノートを検索|搜索卡片或笔记|카드나 노트 검색
 Secondary text|Texto secundario|Texte secondaire|Sekundärtext|Texto secundário|補足テキスト|次要文字|보조 텍스트
@@ -70,11 +70,11 @@ Short|Corto|Court|Kurz|Curto|短い|短|짧게
 Short break|Descanso corto|Courte pause|Kurze Pause|Pausa curta|短い休憩|短休息|짧은 휴식
 Shorten the next interval when the tutor finds only rote recall|Acortar el siguiente intervalo si el tutor solo detecta memoria mecánica|Raccourcir l'intervalle suivant si le tuteur ne trouve qu'un rappel par cœur|Nächstes Intervall verkürzen, wenn der Tutor nur auswendig Gelerntes findet|Encurtar o próximo intervalo quando o tutor achar só decoreba|丸暗記だけと判断されたら次の間隔を短くする|导师发现只是死记硬背时缩短下次间隔|튜터가 단순 암기만 발견하면 다음 간격 줄이기
 Show|Mostrar|Afficher|Anzeigen|Mostrar|表示|显示|보기
-Show 'due later today' learning notice on Congrats|Mostrar el aviso «pendiente más tarde hoy» en Enhorabuena|Afficher l'avis « à réviser plus tard aujourd'hui » sur Félicitations|Hinweis „heute später fällig“ im Glückwunsch zeigen|Mostrar o aviso “pendente mais tarde hoje” em Parabéns|お祝い画面に「今日あとで期日」の学習通知を表示|在祝贺页显示“今天稍后到期”提示|축하 화면에 ‘오늘 나중에 예정’ 알림 표시
-Show 'due later today' learning notice on Overview|Mostrar el aviso «pendiente más tarde hoy» en Resumen|Afficher l'avis « à réviser plus tard aujourd'hui » sur Aperçu|Hinweis „heute später fällig“ in der Übersicht zeigen|Mostrar o aviso “pendente mais tarde hoje” na Visão geral|概要に「今日あとで期日」の学習通知を表示|在概览显示“今天稍后到期”提示|개요에 ‘오늘 나중에 예정’ 알림 표시
-Show Hero Standing counter|Mostrar contador destacado|Afficher le compteur mis en avant|Hervorgehobenen Zähler zeigen|Mostrar contador em destaque|注目カウンターを表示|显示重点计数|주요 카운터 표시
-Show Pomodoro & Game quick-launchers|Mostrar accesos rápidos a Pomodoro y juegos|Afficher les raccourcis Pomodoro et jeux|Schnellstarts für Pomodoro und Spiele zeigen|Mostrar atalhos de Pomodoro e jogos|ポモドーロとゲームのクイック起動を表示|显示番茄钟和游戏快捷入口|뽀모도로 및 게임 바로가기 표시
-Show Pomodoro pill in Reviewer Dock & Sidebar|Mostrar la píldora Pomodoro en la barra de repaso y la barra lateral|Afficher la pastille Pomodoro dans la barre de révision et la barre latérale|Pomodoro-Anzeige in Lernleiste und Seitenleiste zeigen|Mostrar a pílula Pomodoro na barra de revisão e na barra lateral|復習ドックとサイドバーにポモドーロを表示|在复习栏和侧边栏显示番茄钟|복습 도크와 사이드바에 뽀모도로 표시
+Show 'due later today' learning notice on congrats|Mostrar el aviso «pendiente más tarde hoy» en Enhorabuena|Afficher l'avis « à réviser plus tard aujourd'hui » sur Félicitations|Hinweis „heute später fällig“ im Glückwunsch zeigen|Mostrar o aviso “pendente mais tarde hoje” em Parabéns|お祝い画面に「今日あとで期日」の学習通知を表示|在祝贺页显示“今天稍后到期”提示|축하 화면에 ‘오늘 나중에 예정’ 알림 표시
+Show 'due later today' learning notice on overview|Mostrar el aviso «pendiente más tarde hoy» en Resumen|Afficher l'avis « à réviser plus tard aujourd'hui » sur Aperçu|Hinweis „heute später fällig“ in der Übersicht zeigen|Mostrar o aviso “pendente mais tarde hoje” na Visão geral|概要に「今日あとで期日」の学習通知を表示|在概览显示“今天稍后到期”提示|개요에 ‘오늘 나중에 예정’ 알림 표시
+Show hero standing counter|Mostrar contador destacado|Afficher le compteur mis en avant|Hervorgehobenen Zähler zeigen|Mostrar contador em destaque|注目カウンターを表示|显示重点计数|주요 카운터 표시
+Show Pomodoro & game quick-launchers|Mostrar accesos rápidos a Pomodoro y juegos|Afficher les raccourcis Pomodoro et jeux|Schnellstarts für Pomodoro und Spiele zeigen|Mostrar atalhos de Pomodoro e jogos|ポモドーロとゲームのクイック起動を表示|显示番茄钟和游戏快捷入口|뽀모도로 및 게임 바로가기 표시
+Show Pomodoro pill in reviewer dock & sidebar|Mostrar la píldora Pomodoro en la barra de repaso y la barra lateral|Afficher la pastille Pomodoro dans la barre de révision et la barre latérale|Pomodoro-Anzeige in Lernleiste und Seitenleiste zeigen|Mostrar a pílula Pomodoro na barra de revisão e na barra lateral|復習ドックとサイドバーにポモドーロを表示|在复习栏和侧边栏显示番茄钟|복습 도크와 사이드바에 뽀모도로 표시
 Show activity heatmap|Mostrar mapa de calor de actividad|Afficher la carte de chaleur d'activité|Aktivitäts-Heatmap zeigen|Mostrar mapa de calor de atividade|活動ヒートマップを表示|显示活动热力图|활동 히트맵 표시
 Show after reviews|Mostrar después de los repasos|Afficher après les révisions|Nach den Wiederholungen zeigen|Mostrar depois das revisões|復習の後に表示|复习后显示|복습 후 표시
 Show answer timer|Mostrar temporizador de respuesta|Afficher le minuteur de réponse|Antworttimer zeigen|Mostrar cronômetro da resposta|解答タイマーを表示|显示答题计时|답 타이머 표시
@@ -82,17 +82,17 @@ Show before reviews|Mostrar antes de los repasos|Afficher avant les révisions|V
 Show button labels: Show answer, and Again, Hard, Good and Easy over the intervals (phones always show them)|Mostrar etiquetas: Mostrar respuesta, y Otra vez, Difícil, Bien y Fácil sobre los intervalos (en móviles siempre)|Afficher les libellés : Afficher la réponse, et À revoir, Difficile, Correct et Facile au-dessus des intervalles (toujours sur téléphone)|Tastenbeschriftungen zeigen: Antwort zeigen sowie Nochmal, Schwer, Gut und Einfach über den Intervallen (auf Handys immer)|Mostrar rótulos: Mostrar resposta, e De novo, Difícil, Bom e Fácil sobre os intervalos (celulares sempre mostram)|ボタン名を表示：「解答を表示」と、間隔の上に もう一度・難しい・正解・簡単（スマホでは常に表示）|显示按钮文字：“显示答案”，以及间隔上方的 重来、困难、良好、简单（手机始终显示）|버튼 이름 표시: 답 보기, 그리고 간격 위의 다시, 어려움, 좋음, 쉬움 (휴대폰은 항상 표시)
 Show every N reviews|Mostrar cada N repasos|Afficher toutes les N révisions|Alle N Wiederholungen zeigen|Mostrar a cada N revisões|N回の復習ごとに表示|每 N 次复习显示|N번 복습마다 표시
 Show filters|Mostrar filtros|Afficher les filtres|Filter zeigen|Mostrar filtros|フィルターを表示|显示筛选|필터 보기
-Show profile strip on Congrats|Mostrar franja de perfil en Enhorabuena|Afficher la bande de profil sur Félicitations|Profilleiste im Glückwunsch zeigen|Mostrar faixa de perfil em Parabéns|お祝い画面にプロフィール帯を表示|在祝贺页显示个人资料条|축하 화면에 프로필 띠 표시
-Show profile strip on Overview|Mostrar franja de perfil en Resumen|Afficher la bande de profil sur Aperçu|Profilleiste in der Übersicht zeigen|Mostrar faixa de perfil na Visão geral|概要にプロフィール帯を表示|在概览显示个人资料条|개요에 프로필 띠 표시
+Show profile strip on congrats|Mostrar franja de perfil en Enhorabuena|Afficher la bande de profil sur Félicitations|Profilleiste im Glückwunsch zeigen|Mostrar faixa de perfil em Parabéns|お祝い画面にプロフィール帯を表示|在祝贺页显示个人资料条|축하 화면에 프로필 띠 표시
+Show profile strip on overview|Mostrar franja de perfil en Resumen|Afficher la bande de profil sur Aperçu|Profilleiste in der Übersicht zeigen|Mostrar faixa de perfil na Visão geral|概要にプロフィール帯を表示|在概览显示个人资料条|개요에 프로필 띠 표시
 Show reminder|Mostrar recordatorio|Afficher le rappel|Erinnerung zeigen|Mostrar lembrete|リマインダーを表示|显示提醒|알림 표시
 Show review forecast / summary widget|Mostrar widget de previsión / resumen|Afficher le widget de prévision / résumé|Widget für Prognose / Übersicht zeigen|Mostrar widget de previsão / resumo|復習予測／概要ウィジェットを表示|显示复习预测/摘要小组件|복습 예측 / 요약 위젯 표시
 Show top session progress bar|Mostrar barra de progreso superior|Afficher la barre de progression en haut|Fortschrittsbalken oben zeigen|Mostrar barra de progresso no topo|上部に進捗バーを表示|显示顶部进度条|상단 진행 막대 표시
 Shows behind your decks. The sidebar, the deck list and the widgets can let it show through.|Se muestra detrás de tus mazos. La barra lateral, la lista de mazos y los widgets pueden dejarla ver.|S'affiche derrière vos paquets. La barre latérale, la liste des paquets et les widgets peuvent la laisser transparaître.|Erscheint hinter deinen Stapeln. Seitenleiste, Stapelliste und Widgets können es durchscheinen lassen.|Aparece atrás dos seus baralhos. A barra lateral, a lista de baralhos e os widgets podem deixá-lo aparecer.|デッキの後ろに表示されます。サイドバー、デッキ一覧、ウィジェットから透けて見えます。|显示在牌组后面。侧边栏、牌组列表和小组件可以让它透出来。|덱 뒤에 보여요. 사이드바, 덱 목록, 위젯을 통해 비쳐 보일 수 있어요.
-Sidebar Background (Dark)|Fondo de la barra lateral (oscuro)|Fond de la barre latérale (sombre)|Hintergrund der Seitenleiste (dunkel)|Fundo da barra lateral (escuro)|サイドバーの背景（ダーク）|侧边栏背景（深色）|사이드바 배경 (다크)
-Sidebar Background (Light)|Fondo de la barra lateral (claro)|Fond de la barre latérale (clair)|Hintergrund der Seitenleiste (hell)|Fundo da barra lateral (claro)|サイドバーの背景（ライト）|侧边栏背景（浅色）|사이드바 배경 (라이트)
+Sidebar background (dark)|Fondo de la barra lateral (oscuro)|Fond de la barre latérale (sombre)|Hintergrund der Seitenleiste (dunkel)|Fundo da barra lateral (escuro)|サイドバーの背景（ダーク）|侧边栏背景（深色）|사이드바 배경 (다크)
+Sidebar background (light)|Fondo de la barra lateral (claro)|Fond de la barre latérale (clair)|Hintergrund der Seitenleiste (hell)|Fundo da barra lateral (claro)|サイドバーの背景（ライト）|侧边栏背景（浅色）|사이드바 배경 (라이트)
 Sidebar Backgrounds|Fondos de la barra lateral|Arrière-plans de la barre latérale|Hintergründe der Seitenleiste|Fundos da barra lateral|サイドバーの背景|侧边栏背景|사이드바 배경
-Sidebar Blur|Desenfoque de la barra lateral|Flou de la barre latérale|Unschärfe der Seitenleiste|Desfoque da barra lateral|サイドバーのぼかし|侧边栏模糊|사이드바 흐림
-Sidebar Opacity|Opacidad de la barra lateral|Opacité de la barre latérale|Deckkraft der Seitenleiste|Opacidade da barra lateral|サイドバーの不透明度|侧边栏不透明度|사이드바 불투명도
+Sidebar blur|Desenfoque de la barra lateral|Flou de la barre latérale|Unschärfe der Seitenleiste|Desfoque da barra lateral|サイドバーのぼかし|侧边栏模糊|사이드바 흐림
+Sidebar opacity|Opacidad de la barra lateral|Opacité de la barre latérale|Deckkraft der Seitenleiste|Opacidade da barra lateral|サイドバーの不透明度|侧边栏不透明度|사이드바 불투명도
 Sidebar blur|Desenfoque de la barra lateral|Flou de la barre latérale|Unschärfe der Seitenleiste|Desfoque da barra lateral|サイドバーのぼかし|侧边栏模糊|사이드바 흐림
 Sidebar colours & surface|Colores y superficie de la barra lateral|Couleurs et surface de la barre latérale|Farben und Fläche der Seitenleiste|Cores e superfície da barra lateral|サイドバーの色と面|侧边栏颜色与表面|사이드바 색상 및 표면
 Sidebar opacity|Opacidad de la barra lateral|Opacité de la barre latérale|Deckkraft der Seitenleiste|Opacidade da barra lateral|サイドバーの不透明度|侧边栏不透明度|사이드바 불투명도
@@ -115,10 +115,10 @@ Start with multiple-choice questions|Empezar con preguntas tipo test|Commencer p
 Statistics|Estadísticas|Statistiques|Statistiken|Estatísticas|統計|统计|통계
 Statistics view|Vista de estadísticas|Vue des statistiques|Statistikansicht|Visualização de estatísticas|統計ビュー|统计视图|통계 보기
 Steps|Pasos|Étapes|Schritte|Etapas|手順|步骤|단계
-Strict Self-Sabotage Lock (require 6-digit PIN instead of 3 attempts)|Bloqueo estricto (pedir PIN de 6 dígitos en vez de 3 intentos)|Verrou strict (exiger un code PIN à 6 chiffres au lieu de 3 essais)|Strenge Sperre (6-stellige PIN statt 3 Versuchen verlangen)|Bloqueio estrito (pedir PIN de 6 dígitos em vez de 3 tentativas)|厳格ロック（3回の試行の代わりに6桁PINを要求）|严格锁定（要求 6 位 PIN 而非 3 次尝试）|엄격 잠금 (3번 시도 대신 6자리 PIN 요구)
+Strict self-sabotage lock (require 6-digit PIN instead of 3 attempts)|Bloqueo estricto (pedir PIN de 6 dígitos en vez de 3 intentos)|Verrou strict (exiger un code PIN à 6 chiffres au lieu de 3 essais)|Strenge Sperre (6-stellige PIN statt 3 Versuchen verlangen)|Bloqueio estrito (pedir PIN de 6 dígitos em vez de 3 tentativas)|厳格ロック（3回の試行の代わりに6桁PINを要求）|严格锁定（要求 6 位 PIN 而非 3 次尝试）|엄격 잠금 (3번 시도 대신 6자리 PIN 요구)
 Studied today|Estudiado hoy|Étudié aujourd'hui|Heute gelernt|Estudado hoje|今日の学習|今日已学|오늘 학습함
 Study Now|Estudiar ahora|Étudier maintenant|Jetzt lernen|Estudar agora|今すぐ学習|立即学习|지금 학습
-Study Tasks / Ready to Go strip|Franja de tareas / listo para empezar|Bande Tâches / Prêt à démarrer|Leiste Lernaufgaben / Startklar|Faixa de tarefas / pronto para começar|学習タスク／準備完了の帯|学习任务/准备就绪条|학습 할 일 / 시작 준비 띠
+Study tasks / ready to go strip|Franja de tareas / listo para empezar|Bande Tâches / Prêt à démarrer|Leiste Lernaufgaben / Startklar|Faixa de tarefas / pronto para começar|学習タスク／準備完了の帯|学习任务/准备就绪条|학습 할 일 / 시작 준비 띠
 Study a card to start your weekly chart.|Estudia una tarjeta para empezar tu gráfico semanal.|Étudiez une carte pour lancer votre graphique hebdomadaire.|Lerne eine Karte, um dein Wochendiagramm zu starten.|Estude um cartão para começar seu gráfico semanal.|カードを1枚学習すると週間グラフが始まります。|学习一张卡片即可开始每周图表。|카드를 하나 학습하면 주간 차트가 시작돼요.
 Study all active cards for one topic, spec point or tag together, then return to your normal mixed queue.|Estudia juntas todas las tarjetas activas de un tema, punto del temario o etiqueta y luego vuelve a tu cola mixta normal.|Étudiez ensemble toutes les cartes actives d'un sujet, d'un point du programme ou d'une étiquette, puis revenez à votre file mixte habituelle.|Lerne alle aktiven Karten zu einem Thema, Lehrplanpunkt oder Tag zusammen und kehre dann zu deiner normalen gemischten Warteschlange zurück.|Estude juntos todos os cartões ativos de um tema, ponto do conteúdo ou etiqueta, depois volte à fila mista normal.|1つのトピック・出題項目・タグのアクティブなカードをまとめて学習し、いつもの混合キューに戻ります。|一起学习某个主题、考纲要点或标签下的所有活跃卡片，然后回到平常的混合队列。|한 주제, 출제 항목, 태그의 활성 카드를 함께 학습한 뒤 평소의 섞인 대기열로 돌아가요.
 Study button label|Texto del botón Estudiar|Libellé du bouton Étudier|Beschriftung der Lernen-Taste|Rótulo do botão Estudar|学習ボタンの文字|学习按钮文字|학습 버튼 이름
@@ -127,7 +127,7 @@ Study deck|Estudiar mazo|Étudier le paquet|Stapel lernen|Estudar baralho|デッ
 Study motto / bio|Lema de estudio / biografía|Devise d'étude / bio|Lernmotto / Bio|Lema de estudo / bio|学習モットー／自己紹介|学习座右铭/简介|학습 좌우명 / 소개
 Study reminders when cards are due (Mac & browser notifications)|Recordatorios cuando haya tarjetas pendientes (notificaciones de Mac y navegador)|Rappels quand des cartes sont à réviser (notifications Mac et navigateur)|Lernerinnerungen bei fälligen Karten (Mac- und Browser-Mitteilungen)|Lembretes quando houver cartões pendentes (notificações do Mac e do navegador)|カードが期日になったら学習リマインダー（Macとブラウザーの通知）|卡片到期时的学习提醒（Mac 和浏览器通知）|카드가 예정되면 학습 알림 (Mac 및 브라우저 알림)
 Studying|Estudio|Étude|Lernen|Estudo|学習|学习|학습
-Studying & Collection Tools|Estudio y herramientas de colección|Étude et outils de collection|Lernen und Sammlungswerkzeuge|Estudo e ferramentas da coleção|学習とコレクションツール|学习与收藏工具|학습 및 컬렉션 도구
+Studying & collection tools|Estudio y herramientas de colección|Étude et outils de collection|Lernen und Sammlungswerkzeuge|Estudo e ferramentas da coleção|学習とコレクションツール|学习与收藏工具|학습 및 컬렉션 도구
 Subscript (Ctrl+=)|Subíndice (Ctrl+=)|Indice (Ctrl+=)|Tiefgestellt (Strg+=)|Subscrito (Ctrl+=)|下付き（Ctrl+=）|下标（Ctrl+=）|아래 첨자 (Ctrl+=)
 Sun|dom|dim.|So.|dom|日|周日|일
 Sunday|Domingo|Dimanche|Sonntag|Domingo|日曜日|星期日|일요일
@@ -173,7 +173,7 @@ The sidebar's ring of card states|El anillo de estados de tarjeta de la barra la
 The tutor writes exam questions from your ticked decks, with marks in brackets as on a real paper. When you finish or time runs out, it marks each answer against a mark scheme. Your cards’ schedules don’t change.|El tutor escribe preguntas de examen a partir de los mazos marcados, con la puntuación entre paréntesis como en un examen real. Al terminar o agotarse el tiempo, corrige cada respuesta con unos criterios de corrección. La programación de tus tarjetas no cambia.|Le tuteur rédige des questions d'examen à partir des paquets cochés, avec le barème entre crochets comme sur une vraie épreuve. À la fin ou quand le temps est écoulé, il note chaque réponse selon un barème. La planification de vos cartes ne change pas.|Der Tutor schreibt Prüfungsfragen aus deinen angehakten Stapeln, mit Punkten in Klammern wie in einer echten Prüfung. Wenn du fertig bist oder die Zeit abläuft, bewertet er jede Antwort nach einem Erwartungshorizont. Die Planung deiner Karten ändert sich nicht.|O tutor escreve questões de prova a partir dos baralhos marcados, com a pontuação entre colchetes como numa prova real. Quando você termina ou o tempo acaba, ele corrige cada resposta com um gabarito. O agendamento dos cartões não muda.|チューターがチェックしたデッキから、本番のように配点付きの試験問題を作ります。終了または時間切れになると、採点基準で各解答を採点します。カードのスケジュールは変わりません。|导师会根据你勾选的牌组出考题，像真实试卷一样在括号中标出分值。完成或时间到后，它会按评分标准批改每个答案。你的卡片排程不会改变。|튜터가 체크한 덱으로 실제 시험지처럼 괄호 안에 배점을 넣어 시험 문제를 만들어요. 끝내거나 시간이 다 되면 채점 기준으로 답마다 채점해요. 카드 일정은 바뀌지 않아요.
 The usual model|El modelo habitual|Le modèle habituel|Das übliche Modell|O modelo de sempre|いつものモデル|常用模型|평소 모델
 Theme|Tema|Thème|Design|Tema|テーマ|主题|테마
-Theme Polarity|Claro u oscuro|Clair ou sombre|Hell oder dunkel|Claro ou escuro|ライト／ダーク|浅色或深色|라이트 또는 다크
+Theme polarity|Claro u oscuro|Clair ou sombre|Hell oder dunkel|Claro ou escuro|ライト／ダーク|浅色或深色|라이트 또는 다크
 Themes you've created or imported.|Temas que has creado o importado.|Thèmes que vous avez créés ou importés.|Designs, die du erstellt oder importiert hast.|Temas que você criou ou importou.|自分で作成または読み込んだテーマ。|你创建或导入的主题。|직접 만들었거나 가져온 테마.
 Thinking effort|Esfuerzo de razonamiento|Effort de réflexion|Denkaufwand|Esforço de raciocínio|思考の深さ|思考强度|생각 수준
 This deck|Este mazo|Ce paquet|Dieser Stapel|Este baralho|このデッキ|此牌组|이 덱
@@ -192,7 +192,7 @@ Tue|mar|mar.|Di.|ter|火|周二|화
 Tuesday|Martes|Mardi|Dienstag|Terça-feira|火曜日|星期二|화요일
 Tuesday reviews|Repasos del martes|Révisions du mardi|Wiederholungen am Dienstag|Revisões de terça-feira|火曜日の復習|星期二复习量|화요일 복습
 Turquoise|Turquesa|Turquoise|Türkis|Turquesa|ターコイズ|青绿色|청록
-Tutor Rules & Offline Hints|Reglas del tutor y pistas sin conexión|Règles du tuteur et indices hors ligne|Tutorregeln und Offline-Hinweise|Regras do tutor e dicas offline|チューターのルールとオフラインのヒント|导师规则与离线提示|튜터 규칙 및 오프라인 힌트
+Tutor rules & offline hints|Reglas del tutor y pistas sin conexión|Règles du tuteur et indices hors ligne|Tutorregeln und Offline-Hinweise|Regras do tutor e dicas offline|チューターのルールとオフラインのヒント|导师规则与离线提示|튜터 규칙 및 오프라인 힌트
 Tutor sandbox|Zona de pruebas del tutor|Bac à sable du tuteur|Tutor-Testbereich|Área de testes do tutor|チューターのお試し|导师试用区|튜터 연습 공간
 Tutor’s voice|Voz del tutor|Voix du tuteur|Stimme des Tutors|Voz do tutor|チューターの声|导师声音|튜터 목소리
 Type|Tipo|Type|Typ|Tipo|種類|类型|유형
@@ -201,7 +201,7 @@ Underline (Ctrl+U)|Subrayado (Ctrl+U)|Souligné (Ctrl+U)|Unterstrichen (Strg+U)|
 Undo|Deshacer|Annuler|Rückgängig|Desfazer|元に戻す|撤销|실행 취소
 Untimed|Sin tiempo|Sans limite de temps|Ohne Zeitlimit|Sem tempo|時間制限なし|不计时|시간 제한 없음
 Up next:|A continuación:|Ensuite :|Als Nächstes:|A seguir:|次は:|接下来：|다음:
-Updates & Credits|Actualizaciones y créditos|Mises à jour et crédits|Updates und Danksagungen|Atualizações e créditos|アップデートとクレジット|更新与致谢|업데이트 및 크레딧
+Updates & credits|Actualizaciones y créditos|Mises à jour et crédits|Updates und Danksagungen|Atualizações e créditos|アップデートとクレジット|更新与致谢|업데이트 및 크레딧
 Upload into Profile Pictures|Subir a fotos de perfil|Importer dans les photos de profil|In Profilbilder hochladen|Enviar para fotos do perfil|プロフィール画像にアップロード|上传到头像|프로필 사진에 올리기
 Use my Onigiri colours and layout from Anki (comes with the first sync)|Usar mis colores y diseño de Onigiri desde Anki (llega con la primera sincronización)|Utiliser mes couleurs et ma disposition Onigiri depuis Anki (arrive à la première synchronisation)|Meine Onigiri-Farben und mein Layout aus Anki nutzen (kommt mit der ersten Synchronisierung)|Usar minhas cores e layout do Onigiri vindos do Anki (chega na primeira sincronização)|AnkiのOnigiriの色とレイアウトを使う（最初の同期で取得）|使用 Anki 中我的 Onigiri 配色和布局（首次同步时获取）|Anki의 Onigiri 색상과 레이아웃 사용 (첫 동기화 때 가져옴)
 Uses the|Usa el|Utilise le|Nutzt den|Usa o|使用:|使用|사용:
@@ -216,7 +216,7 @@ Want to study off-schedule?|¿Quieres estudiar fuera del plan?|Envie d'étudier 
 Wed|mié|mer.|Mi.|qua|水|周三|수
 Wednesday|Miércoles|Mercredi|Mittwoch|Quarta-feira|水曜日|星期三|수요일
 Wednesday reviews|Repasos del miércoles|Révisions du mercredi|Wiederholungen am Mittwoch|Revisões de quarta-feira|水曜日の復習|星期三复习量|수요일 복습
-Weekly Chart Color|Color del gráfico semanal|Couleur du graphique hebdomadaire|Farbe des Wochendiagramms|Cor do gráfico semanal|週間グラフの色|每周图表颜色|주간 차트 색상
+Weekly chart color|Color del gráfico semanal|Couleur du graphique hebdomadaire|Farbe des Wochendiagramms|Cor do gráfico semanal|週間グラフの色|每周图表颜色|주간 차트 색상
 Weekly reviews|Repasos semanales|Révisions hebdomadaires|Wiederholungen pro Woche|Revisões semanais|週ごとの復習|每周复习|주간 복습
 Weekly reviews chart|Gráfico de repasos semanales|Graphique des révisions hebdomadaires|Diagramm der Wochenwiederholungen|Gráfico de revisões semanais|週ごとの復習グラフ|每周复习图表|주간 복습 차트
 Welcome title|Título de bienvenida|Titre d'accueil|Begrüßungstitel|Título de boas-vindas|あいさつのタイトル|欢迎标题|환영 제목

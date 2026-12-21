@@ -558,8 +558,8 @@
     var heroStat = sidebarOpts.heroStat;
     if (heroStat !== "due" && heroStat !== "new" && heroStat !== "learn") heroStat = "all";
     var HERO_LABELS = {
-      all: window.onigiriText("To Study Today"),
-      due: window.onigiriText("Due Today"),
+      all: window.onigiriText("To study today"),
+      due: window.onigiriText("Due today"),
       new: window.onigiriText("New Cards"),
       learn: window.onigiriText("In Learning")
     };

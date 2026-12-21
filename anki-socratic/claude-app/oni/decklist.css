@@ -34,9 +34,7 @@
   margin-bottom: 2px;
 }
 .ad-list-header-cell {
-  font: 600 10px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-faint);
 }
 .ad-list-header-cell--due,
@@ -474,9 +472,7 @@
    hero). Same quiet caps as the heatmap foot. */
 .ad-list-h {
   margin: 0 0 6px 6px;
-  font: 600 10px/1 var(--rf-sans);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-faint);
   text-align: left;
 }

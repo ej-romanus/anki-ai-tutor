@@ -76,6 +76,7 @@ assert(col.dirty.sources[source.id]);
 console.log("Spec and evidence checks passed");
 
 await import('../claude-app/js/planning.js');
+await import('../claude-app/js/offline_tutor.js');
 // Priorities & daily plan & backlog rescue
 S.setDeckPriority(col, 1, 1);
 assert.equal(S.deckPriority(col, 1), 1);

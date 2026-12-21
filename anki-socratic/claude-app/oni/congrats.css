@@ -166,8 +166,6 @@ body.ba-with-side.ba-side-right {
   line-height: 1;
   font-weight: 600;
   color: var(--rf-ink-faint);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
 }
 .ba-cg-result-sep {
   /* Same family / size as the unit labels → same y-line via flex center. */
@@ -223,9 +221,7 @@ body.ba-with-side.ba-side-right {
   color: var(--rf-ink);
 }
 .ba-cg-key-l {
-  font: 600 10.5px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--c, var(--rf-ink-dim));
 }
 .ba-cg-key.again  { --c: var(--rf-again); }
@@ -270,9 +266,7 @@ body.ba-with-side.ba-side-right {
   padding-top: 32px;
   border-top: 1px solid var(--rf-line);
   margin: 0 0 18px;
-  font: 600 11px/1 var(--rf-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.22em;
+  font: 600 12px/1 var(--rf-sans);
   color: var(--rf-ink-faint);
   text-align: left;
 }

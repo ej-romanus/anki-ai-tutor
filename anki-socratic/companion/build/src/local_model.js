@@ -9,7 +9,18 @@ export const WEBGPU_MODELS = [
   { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 1.5B · about 1 GB" },
   { id: "Llama-3.2-3B-Instruct-q4f16_1-MLC", label: "Llama 3.2 3B · about 2 GB, stronger" },
 ];
-const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm";
+// Pinned by version and SHA-256: this is code from another site.
+const WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/lib/index.js";
+const WEBLLM_SHA256 = "2655840c7eb90cd8b310a3e3394a91fae30d20012fd8274e9291d688e88325b5";
+async function loadWebLLM() {
+  const response = await fetch(WEBLLM_URL, { credentials:"omit", referrerPolicy:"no-referrer" });
+  if (!response.ok) throw Error("HTTP " + response.status);
+  const code = await response.arrayBuffer();
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", code))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (hash !== WEBLLM_SHA256) throw Error("The download doesn't match the expected file");
+  const url = URL.createObjectURL(new Blob([code], { type:"text/javascript" }));
+  try { return await import(/* @vite-ignore */ url); } finally { URL.revokeObjectURL(url); }
+}
 
 /** @returns {LocalModel|null} */
 export function localModel() {
@@ -52,7 +63,7 @@ async function webgpuEngine(model, onProgress) {
   if (engine && engineModel === model) return engine;
   if (!hasWebGPU()) throw unreachable("This browser has no WebGPU, so in-browser models can't run here.");
   /** @type {any} */ let webllm;
-  try { webllm = await import(/* @vite-ignore */ WEBLLM_URL); }
+  try { webllm = await loadWebLLM(); }
   catch { throw unreachable("Couldn't download the in-browser model runner. The first load needs the internet."); }
   if (engine && engine.unload) await engine.unload().catch(() => {});
   engine = null;

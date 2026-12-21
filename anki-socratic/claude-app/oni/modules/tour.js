@@ -66,8 +66,7 @@
       var practice = m.body.querySelector("[data-demo]");
       if (idx === 1) practice.onsubmit = function (e) {
         e.preventDefault();
-        var check = app.studyLab.keywordCheck(note.f[1], practice.querySelector("input").value);
-        practice.querySelector("[role=status]").textContent = check.hit.length ?
+        practice.querySelector("[role=status]").textContent = /\btokyo\b/i.test(practice.querySelector("input").value) ?
           "Correct. Tokyo is the capital. Can you name the island it lies on?" : "Hint: the name starts with T and ends in o. Try again.";
       };
       if (idx === 2) practice.onclick = function (e) {

@@ -1060,11 +1060,7 @@
     var lastS = cur.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
     function offlineReply() { return app.studyLab.offlineTutor(app.col, card, lastS ? lastS.text : "", cur.turns); }
     if (app.studyLab && app.studyLab.offlineTutor && app.settings().tutorOffline) { setTimeout(function () { handleSuccess(offlineReply()); }, 0); return; }
-    app.ask(
-      app.tutorPrompt(card, cur.turns),
-      cur.turns.length < 2 ? "quick" : "default",
-      ac ? { signal: ac.signal } : undefined
-    ).then(
+    app.studyLab.askTutor(app, card, cur.turns, ac ? { signal: ac.signal } : undefined).then(
       handleSuccess,
       function (err) {
         // only a cancel of this request (a newer one, or rating) is silent;

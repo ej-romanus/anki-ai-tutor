@@ -638,7 +638,7 @@
     var lastStudent = tutor.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
     function offlineReply() { return O.studyLab.offlineTutor(col(), c, lastStudent ? lastStudent.text : "", tutor.turns); }
     if (O.studyLab && O.studyLab.offlineTutor && O.settings().tutorOffline) { setTimeout(function () { finishReply(offlineReply()); }, 0); return; }
-    O.ask(O.tutorPrompt(c, tutor.turns), tutor.turns.length < 2 ? "quick" : "default").then(finishReply, function (e) {
+    O.studyLab.askTutor(O, c, tutor.turns).then(finishReply, function (e) {
       if (!rc() || rc().id !== cid) return;
       if (O.studyLab && O.studyLab.offlineTutor && O.studyLab.offlineFallback(e)) {
         finishReply(offlineReply());
