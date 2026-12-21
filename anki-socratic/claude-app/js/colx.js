@@ -880,7 +880,7 @@
       cs.forEach(function (c) {
         if (!used[c.due] && !used[c.due - 1] && !used[c.due + 1]) { used[c.due] = 1; return; }
         var last = c.lastReview ? K.dayKey(c.lastReview * 1000) : c.due - c.ivl;
-        var r = K.fuzzRange(c.ivl, 0, self.cconf(c).maxIvl || 36500), best = null;
+        var r = K.fuzzRange(c.ivl, 2, self.cconf(c).maxIvl || 36500), best = null;
         for (var iv = r[0]; iv <= r[1]; iv++) {
           var day = last + iv; if (day < t) continue;
           if (used[day] || used[day - 1] || used[day + 1]) continue;
