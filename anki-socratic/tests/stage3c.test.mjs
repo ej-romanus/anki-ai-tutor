@@ -8,6 +8,7 @@ globalThis.OSR = {};
 await import('../claude-app/js/study.js');
 await import('../claude-app/js/calibration.js');
 await import('../claude-app/js/planning.js');
+await import('../claude-app/js/offline_tutor.js');
 
 const K = globalThis.OSRCore;
 const S = globalThis.OSR.studyLab;
@@ -153,4 +154,26 @@ test('Mistake Notebook: reflections persist, concepts span decks, overconfident 
   assert.equal(O.mistakesSession(null, { confidentOnly: true }), true);
   assert.deepEqual(O.review.custom, [ca.id]);
   assert.match(went[1].name, /Overconfident/);
+});
+
+test('offline tutor: 40 cards answered well and badly are told apart', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cards = JSON.parse(readFileSync(new URL('./fixtures/offline_answers.json', import.meta.url), 'utf8'));
+  const refused = [], accepted = []; let good = 0, bad = 0;
+  for (const [q, a, right, wrong] of cards) {
+    const { col, card } = oneCard(q, a);
+    const passes = said => /How deep/.test(talk(col, card, [said])[0].message);
+    for (const said of right) { good++; if (!passes(said)) refused.push(a + ' | ' + said); }
+    for (const said of wrong) { bad++; if (passes(said)) accepted.push(a + ' | ' + said); }
+  }
+  assert.ok(refused.length <= good * 0.03, 'good answers refused:\n' + refused.join('\n'));
+  assert.deepEqual(accepted, [], 'wrong answers accepted');
+  assert.ok(bad > 80);
+});
+
+test('offline tutor: an answer the wrong way round is named, and costs the top grades', () => {
+  const { col, card } = oneCard('What does ADH do in the kidney?', 'It increases water reabsorption in the collecting duct');
+  const out = talk(col, card, ['it decreases water reabsorption in the collecting duct', 'it increases water reabsorption in the collecting duct', '3']);
+  assert.match(out[0].message, /Check the direction: you said “decreases”/);
+  assert.equal(out[2].grade, 2);
 });
