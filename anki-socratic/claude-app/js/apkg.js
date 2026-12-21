@@ -347,7 +347,10 @@
       } else {
         if (type === 1 || type === 3) {
           var steps = type === 3 ? cf.relearnSteps : cf.learnSteps;
-          left = Math.max(1, steps.length - (c.left || 0));
+          // Anki's encoding: steps left today * 1000 + steps left in total (the v3 scheduler
+          // reads the last three digits). All remaining steps can be done today here.
+          var rem = Math.max(1, steps.length - (c.left || 0));
+          left = rem * 1000 + rem;
         }
         if (queue === 1 || ((queue < 0) && (type === 1 || type === 3) && c.due > 1e9)) due = c.due;
         else due = c.due - base;
@@ -392,7 +395,9 @@
     return Promise.all(names.map(function (nm) {
       return Promise.resolve(mediaData ? mediaData(nm) : null).then(function (b64) { return b64 ? { name: nm, b64: b64 } : null; }, function () { return null; });
     })).then(function (got) {
-      var entries = [{ name: "collection.anki21", data: db }], map = {}, i = 0, missing = [];
+      // collection.anki21 for Anki 2.1+; collection.anki2 for older Anki and AnkiDroid (opts.legacy).
+      // A .colpkg is the same package, of the whole collection (opts.colpkg).
+      var entries = [{ name: opts.legacy ? "collection.anki2" : "collection.anki21", data: db }], map = {}, i = 0, missing = [];
       got.forEach(function (g, k) {
         if (!g) { missing.push(names[k]); return; }
         var bin = atob(g.b64), arr = new Uint8Array(bin.length);

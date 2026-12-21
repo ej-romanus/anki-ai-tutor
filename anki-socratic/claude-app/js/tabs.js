@@ -725,12 +725,16 @@
     var notes = c.d.notes.filter(function (n) { return nids[n.id] && !n.example; });
     var fresh = notes.filter(function (n) { return !n.anki; }).length, fromAnki = notes.length - fresh;
     var A = W.OSRApkg;
+    // Saved through claude.ai's downloads, a package keeps a .zip ending (it may not take .apkg)
+    var zipName = !!(W.claude && W.claude.use);
     var d = modal("<h2>Export “" + esc(dk.name) + "”</h2><p>" + plural(notes.length, "note") + (fromAnki ? " (" + plural(fresh, "new note") + " made here, " + fromAnki + " from Anki)" : "") + '.</p><div class="osr-choices">' +
       (A ? '<label><input type="radio" name="ex" value="apkg" checked> Anki deck package (.apkg) for AnkiMobile, AnkiDroid or Anki</label>' : "") +
       '<div class="osr-sub" data-x="apkgopts">' +
       '<label class="osr-check"><input type="checkbox" data-x="onlynew"' + (fromAnki ? " checked" : "") + "> Only notes not in Anki yet" + (fromAnki ? " (" + fresh + ")" : "") + "</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="sched" checked> Include scheduling and review history</label>' +
-      '<p class="dim small">Anki adds new notes from a package and skips ones it already has, so reviews of cards that came from Anki can’t travel this way: they go with a sync. The file is saved as <b>.apkg.zip</b>; rename it to end in <b>.apkg</b> (in Files, press and hold, Rename) and open it in AnkiMobile, which then syncs it to AnkiWeb.</p></div>' +
+      '<label class="osr-check"><input type="checkbox" data-x="legacy"> For Anki older than 2.1 or an old AnkiDroid</label>' +
+      '<p class="dim small">Anki adds new notes from a package and skips ones it already has, so reviews of cards that came from Anki can’t travel this way: they go with a sync.' + (zipName ? " The file is saved as <b>.apkg.zip</b>; rename it to end in <b>.apkg</b> (in Files, press and hold, Rename) and open it in AnkiMobile, which then syncs it to AnkiWeb." : " Open the .apkg in Anki, AnkiMobile or AnkiDroid.") + '</p></div>' +
+      (A && !did ? '<label><input type="radio" name="ex" value="colpkg"> Whole collection for Anki (.colpkg): replaces everything in the Anki you open it in, with scheduling and history</label>' : "") +
       '<label><input type="radio" name="ex" value="txt"' + (A ? "" : " checked") + '> Notes as plain text (tab-separated; Anki\'s File → Import reads it)</label><label><input type="radio" name="ex" value="json"> Deck backup with scheduling (this app\'s Import reads it)</label></div><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Export</button></div>');
     var opts = $('[data-x="apkgopts"]', d);
     function showOpts() { var r = $('input[name="ex"]:checked', d); opts.hidden = !r || r.value !== "apkg"; }
@@ -738,13 +742,15 @@
     $('[data-x="no"]', d).onclick = closeModal;
     $('[data-x="go"]', d).onclick = function () {
       var kind = $('input[name="ex"]:checked', d).value, safe = dk.name.replace(/::/g, " - ").replace(/[\\/:*?"<>|]+/g, "_");
-      if (kind === "apkg") {
-        var o = { did: did || null, onlyNew: $('[data-x="onlynew"]', d).checked, sched: $('[data-x="sched"]', d).checked };
+      if (kind === "apkg" || kind === "colpkg") {
+        var whole = kind === "colpkg";
+        var o = whole ? { did: null, onlyNew: false, sched: true, colpkg: true } : { did: did || null, onlyNew: $('[data-x="onlynew"]', d).checked, sched: $('[data-x="sched"]', d).checked, legacy: $('[data-x="legacy"]', d).checked };
         if (!A.select(c, o).notes.length) { T.toast(o.onlyNew ? "Every note here is already in Anki." : "No notes to export.", "error"); return; }
         var btn = $('[data-x="go"]', d); btn.disabled = true; btn.textContent = "Building…";
         A.build(c, o, O.mediaData).then(function (r) {
           closeModal();
-          saveFile(safe + ".apkg.zip", r.bytes, function (ok) {
+          var ext = whole ? ".colpkg" : ".apkg";
+          saveFile((whole ? "collection" : safe) + ext + (zipName ? ".zip" : ""), r.bytes, function (ok) {
             if (ok && r.missingMedia.length) T.toast(plural(r.missingMedia.length, "image") + " left out: " + (r.missingMedia.length > 1 ? "they are" : "it is") + " only in Anki’s media.");
           });
         }, function (e) { btn.disabled = false; btn.textContent = "Export"; T.toast("Couldn’t build the package: " + ((e && e.message) || e), "error"); });
