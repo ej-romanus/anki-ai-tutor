@@ -891,7 +891,8 @@
               "enum": [
                 "claude",
                 "gemini",
-                "chatgpt"
+                "chatgpt",
+                "chatgpt-plan"
               ]
             },
             "method": {
@@ -995,6 +996,28 @@
             },
             "inApp": {
               "type": "boolean"
+            }
+          }
+        }
+      },
+      "chatgpt": {
+        "summary": "Continue with ChatGPT (the person's own Plus or Pro plan): status {connected, email} / connect / disconnect {connected, revoked}. Tokens never reach the page; an http message with key chatgpt-plan uses them.",
+        "request": {
+          "type": "object",
+          "required": [
+            "op",
+            "action"
+          ],
+          "properties": {
+            "op": {
+              "const": "chatgpt"
+            },
+            "action": {
+              "enum": [
+                "status",
+                "connect",
+                "disconnect"
+              ]
             }
           }
         }
