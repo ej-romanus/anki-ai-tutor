@@ -1006,6 +1006,8 @@
  .osw-host .osw-picker { width:100%; margin:0 0 6px }
  .osw-host .osw-rail-top { padding:0 0 8px }
  .osw-host .osw-complexity { margin-inline:0 }
+ /* the labels sit on the page itself here, which is darker than the panel */
+ .osw-host .osw-complexity button:not(.is-active), .osw-host .osw-autosave:not(.is-saved) { color:var(--rf-settings-fg-muted) }
  .osw-host .osw-page-head { padding-inline:0 }
  .osw-host .osw-page-scroll { padding:14px 0 24px }
  .osw-host .osw-row.osw-row-seg { flex-direction: column; align-items: stretch; gap: 10px; }

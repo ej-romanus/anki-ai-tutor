@@ -8,7 +8,7 @@
 (function (G) {
   "use strict";
   var S = G.OSR.studyLab, KEY = "osr.tutorMeaning", IDLE = 5 * 60000, WAIT = 20000;
-  var MODEL = "Xenova/nli-deberta-v3-xsmall", REVISION = "main";
+  var MODEL = "Xenova/nli-deberta-v3-xsmall", REVISION = "2a4f614a701367a02d51389039afc998faeda637";
   var TOOL = { name: "answer checker", offline: "Couldn't download the answer checker. The first time needs the internet." };
   /** @type {Worker|null} */ var worker = null;
   /** @type {Promise<void>|null} */ var ready = null;

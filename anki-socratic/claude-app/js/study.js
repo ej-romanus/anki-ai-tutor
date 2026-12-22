@@ -20,7 +20,7 @@
     if (String(a).split(/\s+/).length > 28 || /\?.+\?/.test(q)) issues.push("Test one idea");
     if (/\b(list|enumerate|name (all|three|four|five))\b/i.test(q) || listy(a)) issues.push("Split the list");
     const key = v => String(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
-    if (/^(what|why|how) (is|does) (this|it)\b/i.test(q) || others.some(/** @type {any} */ x => key(x) === key(q))) issues.push("Add a distinguishing cue");
+    if (/^(what|why|how) (is|does) (this|it)\b/i.test(q) || others.some((/** @type {any} */ x) => key(x) === key(q))) issues.push("Add a distinguishing cue");
     return issues;
   };
   function listy(text) {
@@ -123,7 +123,7 @@
     if (!dids.length) return S.selectCards(col, { did: 0, includeSubdecks: true, onePerNote, includeFiltered });
     if (dids.length === 1) return S.selectCards(col, { did: dids[0], includeSubdecks, onePerNote, includeFiltered });
     const sub = /** @type {Record<string, any>} */ ({});
-    dids.forEach(/** @type {any} */ did => {
+    dids.forEach((/** @type {any} */ did) => {
       if (!col.deck[did]) return;
       if (includeSubdecks) Object.assign(sub, col.subtreeIds(did));
       else sub[did] = 1;
@@ -549,12 +549,12 @@
       input.value = ownDate;
       const sel = S.selectCardsMulti(col, { dids: selDids, includeSubdecks, onePerNote: false, includeFiltered: false });
       const cards = sel.cards;
-      const hard = cards.filter(S.trouble), fresh = cards.filter(/** @type {any} */ c => !c.type && !c.queue);
-      const planned = cards.map(/** @type {any} */ c => ({ c, p: S.plan(col, c) })).filter(/** @type {any} */ x => x.p);
+      const hard = cards.filter(S.trouble), fresh = cards.filter((/** @type {any} */ c) => !c.type && !c.queue);
+      const planned = cards.map((/** @type {any} */ c) => ({ c, p: S.plan(col, c) })).filter((/** @type {any} */ x) => x.p);
       // Studied cards forecast below target. Unseen cards can't be forecast, so they're counted apart
       // and left out of Final pass (Test out is the tool for them).
-      const weak = planned.filter(/** @type {any} */ x => x.c.type && S.prediction(col, x.c, x.p.days) < x.p.target).map(/** @type {any} */ x => x.c);
-      const unseen = planned.filter(/** @type {any} */ x => !x.c.type).length;
+      const weak = planned.filter((/** @type {any} */ x) => x.c.type && S.prediction(col, x.c, x.p.days) < x.p.target).map((/** @type {any} */ x) => x.c);
+      const unseen = planned.filter((/** @type {any} */ x) => !x.c.type).length;
       const active = planned.length ? planned[0].p : null;
       const childOverrides = (did && includeSubdecks) ? Object.keys(col.subtreeIds(did)).filter(id => +id !== did && dates[id]).length : 0;
       const exclText = S.formatExclusions(sel.excluded);
@@ -569,7 +569,7 @@
       summary.innerHTML = headline + '<div class="dim small" style="margin-top:4px;">' + esc(metaParts.join(" · ")) + '</div>';
       button(row,"Card doctor · "+hard.length,() => doctor(doc,hard,render)).disabled = !hard.length;
       button(row,"Test out · "+fresh.length,() => quiz(doc,fresh,true)).disabled = !fresh.length;
-      if (active) button(row,"Final pass · "+weak.length,() => O.customSession(did,weak.map(/** @type {any} */ c => c.id)),true).disabled = !weak.length;
+      if (active) button(row,"Final pass · "+weak.length,() => O.customSession(did,weak.map((/** @type {any} */ c) => c.id)),true).disabled = !weak.length;
       if (S.extra) S.extra(panel,row,cards,did,render,selDids);
     }
     // the deck list is one row a deck, so a closed panel waits to build it

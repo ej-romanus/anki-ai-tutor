@@ -14,6 +14,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), BUILD = path.resolve(
 const esbuild = createRequire(path.join(BUILD, "package.json"))("esbuild");
 const want = JSON.parse(fs.readFileSync(path.join(HERE, "fixtures/anki_compat.json"), "utf8"));
 globalThis.window = globalThis;
+// "is:due" and "added:1" depend on the day, so the clock stays at the moment Anki made the collection
+Date.now = () => want.made;
 for (const f of ["core.js", "colx.js"]) vm.runInThisContext(fs.readFileSync(path.resolve(HERE, "../claude-app/js/" + f), "utf8"));
 const K = globalThis.OSRCore;
 
