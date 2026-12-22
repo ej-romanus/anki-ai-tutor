@@ -80,7 +80,9 @@
   }
   function defaultDeck() {
     var C = col(), hid = C.hiddenDeckIds(), cur = C.d.conf.curDeck;
-    return cur && C.deck[cur] && !hid[cur] && !C.deck[cur].dyn ? cur : 0;
+    if (!cur || !C.deck[cur] || hid[cur] || C.deck[cur].dyn) return 0;
+    var ids = C.subtreeIds(cur);  // an empty deck (often Default) would open on "No eligible cards"
+    return C.d.cards.some(function (/** @type {any} */ c) { return ids[c.odid || c.did]; }) ? cur : 0;
   }
 
   // ------------------------------------------------------------ writing the paper

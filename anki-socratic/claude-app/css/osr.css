@@ -103,6 +103,7 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 .osr-actions > .dim { margin-right: auto; }
 .osr-actions.left { justify-content: flex-start; }
+.osr-actions + .osr-field { margin-top: 14px; }
 .osr-actions.sticky { position: sticky; bottom: 0; padding: 12px 0; background: var(--rf-paper); border-top: 1px solid var(--rf-line); box-shadow: 0 -8px 16px -12px rgba(0,0,0,.25); }
 .osr-search { width: min(560px, 60vw); }
 

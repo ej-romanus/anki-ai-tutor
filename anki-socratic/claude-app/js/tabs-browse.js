@@ -195,8 +195,8 @@
     var mobile = isMobileBrowse(), tbody, all, last = "", frame;
     function rowHeight() { return mobile ? 76 : 40; }
     function spacer(h) {
-      var span = mobile ? 2 : cols.length + 2;
-      return h ? '<tr aria-hidden="true" class="osr-gap"><td colspan="' + span + '" style="height:' + h + 'px"></td></tr>' : "";
+      // one cell: spanning columns a narrow window hides would leave a strip empty on the right
+      return h ? '<tr aria-hidden="true" class="osr-gap"><td style="height:' + h + 'px"></td></tr>' : "";
     }
     function setupTable() {
       var headCols = mobile ? [cols[0]] : cols;

@@ -600,16 +600,10 @@ body.ba-with-side.ba-side-right {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  opacity: 0;
-  transition: opacity 160ms ease;
 }
-.ba-side-cmdk:focus-visible .ba-side-cmdk-kbd {
-  opacity: 1;
-}
-@media (hover: hover) and (pointer: fine) {
-.ba-side-cmdk:hover .ba-side-cmdk-kbd {
-  opacity: 1;
-}
+/* the keys take no room until they show, so "Search anything" isn't cut short */
+.ba-side-cmdk:not(:hover, :focus-visible) .ba-side-cmdk-kbd {
+  display: none;
 }
 .ba-side-cmdk-key {
   display: inline-flex;
