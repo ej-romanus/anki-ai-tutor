@@ -248,5 +248,5 @@ for q in [q for q in QUERIES.split("\n") if q.strip()]:
 
 pkg = os.path.join(tmp, "x.apkg")
 col.export_anki_package(out_path=pkg, options=ExportAnkiPackageOptions(with_scheduling=True, with_deck_configs=True, with_media=False, legacy=False), limit=None)
-json.dump(dict(anki=version, renders=renders, searches=searches, package=base64.b64encode(open(pkg, "rb").read()).decode()), open(OUT, "w"), ensure_ascii=False, indent=1)
+json.dump(dict(anki=version, renders=renders, searches=searches, made=now * 1000, package=base64.b64encode(open(pkg, "rb").read()).decode()), open(OUT, "w"), ensure_ascii=False, indent=1)
 print(version, len(renders), "renders,", len(searches), "searches,", os.path.getsize(OUT), "bytes")
