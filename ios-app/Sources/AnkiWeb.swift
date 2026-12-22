@@ -1,5 +1,6 @@
 // AnkiWeb collection protocol v10. Only the bundled page can request a fixed
 // operation. Neither passwords nor sync keys are returned to the web view.
+import Compression
 import Foundation
 #if canImport(UIKit)
 import UIKit
@@ -21,29 +22,133 @@ struct SyncFailure: LocalizedError {
 
 actor AnkiWebTransport {
     private let session = URLSession(configuration: .ephemeral, delegate: NoSyncRedirect(), delegateQueue: nil)
-    private var base = URL(string: "https://sync.ankiweb.net/")!
-    private var nonce = UUID().uuidString
+    private let defaultBase: URL
+    private var base: URL
+    static let clientVersion = "Neurogenesis,2.7,ios"
+    // Match Anki's simple_session_id: a random UInt32 encoded in base 62.
+    // This identifies one sync transaction. Authentication uses the Keychain key.
+    static func sessionID(_ value: UInt32 = .random(in: .min ... .max)) -> String {
+        let digits = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        var remaining = value
+        var id = ""
+        repeat {
+            id.append(digits[Int(remaining % 62)])
+            remaining /= 62
+        } while remaining != 0
+        return String(id.reversed())
+    }
+    private static let crc32Table: [UInt32] = (0..<256).map { i in
+        var c = UInt32(i)
+        for _ in 0..<8 { c = (c & 1) != 0 ? (0xEDB88320 ^ (c >> 1)) : (c >> 1) }
+        return c
+    }
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for b in data { crc = crc32Table[Int((crc ^ UInt32(b)) & 0xFF)] ^ (crc >> 8) }
+        return crc ^ 0xFFFF_FFFF
+    }
+    // RFC 1952 gzip wrapping Apple Compression's raw RFC 1951 DEFLATE (COMPRESSION_ZLIB).
+    static func gzip(_ data: Data) throws -> Data {
+        var stream = compression_stream(dst_ptr: UnsafeMutablePointer<UInt8>(bitPattern: 1)!, dst_size: 0,
+                                        src_ptr: UnsafePointer<UInt8>(bitPattern: 1)!, src_size: 0, state: nil)
+        guard compression_stream_init(&stream, COMPRESSION_STREAM_ENCODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+            throw SyncFailure("Could not initialize compression for AnkiWeb sync.")
+        }
+        defer { compression_stream_destroy(&stream) }
+        var out = Data([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03])
+        let chunkSize = 16384
+        var dst = [UInt8](repeating: 0, count: chunkSize)
+        var status: compression_status = COMPRESSION_STATUS_OK
+        data.withUnsafeBytes { raw in
+            stream.src_ptr = raw.bindMemory(to: UInt8.self).baseAddress ?? UnsafePointer<UInt8>(bitPattern: 1)!
+            stream.src_size = raw.count
+            while status == COMPRESSION_STATUS_OK {
+                dst.withUnsafeMutableBufferPointer { buf in
+                    stream.dst_ptr = buf.baseAddress!
+                    stream.dst_size = chunkSize
+                    status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                    let written = chunkSize - stream.dst_size
+                    if written > 0 { out.append(buf.baseAddress!, count: written) }
+                }
+            }
+        }
+        guard status == COMPRESSION_STATUS_END else {
+            throw SyncFailure("Could not compress AnkiWeb sync request.")
+        }
+        var crc = crc32(data).littleEndian
+        var size = UInt32(truncatingIfNeeded: data.count).littleEndian
+        withUnsafeBytes(of: &crc) { out.append(contentsOf: $0) }
+        withUnsafeBytes(of: &size) { out.append(contentsOf: $0) }
+        return out
+    }
+    static func multipartFields(for action: String, key: String, nonce: String, isMedia: Bool, compress: Bool) -> [(String, String)] {
+        let c = compress ? "1" : "0"
+        if isMedia {
+            if action == "begin" {
+                return [("k", key), ("v", clientVersion), ("c", c)]
+            }
+            return [("sk", key), ("c", c)]
+        }
+        if action == "hostKey" {
+            return [("c", c)]
+        }
+        return [("k", key), ("c", c), ("s", nonce)]
+    }
+    private static func errorDetail(from data: Data, status: Int) -> String {
+        guard !data.isEmpty else { return "" }
+        let raw = String(decoding: data.prefix(256), as: UTF8.self)
+            .replacingOccurrences(of: #"[\r\n\t]+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, raw != String(status), !raw.hasPrefix("<") else { return "" }
+        return String(raw.prefix(160))
+    }
+    private var nonce = AnkiWebTransport.sessionID()
     private var mediaKey: String?
     private var blobs: [String:Data] = [:]
     private var busy = false
     private let calls: Set<String> = ["meta","download","start","applyGraves","applyChanges","chunk","applyChunk","sanityCheck2","finish","abort"]
     private let media: Set<String> = ["downloadFiles","uploadChanges"]
+    init() {
+        let url = URL(string: "https://sync.ankiweb.net/")!
+        defaultBase = url
+        base = url
+    }
     #if ANKIWEB_TEST
-    init(port: Int) { base = URL(string: "http://127.0.0.1:\(port)/")! }
+    init(port: Int) {
+        let url = URL(string: "http://127.0.0.1:\(port)/")!
+        defaultBase = url
+        base = url
+    }
     #endif
 
+    private func allowedRedirectBase(_ location: String, relativeTo endpoint: URL) -> URL? {
+        guard let url = URL(string: location, relativeTo: endpoint)?.absoluteURL,
+              url.user == nil, url.password == nil, let host = url.host else { return nil }
+        #if ANKIWEB_TEST
+        if url.scheme == "http", host == "127.0.0.1", let port = url.port {
+            return URL(string: "http://127.0.0.1:\(port)/")
+        }
+        #endif
+        guard url.scheme == "https", url.port == nil,
+              host.range(of: #"^sync[a-z0-9-]*\.ankiweb\.net$"#, options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://\(host)/")
+    }
+
     private func send(_ action: String, key: String, data: Data, isMedia: Bool = false) async throws -> Data {
-        let boundary = "Neuro" + UUID().uuidString
+        let compress = !isMedia || action == "downloadFiles"
+        let payload = compress ? try Self.gzip(data) : data
+        let boundary = "Neuro" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
         var body = Data()
         func add(_ s: String) { body.append(contentsOf: s.utf8) }
-        let fields = ["c":"0", isMedia ? "sk" : "k":key, "s":nonce, "v":"Neurogenesis,2.7,ios"]
+        let fields = Self.multipartFields(for: action, key: key, nonce: nonce, isMedia: isMedia, compress: compress)
         for (name, value) in fields {
             add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
         }
         add("--\(boundary)\r\nContent-Disposition: form-data; name=\"data\"; filename=\"data\"\r\nContent-Type: application/octet-stream\r\n\r\n")
-        body.append(data)
+        body.append(payload)
         add("\r\n--\(boundary)--\r\n")
-        for attempt in 0...1 {
+        var retriedDefaultBase = false
+        for attempt in 0...2 {
             let endpoint = base.appendingPathComponent(isMedia ? "msync" : "sync").appendingPathComponent(action)
             var request = URLRequest(url: endpoint, timeoutInterval: 180)
             request.httpMethod = "POST"
@@ -51,16 +156,27 @@ actor AnkiWebTransport {
             request.httpBody = body
             let (response, raw) = try await session.data(for: request)
             guard let http = raw as? HTTPURLResponse else { throw SyncFailure("No AnkiWeb response.") }
-            if [301,302,303,307,308].contains(http.statusCode), attempt == 0, action == "meta",
-               let value = http.value(forHTTPHeaderField: "Location"), let url = URL(string: value),
-               url.scheme == "https", let host = url.host,
-               host.range(of: #"^sync[0-9]*\.ankiweb\.net$"#, options: .regularExpression) != nil,
-               let redirected = URL(string: "https://\(host)/") {
-                base = redirected
+            if [301,302,303,307,308].contains(http.statusCode), attempt < 2,
+               let value = http.value(forHTTPHeaderField: "Location"),
+               let redirected = allowedRedirectBase(value, relativeTo: endpoint) {
+                if redirected != base {
+                    base = redirected
+                    mediaKey = nil
+                }
                 continue
             }
             if [401,403].contains(http.statusCode) { throw SyncFailure("AnkiWeb rejected the sign-in. Check your details and sign in again.") }
-            guard http.statusCode == 200 else { throw SyncFailure("AnkiWeb returned HTTP \(http.statusCode) during \(action).") }
+            if http.statusCode == 400, action == "meta", !retriedDefaultBase, base != defaultBase {
+                base = defaultBase
+                mediaKey = nil
+                retriedDefaultBase = true
+                continue
+            }
+            guard http.statusCode == 200 else {
+                let detail = Self.errorDetail(from: response, status: http.statusCode)
+                let suffix = detail.isEmpty ? "" : " (\(detail))"
+                throw SyncFailure("AnkiWeb returned HTTP \(http.statusCode) during \(action)\(suffix).")
+            }
             return response
         }
         throw SyncFailure("AnkiWeb redirected to an unsupported server.")
@@ -81,7 +197,8 @@ actor AnkiWebTransport {
         guard calls.contains(action) || media.contains(action) else { throw SyncFailure("Unknown sync operation.") }
         if media.contains(action) {
             if mediaKey == nil {
-                let raw = try await send("begin", key:key, data:Data("{}".utf8), isMedia:true)
+                let beginBody = try JSONSerialization.data(withJSONObject: ["v": Self.clientVersion])
+                let raw = try await send("begin", key:key, data:beginBody, isMedia:true)
                 let obj = try JSONSerialization.jsonObject(with:raw) as? [String:Any]
                 guard let state = obj?["data"] as? [String:Any], let token = state["sk"] as? String else {
                     throw SyncFailure("Could not start AnkiWeb media sync.")
@@ -91,11 +208,14 @@ actor AnkiWebTransport {
             do { return try await send(action, key:mediaKey ?? key, data:data, isMedia:true) }
             catch { mediaKey = nil; throw error }
         }
-        if action == "meta" { nonce = UUID().uuidString }
+        if action == "meta" { nonce = Self.sessionID() }
         let result = try await send(action, key:key, data:data)
         if action == "meta", let meta = try JSONSerialization.jsonObject(with: result) as? [String:Any],
            let number = meta["hostNum"] as? Int, (1...9999).contains(number),
-           let url = URL(string: "https://sync\(number).ankiweb.net/") { base = url }
+           let url = URL(string: "https://sync\(number).ankiweb.net/"), url != base {
+            base = url
+            mediaKey = nil
+        }
         return result
     }
 
@@ -177,7 +297,7 @@ actor AnkiWebTransport {
                 generation += 1; transport = next
             }
             if action == "status" || action == "login" { return ["loggedIn":account["key"] != nil,"user":account["user"] ?? ""] }
-            guard let key = account["key"], let owner = body["user"] as? String, owner == account["user"] else {
+            guard let key = account["key"], !key.isEmpty, let owner = body["user"] as? String, owner == account["user"] else {
                 throw SyncFailure("Sign in to the same AnkiWeb account and retry.")
             }
             active += 1
