@@ -1978,6 +1978,7 @@ export function pullDataIntoCol(data, col) {
   S.revlog.sort((a, b) => a.id - b.id);
 
   S.sync.last = Math.floor(Date.now() / 1e3) - 2;
+  S.sync.via = "colpkg";
   S.sync.lastAt = Date.now();
   col.reindex();
   col.unburyOld();

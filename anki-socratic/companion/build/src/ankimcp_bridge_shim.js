@@ -6,6 +6,8 @@
    This replaces the copy that used to be hand-injected into the VM's page. */
 (function (w) {
   if (!/^https?:$/i.test(location.protocol)) return;
+  // The Mac and Windows apps sync with AnkiWeb and don't offer AnkiMCP (sync_adapters.js, desktopApp).
+  if (w.osrWindowsSetup || (w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.socrates)) return;
   var askedAt = 0, lastAct = 0;
   ["click", "change", "keydown", "touchend"].forEach(function (t) {
     w.addEventListener(t, function () { lastAct = Date.now(); }, true);

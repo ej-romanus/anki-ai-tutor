@@ -182,7 +182,9 @@
       },
       {
         id: "sync", group: "general", navGroup: "General", dataGroup: "Sync", title: tMode("nav.sync", "Sync"), icon: "refresh",
-        desc: "Keep your collection in step with Anki: AnkiWeb, AnkiConnect, AnkiMCP or a .colpkg file.",
+        desc: window.OSRDesktopApp && window.OSRDesktopApp()
+          ? "Sign in to AnkiWeb to keep your cards in step with Anki on all your devices."
+          : "Keep your collection in step with Anki: AnkiWeb, AnkiConnect, AnkiMCP or a .colpkg file.",
         sections: [
           { id: "sync_socrates", title: "Sync with Anki", type: "socrates_slot", bundle: "sync" },
           ...(window.OSRNative?.ankiWeb ? [] : [{
