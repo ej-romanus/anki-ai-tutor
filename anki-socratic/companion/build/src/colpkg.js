@@ -1604,11 +1604,11 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
 
       if (c.state) {
         const st = c.state;
-        if (st.type != null) type = Number(st.type);
-        if (st.queue != null) queue = Number(st.queue);
-        if (st.ivl != null) ivl = Number(st.ivl);
-        if (st.reps != null) reps = Number(st.reps);
-        if (st.lapses != null) lapses = Number(st.lapses);
+        if (st.type != null) type = Math.max(0, Math.round(Number(st.type) || 0));
+        if (st.queue != null) queue = Math.round(Number(st.queue) || 0);
+        if (st.ivl != null) ivl = Math.max(0, Math.round(Number(st.ivl) || 0));
+        if (st.reps != null) reps = Math.max(0, Math.round(Number(st.reps) || 0));
+        if (st.lapses != null) lapses = Math.max(0, Math.round(Number(st.lapses) || 0));
         if ("dueSecs" in st && st.dueSecs != null) {
           due = Math.round(Number(st.dueSecs));
         } else if ("dueDays" in st && st.dueDays != null) {
@@ -1620,7 +1620,7 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
           delete cdata.s; delete cdata.d; delete cdata.lrt;
         }
         if (st.stepsLeft != null) {
-          left = Math.max(1, Number(st.stepsLeft));
+          left = Math.max(1, Math.round(Number(st.stepsLeft) || 1));
         } else if (type === 2 || type === 0) {
           left = 0;
         }
@@ -1638,6 +1638,12 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
           cdata.lrt = Math.floor(lastLocalRevMs / 1000);
         }
       }
+      ivl = Math.max(0, Math.round(Number(ivl) || 0));
+      factor = Math.max(0, Math.min(65535, Math.round(Number(factor) || 0)));
+      reps = Math.max(0, Math.round(Number(reps) || 0));
+      lapses = Math.max(0, Math.round(Number(lapses) || 0));
+      left = Math.max(0, Math.round(Number(left) || 0));
+      due = Math.max(-2147483648, Math.min(2147483647, Math.round(Number(due) || 0)));
 
       const dataStr = Object.keys(cdata).length ? JSON.stringify(cdata) : (isV18Schema ? "{}" : "");
       db.exec({
