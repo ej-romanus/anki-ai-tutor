@@ -980,6 +980,20 @@
     });
   }
 
+  function planLink(label) {
+    return '<a href="' + esc(nat.PLAN_USAGE_URL) + '" target="_blank" rel="noopener" style="color:var(--rf-accent, #0077c8);">' + label + '</a>';
+  }
+
+  // Shown once, after the first sign-in (OpenAI's guidelines for plan usage).
+  function planWelcome() {
+    var box = modal('<h2>You\u2019re using your ChatGPT plan</h2>' +
+      '<p>Tutor questions now count towards your ChatGPT plan\u2019s usage. You can set a limit for Neurogenesis or disconnect it in ChatGPT. ' + planLink("Manage usage") + '</p>' +
+      '<div class="osr-actions"><button type="button" class="osr-btn primary" data-plan-ok>Got it</button></div>');
+    var unbind = bindModalDismiss(box, done);
+    function done() { if (unbind) unbind(); unbind = null; closeModal(); }
+    $("[data-plan-ok]", box).onclick = done;
+  }
+
   // iOS Shortcuts are user-created. Check the round trip before enabling a provider.
   function chooseIOSProvider(ai, st, col, opts) {
     return new Promise(function (resolve) {
@@ -988,7 +1002,12 @@
         '<div class="osr-actions left" style="display:flex;flex-wrap:wrap;gap:6px">' +
         ai.PROVIDERS.map(function (p) {
           return '<button class="osr-btn" type="button" data-ios-provider="' + p.id + '">' + esc(p.label) + '</button>';
-        }).join("") + '</div><div data-ios-guide></div>' +
+        }).join("") + '</div>' +
+        '<div data-ios-plan hidden><p style="margin-top:12px"><b>Use your ChatGPT plan</b> \xB7 No API key or shortcut needed</p>' +
+        '<p>Sign in with the ChatGPT account you already have. Tutor questions, with the card text they need, use the usage included in your ChatGPT Plus or Pro plan.</p>' +
+        '<div class="osr-actions left" style="flex-wrap:wrap;gap:6px"><button type="button" class="osr-btn primary" data-ios-plan-go>Continue with ChatGPT</button></div>' +
+        '<p class="dim small" role="status" data-ios-plan-feedback></p><p class="dim small" style="margin-top:12px">Or use a shortcut instead:</p></div>' +
+        '<div data-ios-guide></div>' +
         '<div class="osr-actions left" style="flex-wrap:wrap;gap:6px">' +
         '<button type="button" class="osr-btn primary" data-ios-install>Install shortcut</button>' +
         '<button type="button" class="osr-btn" data-ios-library>Open Shortcuts</button>' +
@@ -1022,12 +1041,16 @@
       function guide(id) {
         provider = id;
         feedback.textContent = "";
+        $("[data-ios-plan-feedback]", box).textContent = "";
         box.querySelectorAll("[data-ios-provider]").forEach(function (btn) {
           var active = btn.dataset.iosProvider === id;
           btn.classList.toggle("primary", active);
           btn.setAttribute("aria-pressed", String(active));
           btn.onclick = function () { guide(btn.dataset.iosProvider); };
         });
+        var plan = id === "chatgpt" && !!nat.planConnect;
+        $("[data-ios-plan]", box).hidden = !plan;
+        $("[data-ios-install]", box).classList.toggle("primary", !plan);
         var name = nat.KEY_LINKS[id].label;
         $("[data-ios-install]",box).textContent = "Install " + name + " shortcut";
         $("[data-ios-guide]", box).innerHTML =
@@ -1049,6 +1072,34 @@
       }
       guide(ai.PROVIDERS.some(function (p) { return p.id === provider; }) ? provider : "chatgpt");
       $("[data-ios-dismiss]", box).onclick = function () { finish(false); };
+      $("[data-ios-plan-go]", box).onclick = async function () {
+        var planNote = $("[data-ios-plan-feedback]", box);
+        var buttons = box.querySelectorAll("button:not([data-ios-dismiss])");
+        buttons.forEach(function (b) { b.disabled = true; });
+        planNote.textContent = "Waiting for ChatGPT sign-in\u2026";
+        try {
+          var signedIn = await nat.planConnect();
+          if (signedIn.cancelled) throw new Error("Sign-in closed. Nothing has changed.");
+          planNote.textContent = "Checking your plan\u2026";
+          var list;
+          try {
+            list = await nat.planModels();
+            if (!list.length) throw new Error("ChatGPT didn\u2019t list any models for this plan.");
+          } catch (e) {
+            await nat.planDisconnect().catch(function () {}); // don't keep a sign-in that can't be used
+            throw e;
+          }
+          if (closed) return;
+          st.aiPlanModels = list.slice(0, 40);
+          var first = !st.aiPlanWelcomed;
+          st.aiPlanWelcomed = true;
+          enable("plan");
+          if (first) planWelcome();
+        } catch (e) {
+          planNote.textContent = e.message || "Couldn\u2019t sign in to ChatGPT. Try again.";
+          buttons.forEach(function (b) { b.disabled = false; });
+        }
+      };
       $("[data-ios-api]", box).onclick = function () {
         if (closed) return;
         closed = true;
@@ -1573,7 +1624,7 @@
           '</div>';
 
       var iosRoute = nat && st.aiIOSRoutes && st.aiIOSRoutes[sel.provider];
-      var effortHtml = iosRoute ? '<button type="button" class="osr-btn" data-x="aiTest">Test</button>' : st.aiPhoneHandoffOnly && !enabled.length
+      var effortHtml = iosRoute && iosRoute !== "plan" ? '<button type="button" class="osr-btn" data-x="aiTest">Test</button>' : st.aiPhoneHandoffOnly && !enabled.length
         ? ''
         : '<div class="osr-row" style="margin:10px 0 8px;align-items:flex-end;gap:10px;">' +
             '<label class="osr-field" style="flex:1;margin-bottom:0;"><span>' + esc(provMeta.effortLabel) + '</span>' +
@@ -1602,7 +1653,7 @@
       var footerHtml =
         '<div data-x="aiStatus" class="dim small" style="margin:4px 0 8px;">' + esc(statusText) + '</div>' +
         '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;margin:6px 0 8px;">' +
-          '<button type="button" class="osr-btn" data-x="editSetup">' + (nat ? 'Shortcuts &amp; API keys…' : 'Edit AI setup\u2026') + '</button>' +
+          '<button type="button" class="osr-btn" data-x="editSetup">' + (nat ? 'Change AI connection…' : 'Edit AI setup\u2026') + '</button>' +
           (nat ? '' : '<button type="button" class="osr-btn" data-x="dlBridge">Download Neurogenesis Bridge (.zip)</button>') +
         '</div>' +
         '<details style="margin-top:4px;">' +
@@ -1664,7 +1715,36 @@
 
       if (nat) {
         var status = $('[data-x="aiStatus"]', wrap);
-        status.textContent = iosRoute ? (iosRoute === "shortcut" ? "Connected via Apple Shortcuts" : "Gemini · copy and paste") : "Direct API";
+        status.textContent = iosRoute ? (iosRoute === "shortcut" ? "Connected via Apple Shortcuts" : iosRoute === "plan" ? "Using ChatGPT plan" : "Gemini · copy and paste") : "Direct API";
+        if (iosRoute === "plan") {
+          status.insertAdjacentHTML("beforeend", ' \xB7 ' + planLink("Manage usage"));
+          var out = doc.createElement("button");
+          out.type = "button";
+          out.className = "osr-btn";
+          out.textContent = "Sign out of ChatGPT";
+          out.setAttribute("data-plan-out", "");
+          out.onclick = async function () {
+            out.disabled = true;
+            try {
+              var gone = await nat.planDisconnect();
+              delete st.aiIOSRoutes.chatgpt;
+              delete st.aiPlanModels;
+              st.aiEnabledProviders = ai.getEnabledProviders(st).filter(function (id) { return id !== "chatgpt"; });
+              if (st.aiEnabledProviders.length) st.aiProvider = st.aiEnabledProviders[0];
+              else st.aiSetupDone = false;
+              st.aiModelId = ai.getProviderModels(st.aiProvider, st)[0].id;
+              col.touch();
+              save();
+              tabs.toast(gone.revoked ? "Signed out of ChatGPT." : "Signed out on this device. OpenAI couldn\u2019t be told, so also disconnect Neurogenesis in ChatGPT\u2019s settings.");
+              renderUI();
+              probeHealth();
+            } catch (e) {
+              out.disabled = false;
+              tabs.toast((e && e.message) || "Couldn\u2019t sign out.", "error");
+            }
+          };
+          $('[data-x="editSetup"]', wrap).parentNode.appendChild(out);
+        }
       }
       if (desktop) wireConnections(wrap, ai, st, col, connected);
 
