@@ -534,7 +534,7 @@
       panel.innerHTML = formHtml;
       body.prepend(panel);
     } else {
-      panel.innerHTML = '<details class="sr-exam-collapse"><summary class="sr-exam-sum"><h3>Set an exam date</h3>' + (G.OSRIcon ? G.OSRIcon("chevron-right") : "") + '</summary><div style="margin-top:12px;">' + formHtml + '</div></details>';
+      panel.innerHTML = '<details class="sr-exam-collapse"><summary class="sr-exam-sum"><h3>Set an exam date</h3>' + (/** @type {any} */ (G).OSRIcon ? /** @type {any} */ (G).OSRIcon("chevron-right") : "") + '</summary><div style="margin-top:12px;">' + formHtml + '</div></details>';
       body.appendChild(panel);
     }
     const tickBox = panel.querySelector('[data-x="dtick"]'), input = panel.querySelector('input[type="date"]');

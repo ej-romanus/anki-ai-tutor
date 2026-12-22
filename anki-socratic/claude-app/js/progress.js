@@ -11,7 +11,7 @@
   var $ = H.$, $$ = H.$$, plural = H.plural;
   var col = function () { return O.col; };
   var DAY = 864e5, WINDOW = 30;
-  var pv = { view: "progress", path: "" };
+  var pv = { view: "progress", path: "", all: false };
   var details = TABS.stats;
 
   TABS.stats = function (body, args, tools) {
@@ -231,7 +231,7 @@
 
   function wire(body, d) {
     $$("[data-path]", body).forEach(function (b) { b.onclick = function () { pv.path = b.dataset.path; render(body); var p = $(".osr-pg-decks", body); if (p && p.scrollIntoView) p.scrollIntoView({ block: "nearest" }); }; });
-    $$("[data-all]", body).forEach(function (b) { b.onclick = function () { pv.all = true; render(body); var r = $$(".osr-pg-row", body)[10], f = r && $("button", r); if (f) f.focus(); }; });
+    $$("[data-all]", body).forEach(function (/** @type {any} */ b) { b.onclick = function () { pv.all = true; render(body); var f = /** @type {HTMLElement|null} */ (body.querySelector(".osr-pg-row:nth-child(11) button")); if (f) f.focus(); }; });
     $$("[data-fix]", body).forEach(function (b) { b.onclick = function () { O.mistakesSession(b.dataset.fix ? +b.dataset.fix : null); }; });
     $$("[data-notebook]", body).forEach(function (b) { b.onclick = function () { T.mount("stats", { view: "notebook" }); }; });
     $$(".osr-pg-card[data-cid]", body).forEach(function (b) { b.onclick = function () { O.go("browse", { q: "cid:" + b.dataset.cid }); }; });

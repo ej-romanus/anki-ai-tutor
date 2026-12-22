@@ -6,7 +6,7 @@ name: Speech to text
 on:
   push:
     branches: ["main", "claude/**"]
-    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/tests/transcribe.browser.cjs", ".github/workflows/speech-to-text.yml"]
+    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/claude-app/js/on_device.js", "anki-socratic/tests/transcribe.browser.cjs", ".github/workflows/speech-to-text.yml"]
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:

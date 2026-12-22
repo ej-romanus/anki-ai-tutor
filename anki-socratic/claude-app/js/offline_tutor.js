@@ -46,7 +46,7 @@
    "lose losing lost loss\n" +
    "gain gaining gained\nspend spent\nhold held\n" +
    "open opened\nclose closed shut\nstrong powerful\nweak feeble\nimportant key crucial vital essential\n" +
-   "change alter modify\nmove travel\nbuy purchase\nwar conflict\nking monarch\ndoctor physician\n" +
+   "change alter modify\nmove travel\nbuy bought purchase\ncountry nation\ncollide collision\nwar conflict\nking monarch\ndoctor physician\n" +
    "heart cardiac\nkidney renal\nliver hepatic\nlung pulmonary\n" +
    "adrenaline epinephrine\nnoradrenaline norepinephrine\nglucose dextrose\nerythrocyte rbc\nleukocyte leucocyte wbc\nthrombocyte platelet\n" +
    "colour color\nhaemoglobin hemoglobin\noxidation oxidise oxidize oxidised oxidized\ndefeat beat\nshort shorter\nlong longer\nhypertension hypertensive").split("\n").forEach(function (line) {
@@ -81,8 +81,12 @@
   function negated(text) {
     /** @type {Record<string, number>} */ var out = {};
     plain(text).toLowerCase().split(/[.,;:!?]|\b(?:but|because|so|and|as|which|while)\b/).forEach(function (part) {
-      var m = /(?:\b(?:not|no|never|without|unless|cannot|neither|nor)\b|n['’]t\b)([\s\S]*)/.exec(part);
-      if (m) S.keyTerms(m[1]).slice(0, 2).forEach(function (/** @type {any} */ t) { out[t.stem] = 1; });
+      var m = /(?:\b(?:not|no|never|without|unless|cannot|neither|nor|except|exclud(?:es?|ed|ing)|(?:left|leaves?|leaving) out)\b|n['’]t\b)([\s\S]*)/.exec(part);
+      if (m) {
+        // "without lowering the maximum" is about the lowering
+        var ts = S.keyTerms(m[1]);
+        ts.slice(0, ts[0] && OPPOSITE[ts[0].stem] ? 1 : 2).forEach(function (/** @type {any} */ t) { out[t.stem] = 1; });
+      }
     });
     return out;
   }
@@ -134,7 +138,7 @@
     /** @type {{word: string, stem: string}[]} */ var out = [];
     var words = plain(text).match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
     words.forEach(function (w) {
-      var lw = w.toLowerCase().replace(/['’]s$/, "");
+      var lw = w.toLowerCase().replace(/['’]s$/, "").replace(/^(\d+)(?:st|nd|rd|th)$/, "$1");
       // two letters or fewer is noise unless it is written like a symbol: Na, K, pH, CO2
       var symbol = /\d/.test(lw) || (w !== lw && !OFFLINE_STOP[lw]);
       if (!all && (OFFLINE_STOP[lw] || (lw.length < 3 && !symbol))) return;
@@ -201,11 +205,50 @@
   /** @type {any} */
   var offline = { cid: null };
   S.offlineReset = function () { offline = { cid: null }; };
-  S.offlineTutor = function (/** @type {any} */ col, /** @type {any} */ card, /** @type {any} */ input, /** @type {any} */ turns) {
-    var answer = S.offlineAnswer(col, card), q = cleanText(input || ""), question = S.offlineQuestion(col, card);
+  function stateFor(/** @type {any} */ card, /** @type {any} */ turns) {
     var studentTurns = (turns || []).filter(function (/** @type {any} */ t) { return t.who === "s"; }).length;
-    if (offline.cid !== card.id || studentTurns <= 1 && offline.turns > 1) offline = { cid: card.id, hints: 0, tries: 0, best: null, phase: "answer", said: {}, turns: 0 };
-    var st = offline; st.turns = studentTurns;
+    if (offline.cid !== card.id || studentTurns <= 1 && offline.turns > 1) offline = { cid: card.id, hints: 0, tries: 0, best: null, phase: "answer", said: {}, heard: "", turns: 0 };
+    offline.turns = studentTurns;
+    return offline;
+  }
+  var WANTS_HELP = /^(i don['’]t know|hint|help|clue|tell me|give me the answer|show)/i, DEEPER = /^go deeper/i;
+  // A date, year or amount has to be the right one, however much else matches.
+  function wrongNumber(/** @type {any[]} */ terms, /** @type {any[]} */ miss) {
+    return terms.length <= 6 && miss.some(function (/** @type {any} */ t) { return /^\d+$/.test(t.word); });
+  }
+  /** What the word check and the model (js/meaning.js) make of an answer together:
+   * "same", "clash", or "" to leave it to the words. The cut-offs come from
+   * tests/fixtures/offline_answers.json; tools/answer_check scores them.
+   * @param {string} answer @param {string} said @param {string} question @param {any} view */
+  S.sameMeaning = function (answer, said, question, view) {
+    var chk = S.keywordCheck(answer, said, question), against = S.contradictions(answer, said).length;
+    if (!view || wrongNumber(S.answerTerms(answer, question), chk.miss)) return "";
+    if (view.clash > 0.7 && view.same < 0.9) return "clash";
+    if (against) return view.same > 0.98 && view.sameLow > 0.5 && view.clash < 0.1 ? "same" : "";
+    return view.same > 0.98 && view.clash < 0.7 ? "same" : "";
+  };
+  /** The tutor's next message, with the model's view of the answer where it is turned on.
+   * @param {any} col @param {any} card @param {any} input @param {any} turns @returns {Promise<any>} */
+  S.offlineReply = async function (col, card, input, turns) {
+    var st = stateFor(card, turns), q = cleanText(input || ""), verdict = "";
+    if (S.meaning && S.meaning.on() && q && st.phase === "answer" && !WANTS_HELP.test(q) && !DEEPER.test(q)) {
+      var answer = S.offlineAnswer(col, card), question = S.offlineQuestion(col, card), terms = S.answerTerms(answer, question);
+      var words = S.keywordCheck(answer, q, question);
+      // one or two words, a date: right words are enough, and the model is poor at spelling and symbols
+      if (terms.length && !(terms.length <= 4 && words.ratio >= 0.6 && (terms.length <= 2 || /\d/.test(answer)))) {
+        var tries = st.heard ? [q, st.heard + " " + q] : [q];
+        for (var i = 0; i < tries.length && verdict !== "same"; i++) {
+          var v = S.sameMeaning(answer, tries[i], question, await S.meaning.judge(question + " " + answer, question + " " + tries[i]));
+          if (!i || v === "same") verdict = v;
+        }
+      }
+    }
+    return S.offlineTutor(col, card, input, turns, verdict);
+  };
+  // verdict: "same" or "clash" when the model has judged the answer (S.offlineReply)
+  S.offlineTutor = function (/** @type {any} */ col, /** @type {any} */ card, /** @type {any} */ input, /** @type {any} */ turns, /** @type {string|undefined} */ verdict) {
+    var answer = S.offlineAnswer(col, card), q = cleanText(input || ""), question = S.offlineQuestion(col, card);
+    var st = stateFor(card, turns);
     var terms = S.answerTerms(answer, question), N = terms.length;
     // the tutor covers the card, so its first message has to ask the question
     var ask = question ? "**" + question.slice(0, 600).replace(/\*/g, "") + "**\n\n" : "";
@@ -215,11 +258,11 @@
       var b = st.best || { hit: [], miss: terms };
       return reply(Object.assign({
         done: true, grade: grade, depth: depth || null, verdict: verdict,
-        gotRight: b.hit.length ? ["Key terms you used: " + b.hit.slice(0, 12).map(function (/** @type {any} */ t) { return t.word; }).join(", ")] : [],
+        gotRight: b.same ? ["Your answer means the same as the card."] : b.hit.length ? ["Key terms you used: " + b.hit.slice(0, 12).map(function (/** @type {any} */ t) { return t.word; }).join(", ")] : [],
         wrong: b.miss.length ? ["Key terms you left out: " + b.miss.slice(0, 12).map(function (/** @type {any} */ t) { return t.word; }).join(", ")] : [],
         improve: st.hints ? ["You needed " + st.hints + (st.hints === 1 ? " hint" : " hints") + ". Try it again from memory before your next review."] : [],
         missed: b.miss.length ? "Left out: " + b.miss.slice(0, 6).map(function (/** @type {any} */ t) { return t.word; }).join(", ") : null,
-        summary: "Offline check: " + b.hit.length + " of " + N + " key terms" + (st.hints ? ", with hints" : "") + (depth ? ", self-rated depth " + depth : "") + "."
+        summary: "Offline check: " + (b.same ? "same meaning as the card" : b.hit.length + " of " + N + " key terms") + (st.hints ? ", with hints" : "") + (depth ? ", self-rated depth " + depth : "") + "."
       }, extra || {}));
     }
     if (!N) {
@@ -239,16 +282,16 @@
       return finish(grade, depth, grade >= 3 ? "right" : grade === 2 ? "partly" : "wrong", {
         message: grade === 1 ? "You got there with hints, so this one comes back soon. Read the answer once more and say it in your own words." :
           grade === 2 ? "Close enough to pass, but not secure: it comes back sooner." :
-          "Good. Your answer covered the key terms" + (depth === 3 ? " and you say you could apply it." : ".")
+          "Good. Your answer " + (st.best.same ? "means the same as the card" : "covered the key terms") + (depth === 3 ? " and you say you could apply it." : ".")
       });
     }
     if (!q) {
       return reply({ message: ask + "Offline tutor (no AI connected). Answer in your own words and I'll check it against the key terms. Type “hint” for a clue (it counts as help), or “1/2/3” after you answer to rate your depth." });
     }
-    if (/^go deeper/i.test(q)) {
+    if (DEEPER.test(q)) {
       return reply({ message: "What changes if you reverse the premise? Give a concrete counterexample, then explain where the original answer still holds." });
     }
-    if (/^(i don['’]t know|hint|help|clue|tell me|give me the answer|show)/i.test(q)) {
+    if (WANTS_HELP.test(q)) {
       st.hints++;
       /** @type {Record<string, number>} */ var shown = {};
       Object.keys(st.said).forEach(function (k) { shown[k] = 1; });
@@ -262,6 +305,11 @@
       return reply({ assisted: true, message: "The answer:\n\n" + answer.slice(0, 800) + "\n\nSay it back in your own words, then rate your depth: 1 recalled, 2 could explain, 3 could apply." });
     }
     // said the wrong way round: name it, and don't let the other words carry the answer
+    if (verdict === "same") {
+      st.tries++; st.phase = "depth";
+      st.best = { hit: S.keywordCheck(answer, q, question).hit, miss: [], ratio: 1, same: true };
+      return reply({ message: "That means the same as the card. How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
+    }
     var wrong = S.contradictions(answer, q);
     if (wrong.length) {
       st.tries++; st.slips = (st.slips || 0) + 1;
@@ -273,19 +321,21 @@
     chk.hit.forEach(function (/** @type {any} */ t) { st.said[t.stem] = 1; });
     // what counts is everything said so far: a second try can add what the first left out
     var all = S.keywordCheck(answer, st.said, question);
-    st.best = all; st.tries++;
-    if (all.ratio >= 0.6) {
+    st.best = all; st.tries++; st.heard = (st.heard + " " + q).trim();
+    var clash = verdict === "clash", number = wrongNumber(terms, all.miss);
+    if (all.ratio >= 0.6 && !clash && !number) {
       st.phase = "depth";
       return reply({ message: "You covered " + all.hit.length + " of " + N + " key terms" + (all.miss.length ? " (not yet: " + all.miss.slice(0, 5).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ")" : "") + ". How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
     }
     if (st.tries >= 3) return finish(1, 1, "wrong", { message: "That's three tries with " + all.hit.length + " of " + N + " key terms. Reveal the answer and study the gap: it comes back soon." });
+    if (clash || number && all.ratio >= 0.6) return reply({ verdict: "wrong", message: number ? "Close, but check the number and answer again." : "That doesn't agree with the card. Check each part of what you said, and answer again." });
     return reply({ message: "So far " + all.hit.length + " of " + N + " key terms. Still missing " + all.miss.length + ", starting with: " + all.miss.slice(0, 4).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ". Try again with what's missing, or type “hint”." });
   };
 
   // ------------------------------------------------------------ An AI tutor's first question
   // The part of the answer a first question gives away, or "". A word the question
-  // already has is no secret. A short answer is given away by any of its own words, a
-  // longer one by two that stand together in it or by half of them.
+  // already has is no secret. A short answer is given away by any telling word of its own,
+  // a longer one by two that stand together in it or by half of them.
   S.givenAway = function (/** @type {string} */ message, /** @type {string} */ answer, /** @type {string} */ question) {
     var secret = S.answerTerms(answer, question), order = S.keyTerms(answer);
     var known = S.keyTerms(question || "", true).map(function (/** @type {any} */ t) { return t.stem; });
@@ -295,8 +345,10 @@
     var out = secret.filter(function (/** @type {any} */ t) { return said[t.stem]; });
     if (!out.length) return "";
     var words = out.map(function (/** @type {any} */ t) { return t.word; });
-    // one word of two is a secret only if it is telling: not Na, not "increases"
-    if (secret.length === 2 && out.length === 1) return out[0].word.length > 5 && !OPPOSITE[out[0].stem] ? words[0] : "";
+    // one word is a secret only if it is telling: not Na, not "increases"
+    var telling = out.filter(function (/** @type {any} */ t) { return t.word.length > 5 && !OPPOSITE[t.stem]; });
+    if (secret.length > 1 && secret.length < 6 && telling.length) return words.join(", ");
+    if (secret.length === 2 && out.length === 1) return "";
     if (out.length * 2 >= secret.length) return words.join(", ");
     var stems = out.map(function (/** @type {any} */ t) { return t.stem; });
     for (var i = 1; i < order.length; i++) if (stems.indexOf(order[i - 1].stem) >= 0 && stems.indexOf(order[i].stem) >= 0) return words.join(", ");

@@ -77,6 +77,7 @@ async function hold(c) {
     turns.push("Tutor: " + msg);
     if (v.done) break;
   }
+  if (c.expect.turns && replies.length > c.expect.turns + 1) fails.push("takes " + (replies.length - 1) + " answers for a bare fact");
   if ((c.expect.minGrade || c.expect.finishes) && !fails.length && !replies.at(-1)?.done) fails.push("never finishes the card");
   return { id: c.id, front: c.front, fails, replies };
 }
