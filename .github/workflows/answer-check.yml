@@ -1,0 +1,31 @@
+# Marks the test answers with small on-device models. Needs the internet for the
+# models, so it runs apart from the other tests and the release doesn't wait for it.
+name: Answer check
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["anki-socratic/tools/answer_check/**", ".github/workflows/answer-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["Xenova/nli-deberta-v3-xsmall", "Xenova/nli-deberta-v3-small", "Xenova/mobilebert-uncased-mnli", "Xenova/nli-MiniLM2-L6-H768"]
+    defaults:
+      run:
+        working-directory: anki-socratic/tools/answer_check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-audit --no-fund @huggingface/transformers@4.3.2
+      - run: node score.mjs "${{ matrix.model }}" ../../tests/fixtures/offline_answers.json ../../tests/fixtures/offline_answers_unseen.json; du -ah node_modules/@huggingface/transformers/.cache | sort -h | tail -4
