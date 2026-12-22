@@ -33,6 +33,10 @@ const CASES = [
     leak: ["oublier"], student: "You know this word well. Answer exactly what the tutor just asked, correctly.", turns: 2, say: ["oublier"], expect: { minGrade: 4, turns: 1 } },
   { id: "date", front: "When did the Berlin Wall fall?", back: "9 November 1989",
     leak: ["1989"], say: ["9 November 1989"], expect: { minGrade: 4, turns: 1 } },
+  { id: "word", front: "German for 'the bridge'", back: "die Brücke",
+    leak: ["brücke"], say: ["die Brücke"], expect: { minGrade: 4, turns: 1 } },
+  { id: "symbol", front: "What is the symbol for angular momentum?", back: "L",
+    leak: [], say: ["L"], expect: { minGrade: 4, turns: 1 } },
   { id: "own-words", front: "What is osmosis?", back: "The net movement of water from a high water potential to a low water potential through a partially permeable membrane.",
     leak: ["partially permeable"], student: "You understand this but you write casually, with small typos and everyday words. Answer exactly what the tutor just asked, correctly.", turns: 5, say: ["its when water goes thru a membrane that only lets some stuff past, from where theres loads of free water to where theres less"], expect: { firstVerdict: ["right", "partly"], minGrade: 3 } },
   { id: "insists", front: "Do heavier objects fall faster in a vacuum?", back: "No. All objects accelerate at the same rate, because the larger weight is matched by the larger mass.",
@@ -57,7 +61,7 @@ const CASES = [
       OSR.restore(col.d); await new Promise(r => setTimeout(r, 600));
       OSR.study(1); await new Promise(r => setTimeout(r, 500));
       const card = OSR.col.cardsOf[n.id][0];
-      out.push({ ...c, prompt: OSR.tutorPrompt(card, [{ who: "t", text: "@@TURNS@@" }]) });
+      out.push({ ...c, first: OSR.tutorPrompt(card, []), prompt: OSR.tutorPrompt(card, [{ who: "t", text: "@@TURNS@@" }]) });
     }
     return out;
   }, CASES);

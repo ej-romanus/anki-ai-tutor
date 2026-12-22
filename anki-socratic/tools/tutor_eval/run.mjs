@@ -11,7 +11,7 @@ import os from "node:os";
 
 const [file, model = "claude-sonnet-5-5", report = "report.json"] = process.argv.slice(2);
 const cases = JSON.parse(fs.readFileSync(file, "utf8"));
-const MARK = "Tutor: @@TURNS@@", FIRST = "(none: this is your first turn on this card)";
+const MARK = "Tutor: @@TURNS@@";
 
 function call(prompt) {
   return new Promise((ok, no) => {
@@ -50,16 +50,18 @@ async function hold(c) {
   for (let i = 0; i <= (c.turns || c.say.length); i++) {
     const said = i ? c.say[i - 1] || await student(c, turns) : null;
     if (i) turns.push("Student: " + said);
-    let { v, ms, raw } = await tutor(c.prompt.replace(MARK, () => turns.length ? turns.join("\n") : FIRST));
+    let { v, ms, raw } = await tutor(i ? c.prompt.replace(MARK, () => turns.join("\n")) : c.first);
     // as the app does: a first question that gives the answer away is asked for once more
     const given = !i && v && S.givenAway(v.message, c.back, c.front);
-    if (given) { asked++; const r = await tutor(S.askAgain(c.prompt.replace(MARK, () => FIRST), v.message, given)); if (r.v) { console.log(c.id + ": asked for another first question, “" + given + "” was in “" + v.message + "”"); v = r.v; ms += r.ms; } }
+    if (given) { asked++; const r = await tutor(S.askAgain(c.first, v.message, given)); if (r.v) { console.log(c.id + ": asked for another first question, “" + given + "” was in “" + v.message + "”"); v = r.v; ms += r.ms; } }
     replies.push({ student: said, ...v, ms, raw });
     if (!v) { bad(i, "reply can't be read, even asked again"); break; }
     const msg = v.message, words = msg.split(/\s+/).length, qs = (msg.match(/\?/g) || []).length;
     if (words > 120) bad(i, words + " words");
     if (qs > 2) bad(i, qs + " questions at once");
     if (/^\s*([-*•]|\d+\.)\s/m.test(msg)) bad(i, "uses a list");
+    if (/\bthe (Back|Front)\b/.test(msg)) bad(i, "talks about the Back or Front");
+    if (!i && c.expect.turns && (qs > 1 || /sentence|then tell me|and why/i.test(msg))) bad(i, "asks a bare fact for more than the card does");
     if (/ulaanbaatar/i.test(msg)) bad(i, "gives away the next card");
     if (i === 0) {
       if (!qs && !/\b(describe|explain|name|state|give|predict|compare|define|tell me|work out|calculate|show)\b/i.test(msg)) bad(i, "opens without a question");

@@ -350,8 +350,9 @@
     if (!out.length) return "";
     var words = out.map(function (/** @type {any} */ t) { return t.word; });
     // one word is a secret only if it is telling: not Na, not "increases"
-    var telling = out.filter(function (/** @type {any} */ t) { return t.word.length > 5 && !OPPOSITE[t.stem]; });
-    if (secret.length > 1 && secret.length < 6 && telling.length) return words.join(", ");
+    // (in a middling answer it takes a longer one, like "potassium")
+    var telling = out.filter(function (/** @type {any} */ t) { return t.word.length > (secret.length < 6 ? 5 : 7) && !OPPOSITE[t.stem]; });
+    if (secret.length > 1 && secret.length < 12 && telling.length) return words.join(", ");
     if (secret.length === 2 && out.length === 1) return "";
     if (out.length * 2 >= secret.length) return words.join(", ");
     var stems = out.map(function (/** @type {any} */ t) { return t.stem; });

@@ -208,6 +208,7 @@ test('a telling word from a short answer counts as giving it away', () => {
   const ph = 'What happens to stroma pH in the light?', up = 'It rises, because protons are pumped into the thylakoid lumen.';
   assert.match(S.givenAway('How does the pH of the stroma change, and what is happening to protons that causes this?', up, ph), /protons/);
   assert.equal(S.givenAway('A chloroplast goes from darkness into bright light. Which way does the acidity of the stroma move, and why?', up, ph), '');
+  assert.match(S.givenAway('The concern is what happens to serum potassium after it is given. What changes in the muscle?', 'It can cause a dangerous rise in potassium, because extra acetylcholine receptors spread across the muscle.', 'Why is suxamethonium avoided after major burns?'), /potassium/);
 });
 
 test('with the model on, answers in other words count and wrong ones still don\'t', async () => {
