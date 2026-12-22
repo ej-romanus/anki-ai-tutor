@@ -527,7 +527,7 @@
     var C = col();
 
     // 1. Concept review card
-    var conceptCard = el('<section class="osr-card-panel"><h3>Concept review</h3><p class="dim small">Study all active cards for one topic, spec point or tag together, then return to your normal mixed queue.</p><div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="pickConcept">Choose a concept…</button></div></section>');
+    var conceptCard = el('<section class="osr-card-panel"><h3>Concept review</h3><p class="dim small">Study all active cards for one topic, spec point or tag together, then return to your normal mixed queue.</p><div class="osr-actions left"><button type="button" class="osr-btn" data-x="pickConcept">Choose a concept…</button></div></section>');
     $('[data-x="pickConcept"]', conceptCard).onclick = function () { showConceptPicker(0); };
     body.appendChild(conceptCard);
 
@@ -536,11 +536,13 @@
     // 3. Review report (deck + date filter, 30-day recall periods, JSON export)
     var repCard = el('<section class="osr-card-panel osr-report-panel"><h3>Review report</h3>' +
       '<div class="osr-row">' +
-        '<label class="osr-field"><span>Deck</span><select data-rp="did"><option value="0">All decks</option>' + deckOptionsHtml(0) + '</select></label>' +
+        '<label class="osr-field"><span>Deck</span><select data-rp="did"><option value="0">All decks</option></select></label>' +
         '<label class="osr-field narrow"><span>Range</span><select data-rp="days"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option><option value="0">All time</option></select></label>' +
         '<button type="button" class="osr-btn" data-rp="export">Export JSON</button>' +
       '</div><div data-rp="out"></div></section>');
     body.appendChild(repCard);
+    // hundreds of decks are hundreds of rows, so they wait until the screen is up
+    setTimeout(function () { var s = $('[data-rp="did"]', repCard); if (s.isConnected) s.insertAdjacentHTML("beforeend", deckOptionsHtml(0)); }, 400);
     function drawReport() {
       var did = +$('[data-rp="did"]', repCard).value || 0;
       var days = +$('[data-rp="days"]', repCard).value || 0;

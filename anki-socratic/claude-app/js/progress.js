@@ -126,7 +126,7 @@
       ? (d.week.n || d.C.d.revlog.length ? "Needs review-stage cards (learning attempts excluded)" : "No retention reviews in " + WINDOW + " days")
       : retTotal < 5
         ? "Low data (" + plural(retTotal, "retention review") + ")"
-        : "Retention · last " + WINDOW + " days " + trend(acc, accPrev);
+        : "Last " + WINDOW + " days " + trend(acc, accPrev);
     return '<section class="osr-card-panel osr-pg-hero" aria-label="Summary">' +
       '<div class="osr-pg-stat osr-pg-streak"><span class="osr-pg-k">Streak</span><b>' + hb.cur.toLocaleString() + '<small> day' + (hb.cur === 1 ? "" : "s") + "</small></b>" +
         '<span class="osr-pg-s">' + (hb.atRisk ? "Study today to keep it" : hb.cur && hb.cur >= hb.best ? "Your best yet" : "Best " + hb.best.toLocaleString()) + "</span></div>" +
@@ -205,7 +205,8 @@
       '<p class="dim small">Share of reviews you got right (anything but Again) in the last ' + WINDOW + " days, weakest first, with the change from the " + WINDOW + " days before." + (d.path ? "" : " Open a deck for its topics.") +
       (d.hiddenN && !d.path ? " Hidden decks are left out." : "") + "</p>";
     if (!rows.length) return html + '<p class="dim">No cards here yet.</p></section>';
-    html += '<ul class="osr-pg-rows">' + rows.map(function (g) {
+    var more = rows.length > 12 && !pv.all ? rows.length : 0;
+    html += '<ul class="osr-pg-rows">' + (more ? rows.slice(0, 10) : rows).map(function (g) {
       var a = g.acc, lvl = a == null ? "" : a >= 90 ? "hi" : a >= 75 ? "mid" : "lo";
       var name = g.own ? g.name + " (cards here)" : g.name;
       return '<li class="osr-pg-row">' +
@@ -213,7 +214,7 @@
         '<span class="osr-pg-acc"><span class="osr-pg-meter" role="img" aria-label="' + (a == null ? "No reviews" : a + "% right") + '"><i class="' + lvl + '" style="width:' + (a == null ? 0 : a) + '%"></i></span><b>' + (a == null ? "—" : a + "%") + "</b></span>" +
         '<span class="osr-pg-meta">' + (a == null ? '<span class="dim">no reviews</span>' : trend(a, g.accPrev) + '<span class="dim">' + plural(g.cur[0], "review") + "</span>") + "</span>" +
         '<span class="osr-pg-act">' + (g.fix && g.did ? '<button type="button" class="osr-btn small" data-fix="' + g.did + '" title="Review the mistakes in this deck">Fix ' + g.fix + "</button>" : "") + "</span></li>";
-    }).join("") + "</ul></section>";
+    }).join("") + "</ul>" + (more ? '<div class="osr-actions left"><button type="button" class="osr-btn small" data-all>Show ' + more + " decks</button></div>" : "") + "</section>";
     return html;
   }
 
@@ -230,6 +231,7 @@
 
   function wire(body, d) {
     $$("[data-path]", body).forEach(function (b) { b.onclick = function () { pv.path = b.dataset.path; render(body); var p = $(".osr-pg-decks", body); if (p && p.scrollIntoView) p.scrollIntoView({ block: "nearest" }); }; });
+    $$("[data-all]", body).forEach(function (b) { b.onclick = function () { pv.all = true; render(body); var r = $$(".osr-pg-row", body)[10], f = r && $("button", r); if (f) f.focus(); }; });
     $$("[data-fix]", body).forEach(function (b) { b.onclick = function () { O.mistakesSession(b.dataset.fix ? +b.dataset.fix : null); }; });
     $$("[data-notebook]", body).forEach(function (b) { b.onclick = function () { T.mount("stats", { view: "notebook" }); }; });
     $$(".osr-pg-card[data-cid]", body).forEach(function (b) { b.onclick = function () { O.go("browse", { q: "cid:" + b.dataset.cid }); }; });
@@ -260,10 +262,10 @@
       "@media (prefers-color-scheme: dark) { :root:not([data-rf-theme=\"light\"]) .osr-pg { --rf-pg-up: #5fd08f; --rf-pg-down: #f38aa0; } }",
       ".osr-pg-trend.up { color: var(--rf-pg-up); } .osr-pg-trend.down { color: var(--rf-pg-down); }",
       ".osr-pg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }",
-      ".osr-pg-head h3 { margin: 0; }",
+      ".osr-pg-head h3 { margin: 0; } .osr-pg-act { text-align: right; }",
       ".osr-pg-calplot { display: flex; gap: 6px; align-items: flex-start; }",
-      ".osr-pg-calplot svg { flex: 1 1 0; min-width: 0; width: 100%; max-width: 560px; height: auto; display: block; }",
-      ".osr-pg-dows { display: grid; grid-template-rows: repeat(7, 1fr); font-size: 10px; color: var(--rf-ink-faint, var(--rf-ink-dim)); align-self: stretch; }",
+      ".osr-plot.osr-pg-calplot svg { flex: 1 1 0; min-width: 0; width: 100%; max-width: 560px; height: auto; display: block; }",
+      ".osr-pg-dows { display: grid; grid-template-rows: repeat(7, minmax(0, 1fr)); align-items: center; font-size: 10px; line-height: 1; color: var(--rf-ink-faint, var(--rf-ink-dim)); align-self: stretch; }",
       ".osr-pg-day { fill: var(--rf-accent); }",
       ".osr-pg-day.l0, .osr-pg-scale i.l0 { fill: var(--rf-line); background: var(--rf-line); }",
       ".osr-pg-day.l1 { opacity: .3 } .osr-pg-day.l2 { opacity: .5 } .osr-pg-day.l3 { opacity: .75 } .osr-pg-day.l4 { opacity: 1 }",
@@ -282,7 +284,7 @@
       ".osr-pg-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; margin: 0 0 6px; }",
       ".osr-pg-crumbs span { color: var(--rf-ink-faint, var(--rf-ink-dim)); }",
       ".osr-pg-rows { list-style: none; margin: 8px 0 0; padding: 0; }",
-      ".osr-pg-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(120px, 1fr) minmax(0, .9fr) auto; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--rf-line); min-height: 44px; box-sizing: border-box; }",
+      ".osr-pg-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(120px, 1fr) minmax(0, .9fr) minmax(64px, auto); align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--rf-line); min-height: 44px; box-sizing: border-box; }",
       ".osr-pg-row:first-child { border-top: 0; }",
       ".osr-pg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }",
       ".osr-pg-name.drill { display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 6px 8px; margin: -6px -8px; border-radius: 8px; color: inherit; font: inherit; font-size: 14px; cursor: pointer; text-align: left; min-height: 36px; }",
@@ -297,7 +299,7 @@
       ".osr-pg-meter i.lo { opacity: .55; }",
       ".osr-pg-meta { display: flex; gap: 10px; align-items: baseline; font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; }",
       ".osr-btn.small { padding: 5px 10px; font-size: 12.5px; min-height: 30px; }",
-      "@media (max-width: 900px) { .osr-pg { grid-template-columns: 1fr; grid-template-areas: 'hero' 'fix' 'cal' 'decks' 'fc'; grid-template-rows: none; } .osr-pg.nofix { grid-template-areas: 'hero' 'cal' 'decks' 'fc'; } .osr-pg-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; } }",
+      "@media (max-width: 900px) { .osr-pg { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'hero' 'fix' 'cal' 'decks' 'fc'; grid-template-rows: none; } .osr-pg.nofix { grid-template-areas: 'hero' 'cal' 'decks' 'fc'; } .osr-pg-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; } }",
       "@media (max-width: 560px) {",
       "  .osr-pg-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'n x' 'b b' 'm m'; row-gap: 6px; }",
       "  .osr-pg-name { grid-area: n; } .osr-pg-act { grid-area: x; } .osr-pg-acc { grid-area: b; } .osr-pg-meta { grid-area: m; }",

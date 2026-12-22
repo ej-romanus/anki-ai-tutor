@@ -534,7 +534,7 @@
       panel.innerHTML = formHtml;
       body.prepend(panel);
     } else {
-      panel.innerHTML = '<details class="sr-exam-collapse"><summary style="cursor:pointer;font-weight:600;color:var(--rf-ink-dim);list-style:none;display:flex;align-items:center;justify-content:space-between;"><span>Set an exam date</span><span style="font-weight:400;font-size:12px;">Exam preparation ›</span></summary><div style="margin-top:12px;">' + formHtml + '</div></details>';
+      panel.innerHTML = '<details class="sr-exam-collapse"><summary class="sr-exam-sum"><h3>Set an exam date</h3>' + (G.OSRIcon ? G.OSRIcon("chevron-right") : "") + '</summary><div style="margin-top:12px;">' + formHtml + '</div></details>';
       body.appendChild(panel);
     }
     const tickBox = panel.querySelector('[data-x="dtick"]'), input = panel.querySelector('input[type="date"]');
@@ -571,7 +571,9 @@
       if (active) button(row,"Final pass · "+weak.length,() => O.customSession(did,weak.map(c => c.id)),true).disabled = !weak.length;
       if (S.extra) S.extra(panel,row,cards,did,render,selDids);
     }
-    S.deckTicklist(tickBox, {
+    // the deck list is one row a deck, so a closed panel waits to build it
+    const fold = panel.querySelector("details");
+    const list = () => tickBox.firstChild || S.deckTicklist(tickBox, {
       col,
       selected: selDids,
       includeSubdecks,
@@ -584,6 +586,7 @@
         col.touch(); O.save(); render();
       }
     });
+    if (fold) fold.ontoggle = list; else list();
     input.onchange = () => {
       const settings = col.d.settings;
       const targets = selDids.length ? selDids : (S.deck ? [S.deck] : []);

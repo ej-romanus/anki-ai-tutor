@@ -373,7 +373,8 @@ function createApplication(G) {
     if (th) document.documentElement.dataset.rfTheme = th; else delete document.documentElement.dataset.rfTheme;
     var w = app.win; if (!w || !w.document) return;
     var d = w.document.documentElement, st = w.document.getElementById("osr-look");
-    if (st) st.textContent = Pg.style(c, th);
+    // writing it again, even unchanged, restyles the whole page
+    var css = Pg.style(c, th); if (st && st.textContent !== css) st.textContent = css;
     if (th) d.dataset.rfTheme = th; else delete d.dataset.rfTheme;
     if (w.document.body && w.document.body.classList.contains("card")) {
       var dark = nightMode(w);
