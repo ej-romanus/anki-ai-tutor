@@ -49,8 +49,8 @@
     if (S && S.selectCards) {
       return S.selectCards(C, { did: did, includeSubdecks: includeSubdecks !== false, onePerNote: true, includeFiltered: false });
     }
-    var sub = did ? (includeSubdecks !== false ? C.subtreeIds(did) : (function () { var o = {}; o[did] = 1; return o; })()) : null;
-    var hid = C.hiddenDeckIds(), seen = {}, cards = [];
+    var sub = did ? (includeSubdecks !== false ? C.subtreeIds(did) : (function () { var o = /** @type {Record<string, any>} */ ({}); o[did] = 1; return o; })()) : null;
+    var hid = C.hiddenDeckIds(), seen = /** @type {Record<string, any>} */ ({}), cards = [];
     C.d.cards.forEach(function (c) {
       var d = c.odid || c.did;
       if (c.queue < 0 || hid[d] || c.odid || (sub && !sub[d]) || seen[c.nid]) return;
@@ -168,12 +168,12 @@
         }, function (e) { done++; onStep(done, jobs.length); return { error: e }; });
       };
     }), 3).then(function (res) {
-      var qs = [], err = null, seenQ = {}, ext = 0;
+      var qs = [], err = null, seenQ = /** @type {Record<string, any>} */ ({}), ext = 0;
       res.forEach(function (r) { if (r && r.error) err = err || r.error; else qs = qs.concat(r); });
       qs = qs.filter(function (q) { var k = q.q.toLowerCase().slice(0, 80); if (seenQ[k]) return false; seenQ[k] = 1; if (q.type === "extended" && ext++) return false; return true; });
       if (!qs.length) throw err || { message: "The tutor couldn't write questions from these cards" + (opt.style ? " for " + opt.style : "") + ". Try another deck" + (opt.style ? " or clear the exam name" : "") + "." };
       // multiple choice first, then grouped by topic, the long answer last
-      var rank = function (q) { return q.type === "mcq" ? 0 : q.type === "extended" ? 2 : 1; }, first = {};
+      var rank = function (q) { return q.type === "mcq" ? 0 : q.type === "extended" ? 2 : 1; }, first = /** @type {Record<string, any>} */ ({});
       qs.forEach(function (q, i) { if (!(q.topic in first)) first[q.topic] = i; });
       qs = qs.map(function (q, i) { return { q: q, i: i }; }).sort(function (a, b) { return rank(a.q) - rank(b.q) || (rank(a.q) === 1 ? first[a.q.topic] - first[b.q.topic] : 0) || a.i - b.i; }).map(function (x) { return x.q; });
       return { qs: qs, subject: opt.style || subject };
@@ -240,7 +240,7 @@
     return run.marking;
   }
   function score(run) {
-    var got = 0, max = 0, topics = {};
+    var got = 0, max = 0, topics = /** @type {Record<string, any>} */ ({});
     run.qs.forEach(function (q, i) {
       var r = run.res && run.res[i], g = r && !r.error ? r.marks : 0;
       got += g; max += q.marks;
@@ -418,9 +418,9 @@
   //      one sitting), cards: [card ids behind marks lost on it], did }], weakest first.
   // cardExists(id) leaves out cards since removed.
   function topicTrends(history, cardExists) {
-    var t = {};
+    var t = /** @type {Record<string, any>} */ ({});
     history.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (h) {
-      var per = {};
+      var per = /** @type {Record<string, any>} */ ({});
       if (h.qs && h.res) {
         h.qs.forEach(function (q, i) {
           var r = h.res[i] || {}, name = topicOf(q), x = per[name] || (per[name] = [0, 0, {}]);
@@ -650,7 +650,7 @@
   function results(body, tools, h) {
     var s = score(h), pct = s.max ? Math.round(s.got / s.max * 100) : 0;
     var failed = h.qs.filter(function (q, i) { return h.res[i] && h.res[i].error; }).length;
-    var lost = {}, missedQs = [];
+    var lost = /** @type {Record<string, any>} */ ({}), missedQs = [];
     h.qs.forEach(function (q, i) { var r = h.res[i]; if (!r || r.error || r.marks < q.marks) { missedQs.push(JSON.parse(JSON.stringify(q))); q.cards.forEach(function (id) { if (col().card[id]) lost[id] = 1; }); } });
     var lostIds = Object.keys(lost).map(Number);
     var topics = Object.keys(s.topics).map(function (r) { return [r, s.topics[r][0], s.topics[r][1]]; });
@@ -696,7 +696,7 @@
   }
   function reviewQ(h, q, i) {
     var r = h.res[i] || { error: "Not marked." }, a = String(h.ans[i] || ""), full = !r.error && r.marks === q.marks, zero = !r.error && r.marks === 0;
-    var hit = {}; (r.hit || []).forEach(function (n) { hit[n] = 1; });
+    var hit = /** @type {Record<string, any>} */ ({}); (r.hit || []).forEach(function (n) { hit[n] = 1; });
     var yours = q.type === "mcq"
       ? '<div class="osr-exam-opts static">' + q.options.map(function (o, k) {
           var L = "ABCD"[k], cls = L === q.answer ? " right" : L === a ? " wrong" : "";

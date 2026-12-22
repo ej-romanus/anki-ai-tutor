@@ -19,7 +19,7 @@
   app.mistakes = function (opts) {
     opts = opts || {};
     var col = app.col, days = opts.days || 30, since = Date.now() - days * DAY, t = K.today(), dids = opts.dids || null;
-    var hid = col.hiddenDeckIds ? col.hiddenDeckIds() : {}, by = {};
+    var hid = col.hiddenDeckIds ? col.hiddenDeckIds() : {}, by = /** @type {Record<string, any>} */ ({});
     function rec(cid) { return by[cid] || (by[cid] = { cid: cid, n: 0, last: 0, gaps: [], tutorG: 0 }); }
     for (var i = col.d.revlog.length - 1; i >= 0; i--) {
       var r = col.d.revlog[i];
@@ -42,7 +42,7 @@
       if (!c || c.queue < 0 || (dids && !dids[c.odid || c.did])) return;
       if (!dids && hid[c.odid || c.did]) return;
       if (K.isBuried && K.isBuried(c, t)) return;
-      var revs = col.revByCard[c.id] || [], passDays = {}, passedToday = false;
+      var revs = col.revByCard[c.id] || [], passDays = /** @type {Record<string, any>} */ ({}), passedToday = false;
       var mDay = K.dayKey(m.last), skipTo = m.tutorG === 2 && m.tutorAt === m.last ? m.last + 15 * 60000 : 0;
       revs.forEach(function (r) {
         if (r.id <= m.last || r.ease < 2 || r.id < skipTo) return;
@@ -73,7 +73,7 @@
       return false;
     }
     list = list.slice(0, opts.max || 60);
-    var home = dk ? did : (col.deck[col.d.conf.curDeck] ? col.d.conf.curDeck : list[0].did), info = {};
+    var home = dk ? did : (col.deck[col.d.conf.curDeck] ? col.d.conf.curDeck : list[0].did), info = /** @type {Record<string, any>} */ ({});
     list.forEach(function (m) { info[m.cid] = { n: m.n, gaps: m.gaps, last: m.last, confident:m.confident }; });
     app.review = { did: home, total: list.length, card: null, state: "question", custom: list.map(function (m) { return m.cid; }), seen: {}, mistakes: info };
     app.go("review", { name: (opts.title || (opts.confidentOnly ? "Overconfident misses" : "Mistakes")) + (dk ? " · " + dk.name.split("::").pop() : ""), counts: col.counts(home) });
@@ -98,7 +98,7 @@
   //   returns [{ label, cids, dids, n, decks }]
   var STOP = /^(the|and|for|with|that|this|from|what|which|when|where|why|how|are|was|were|does|did|has|have|had|not|but|its|their|they|them|than|then|into|onto|about|between|answer|student|card|said|wrong|missed|forgot|left|out|correct|right|part|explain|explained|define|describe|give|name|state|one|two|three|more|less|also|only|some|any|each|other|such)$/;
   function stems(text) {
-    var out = {};
+    var out = /** @type {Record<string, any>} */ ({});
     (String(text || "").toLowerCase().match(/[\p{L}][\p{L}\p{N}-]{3,}/gu) || []).forEach(function (word) {
       if (STOP.test(word)) return;
       var st = word.length > 5 ? word.replace(/(ations?|ing|ed|ies|es|s)$/, function (m) { return m === "ies" ? "y" : ""; }) : word;
@@ -107,7 +107,7 @@
     return out;
   }
   app.mistakeConcepts = function (list, max) {
-    var col = app.col, by = {};
+    var col = app.col, by = /** @type {Record<string, any>} */ ({});
     (list || app.mistakes({ days: 90 })).forEach(function (m) {
       var c = col.card[m.cid]; if (!c) return;
       var note = col.note[c.nid], mine = app.mistakeNote(m.cid);
@@ -125,7 +125,7 @@
     var total = (list || []).length || 1;
     groups = groups.filter(function (g) { return g.n < Math.max(3, total * 0.6); });
     groups.sort(function (a, b) { return Number(b.decks > 1) - Number(a.decks > 1) || (b.gap - a.gap) || (b.n - a.n) || a.label.localeCompare(b.label); });
-    var used = {}, out = [];
+    var used = /** @type {Record<string, any>} */ ({}), out = [];
     groups.forEach(function (g) {
       if (out.length >= (max || 8)) return;
       var key = g.cids.slice().sort().join(",");

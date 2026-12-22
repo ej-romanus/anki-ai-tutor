@@ -13,7 +13,7 @@
   var SR = G.SpeechRecognition || G.webkitSpeechRecognition || null;
   var synth = G.speechSynthesis || null;
   var V = {}; app.voice = V;
-  var st = { rec: null, sink: null, srBlocked: false, unlocked: false, sayToken: 0, speaking: false, q: [] };
+  var st = { rec: null, sink: null, srBlocked: false, unlocked: false, sayToken: 0, speaking: false, q: /** @type {{text: string, done: ((ok: any) => void)|null}[]} */ ([]) };
 
   function settings() { try { return app.settings() || {}; } catch (e) { return {}; } }
   function lang() { var s = settings(); return s.voiceLang || s.readLang || (G.navigator && G.navigator.language) || "en-GB"; }

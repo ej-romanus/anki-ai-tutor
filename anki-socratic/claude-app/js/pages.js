@@ -38,7 +38,7 @@
     look = look || {};
     c.ease = {}; c.side = {};
     ["light", "dark"].forEach(function (m) {
-      var L = look[m] || {}, p = {};
+      var L = look[m] || {}, p = /** @type {Record<string, any>} */ ({});
       for (var k in c[m]) p[k] = c[m][k];
       for (var n in MAP) if (color(L[n])) p[MAP[n]] = L[n];
       c[m] = p;
@@ -46,7 +46,7 @@
       c.ease[m] = {};
       ["again", "hard", "good", "easy"].forEach(function (e) { if (color(L[e])) c.ease[m][e] = L[e]; });
     });
-    if (look.active) { var a = {}; for (var k in c.active) a[k] = c.active[k]; for (k in look.active) if (color(look.active[k])) a[k] = look.active[k]; c.active = a; }
+    if (look.active) { var a = /** @type {Record<string, any>} */ ({}); for (var k in c.active) a[k] = c.active[k]; for (k in look.active) if (color(look.active[k])) a[k] = look.active[k]; c.active = a; }
     if (color(look.heatmap)) c.heatmapColor = look.heatmap;
     if (color(look.weekly)) c.weekly = look.weekly;
     if (color(look.progress)) c.progress = look.progress;
@@ -309,7 +309,7 @@
   function dow(idx, t) { return dateOf(idx, t).getDay(); }
   function heatmap(col, weeks) {
     var counts = col.reviewsByDay(), t = K.today(), start = t - (weeks * 7 - 1);
-    var gs = start - dow(start, t), vis = {}, nz = [];
+    var gs = start - dow(start, t), vis = /** @type {Record<string, any>} */ ({}), nz = [];
     for (var k in counts) if (+k >= start && +k <= t) { vis[k] = counts[k]; if (counts[k] > 0) nz.push(counts[k]); }
     var peak = nz.length ? Math.max.apply(null, nz) : 1, level = levelFn(vis);
     var cols = Math.floor((t - gs) / 7) + 1, cells = [], spans = [], prev = null;

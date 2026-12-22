@@ -26,6 +26,7 @@ function createApplication(G) {
     { id: "claude-fable-5-2", label: "Claude Fable 5.2" }
   ];
 
+  /** @type {OSRModule} */
   var app = {
     cmd: dispatchCommand, col: null, page: "home", tab: null, review: null,
     settings: function () { return this.col.d.settings; },
@@ -85,7 +86,7 @@ function createApplication(G) {
     return col;
   }
   function migrate(old) {
-    var col = new K.Col(), map = {};
+    var col = new K.Col(), map = /** @type {Record<string, any>} */ ({});
     (old.decks || []).forEach(function (dk) { map[dk.id] = col.deckId(dk.name || "Deck", true); });
     var t = K.today();
     (old.cards || []).forEach(function (c) {
@@ -387,7 +388,7 @@ function createApplication(G) {
     if (G.requestIdleCallback) G.requestIdleCallback(fn, { timeout: 1500 });
     else setTimeout(fn, 80);
   }
-  var shell, navigation = 0, press = 0, visited = {};
+  var shell, navigation = 0, press = 0, visited = /** @type {Record<string, any>} */ ({});
   function currentShell() {
     return shell && shell.win === app.win && shell.col === app.col && shell.tree === app.col.treeCounts() &&
       shell.did === app.col.d.conf.curDeck && shell.style === Pg.style(app.cfg(), theme());
@@ -470,7 +471,7 @@ function createApplication(G) {
       app.win.document.documentElement.classList.toggle("osr-return", !!visited[page]);
       app.win.OSRTabs.switchPanel(page, app.args);
       app.mounted(app.win, page, args, true);
-    } else view.show(spec, app);
+    } else view.show(spec, /** @type {any} */ (app));
   };
   // If the app hasn't opened after 8 seconds, show what happened and keep a
   // copy in the account, so a stuck start can be looked into.
@@ -868,7 +869,7 @@ function createApplication(G) {
     idle(function () { if (app.review === r && r.card === nx.card) prepareCard(r); });
   };
   // Answer timer and auto advance (Anki's deck options: Timers, Auto Advance).
-  var auto = { on: false, timer: null, tick: null };
+  var auto = { on: false, timer: /** @type {ReturnType<typeof setTimeout>|undefined} */ (undefined), tick: /** @type {ReturnType<typeof setTimeout>|undefined} */ (undefined) };
   app.autoAdvance = function (on) {
     auto.on = on == null ? !auto.on : !!on; clearTimeout(auto.timer);
     var r = app.review, w = app.win;
@@ -964,7 +965,7 @@ function createApplication(G) {
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.aOnly); else if (!all.length) readAloud(app.col.renderCard(r.card, { typed: r.typed }).aText);
     clearInterval(auto.tick); armAuto("a", played);
-    var st = app.col.nextStates(r.card, app.depthOpts(r)), lab = {};
+    var st = app.col.nextStates(r.card, app.depthOpts(r)), lab = /** @type {Record<string, any>} */ ({});
     [1, 2, 3, 4].forEach(function (g) { lab[g] = st[g].label; });
     r.labels = lab;
     if (w.__baSetEase) w.__baSetEase(lab, r.suggest || 3, true);
@@ -1113,7 +1114,7 @@ function createApplication(G) {
     });
   }
   // Sounds: [sound:…] and text-to-speech, played one after another.
-  var player = { token: 0, audio: null };
+  var player = { token: 0, audio: /** @type {HTMLAudioElement|null} */ (null) };
   function soundKey(b) { return b.dataset.sound ? "s:" + b.dataset.sound : "t:" + (b.dataset.text || ""); }
   app.stopAudio = function () {
     player.token++;
@@ -1149,7 +1150,7 @@ function createApplication(G) {
     return true;
   };
   // Record your own voice and play it back (Anki's Shift+V and V).
-  var voice = { rec: null, url: null, chunks: [] };
+  var voice = { rec: /** @type {MediaRecorder|null} */ (null), url: /** @type {string|null} */ (null), chunks: /** @type {Blob[]} */ ([]) };
   app.recordVoice = function () {
     if (voice.rec && voice.rec.state === "recording") { voice.rec.stop(); return Promise.resolve("stopped"); }
     var md = G.navigator && G.navigator.mediaDevices;

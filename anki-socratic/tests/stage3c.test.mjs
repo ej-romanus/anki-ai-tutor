@@ -225,6 +225,10 @@ test('with the model on, answers in other words count and wrong ones still don\'
     assert.ok(good / all >= 0.94, good + ' of ' + all);
     // the model never vouches for a wrong year, and no answer from it leaves the words to decide
     assert.equal(S.sameMeaning('9 November 1989', '9 November 1998', 'When did the Berlin Wall fall?', { same: 1, sameLow: 1, clash: 0 }), '');
+    // a lost minus sign is wrong, whatever the model says
+    assert.equal(S.contradictions('cos x', '-cos x').length, 1);
+    assert.equal(S.contradictions('cos x', "it's cos x").length, 0);
+    assert.equal(S.contradictions('-70 mV', '−70 mV').length, 0);
     S.meaning.judge = async () => null; S.offlineReset();
     const { col, card } = oneCard('What does insulin do?', 'It lowers blood glucose');
     assert.match((await S.offlineReply(col, card, 'lowers glucose in the blood', [{ who: 's', text: 'x' }])).message, /How deep/);

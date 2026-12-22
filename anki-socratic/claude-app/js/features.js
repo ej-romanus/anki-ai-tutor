@@ -84,7 +84,7 @@
       } else if (selDids.length === 1) {
         items = S.concepts(C, selDids[0]);
       } else {
-        var merged = {};
+        var merged = /** @type {Record<string, any>} */ ({});
         selDids.forEach(function (did) {
           S.concepts(C, did).forEach(function (g) {
             var key = g.kind + ":" + g.key;

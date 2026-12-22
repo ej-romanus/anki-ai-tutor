@@ -11,6 +11,7 @@
 
 
   // ------------------------------------------------------------ Add
+  /** @type {{ mid: any, did: any, tags: string, sticky: Record<string, any>, [more: string]: any }} */
   var addState = { mid: null, did: null, tags: "", sticky: {} };
   var draftKey = "osr:add-draft:v1";
   try {

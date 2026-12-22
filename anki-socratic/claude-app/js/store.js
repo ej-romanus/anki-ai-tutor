@@ -10,6 +10,7 @@
   var LS = "osr-col-v1", CHUNK_BYTES = 450000;
   var T = function (m) { if (G.osrTrace) G.osrTrace(m); };
   var SLOW_MS = 4000, GIVE_UP_MS = 90000;
+  /** @type {OSRModule} */
   var S = { db: null, base: "", mode: "pending", writing: {}, queued: {}, timer: null, onStatus: function () {}, last: {} };
 
   // Claude's storage hands back read-only (frozen) data; the collection is
@@ -27,7 +28,7 @@
     try {
       var idx = lsIndex();
       if (idx) {
-        var map = {}, ok = true;
+        var map = /** @type {Record<string, any>} */ ({}), ok = true;
         Object.keys(idx).forEach(function (k) { var v = localStorage.getItem(LP + k); if (v == null) ok = false; else map[k] = JSON.parse(v); });
         var d = ok && map.meta ? assemble(map) : null;
         if (d) return { d: d };
@@ -56,7 +57,7 @@
   // collection documents plus a small overlay for answers. A grade never
   // has to serialise a chunk, pack a month, or wait for the account.
   /** @type {any} */ var mirror;
-  var baseline, patches = {}, months = {}, writes = 0, deltaCount = 0;
+  var baseline, patches = /** @type {Record<string, any>} */ ({}), months = /** @type {Record<string, any>} */ ({}), writes = 0, deltaCount = 0;
   function openMirror() {
     return new Promise(function (resolve) {
       // The iOS wrapper copies its old server origin via localStorage
@@ -89,7 +90,7 @@
     if (chunks > 2 * Math.ceil(bytes / CHUNK_BYTES) + 2) S.oldMirror = true;
     var data = assemble(map);
     if (overlay.length) {
-      /** @type {any} */ var notes = {}; /** @type {any} */ var cards = {};
+      /** @type {any} */ var notes = {}; /** @type {any} */ var cards = /** @type {Record<string, any>} */ ({});
       overlay.sort(function (a, b) { return (a.rev ? a.rev.id : Infinity) - (b.rev ? b.rev.id : Infinity); }).forEach(function (g) {
         if (g.change) {
           if (g.change === "note") { deltaCount++; notes[g.note.id] = g.note; patches[g.note.k || 0] = 1; }
@@ -168,7 +169,7 @@
       out.meta = { v: 1, crt: d.crt, conf: d.conf, decks: d.decks, dconf: d.dconf, models: d.models, tasks: d.tasks,
         sync: d.sync, dayCounts: d.dayCounts, settings: d.settings || {}, tutorLog: d.tutorLog || [], exams: d.exams || null, readings: d.readings || [], mistakeNotes: d.mistakeNotes || {}, sources: (d.sources || []).map(function (s) { return { id: s.id, did: s.did, name: s.name, len: (s.text || "").length }; }) };
     }
-    var chunks = {};
+    var chunks = /** @type {Record<string, any>} */ ({});
     if (!only || only.notes) {
       d.notes.forEach(function (n) {
         var k = n.k || 0;
@@ -183,7 +184,7 @@
       for (k in chunks) out["n-" + k] = chunks[k];
     }
     if (!only || only.revlog) {
-      var months = {};
+      var months = /** @type {Record<string, any>} */ ({});
       d.revlog.forEach(function (r) { var m = month(r.id); if (only && only.months && !only.months[m]) return; (months[m] = months[m] || []).push(packRev(r)); });
       if (only && only.months) for (var mm in only.months) if (!months[mm]) months[mm] = [];
       for (var m in months) out["r-" + m] = { rev: months[m] };
@@ -232,14 +233,14 @@
     }
     col.d.notes.forEach(function (n) { if (n.k > max) max = n.k; });
     max = Math.max(max, col.d.conf.fillChunk || 0);
-    var look = {}, size = {}, todo = [];
+    var look = /** @type {Record<string, any>} */ ({}), size = /** @type {Record<string, any>} */ ({}), todo = [];
     for (var d in col.dirty.notes) look[d] = 1;
     look[max] = 1;
     col.d.notes.forEach(function (n) {
       var k = n.k || 0; if (!look[k]) return;
       var b = cost(n); todo.push([n, b]); size[k] = (size[k] || 0) + b;
     });
-    var bytesByChunk = {}, fill = max;
+    var bytesByChunk = /** @type {Record<string, any>} */ ({}), fill = max;
     todo.forEach(function (x) {
       var n = x[0], b = x[1], k = n.k || 0;
       if (!bytesByChunk[k] || bytesByChunk[k] + b <= CHUNK_BYTES) { bytesByChunk[k] = (bytesByChunk[k] || 0) + b; return; }
@@ -252,7 +253,7 @@
 
   // Pictures for the look (wallpaper, profile photo): kept out of the
   // collection record, so saving a review never rewrites them.
-  var IMG = {};
+  var IMG = /** @type {Record<string, any>} */ ({});
   function imgKey(n) { return LS + ":img:" + n; }
   function image(name) {
     if (name in IMG) return IMG[name];
@@ -278,7 +279,7 @@
     return S.db.collection(S.base).get().then(function (snap) {
       T("collection received: " + snap.docs.length + " documents" + (snap.metadata && snap.metadata.fromCache ? " (from cache)" : ""));
       if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return { data: "unknown", map: null };
-      var map = {};
+      var map = /** @type {Record<string, any>} */ ({});
       snap.docs.forEach(function (doc) { map[doc.id] = own(doc.data()); });
       takeImages(map);
       return { data: map.meta ? assemble(map) : "empty", map: map };
@@ -369,7 +370,7 @@
   function saveNote(col, note) {
     if (!mirror || S.oldMirror || baseline !== col.d || S.mode !== "local" || S.timer || S.idle != null ||
         deltaCount >= 128 || col.dirty.full || col.dirty.sources || col.dirty.revlog) return false;
-    var out = {};
+    var out = /** @type {Record<string, any>} */ ({});
     out["delta-note-" + note.id] = { change: "note", note: note };
     patches[note.k || 0] = 1; deltaCount++;
     persist(out, false, false);
@@ -381,7 +382,7 @@
     // General edits, undo and account writes use the normal document path.
     // Never discard a queued edit merely because a grade arrived after it.
     if (grade && !S.oldMirror && deltaCount < 128 && mirror && baseline === col.d && S.mode === "local" && !S.timer && S.idle == null) {
-      var card = col.card[grade.cid], note = col.note[card.nid], out = {};
+      var card = col.card[grade.cid], note = col.note[card.nid], out = /** @type {Record<string, any>} */ ({});
       out["delta-review-" + grade.id] = { change: "review", rev: grade };
       out["delta-note-" + note.id] = { change: "note", note: note };
       col.cardsOf[note.id].forEach(function (c) { out["delta-card-" + c.id] = { change: "card", card: c }; });
@@ -485,7 +486,7 @@
   }
   /** @param {{at: number, why: string}[]} list newest first @param {number} now */
   function keepBackups(list, now) {
-    /** @type {any} */ var days = {}; /** @type {any} */ var weeks = {};
+    /** @type {any} */ var days = {}; /** @type {any} */ var weeks = /** @type {Record<string, any>} */ ({});
     return list.filter(function (b, i) {
       var age = (now - b.at) / 864e5, day = new Date(b.at).toDateString(), week = Math.floor(b.at / 6048e5);
       if (i === 0) { days[day] = 1; return true; }
@@ -511,7 +512,7 @@
         parts.push("]");
         // bytes, not a Blob: Safari can refuse to store Blobs in IndexedDB
         return pipe(new Blob(parts), G.CompressionStream).arrayBuffer().then(function (data) {
-          var entry = { at: now, why: why || "", bytes: data.byteLength }; /** @type {any} */ var keep = {};
+          var entry = { at: now, why: why || "", bytes: data.byteLength }; /** @type {any} */ var keep = /** @type {Record<string, any>} */ ({});
           keepBackups([entry].concat(list), now).forEach(function (b) { keep[b.at] = 1; });
           return backupDb().then(function (db) {
             var w = db.transaction(["copies", "list"], "readwrite");

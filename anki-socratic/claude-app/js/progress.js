@@ -46,7 +46,7 @@
     var C = col(), t = K.today(), hid = C.hiddenDeckIds ? C.hiddenDeckIds() : {};
     var path = pv.path && Object.keys(C.deck).some(function (k) { return C.deck[k].name === pv.path; }) ? pv.path : "";
     pv.path = path;
-    var depth = path ? path.split("::").length : 0, groups = {}, hiddenN = 0;
+    var depth = path ? path.split("::").length : 0, groups = /** @type {Record<string, any>} */ ({}), hiddenN = 0;
     function groupOf(c) {
       var dk = deckOf(C, c); if (!dk) return null;
       if (hid[dk.id]) return null;
@@ -175,7 +175,7 @@
     if (!list.length) {
       return '<section class="osr-card-panel osr-pg-fix osr-pg-fix-empty"><div class="osr-pg-head" style="margin:0;"><h3>Mistakes to fix</h3><span class="dim small">None in the last ' + WINDOW + ' days</span></div></section>';
     }
-    var gaps = [], seen = {};
+    var gaps = [], seen = /** @type {Record<string, any>} */ ({});
     list.slice().sort(function (a, b) { return b.last - a.last; }).forEach(function (m) { m.gaps.forEach(function (g) { if (!seen[g] && gaps.length < 4) { seen[g] = 1; gaps.push({ g: g, cid: m.cid }); } }); });
     var top = list.slice(0, 5);
     var html = '<section class="osr-card-panel osr-pg-fix"><div class="osr-pg-head"><h3>Mistakes to fix</h3>' +

@@ -239,7 +239,7 @@
   //         not yet in Anki), sched (keep scheduling and history) }
   function select(col, opts) {
     var d = col.d, inDeck = opts.did ? col.subtreeIds(opts.did) : null;
-    var nids = {};
+    var nids = /** @type {Record<string, any>} */ ({});
     d.cards.forEach(function (c) {
       var home = c.odid || c.did;
       if (inDeck && !inDeck[home]) return;
@@ -259,12 +259,12 @@
     var base = Math.min(d.crt || today, today);
     var crtMs = base * 864e5 + rollover * 36e5; crtMs += new Date(crtMs).getTimezoneOffset() * 6e4;
     var crt = Math.floor(crtMs / 1000);
-    var used = {};
+    var used = /** @type {Record<string, any>} */ ({});
     function uniq(id) { id = Math.floor(id); while (used[id]) id++; used[id] = 1; return id; }
 
     // note types: one in Anki keeps its id; the app's stock types use the
     // matching type pulled from Anki, else a fixed id, so packages agree
-    var models = {}, midOf = {};
+    var models = /** @type {Record<string, any>} */ ({}), midOf = /** @type {Record<string, any>} */ ({});
     function ankiTwin(m) {
       for (var k in d.models) {
         var x = d.models[k];
@@ -288,7 +288,7 @@
     });
 
     // decks and their presets
-    var decks = {}, dconf = {}, didOf = {}, confOf = {};
+    var decks = /** @type {Record<string, any>} */ ({}), dconf = /** @type {Record<string, any>} */ ({}), didOf = /** @type {Record<string, any>} */ ({}), confOf = {};
     function presetId(cf) { return cf.anki || (cf.id === 1 ? 1 : stableId("osr-conf:" + cf.id, 1500000000000)); }
     function addPreset(cf) {
       var id = presetId(cf); if (dconf[id]) return id;
@@ -320,7 +320,7 @@
     addDeck(1);
 
     // notes
-    var nidOf = {}, noteRows = [], files = {}, tagSet = {};
+    var nidOf = /** @type {Record<string, any>} */ ({}), noteRows = [], files = /** @type {Record<string, any>} */ ({}), tagSet = /** @type {Record<string, any>} */ ({});
     sel.notes.forEach(function (n) {
       var id = n.anki ? uniq(n.anki) : uniq(K.idMs(n.id)); nidOf[n.id] = id;
       var m = d.models[n.mid] || {}, flds = (n.f || []).slice();
@@ -336,7 +336,7 @@
     noteRows.sort(function (a, b) { return a[0] - b[0]; });
 
     // cards
-    var cidOf = {}, cardRows = [], pos = 1, lastRev = {};
+    var cidOf = /** @type {Record<string, any>} */ ({}), cardRows = [], pos = 1, lastRev = /** @type {Record<string, any>} */ ({});
     d.revlog.forEach(function (r) { if (!lastRev[r.cid] || r.id > lastRev[r.cid]) lastRev[r.cid] = r.id; });
     sel.cards.slice().sort(function (a, b) { return (a.type === 0 ? a.due : 0) - (b.type === 0 ? b.due : 0); }).forEach(function (c) {
       var id = c.anki ? uniq(c.anki) : uniq(K.idMs(c.id)); cidOf[c.id] = id;
@@ -368,7 +368,7 @@
     // history
     var revRows = [];
     if (opts.sched) {
-      var rused = {};
+      var rused = /** @type {Record<string, any>} */ ({});
       d.revlog.forEach(function (r) {
         var cid = cidOf[r.cid]; if (!cid) return;
         var rid = r.id; while (rused[rid]) rid++; rused[rid] = 1;
@@ -380,7 +380,7 @@
     var conf = { activeDecks: [1], curDeck: 1, newSpread: 0, collapseTime: 1200, timeLim: 0, estTimes: true, dueCounts: true,
       curModel: null, nextPos: pos + (d.conf.nextPos || 0), sortType: "noteFld", sortBackwards: false, addToCur: true,
       schedVer: 2, sched2021: true, rollover: rollover, fsrs: true, creationOffset: new Date().getTimezoneOffset() };
-    var tags = {}; Object.keys(tagSet).forEach(function (t) { tags[t] = 0; });
+    var tags = /** @type {Record<string, any>} */ ({}); Object.keys(tagSet).forEach(function (t) { tags[t] = 0; });
     var colRow = [1, crt, now, now, 11, 0, 0, 0, JSON.stringify(conf), JSON.stringify(models), JSON.stringify(decks), JSON.stringify(dconf), JSON.stringify(tags)];
 
     var db = new Db().bytes([
@@ -397,7 +397,7 @@
     })).then(function (got) {
       // collection.anki21 for Anki 2.1+; collection.anki2 for older Anki and AnkiDroid (opts.legacy).
       // A .colpkg is the same package, of the whole collection (opts.colpkg).
-      var entries = [{ name: opts.legacy ? "collection.anki2" : "collection.anki21", data: db }], map = {}, i = 0, missing = [];
+      var entries = [{ name: opts.legacy ? "collection.anki2" : "collection.anki21", data: db }], map = /** @type {Record<string, any>} */ ({}), i = 0, missing = [];
       got.forEach(function (g, k) {
         if (!g) { missing.push(names[k]); return; }
         var bin = atob(g.b64), arr = new Uint8Array(bin.length);

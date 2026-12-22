@@ -153,10 +153,10 @@
       case "mid":
         return function (c, note) { var m = self.d.models[note.mid]; return String(note.mid) === unesc(v) || (!!m && String(m.anki) === unesc(v)); };
       case "nid":
-        var ns = {}; numList(v).forEach(function (x) { ns[x] = 1; });
+        var ns = /** @type {Record<string, any>} */ ({}); numList(v).forEach(function (x) { ns[x] = 1; });
         return function (c, note) { return !!(ns[note.id] || (note.anki && ns[note.anki])); };
       case "cid":
-        var cs = {}; numList(v).forEach(function (x) { cs[x] = 1; });
+        var cs = /** @type {Record<string, any>} */ ({}); numList(v).forEach(function (x) { cs[x] = 1; });
         return function (c) { return !!(cs[c.id] || (c.anki && cs[c.anki])); };
       case "rated":
       case "introduced":
@@ -269,7 +269,7 @@
   var tagsOrder = new Intl.Collator(undefined, { sensitivity: "base" });
   P.allTags = function () {
     if (this._tags && this._tags.gen === this.gen) return this._tags.list;
-    var count = {};
+    var count = /** @type {Record<string, any>} */ ({});
     this.d.notes.forEach(function (n) { n.tags.forEach(function (t) { var k = t; count[k] = (count[k] || 0) + 1; }); });
     var list = Object.keys(count).sort(tagsOrder.compare).map(function (t) { return { tag: t, n: count[t] }; });
     this._tags = { gen: this.gen, list: list };
@@ -277,7 +277,7 @@
   };
   P.setTags = function (note, tags) {
     this.beforeEdit(note);
-    var seen = {}, out = [];
+    var seen = /** @type {Record<string, any>} */ ({}), out = [];
     tags.forEach(function (t) { t = String(t).trim().replace(/\s+/g, "_"); if (t && !seen[t.toLowerCase()]) { seen[t.toLowerCase()] = 1; out.push(t); } });
     note.tags = out; note.mod = K.nowS(); note.fdirty = 1; this.touch(note);
   };
@@ -332,7 +332,7 @@
   };
   // Notes of one type whose chosen field holds the same text.
   P.findDupes = function (mid, fieldIdx, nids) {
-    var self = this, groups = {}, pool = nids ? nids.map(function (i) { return self.note[i]; }).filter(Boolean) : this.d.notes;
+    var self = this, groups = /** @type {Record<string, any>} */ ({}), pool = nids ? nids.map(function (i) { return self.note[i]; }).filter(Boolean) : this.d.notes;
     pool.forEach(function (n) {
       if (n.mid !== mid) return;
       var k = normDupe(n.f[fieldIdx]); if (!k) return;
@@ -425,7 +425,7 @@
     if (!cards.length) return 0;
     cards.sort(random ? function () { return Math.random() - 0.5; } : function (a, b) { return a.due - b.due || a.ord - b.ord; });
     step = Math.max(1, step | 0); start = Math.max(0, start | 0);
-    var mine = {}; cards.forEach(function (c) { mine[c.id] = 1; });
+    var mine = /** @type {Record<string, any>} */ ({}); cards.forEach(function (c) { mine[c.id] = 1; });
     if (shift) {
       var by = cards.length * step;
       this.d.cards.forEach(function (c) { if (c.type === 0 && !mine[c.id] && c.due >= start) { c.due += by; c.dirty = 1; c.manual = 1; } });
@@ -451,7 +451,7 @@
     return key;
   };
   P.uniqueModelName = function (name) {
-    var names = {}, self = this; Object.keys(this.d.models).forEach(function (k) { names[self.d.models[k].name.toLowerCase()] = 1; });
+    var names = /** @type {Record<string, any>} */ ({}), self = this; Object.keys(this.d.models).forEach(function (k) { names[self.d.models[k].name.toLowerCase()] = 1; });
     var out = name, i = 2; while (names[out.toLowerCase()]) out = name + " " + i++;
     return out;
   };
@@ -517,7 +517,7 @@
     var self = this, m = this.d.models[key]; ensureOrds(m);
     if (m.tmpls.length < 2) throw new Error("A note type needs at least one template.");
     m.tmpls.splice(idx, 1); m.tmplOrds.splice(idx, 1);
-    var gone = {};
+    var gone = /** @type {Record<string, any>} */ ({});
     this.d.cards.forEach(function (c) {
       var n = self.note[c.nid]; if (!n || n.mid !== key) return;
       if (c.ord === idx) gone[c.id] = 1; else if (c.ord > idx) { c.ord--; c.dirty = 1; }
@@ -531,7 +531,7 @@
     if (to < 0 || to >= m.tmpls.length || from === to) return;
     var order = m.tmpls.map(function (_, i) { return i; });
     var x = order.splice(from, 1)[0]; order.splice(to, 0, x);
-    var newOf = {}; order.forEach(function (old, nw) { newOf[old] = nw; });
+    var newOf = /** @type {Record<string, any>} */ ({}); order.forEach(function (old, nw) { newOf[old] = nw; });
     m.tmpls = order.map(function (i) { return m.tmpls[i]; }); m.tmplOrds = order.map(function (i) { return m.tmplOrds[i]; });
     this.d.cards.forEach(function (c) { var n = self.note[c.nid]; if (n && n.mid === key && newOf[c.ord] !== c.ord) { c.ord = newOf[c.ord]; c.dirty = 1; } });
     markModel(m); this.touch();
@@ -547,7 +547,7 @@
     var self = this, n = 0;
     this.d.notes.forEach(function (note) {
       if (note.mid !== key) return;
-      var have = {}, cs = self.cardsOf[note.id] || [];
+      var have = /** @type {Record<string, any>} */ ({}), cs = self.cardsOf[note.id] || [];
       cs.forEach(function (c) { have[c.ord] = 1; });
       var did = cs[0] ? (cs[0].odid || cs[0].did) : self.d.conf.curDeck;
       self.ords(note).forEach(function (o) { if (!have[o]) { self._newCard(note, o, did); n++; } });
@@ -560,15 +560,15 @@
   // tmplMap[newTemplate] = old template index or -1 (ignored for cloze).
   P.changeNotetype = function (nids, newKey, fieldMap, tmplMap) {
     var self = this, nm = this.d.models[newKey]; if (!nm) throw new Error("Unknown note type");
-    var removed = 0, retype = {};
+    var removed = 0, retype = /** @type {Record<string, any>} */ ({});
     nids.forEach(function (nid) {
       var note = self.note[nid]; if (!note) return;
       var oldKey = note.mid, om = self.d.models[oldKey];
       var f = nm.fields.map(function (_, i) { var o = fieldMap[i]; return o != null && o >= 0 ? (note.f[o] || "") : ""; });
       note.mid = newKey; note.f = f; note.mod = K.nowS(); note.fdirty = 1;
-      var cs = self.cardsOf[note.id] || [], keep = {}, did = cs[0] ? (cs[0].odid || cs[0].did) : self.d.conf.curDeck;
+      var cs = self.cardsOf[note.id] || [], keep = /** @type {Record<string, any>} */ ({}), did = cs[0] ? (cs[0].odid || cs[0].did) : self.d.conf.curDeck;
       if (nm.cloze) {
-        var valid = {}; self.ords(note).forEach(function (o) { valid[o] = 1; });
+        var valid = /** @type {Record<string, any>} */ ({}); self.ords(note).forEach(function (o) { valid[o] = 1; });
         cs.forEach(function (c) { if (valid[c.ord] && !keep[c.ord]) keep[c.ord] = c; else { c._gone = 1; removed++; } });
       } else {
         cs.forEach(function (c) {
@@ -596,14 +596,14 @@
     var self = this, out = [];
     this.d.notes.forEach(function (note) {
       if (!self.d.models[note.mid]) return;
-      var valid = {}; self.ords(note).forEach(function (o) { valid[o] = 1; });
+      var valid = /** @type {Record<string, any>} */ ({}); self.ords(note).forEach(function (o) { valid[o] = 1; });
       var cs = self.cardsOf[note.id] || [], keepOne = !Object.keys(valid).length;
       cs.forEach(function (c, i) { if (!valid[c.ord] && !(keepOne && i === 0)) out.push(c.id); });
     });
     return out;
   };
   P.deleteCards = function (cids) {
-    var self = this, gone = {}, byNote = {};
+    var self = this, gone = /** @type {Record<string, any>} */ ({}), byNote = /** @type {Record<string, any>} */ ({});
     cids.forEach(function (id) { var c = self.card[id]; if (c) { gone[id] = 1; byNote[c.nid] = 1; if (c.anki) (self.d.sync.deletedCards = self.d.sync.deletedCards || []).push(c.anki); } });
     this.d.cards = this.d.cards.filter(function (c) { return !gone[c.id]; });
     this.reindex();
@@ -619,7 +619,7 @@
     if (d.cards.length < before) rep.push((before - d.cards.length) + " cards without a note deleted");
     if (!this.deck[1]) { d.decks.push({ id: 1, name: "Default", conf: 1 }); }
     this.reindex();
-    var moved = 0, home = 0, fixedF = 0, made = 0, noType = 0, dupIds = 0, seen = {};
+    var moved = 0, home = 0, fixedF = 0, made = 0, noType = 0, dupIds = 0, seen = /** @type {Record<string, any>} */ ({});
     d.cards.forEach(function (c) {
       if (seen[c.id]) { c.id = K.uid(); dupIds++; } seen[c.id] = 1;
       if (!self.deck[c.did]) { c.did = 1; c.dirty = 1; moved++; }
@@ -660,14 +660,14 @@
   // ================================================================ filtered decks
   var DYN_ORDERS = {
     oldestSeen: function (self) { return function (a, b) { return (a.lastReview || 0) - (b.lastReview || 0); }; },
-    random: function () { var r = {}; return function (a, b) { r[a.id] = r[a.id] || Math.random(); r[b.id] = r[b.id] || Math.random(); return r[a.id] - r[b.id]; }; },
+    random: function () { var r = /** @type {Record<string, any>} */ ({}); return function (a, b) { r[a.id] = r[a.id] || Math.random(); r[b.id] = r[b.id] || Math.random(); return r[a.id] - r[b.id]; }; },
     ivlAsc: function () { return function (a, b) { return (a.ivl || 0) - (b.ivl || 0); }; },
     ivlDesc: function () { return function (a, b) { return (b.ivl || 0) - (a.ivl || 0); }; },
     lapses: function () { return function (a, b) { return (b.lapses || 0) - (a.lapses || 0); }; },
     added: function () { return function (a, b) { return a.nid - b.nid || a.ord - b.ord; }; },
     due: function () { return function (a, b) { return Number(a.type === 0) - Number(b.type === 0) || a.due - b.due; }; },
     addedDesc: function () { return function (a, b) { return b.nid - a.nid || a.ord - b.ord; }; },
-    rAsc: function (self) { var R = {}; function r(c) { if (!(c.id in R)) { var x = self.retrievability(c); R[c.id] = x == null ? 2 : x; } return R[c.id]; } return function (a, b) { return r(a) - r(b); }; }
+    rAsc: function (self) { var R = /** @type {Record<string, any>} */ ({}); function r(c) { if (!(c.id in R)) { var x = self.retrievability(c); R[c.id] = x == null ? 2 : x; } return R[c.id]; } return function (a, b) { return r(a) - r(b); }; }
   };
   K.DYN_ORDERS = Object.keys(DYN_ORDERS);
   P.createDyn = function (name, opts) {
@@ -682,7 +682,7 @@
   P.rebuildDyn = function (did) {
     var self = this, dk = this.deck[did]; if (!dk || !dk.dyn) return 0;
     this.emptyDyn(did);
-    var taken = {}, pos = 0, t = K.today();
+    var taken = /** @type {Record<string, any>} */ ({}), pos = 0, t = K.today();
     (dk.terms || []).forEach(function (term) {
       if (!term || !term.search && term.search !== "") return;
       var list = self.search(term.search).filter(function (c) {
@@ -702,7 +702,7 @@
   // Review histories as the optimizer sees them: per card, days between
   // reviews and the rating given, from the first learning step on.
   P.trainingSet = function (dids) {
-    var self = this, by = {};
+    var self = this, by = /** @type {Record<string, any>} */ ({});
     this.d.revlog.forEach(function (r) {
       if (!r.ease || r.type === 4 || (r.type === 3 && r.ivl === 0)) return;
       (by[r.cid] = by[r.cid] || []).push(r);
@@ -799,9 +799,9 @@
   // with reschedule, review cards also get the interval those give.
   P.recomputeMemory = function (confId, reschedule) {
     var self = this, cf = this.d.dconf.find(function (x) { return x.id === confId; }); if (!cf) return 0;
-    var dids = {}; this.d.decks.forEach(function (dk) { if (!dk.dyn && dk.conf === confId) dids[dk.id] = 1; });
+    var dids = /** @type {Record<string, any>} */ ({}); this.d.decks.forEach(function (dk) { if (!dk.dyn && dk.conf === confId) dids[dk.id] = 1; });
     var set = this.trainingSet(dids), F = K.fsrs(cf.w), t = K.today(), n = 0;
-    var seqOf = {}; set.seqs.forEach(function (q) { seqOf[q.cid] = q; });
+    var seqOf = /** @type {Record<string, any>} */ ({}); set.seqs.forEach(function (q) { seqOf[q.cid] = q; });
     this.d.cards.forEach(function (c) {
       if (!dids[c.odid || c.did] || c.type === 0) return;
       var q = seqOf[c.id] || (c.anki && seqOf[c.anki]); if (!q) return;
@@ -871,12 +871,12 @@
   // Disperse siblings: cards of one note due on the same day are spread
   // within each card's fuzz range so they come up on different days.
   P.disperseSiblings = function (did) {
-    var self = this, t = K.today(), moved = 0, byNote = {};
+    var self = this, t = K.today(), moved = 0, byNote = /** @type {Record<string, any>} */ ({});
     reviewCardsIn(this, did).forEach(function (c) { (byNote[c.nid] = byNote[c.nid] || []).push(c); });
     Object.keys(byNote).forEach(function (nid) {
       var cs = byNote[nid]; if (cs.length < 2) return;
       cs.sort(function (a, b) { return a.due - b.due; });
-      var used = {};
+      var used = /** @type {Record<string, any>} */ ({});
       cs.forEach(function (c) {
         if (!used[c.due] && !used[c.due - 1] && !used[c.due + 1]) { used[c.due] = 1; return; }
         var last = c.lastReview ? K.dayKey(c.lastReview * 1000) : c.due - c.ivl;

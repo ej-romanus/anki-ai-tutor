@@ -41,7 +41,7 @@ jobs:
           NODE_PATH=companion/build/node_modules node tools/build_app.mjs claude-app "$stage"
           (cd "$stage" && zip -qr "$RUNNER_TEMP/osr-app.zip" .)
           NODE_PATH=companion/build/node_modules OSR_SRC_ZIP="$RUNNER_TEMP/osr-app.zip" node companion/build/build.mjs
-      - run: curl -fsS https://huggingface.co/api/models/Xenova/nli-deberta-v3-xsmall | head -c 300
+      - run: curl -fsS https://huggingface.co/api/models/Xenova/nli-deberta-v3-xsmall | grep -oE '"sha":"[0-9a-f]+"'
       - env:
           REAL: "1"
           WEBKIT: ${{ matrix.browser == 'webkit' && '1' || '' }}

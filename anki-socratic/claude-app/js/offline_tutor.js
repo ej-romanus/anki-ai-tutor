@@ -106,6 +106,10 @@
     /** @param {string} text @returns {string[]|null} */
     function way(text) { var m = /\bfrom (?:an? |the |areas? of |regions? of )*([\p{L}]+)[^.;]*? to (?:an? |the |areas? of |regions? of )*([\p{L}]+)/iu.exec(plain(text)); return m && [canon(m[1]), canon(m[2])]; }
     var a = way(answer), b = way(said);
+    // "-cos x" for "cos x", in an answer short enough to be a formula
+    /** @param {string} text */
+    function minus(text) { return (text.match(/(?:^|[\s=(+])[-\u2212](?=[\p{L}\d(])/gu) || []).length; }
+    if (S.keyTerms(answer).length <= 4 && minus(answer) !== minus(said)) out.push({ word: answer, stem: "", said: said.trim() });
     if (a && b && OPPOSITE[a[0]] === a[1] && a[0] === b[1] && a[1] === b[0]) out.push({ word: a[0], stem: a[0], said: (/\bfrom .*? to (?:an? |the )?[\p{L}]+/iu.exec(said) || [said])[0] });
     return out;
   };
