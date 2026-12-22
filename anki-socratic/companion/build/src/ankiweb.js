@@ -64,8 +64,42 @@ async function transmit(request,db,meta) {
   const count = table => db.selectValue("SELECT count(*) FROM "+table);
   const rows = {
     revlog: "id,cid,usn,ease,ivl,lastIvl,factor,time,type",
-    notes: "id,guid,mid,mod,usn,tags,flds,'','',flags,data",
-    cards: "id,nid,did,ord,mod,usn,type,queue,due,ivl,factor,reps,lapses,left,odue,odid,flags,data"
+    notes: "id,guid,mid,mod,usn,COALESCE(tags,''),COALESCE(flds,''),'','',COALESCE(flags,0),COALESCE(data,'')",
+    cards: "id,nid,did,ord,mod,usn,type,queue,due,ivl,factor,reps,lapses,left,odue,odid,flags,COALESCE(data,'')"
+  };
+  const int32 = (v, min = -2147483648, max = 2147483647) => {
+    const n = Math.round(Number(v) || 0);
+    return n < min ? min : n > max ? max : n;
+  };
+  const sanitizeRow = (table, row) => {
+    if (table === "cards") {
+      row[3] = int32(row[3], 0, 65535);          // ord: u16
+      row[4] = int32(row[4], 0);                 // mod: TimestampSecs
+      row[5] = meta.usn;                         // usn
+      row[8] = int32(row[8]);                    // due: i32
+      row[9] = int32(row[9], 0);                 // ivl: u32
+      row[10] = int32(row[10], 0, 65535);        // factor: u16
+      row[11] = int32(row[11], 0);               // reps: u32
+      row[12] = int32(row[12], 0);               // lapses: u32
+      row[13] = int32(row[13], 0);               // left: u32
+      row[14] = int32(row[14]);                  // odue: i32
+      row[16] = int32(row[16], 0, 255);          // flags: u8
+      row[17] = typeof row[17] === "string" ? row[17] : "";
+    } else if (table === "notes") {
+      row[4] = meta.usn;
+      row[5] = typeof row[5] === "string" ? row[5] : "";
+      row[6] = typeof row[6] === "string" ? row[6] : "";
+      row[9] = int32(row[9], 0);
+      row[10] = typeof row[10] === "string" ? row[10] : "";
+    } else {
+      row[2] = meta.usn;
+      row[3] = int32(row[3], 0, 255);
+      row[4] = int32(row[4]);
+      row[5] = int32(row[5]);
+      row[6] = int32(row[6]);
+      row[7] = int32(row[7], 0);
+      row[8] = int32(row[8], 0, 255);
+    }
   };
   try {
     assertUnchanged(await request("start",{minUsn:meta.usn,lnewer:false}));
@@ -86,8 +120,7 @@ async function transmit(request,db,meta) {
       for (;;) {
         const batch = db.selectArrays("SELECT "+columns+" FROM "+table+" WHERE usn=-1 AND id>? ORDER BY id LIMIT 250",[cursor]);
         if (!batch.length) break;
-        const position = table==="cards" ? 5 : table==="notes" ? 4 : 2;
-        for (const row of batch) row[position] = meta.usn;
+        for (const row of batch) sanitizeRow(table, row);
         await request("applyChunk",{chunk:{[table]:batch,done:false}});
         cursor = batch[batch.length-1][0];
       }
