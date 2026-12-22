@@ -7,7 +7,7 @@ on:
   push:
     branches: ["main", "claude/**"]
     paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/claude-app/js/on_device.js", "anki-socratic/tests/transcribe.browser.cjs", ".github/workflows/speech-to-text.yml"]
-  schedule:
+  schedule:  # also writes out a 50-minute lecture
     - cron: "17 6 * * 1"
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ permissions:
 jobs:
   real-recording:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -47,3 +47,18 @@ jobs:
         run: |
           curl -fsSL -o "$RUNNER_TEMP/jfk.wav" https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.0/samples/jfk.wav
           SPEECH="$RUNNER_TEMP/jfk.wav" node tests/transcribe.browser.cjs "$PWD/companion/dist/Socratic Review.html"
+      # a whole lecture: the same 11 seconds, 272 times over, is 50 minutes
+      - if: github.event_name != 'push' && matrix.browser == 'chromium'
+        env:
+          REAL: "1"
+          MAX_MINUTES: "75"
+          TIMES: "272"
+        run: |
+          python3 - "$RUNNER_TEMP/jfk.wav" "$RUNNER_TEMP/lecture.wav" <<'PY'
+          import sys, wave
+          a = wave.open(sys.argv[1]); data = a.readframes(a.getnframes())
+          b = wave.open(sys.argv[2], "wb"); b.setparams(a.getparams())
+          for _ in range(272): b.writeframes(data)
+          b.close()
+          PY
+          SPEECH="$RUNNER_TEMP/lecture.wav" node tests/transcribe.browser.cjs "$PWD/companion/dist/Socratic Review.html"
