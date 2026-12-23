@@ -417,7 +417,7 @@ export function installAIProviders() {
           return extractJsonReply(text);
         });
       }
-      return askDirect(sel, prompt, { signal: opts.signal }).then((res) => {
+      return askDirect(sel, prompt, { signal: opts.signal, plan: s.aiIOSRoutes?.[sel.provider] === "plan" }).then((res) => {
         app.lastModel = (res && res.modelApplied) || sel.model.label;
         return extractJsonReply(res && res.text);
       });

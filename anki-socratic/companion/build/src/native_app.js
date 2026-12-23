@@ -7,6 +7,8 @@
 //           key: "claude" | "gemini" | "chatgpt": the app adds that provider's API key
 //           from the iPad's Keychain, so the key never reaches the page.
 //   keys    save / clear an API key, and which providers have one
+//   chatgpt "Continue with ChatGPT" status / connect / disconnect. An http request with key
+//           "chatgpt-plan" then runs on the person's ChatGPT Plus or Pro plan (ChatGptAuth.swift).
 //   ankimcp AnkiMCP status / connect / disconnect / rpc: the sign-in sheet, the tokens
 //           and the Authorization header stay in Swift; the page never sees a token.
 //
@@ -110,6 +112,12 @@ export function directModels(provider, settings) {
   if (route === "shortcut" || route === "paste") {
     return [{id:"ios-" + route, label:KEY_LINKS[provider].label, sub:route === "paste" ? "Copy & paste" : "Model chosen in Shortcuts", efforts:["medium"]}];
   }
+  if (route === "plan") {
+    // Only what OpenAI lists for this plan (planModels), or a model typed in by hand.
+    const custom = (settings.customModels || []).filter((m) => m.provider === provider);
+    const listed = (settings.aiPlanModels || []).map((m) => ({ id: m.id, label: m.label || m.id, sub: "Your ChatGPT plan", efforts: ["low", "medium", "high"] }));
+    return (listed.length ? listed : DIRECT_MODELS[provider]).concat(custom);
+  }
   const base = DIRECT_MODELS[provider] || [];
   const seen = {};
   base.forEach((m) => { seen[m.id] = 1; });
@@ -205,6 +213,70 @@ async function askGemini(model, effort, prompt) {
   return { text, modelApplied: j.modelVersion || model };
 }
 
+// ---- ChatGPT on the person's own plan (no API key)
+
+export const PLAN_USAGE_URL = "https://chatgpt.com/settings/usage";
+export const planStatus = () => native("chatgpt", { action: "status" });
+export const planConnect = () => native("chatgpt", { action: "connect" });
+export const planDisconnect = () => native("chatgpt", { action: "disconnect" });
+
+function planError(status, e) {
+  const code = (e && e.code) || "";
+  const detail = (e && e.message) || "";
+  let message;
+  if (code === "subscription_sharing_usage_limit_exceeded" || status === 429)
+    message = "Usage limit reached for your ChatGPT plan. Check it in ChatGPT under Settings › Usage, or pick another AI in Settings › AI.";
+  else if (code === "subscription_sharing_user_not_eligible")
+    message = "This ChatGPT account can't use its plan here. It needs ChatGPT Plus or Pro.";
+  else if (status === 503 || code === "subscription_sharing_usage_unavailable" || code === "subscription_sharing_user_unavailable")
+    message = "ChatGPT is busy right now. Try again in a minute.";
+  else message = "ChatGPT error" + (status && status !== 200 ? " (HTTP " + status + ")" : "") + (detail || code ? ": " + (detail || code) : ".");
+  return { code: "bridge_error", message, planCode: code };
+}
+
+// The plan only answers as a stream of events; it counts as an answer only once completed.
+export function readPlanStream(body) {
+  let text = "";
+  for (const block of String(body || "").split(/\r?\n\r?\n/)) {
+    const data = block.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n");
+    if (!data || data === "[DONE]") continue;
+    let ev;
+    try { ev = JSON.parse(data); } catch { continue; }
+    if (ev.type === "response.output_text.delta") text += ev.delta || "";
+    else if (ev.type === "response.completed") return { text, model: ev.response && ev.response.model };
+    else if (ev.type === "response.failed") throw planError(200, ev.response && ev.response.error);
+    else if (ev.type === "error") throw planError(200, ev.error || ev);
+    else if (ev.type === "response.incomplete") throw planError(200, { message: "the answer was cut short. Try again." });
+  }
+  throw planError(200, { message: "the connection closed before the answer finished. Try again." });
+}
+
+async function askPlan(model, effort, prompt) {
+  const send = (withReasoning) =>
+    nativeHttp("https://api.openai.com/v1/responses", {
+      method: "POST",
+      body: JSON.stringify(Object.assign(
+        { model, input: [{ role: "user", content: prompt }], store: false, stream: true },
+        withReasoning ? { reasoning: { effort } } : {}
+      )),
+    }, { key: "chatgpt-plan", timeout: AI_TIMEOUT });
+  let res = await send(true);
+  if (res.status === 400 && /reasoning/i.test(res.text)) res = await send(false);
+  if (!res.ok) {
+    const j = res.json();
+    throw planError(res.status, j.error && typeof j.error === "object" ? j.error : { message: j.detail || j.error });
+  }
+  const out = readPlanStream(res.text);
+  return { text: out.text, modelApplied: out.model || model };
+}
+
+export async function planModels() {
+  const res = await nativeHttp("https://api.openai.com/v1/models", {}, { key: "chatgpt-plan", timeout: 20 });
+  const j = res.json();
+  if (!res.ok) throw planError(res.status, j.error && typeof j.error === "object" ? j.error : { message: j.detail });
+  return (j.models || []).filter((m) => m && m.slug && m.visibility === "list").map((m) => ({ id: m.slug, label: m.display_name || m.slug }));
+}
+
 async function askOpenAI(model, effort, prompt) {
   const send = (withReasoning) =>
     nativeHttp("https://api.openai.com/v1/responses", {
@@ -246,6 +318,7 @@ export function askDirect(sel, prompt, opts) {
   if (sel.model.id === "ios-shortcut") return runShortcut(sel.provider, prompt, opts?.signal);
   if (sel.model.id === "ios-paste") return Promise.reject(new Error("Use the copy and paste dialog."));
   const model = sel.model.id;
+  if (opts?.plan) return withAbort(askPlan(model, sel.effort, prompt), opts.signal);
   const fn = sel.provider === "gemini" ? askGemini : sel.provider === "chatgpt" ? askOpenAI : askClaude;
   return withAbort(fn(model, sel.effort, prompt), opts && opts.signal);
 }
@@ -464,6 +537,11 @@ export function installNativeApp() {
     installShortcut: (provider, save) => native("installShortcut", {provider, save}),
     openShortcuts: () => native("openShortcuts"),
     openGemini: prompt => native("openGemini", {prompt}),
+    PLAN_USAGE_URL,
+    planStatus,
+    planConnect,
+    planDisconnect,
+    planModels,
     keyStatus,
     saveKey,
     clearKey,

@@ -5,6 +5,11 @@ iPad counterpart of `mac-app/`.
 
 - **Runs on its own, no server or Tailscale needed.** The Socratic Review page is built
   into the app. Everything you study is saved on the device.
+  - **AI tutor on your ChatGPT plan.** In Settings → AI & tutor, choose ChatGPT and tap **Continue with ChatGPT**.
+    It needs ChatGPT Plus or Pro; there is no API key and no shortcut. OpenAI's page opens inside the app
+    and answers a listener on `127.0.0.1` (`Sources/ChatGptAuth.swift`). The tokens stay in the Keychain.
+    Questions count towards your plan's usage. **Sign out of ChatGPT** also ends the session at OpenAI.
+    A test in the release workflow runs this code against a stand-in for OpenAI (`Tests/chatgpt.test.mjs`).
   - **AI tutor with Shortcuts.** In Settings → AI Tutor, choose a provider. Tap **Install shortcut**, choose
     Shortcuts and confirm **Add Shortcut**. If needed, save the file and open it from Files.
     Keep the original shortcut name and tap **Test & connect**. ChatGPT and Claude use

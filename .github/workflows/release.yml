@@ -150,6 +150,14 @@ jobs:
           npm ci --prefix anki-socratic/companion/build --no-audit --no-fund
           swiftc -D ANKIWEB_TEST ios-app/Sources/AnkiWeb.swift ios-app/Tests/SyncHarness.swift -o "$RUNNER_TEMP/sync-test"
           ANKIWEB_HARNESS="$RUNNER_TEMP/sync-test" OSR_ANKI_PY="$(command -v python)" node anki-socratic/companion/build/test_ipa_sync.mjs
+      - name: Exercise the ChatGPT sign-in against a stand-in for OpenAI
+        run: |
+          swiftc -D CHATGPT_TEST ios-app/Sources/ChatGptAuth.swift ios-app/Tests/ChatGptHarness.swift -o "$RUNNER_TEMP/chatgpt-test"
+          CHATGPT_HARNESS="$RUNNER_TEMP/chatgpt-test" node ios-app/Tests/chatgpt.test.mjs
+      - name: Check the Shortcuts request and reply addresses
+        run: |
+          swiftc ios-app/Sources/TutorShortcut.swift ios-app/Tests/ShortcutHarness.swift -o "$RUNNER_TEMP/shortcut-test"
+          "$RUNNER_TEMP/shortcut-test"
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project

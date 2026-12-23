@@ -9,11 +9,14 @@
 //     keys    save / clear an API key, and which providers have one
 //     ankimcp AnkiMCP status / connect / disconnect / rpc (AnkiMcpAuth.swift). The sign-in
 //             sheet, the tokens and the Authorization header all stay in Swift.
+//     chatgpt "Continue with ChatGPT" status / connect / disconnect (ChatGptAuth.swift); an http
+//             request with key "chatgpt-plan" then runs on the person's ChatGPT plan.
 // - LegacyDataMigration copies the cards and settings the app saved while it opened the
 //   page from the server (the Tailscale VM) into the built-in page, once.
 
 import AuthenticationServices
 import CryptoKit
+import SafariServices
 import Security
 import UIKit
 import WebKit
@@ -133,7 +136,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
 
 // MARK: - The page's requests
 
-final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthenticationPresentationContextProviding {
+final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthenticationPresentationContextProviding, SFSafariViewControllerDelegate {
     weak var controller: UIViewController?
     private var authSession: ASWebAuthenticationSession?
 
@@ -148,6 +151,11 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
     /// AnkiMCP sign-in and tunnel calls; made on first use, on the main actor.
     @MainActor private lazy var ankiWeb = AnkiWebAccount()
     @MainActor private var mcpAuth: AnkiMcpAuth?
+    @MainActor private lazy var chatGpt = ChatGptAuth(
+        read: { Keychain.get(service: Self.secretService, account: "chatgpt-plan") },
+        write: { Keychain.set($0, service: Self.secretService, account: "chatgpt-plan") })
+    @MainActor private var chatGptSheet: SFSafariViewController?
+    @MainActor private var chatGptClosed: (() -> Void)?
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
@@ -171,6 +179,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
             reply(opened ? [:] : ["error":"Prompt copied. Open Gemini and paste it."])
         }
         case "http": http(body, reply)
+        case "chatgpt": Task { @MainActor in reply(await self.chatgpt(body)) }
         case "keys": keys(body, reply)
         case "ankiweb": Task { @MainActor in reply(await self.ankiWeb.handle(body, controller:self.controller)) }
         case "ankimcp": Task { @MainActor in reply(await self.ankimcp(body)) }
@@ -245,6 +254,10 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
     // MARK: http
 
     private func http(_ b: [String: Any], _ reply: @escaping ([String: Any]) -> Void) {
+        if b["key"] as? String == "chatgpt-plan" {
+            Task { @MainActor in reply(await self.chatGptRequest(b)) }
+            return
+        }
         guard let s = b["url"] as? String, let url = URL(string: s), url.scheme == "https", let host = url.host else {
             return reply(["error": "Only https requests are allowed."])
         }
@@ -295,6 +308,65 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply, ASWebAuthen
         let value = action == "set" ? (b["key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : nil
         if action == "set", (value ?? "").isEmpty { return reply(["error": "The key is empty."]) }
         reply(Keychain.set(value, service: Self.keyService, account: p) ? ["ok": true] : ["error": "Couldn't save the key in the Keychain."])
+    }
+
+    // MARK: Continue with ChatGPT (tokens never reach the page)
+
+    @MainActor
+    private func chatgpt(_ b: [String: Any]) async -> [String: Any] {
+        do {
+            switch b["action"] as? String ?? "status" {
+            case "status":
+                return chatGpt.status
+            case "disconnect":
+                return ["connected": false, "revoked": try await chatGpt.disconnect()]
+            case "connect":
+                // Keeps the sign-in alive through a short trip to another app, for a code say.
+                var background = UIBackgroundTaskIdentifier.invalid
+                let end = {
+                    if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+                    background = .invalid
+                }
+                background = UIApplication.shared.beginBackgroundTask(expirationHandler: end)
+                defer { end() }
+                let ok = try await chatGpt.connect(present: { url, closed in
+                    guard let host = self.controller, host.presentedViewController == nil else { return false }
+                    let sheet = SFSafariViewController(url: url)
+                    sheet.dismissButtonStyle = .cancel
+                    sheet.delegate = self
+                    // Full screen: no swipe-down that would close it without telling the delegate.
+                    sheet.modalPresentationStyle = .fullScreen
+                    self.chatGptSheet = sheet
+                    self.chatGptClosed = closed
+                    host.present(sheet, animated: true)
+                    return true
+                }, dismiss: {
+                    self.chatGptSheet?.dismiss(animated: true)
+                    self.chatGptSheet = nil
+                    self.chatGptClosed = nil
+                })
+                return ok ? chatGpt.status : ["cancelled": true]
+            default:
+                return ["error": "Unknown ChatGPT request."]
+            }
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+        Task { @MainActor in self.chatGptClosed?() }
+    }
+
+    @MainActor
+    private func chatGptRequest(_ b: [String: Any]) async -> [String: Any] {
+        guard let s = b["url"] as? String, let url = URL(string: s) else { return ["error": "No address."] }
+        do {
+            return try await chatGpt.request(method: b["method"] as? String ?? "GET", url: url, body: b["body"] as? String,
+                                             timeout: (b["timeout"] as? NSNumber)?.doubleValue ?? 120)
+        } catch {
+            return ["error": error.localizedDescription]
+        }
     }
 
     // MARK: AnkiMCP (tokens never reach the page)
