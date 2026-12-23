@@ -150,6 +150,9 @@ function apiError(provider, res) {
   const e = j && (j.error || j);
   const msg = (e && (e.message || (typeof e === "string" ? e : ""))) || res.text.slice(0, 200) || "HTTP " + res.status;
   const label = KEY_LINKS[provider].label;
+  // a key limited to some uses can't list models but still answers
+  if ((res.status === 401 && !/scope|permission/i.test(msg)) || (res.status === 400 && /api key/i.test(msg)))
+    return { code: "bridge_error", badKey: true, message: label + " didn't accept the API key (" + msg + "). Check it in Settings › AI." };
   if (res.status === 401 || res.status === 403) return { code: "bridge_error", message: label + " didn't accept the API key (" + msg + "). Check it in Settings › AI." };
   if (res.status === 429) return { code: "bridge_error", message: label + " says you're over your limit or out of credit: " + msg };
   return { code: "bridge_error", message: label + " error (HTTP " + res.status + "): " + msg };

@@ -13,10 +13,19 @@ has one build for every device. The files keep the app's old name, Socrates.
 | Device | File | First step |
 |---|---|---|
 | Any browser | `Socratic-Review.html` | Open the file. Nothing to install. |
-| Mac | `Socrates-Mac.zip` | Unzip, move to Applications, open. It updates itself. |
-| Windows | `Socrates-Windows.zip` | Unzip and run. Settings says when a newer version is out. |
+| Mac (macOS 13 or later) | `Socrates-Mac.zip` | Unzip, move to Applications, open. It updates itself. |
+| Windows | `Socrates-Windows.zip` | Unzip it all and run `Socrates.exe`. Settings says when a newer version is out. |
 | iPad, iPhone | `Socrates.ipa` | Re-sign it first: see [ios-app/README.md](ios-app/README.md). |
 | Your own server | `Socratic-Bridge.zip` | Run `deploy-to-cloud-vm.sh`: see [RELEASING.md](RELEASING.md). |
+
+The apps aren't signed with a paid developer certificate, so your computer warns
+you the first time:
+
+- **Mac:** open the app once and let macOS block it. Then go to **System Settings >
+  Privacy & Security**, scroll down and choose **Open Anyway**
+  ([Apple's steps](https://support.apple.com/102445)).
+- **Windows:** if a blue "Windows protected your PC" box appears, choose **More info**,
+  then **Run anyway**.
 
 Then:
 
@@ -26,6 +35,14 @@ Then:
 3. Press **T** on any card for the tutor. Connect an AI provider when asked, or
    choose **Start without AI**: that tutor checks your answer against the
    card's key terms on your device.
+
+| AI account | Mac and Windows | iPad and iPhone |
+|---|---|---|
+| ChatGPT | Any plan: press ChatGPT and sign in | Plus or Pro: **Continue with ChatGPT**. Otherwise a shortcut or an API key |
+| Claude | A paid plan: press Claude and sign in | A shortcut or an API key |
+| Gemini | Press Gemini and sign in | A shortcut, copy and paste, or an API key |
+
+On a Mac or PC the first sign-in installs that company's own free helper.
 
 Your cards stay in the app on your device, with a copy made each day under
 **Settings > Data & Backup**.

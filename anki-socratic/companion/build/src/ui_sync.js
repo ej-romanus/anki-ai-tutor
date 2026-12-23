@@ -29,13 +29,20 @@
     var jobs = inputs.filter(function (inp) { return inp.value.trim(); }).map(function (inp) {
       var pid = inp.getAttribute("data-key-p");
       return nat.saveKey(pid, inp.value.trim()).then(function () {
-        inp.value = "";
-        if (selected) selected[pid] = true;
-        if (st.aiIOSRoutes) delete st.aiIOSRoutes[pid];
+        // asking for the model list also shows whether the key works
         return nat.fetchModels(pid).then(function (list) {
           st.aiDirectModels = st.aiDirectModels || {};
           st.aiDirectModels[pid] = list.slice(0, 40);
-        }, function () {});
+        }, function (e) {
+          if (!e || !e.badKey) return; // offline, say: keep the key
+          return nat.clearKey(pid).then(function () {
+            throw new Error(nat.KEY_LINKS[pid].label + " didn\u2019t accept that key, so it wasn\u2019t saved. Copy the whole key and paste it again.");
+          });
+        });
+      }).then(function () {
+        inp.value = "";
+        if (selected) selected[pid] = true;
+        if (st.aiIOSRoutes) delete st.aiIOSRoutes[pid];
       });
     });
     return Promise.all(jobs).then(function () { return jobs.length; });
@@ -47,7 +54,7 @@
     return ai.PROVIDERS.map(function (p) {
       var link = nat.KEY_LINKS[p.id];
       var has = !!(health && health.providers && health.providers[p.id]);
-      return '<div style="display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid rgba(127,127,127,.15);">' +
+      return '<div data-key-row="' + esc(p.id) + '" style="display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid rgba(127,127,127,.15);">' +
         '<div style="display:flex;align-items:center;gap:8px;font-size:13.5px;"><b>' + esc(p.label) + '</b>' +
           (has
             ? '<span style="color:var(--rf-g3, #237a4b);font-size:11.5px;font-weight:600;">\u25CF Key saved</span>' +
@@ -1000,7 +1007,7 @@
     return '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
       ai.PROVIDERS.map(function (p) {
         return '<button type="button" class="osr-btn" style="flex:1 1 88px" data-prov="' + p.id + '">' + esc(p.label) + '</button>';
-      }).join("") + '</div><p class="dim small" role="status" data-connect-status>Choose a provider to connect. If needed, you can install its CLI here.</p>';
+      }).join("") + '</div><p class="dim small" role="status" data-connect-status>Pick an account you already have. The first time, this adds that company\u2019s own free helper and opens your browser to sign in. Claude needs a paid plan.</p>';
   }
 
   function wireConnections(box, ai, st, col, done) {
@@ -1010,7 +1017,7 @@
     buttons.forEach(function (btn) {
       btn.onclick = async function () {
         var id = btn.getAttribute("data-prov");
-        var name = {claude:"Claude Code", gemini:"Google Antigravity", chatgpt:"Codex"}[id];
+        var name = ai.PROVIDERS.find(function (p) { return p.id === id; }).label;
         buttons.forEach(function (b) { b.disabled = true; });
         status.textContent = "Connecting to " + name + "… Complete any sign-in in your browser.";
         try {
@@ -1022,6 +1029,7 @@
           st.aiEnabledProviders = enabled;
           st.aiSetupDone = true;
           st.aiPhoneHandoffOnly = false;
+          st.tutorOffline = false;
           st.aiProvider = id;
           col.touch();
           save();
@@ -1049,6 +1057,12 @@
     $("[data-plan-ok]", box).onclick = done;
   }
 
+  function withoutAI(st, col) {
+    st.tutorOffline = true;
+    col.touch();
+    save();
+  }
+
   // iOS Shortcuts are user-created. Check the round trip before enabling a provider.
   function chooseIOSProvider(ai, st, col, opts) {
     return new Promise(function (resolve) {
@@ -1059,17 +1073,20 @@
           return '<button class="osr-btn" type="button" data-ios-provider="' + p.id + '">' + esc(p.label) + '</button>';
         }).join("") + '</div>' +
         '<div data-ios-plan hidden><p style="margin-top:12px"><b>Use your ChatGPT plan</b> \xB7 No API key or shortcut needed</p>' +
-        '<p>Sign in with the ChatGPT account you already have. Tutor questions, with the card text they need, use the usage included in your ChatGPT Plus or Pro plan.</p>' +
+        '<p>Sign in with the ChatGPT account you already have. You need ChatGPT Plus or Pro: a free account won\u2019t work here. Tutor questions, with the card text they need, count towards your plan.</p>' +
         '<div class="osr-actions left" style="flex-wrap:wrap;gap:6px"><button type="button" class="osr-btn primary" data-ios-plan-go>Continue with ChatGPT</button></div>' +
-        '<p class="dim small" role="status" data-ios-plan-feedback></p><p class="dim small" style="margin-top:12px">Or use a shortcut instead:</p></div>' +
+        '<p class="dim small" role="status" data-ios-plan-feedback></p></div>' +
+        '<details data-ios-shortcut style="margin:12px 0"><summary style="cursor:pointer;min-height:44px;display:list-item;line-height:44px">Use an Apple Shortcut</summary>' +
         '<div data-ios-guide></div>' +
         '<div class="osr-actions left" style="flex-wrap:wrap;gap:6px">' +
         '<button type="button" class="osr-btn primary" data-ios-install>Install shortcut</button>' +
         '<button type="button" class="osr-btn" data-ios-library>Open Shortcuts</button>' +
         '<button type="button" class="osr-btn" data-ios-test>Test &amp; connect</button></div>' +
-        '<p role="status" class="dim small" data-ios-feedback></p>' +
+        '<p role="status" class="dim small" data-ios-feedback></p></details>' +
         '<div class="osr-actions" style="flex-wrap:wrap;gap:6px"><button type="button" class="osr-btn" data-ios-dismiss>Cancel</button>' +
+        (opts.fromTutor ? '<button type="button" class="osr-btn" data-x="noAI">Start without AI</button>' : '') +
         '<button type="button" class="osr-btn" data-ios-api>Use API keys</button></div>');
+      if (opts.fromTutor) $('[data-x="noAI"]', box).onclick = function () { withoutAI(st, col); finish(true); };
       var abort = new AbortController(), closed = false;
       var feedback = $("[data-ios-feedback]", box);
       var unbind = bindModalDismiss(box, function () { finish(false); });
@@ -1087,6 +1104,7 @@
         st.aiEnabledProviders = Array.from(new Set(ai.getEnabledProviders(st).concat(provider)));
         st.aiSetupDone = true;
         st.aiPhoneHandoffOnly = false;
+        st.tutorOffline = false;
         st.aiProvider = provider;
         st.aiModelId = ai.getProviderModels(provider, st)[0].id;
         col.touch();
@@ -1105,6 +1123,7 @@
         });
         var plan = id === "chatgpt" && !!nat.planConnect;
         $("[data-ios-plan]", box).hidden = !plan;
+        $("[data-ios-shortcut]", box).open = !plan; // signing in is the short way
         $("[data-ios-install]", box).classList.toggle("primary", !plan);
         var name = nat.KEY_LINKS[id].label;
         $("[data-ios-install]",box).textContent = "Install " + name + " shortcut";
@@ -1187,8 +1206,11 @@
   function chooseWay(ai, st, col) {
     // a phone or tablet runs out of memory with a model this size
     var gpu = !!(host.navigator && host.navigator.gpu) && !(host.matchMedia && host.matchMedia("(pointer: coarse)").matches);
+    var agent = (host.navigator && host.navigator.userAgent) || "", touch = (host.navigator && host.navigator.maxTouchPoints) > 1;
+    var download = /Windows NT/.test(agent) ? ["Windows", "Socrates-Windows.zip", "Unzip it all and open Socrates.exe. If Windows shows a blue warning, choose More info, then Run anyway."]
+      : /Macintosh/.test(agent) && !touch ? ["Mac", "Socrates-Mac.zip", "Unzip it, move Socrates to Applications and open it. The first time, macOS blocks it: go to System Settings \u203A Privacy & Security and choose Open Anyway."] : [];
     var ways = [
-      ["app", "Use my Claude, Gemini or ChatGPT account", "Get the free Mac or Windows app. It signs you in, with no key to copy."],
+      ["app", "Use my Claude, Gemini or ChatGPT account", download[1] ? "Download the free " + download[0] + " app. It signs you in, with no key to copy." : "Get the free Mac or Windows app on a computer. It signs you in, with no key to copy."],
       gpu && ["browser", "Run a small AI in this browser", "No account. It downloads about 1 GB once, then works offline. Less sharp than the big ones."],
       ["paste", "Copy and paste", "Works on any phone or computer: paste the tutor's question into any AI chat and bring the reply back."],
       ["none", "Start without AI", "The tutor asks the question, checks your answer for the key points and gives hints."]
@@ -1198,18 +1220,22 @@
       function finish(val) { if (cleanup) cleanup(); cleanup = null; closeModal(); resolve(val); }
       var box = modal('<h2>Choose how the tutor thinks</h2><p class="dim small">You can change this later in Settings.</p><div class="osr-ways">' +
         ways.map(function (w) { return '<button type="button" class="osr-way" data-way="' + w[0] + '"><b>' + esc(w[1]) + '</b><span>' + esc(w[2]) + '</span></button>'; }).join("") +
-        '</div><div class="osr-actions"><button type="button" class="osr-link" data-way="more">I already have the app or the bridge</button><button type="button" class="osr-btn" data-way="cancel">Cancel</button></div>');
+        '</div><p class="small" role="status" data-way-note></p><div class="osr-actions"><button type="button" class="osr-link" data-way="more">I already have the app or the bridge</button><button type="button" class="osr-btn" data-way="cancel">Cancel</button></div>');
       cleanup = bindModalDismiss(box, function () { finish(false); });
       [].slice.call(box.querySelectorAll("[data-way]")).forEach(function (b) {
         b.onclick = function () {
           var way = b.getAttribute("data-way");
           if (way === "cancel") return finish(false);
-          if (way === "app") { host.open("https://github.com/ej-romanus/anki-ai-tutor/releases/latest", "_blank", "noopener"); return; }
+          if (way === "app") {
+            host.open("https://github.com/ej-romanus/anki-ai-tutor/releases/latest" + (download[1] ? "/download/" + download[1] : ""), "_blank", "noopener");
+            $("[data-way-note]", box).textContent = (download[2] || "On your computer, download Socrates-Mac.zip or Socrates-Windows.zip.") + " Cards you added here stay in this browser: move them with Settings \u203A Data & Backup.";
+            return;
+          }
           if (way === "more") { if (cleanup) cleanup(); cleanup = null; closeModal(); tabs.aiSetupDialog({ fromTutor: true, manage: true }).then(resolve); return; }
           if (way === "browser") {
             try { host.localStorage.setItem("osr.localModel", JSON.stringify({ server: "webgpu", model: ai.browserModel, timeout: 120 })); }
             catch (e) { tabs.toast("This browser can't save that choice.", "error"); return; }
-          } else if (way === "paste") { st.aiSetupDone = true; st.aiPhoneHandoffOnly = true; st.aiEnabledProviders = []; }
+          } else if (way === "paste") { st.tutorOffline = false; st.aiSetupDone = true; st.aiPhoneHandoffOnly = true; st.aiEnabledProviders = []; }
           else st.tutorOffline = true;
           col.touch(); save(); finish(true);
         };
@@ -1247,8 +1273,10 @@
 
       if (ai.desktopSetup(st) && !opts.manage) {
         var chooser = modal('<h2>Connect AI</h2>' + connectButtons(ai) +
-          '<button type="button" class="osr-btn" data-cancel>Cancel</button>');
+          '<div class="osr-actions">' + (opts.fromTutor ? '<button type="button" class="osr-btn" data-x="noAI">Start without AI</button>' : '') +
+          '<button type="button" class="osr-btn" data-cancel>Cancel</button></div>');
         cleanupDismiss = bindModalDismiss(chooser, function () { finish(false); });
+        if (opts.fromTutor) $('[data-x="noAI"]', chooser).onclick = function () { withoutAI(st, col); finish(true); };
         $("[data-cancel]", chooser).onclick = function () { finish(false); };
         wireConnections(chooser, ai, st, col, function (id) {
           ai.refreshCatalog(id, st).catch(function () {});
@@ -1273,21 +1301,21 @@
         (nat
           ? '<div style="border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;">' +
               '<div style="font-weight:600;font-size:13px;margin-bottom:4px;">Your API keys</div>' +
-              '<p class="dim small" style="margin:0 0 4px;">This app calls the AI directly with your own key, kept in this iPad\u2019s Keychain. Each provider bills its API by use.</p>' +
+              '<p class="dim small" style="margin:0 0 4px;">This app calls the AI directly with your own key, kept in this device\u2019s Keychain. Each provider bills its API by use.</p>' +
               '<div data-x="bridgeStat" class="small"></div>' +
             '</div>'
           : '') +
         (nat ? '' : '<div style="border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;">' +
-          '<div style="font-weight:600;font-size:13px;margin-bottom:4px;">Neurogenesis Bridge (Mac &amp; Windows &mdash; No API key)</div>' +
-          '<p class="dim small" style="margin:0 0 8px;">Runs your signed-in Claude, Gemini, or ChatGPT CLI in the background on your computer (and over Wi-Fi / Tailscale for iPhone).</p>' +
-          '<div data-x="bridgeStat" class="small" style="margin-bottom:8px;">Checking Neurogenesis Bridge\u2026</div>' +
+          '<div style="font-weight:600;font-size:13px;margin-bottom:4px;">Helper for your computer (Mac &amp; Windows, no API key)</div>' +
+          '<p class="dim small" style="margin:0 0 8px;">Neurogenesis Bridge lets this page use the Claude, Gemini or ChatGPT account signed in on your computer. The Mac and Windows apps have it built in.</p>' +
+          '<div data-x="bridgeStat" class="small" style="margin-bottom:8px;">Looking for the helper\u2026</div>' +
           '<div class="osr-actions left" style="gap:6px;flex-wrap:wrap;">' +
             '<button type="button" class="osr-btn" data-x="dlBridge">Download Neurogenesis Bridge (.zip)</button>' +
             '<button type="button" class="osr-btn" data-x="recheck">Check connection</button>' +
           '</div>' +
         '</div>') +
         '<div class="dim small" style="margin-bottom:10px;">' +
-          '<a href="#" data-x="phoneOnly" style="color:inherit;">On iPhone without a computer? Use Copy &amp; Paste mode instead</a>' +
+          '<a href="#" data-x="phoneOnly" style="color:inherit;">No computer? Use Copy &amp; Paste instead</a>' +
         '</div>' +
         '<div class="osr-actions" style="flex-wrap:wrap;gap:6px;">' +
           '<button type="button" class="osr-btn" data-x="cancel">Cancel</button>' +
@@ -1300,13 +1328,18 @@
       var listEl = $('[data-x="provList"]', box);
       var statEl = $('[data-x="bridgeStat"]', box);
 
+      // a key box only for the providers that are ticked
+      function showKeyRows() {
+        [].slice.call(box.querySelectorAll("[data-key-row]")).forEach(function (row) { row.style.display = selected[row.getAttribute("data-key-row")] ? "flex" : "none"; });
+      }
+
       function renderProviders() {
         listEl.innerHTML = ai.PROVIDERS.map(function (p) {
           var detected = bridgeHealth && bridgeHealth.providers && bridgeHealth.providers[p.id];
           var badge = bridgeHealth
             ? (detected
-                ? '<span style="color:var(--rf-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF ' + (nat ? "Key saved" : "Ready on bridge") + '</span>'
-                : '<span class="dim" style="font-size:11.5px;margin-left:6px;">' + (nat ? "Needs an API key" : "Not detected on bridge") + '</span>')
+                ? '<span style="color:var(--rf-g3, #237a4b);font-size:11.5px;font-weight:600;margin-left:6px;">\u25CF ' + (nat ? "Key saved" : "Ready") + '</span>'
+                : '<span class="dim" style="font-size:11.5px;margin-left:6px;">' + (nat ? "Needs an API key" : "Not found on your computer") + '</span>')
             : "";
           return '<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid rgba(127,127,127,.25);border-radius:10px;cursor:pointer;font-size:14px;line-height:20px;">' +
             '<input type="checkbox" data-pcheck="' + esc(p.id) + '"' + (selected[p.id] ? " checked" : "") + ' style="flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--rf-accent);">' +
@@ -1317,11 +1350,13 @@
         [].slice.call(listEl.querySelectorAll("[data-pcheck]")).forEach(function (cb) {
           cb.onchange = function () {
             selected[cb.getAttribute("data-pcheck")] = cb.checked;
+            showKeyRows();
           };
         });
+        showKeyRows();
       }
 
-      function checkBridge() {
+      function checkBridge(again) {
         if (nat) {
           ai.checkBridgeHealth().then(function (h) {
             bridgeHealth = h;
@@ -1331,13 +1366,14 @@
           });
           return;
         }
-        statEl.textContent = "Checking Neurogenesis Bridge\u2026";
-        ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl()).then(
+        statEl.textContent = "Looking for the helper\u2026";
+        // a page opened as a file is only answered when it asks outright
+        ai.checkBridgeHealth(st.aiBridgeUrl || ai.defaultBridgeUrl(), { refresh: again === true || host.location.protocol === "file:" }).then(
           function (h) {
             bridgeHealth = h;
             var ready = ai.PROVIDERS.filter(function (p) { return h.providers && h.providers[p.id]; }).map(function (p) { return p.label; });
             statEl.innerHTML = '<span style="color:var(--rf-g3, #237a4b);font-weight:600;">\u25CF Connected</span> \xB7 ' +
-              esc(ready.length ? ready.join(", ") + " detected" : "bridge running (sign into a CLI)") +
+              esc(ready.length ? ready.join(", ") + " ready" : "the helper is running, but no AI is signed in on that computer yet") +
               (h.lanUrl ? '<div class="dim small">iPhone Wi-Fi URL: <code>' + esc(h.lanUrl) + '</code></div>' : '');
             renderProviders();
           },
@@ -1370,22 +1406,21 @@
 
       if (!nat) {
         $('[data-x="dlBridge"]', box).onclick = downloadSocraticBridge;
-        $('[data-x="recheck"]', box).onclick = checkBridge;
+        $('[data-x="recheck"]', box).onclick = function () { checkBridge(true); };
       }
       $('[data-x="cancel"]', box).onclick = function () { finish(false); };
 
       var noAI = $('[data-x="noAI"]', box);
       if (noAI) {
         noAI.onclick = function () {
-          st.tutorOffline = true;
-          col.touch();
-          save();
+          withoutAI(st, col);
           finish(true);
         };
       }
 
       $('[data-x="phoneOnly"]', box).onclick = function (ev) {
         ev.preventDefault();
+        st.tutorOffline = false;
         st.aiSetupDone = true;
         st.aiPhoneHandoffOnly = true;
         st.aiEnabledProviders = [];
@@ -1395,37 +1430,38 @@
         finish(true);
       };
 
-      $('[data-x="save"]', box).onclick = function () {
-        if (nat && !box.__keysSaved) {
-          var btn = this;
+      $('[data-x="save"]', box).onclick = async function () {
+        var btn = this;
+        var chosen = function () { return ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!selected[id]; }); };
+        var names = function (ids) { return ids.map(function (id) { return ai.PROVIDERS.find(function (p) { return p.id === id; }).label; }).join(", "); };
+        if (nat) {
           btn.disabled = true;
-          saveNativeKeys(box, st, selected).then(function () {
-            box.__keysSaved = true;
-            btn.disabled = false;
-            btn.onclick();
-          }, function (e) {
-            btn.disabled = false;
+          try {
+            await saveNativeKeys(box, st, selected);
+            bridgeHealth = await ai.checkBridgeHealth();
+          } catch (e) {
             tabs.toast((e && e.message) || "Couldn't save the key.", "error");
-          });
-          return;
+            return;
+          } finally { btn.disabled = false; }
         }
-        box.__keysSaved = false;
-        if (nat && bridgeHealth) {
-          var keyless = ai.PROVIDERS.filter(function (p) { return selected[p.id] && !st.aiIOSRoutes?.[p.id] && !(bridgeHealth.providers || {})[p.id]; });
-          // keys just saved aren't in bridgeHealth yet: look again before warning
-          if (keyless.length) {
-            ai.checkBridgeHealth().then(function (h) {
-              bridgeHealth = h;
-              var still = keyless.filter(function (p) { return !(h.providers || {})[p.id]; });
-              if (still.length) tabs.toast("Paste an API key for " + still.map(function (p) { return p.label; }).join(", ") + " to use it.", "error");
-            });
-          }
-        }
-        var chosen = ai.PROVIDERS.map(function (p) { return p.id; }).filter(function (id) { return !!selected[id]; });
+        chosen = chosen();
         if (!chosen.length) {
           tabs.toast("Tick at least one AI provider (Claude, Gemini, or ChatGPT).", "error");
           return;
         }
+        // Don't say an AI is on when nothing could answer. Settings can still save one for a
+        // computer that is off now, since the address is changed there.
+        var missing = chosen.filter(function (id) { return !(nat && st.aiIOSRoutes?.[id]) && !bridgeHealth?.providers?.[id]; });
+        if (missing.length && nat) {
+          tabs.toast("Paste an API key for " + names(missing) + ", or untick it.", "error");
+          return;
+        }
+        if (missing.length && opts.fromTutor) {
+          tabs.toast(bridgeHealth ? names(missing) + " isn\u2019t signed in on your computer yet. Sign in there and press Check connection, or start without AI."
+            : "Nothing is connected yet. Open the helper on your computer and press Check connection, or start without AI.", "error");
+          return;
+        }
+        st.tutorOffline = false;
         st.aiSetupDone = true;
         st.aiPhoneHandoffOnly = false;
         if (nat && opts.keysOnly && st.aiIOSRoutes && bridgeHealth?.providers?.[opts.precheck] && selected[opts.precheck]) {
@@ -1540,8 +1576,8 @@
             return pm ? pm.label : id;
           });
           statusEl.textContent = nat
-            ? (readyNames.length ? "Using your own API key on this iPad \xB7 " + readyNames.join(", ") + " ready" : "No API key saved for the providers you picked. Tap Edit AI setup to add one.")
-            : "Neurogenesis Bridge connected (zero API)" + (readyNames.length ? " \xB7 " + readyNames.join(", ") + " ready" : "");
+            ? (readyNames.length ? "Using your own API key on this device \xB7 " + readyNames.join(", ") + " ready" : "No API key saved for the providers you picked. Tap Edit AI setup to add one.")
+            : "Connected to your computer, no API key needed" + (readyNames.length ? " \xB7 " + readyNames.join(", ") + " ready" : "");
         } else if (!st.aiPhoneHandoffOnly) {
           statusEl.textContent = bridgeNeedsPairing
             ? "Neurogenesis Bridge found but this device isn't paired. Press Test and enter the pairing code shown in the bridge's window."
@@ -1551,10 +1587,10 @@
       var setupNote = $('[data-x="setupBridgeNote"]', wrap);
       if (setupNote) {
         setupNote.textContent = nat
-          ? "Uses your own API key for each provider, kept in this iPad\u2019s Keychain. Tap Enable, then paste your keys."
+          ? "Uses your own API key for each provider, kept in this device\u2019s Keychain. Tap Enable, then paste your keys."
           : bridgeHealthCache
-          ? "Neurogenesis Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone."
-          : "Runs without API keys via Neurogenesis Bridge on Mac or Windows (download above and double-click Start Socratic Review).";
+          ? "Connected to your computer. No API key needed."
+          : "No API key needed: download the helper above on your Mac or Windows computer, then open Start Socratic Review.";
       }
       [].slice.call(wrap.querySelectorAll("[data-ready-dot]")).forEach(function (dot) {
         var pid = dot.getAttribute("data-ready-dot");
@@ -1578,7 +1614,7 @@
       var desktop = ai.desktopSetup(st);
       if (nat && (!isSetup || !enabled.length)) {
         wrap.innerHTML = connectButtons(ai);
-        $("[data-connect-status]", wrap).textContent = "Choose a provider to use Apple Shortcuts or an API key. Gemini also supports copy and paste.";
+        $("[data-connect-status]", wrap).textContent = "ChatGPT: sign in with your Plus or Pro account. Claude: use an Apple Shortcut or an API key. Gemini: the same, or copy and paste.";
         wrap.querySelectorAll("[data-prov]").forEach(function (btn) {
           btn.onclick = function () { tabs.aiSetupDialog({precheck:btn.dataset.prov}).then(function (ok) { if (ok) { renderUI(); probeHealth(); } }); };
         });
@@ -1610,8 +1646,8 @@
             '</div>' +
             '<div data-x="setupBridgeNote" class="dim small">' +
               (bridgeHealthCache
-                ? 'Neurogenesis Bridge connected \xB7 ready for zero-API tutoring on Mac, Windows, and iPhone.'
-                : 'Runs without API keys via Neurogenesis Bridge on Mac or Windows (download above and double-click Start Socratic Review).') +
+                ? 'Connected to your computer. No API key needed.'
+                : 'No API key needed: download the helper above on your Mac or Windows computer, then open Start Socratic Review.') +
             '</div>' +
           '</div>' +
           '<div class="osr-ai-prov-row" style="display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;" aria-disabled="true">' +
@@ -1636,6 +1672,7 @@
           }
           st.aiSetupDone = true;
           st.aiPhoneHandoffOnly = false;
+          st.tutorOffline = false;
           st.aiEnabledProviders = chosen;
           st.aiProvider = chosen[0];
           st.aiModelId = ai.getProviderModels(st.aiProvider, st)[0].id;
@@ -1699,8 +1736,8 @@
           return pm ? pm.label : id;
         });
         statusText = nat
-          ? (readyNames.length ? 'Using your own API key on this iPad \xB7 ' + readyNames.join(", ") + ' ready' : 'No API key saved for the providers you picked. Tap Edit AI setup to add one.')
-          : 'Neurogenesis Bridge connected (zero API)' + (readyNames.length ? ' \xB7 ' + readyNames.join(", ") + " ready" : "");
+          ? (readyNames.length ? 'Using your own API key on this device \xB7 ' + readyNames.join(", ") + ' ready' : 'No API key saved for the providers you picked. Tap Edit AI setup to add one.')
+          : 'Connected to your computer, no API key needed' + (readyNames.length ? ' \xB7 ' + readyNames.join(", ") + " ready" : "");
       } else if (!st.aiPhoneHandoffOnly) {
         statusText = 'Neurogenesis Bridge not detected on ' + (st.aiBridgeUrl || ai.defaultBridgeUrl()) + '.';
       }

@@ -439,7 +439,7 @@
     if (!log) return;
 
     // Remove transient busy/error indicators
-    [].slice.call(log.querySelectorAll(".osr-msg.busy, .osr-msg.err")).forEach(function (n) { n.remove(); });
+    [].slice.call(log.querySelectorAll(".osr-msg.busy, .osr-msg.err, .osr-tt-connect")).forEach(function (n) { n.remove(); });
 
     if (tt.renderedCount > tt.thread.length) {
       log.innerHTML = "";
@@ -474,6 +474,23 @@
       busy.innerHTML = '<div class="osr-who">Tutor</div><div class="osr-dots"><i></i><i></i><i></i></div>';
       log.appendChild(busy);
       appended = true;
+      var waiting = tt.cur, seq = tt.reqSeq;
+      setTimeout(function () {
+        if (!busy.isConnected || tt.cur !== waiting || tt.reqSeq !== seq || (host.OSRAI && !host.OSRAI.isAISetup(app.settings()))) return;
+        var note = doc.createElement("p");
+        note.className = "dim small";
+        note.setAttribute("role", "status");
+        note.innerHTML = '<span>Still thinking. A long answer can take a minute.</span> <button type="button" class="osr-link">Stop</button>';
+        note.lastChild.onclick = function () {
+          abortInFlight(tt);
+          tt.reqSeq++;
+          waiting.busy = false;
+          waiting.err = "Stopped.";
+          renderThread(true);
+        };
+        busy.appendChild(note);
+        log.scrollTop = log.scrollHeight;
+      }, 12000);
     }
 
     if (tt.cur && tt.cur.err) {
@@ -488,6 +505,16 @@
       errEl.appendChild(retry);
       log.appendChild(errEl);
       appended = true;
+    }
+
+    if (tt.cur && !tt.cur.busy && !tt.cur.err && tt.cur.turns.length === 1 && host.OSRAI && !host.OSRAI.isAISetup(app.settings())) {
+      var connect = doc.createElement("button");
+      connect.type = "button";
+      connect.className = "osr-link osr-tt-connect";
+      connect.style.alignSelf = "flex-start";
+      connect.textContent = "Connect an AI";
+      connect.onclick = connectAI;
+      log.appendChild(connect);
     }
 
     if (appended || scrollToBottom) {
@@ -1058,8 +1085,8 @@
     }
 
     var lastS = cur.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
-    function offlineReply() { return app.studyLab.offlineTutor(app.col, card, lastS ? lastS.text : "", cur.turns); }
-    if (app.studyLab && app.studyLab.offlineTutor && app.settings().tutorOffline) { setTimeout(function () { handleSuccess(offlineReply()); }, 0); return; }
+    function answerOffline() { app.studyLab.offlineReply(app.col, card, lastS ? lastS.text : "", cur.turns).then(handleSuccess, handleError); }
+    if (app.studyLab && app.studyLab.offlineTutor && app.settings().tutorOffline) { answerOffline(); return; }
     app.studyLab.askTutor(app, card, cur.turns, ac ? { signal: ac.signal } : undefined).then(
       handleSuccess,
       function (err) {
@@ -1068,15 +1095,31 @@
         if (err && err.name === "AbortError" && ac && ac.signal.aborted) return;
         if (tt.reqSeq !== reqId || tt.cur !== cur || !app.review || !app.review.card || app.review.card.id !== cid) return;
         if (app.studyLab && app.studyLab.offlineTutor && app.studyLab.offlineFallback(err)) {
-          handleSuccess(offlineReply());
+          answerOffline();
           return;
         }
-        tt.abortCtrl = null;
-        cur.busy = false;
-        cur.err = app.askError ? app.askError(err) : String((err && err.message) || err);
-        renderThread(true);
+        handleError(err);
       }
     );
+    function handleError(err) {
+      if (tt.reqSeq !== reqId || tt.cur !== cur) return;
+      tt.abortCtrl = null;
+      cur.busy = false;
+      cur.err = app.askError ? app.askError(err) : String((err && err.message) || err);
+      renderThread(true);
+    }
+  }
+
+  // Choosing an AI from inside the tutor, after starting without one.
+  function connectAI() {
+    host.OSRTabs.aiSetupDialog({ fromTutor: true }).then(function (ok) {
+      var tt = ensureSession();
+      if (!ok || !tt || !tt.open || !host.OSRAI.isAISetup(app.settings())) return;
+      app.settings().tutorOffline = false;
+      app.col.touch();
+      renderThread(true);
+      if (tt.cur && !tt.cur.busy && !tt.cur.done) askTutor();
+    });
   }
 
   function rateFromContinuousTutor(ease) {

@@ -187,6 +187,7 @@
         if (server.value && !model.value.trim()) { status.textContent = "Enter the model ID shown by your local server."; return; }
         try {
           var storage = W.localStorage;
+          if (server.value) s.tutorOffline = false;
           if (server.value) storage.setItem("osr.localModel", JSON.stringify({server:server.value,model:model.value.trim(),timeout:+timeout.value}));
           else storage.removeItem("osr.localModel");
           status.textContent = server.value ? "Local model selected on this device." : "Standard providers selected.";

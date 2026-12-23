@@ -70,12 +70,15 @@ const assert = require("node:assert/strict");
     await page.evaluate(()=>OSR.go("settings",{onigiriPage:"ai_tutor"}));
     await page.locator('[data-prov="chatgpt"]').first().click();
     await page.evaluate(()=>window.failShortcut=true);
+    assert(await page.locator("[data-ios-test]").isHidden(),"signing in to ChatGPT comes first, the shortcut is folded away");
+    await page.locator("[data-ios-shortcut] summary").click();
     await page.locator("[data-ios-test]").click();
     await page.getByText("No text returned").waitFor();
     await page.evaluate(()=>window.failShortcut=false);
     for (const provider of ["chatgpt","claude","gemini"]) {
       if(provider!=="chatgpt") await page.locator('[data-x="editSetup"]').click();
       await page.locator('[data-ios-provider="'+provider+'"]').click();
+      await page.evaluate(()=>{document.querySelector(".osr-modal [data-ios-shortcut]").open=true;});
       await page.locator("[data-ios-install]").click();
       assert.deepEqual(await page.evaluate(()=>window.installRequest),{op:"installShortcut",provider,save:false});
       await page.locator("[data-ios-save]").click();

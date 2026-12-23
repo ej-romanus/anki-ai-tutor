@@ -186,7 +186,7 @@ public sealed class MainForm : Form
                         try
                         {
                             result = await BridgeServer.ConnectProvider(provider, (name, host) =>
-                                MessageBox.Show(this, $"Download and run the official {name} installer from {host} for your Windows account, then continue in your browser?",
+                                MessageBox.Show(this, $"Neurogenesis reaches your AI account through this free helper. Download and run the official {name} installer from {host} for your Windows account, then continue in your browser?",
                                     $"Install {name}?", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
                         }
                         finally { connecting = false; }

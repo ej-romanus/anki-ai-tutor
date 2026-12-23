@@ -403,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             if !status.installed {
                 let prompt = NSAlert()
                 prompt.messageText = "Install \(tool.title)?"
-                prompt.informativeText = "Download and run the official installer from \(tool.source.host!) for your Mac account, then continue in your browser. The installer may update your shell settings."
+                prompt.informativeText = "\(appName) reaches your AI account through this free helper. Download and run the official installer from \(tool.source.host!) for your Mac account, then continue in your browser. The installer may update your shell settings."
                 prompt.addButton(withTitle:"Install and continue")
                 prompt.addButton(withTitle:"Cancel")
                 guard await prompt.beginSheetModal(for:window) == .alertFirstButtonReturn else {
