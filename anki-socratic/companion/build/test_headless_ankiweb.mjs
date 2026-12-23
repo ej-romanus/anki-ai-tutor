@@ -208,7 +208,8 @@ test("bridge enforces pairing & tool allowlist on /api/anki/*", async () => {
   assert.equal(health.json.ankiHeadless.user, "tester");
 });
 
-test("HTML OSRSync + OSRBridgeAnki runs full two-way lossless sync with AnkiWeb", async () => {
+// The HTML app's sync, wired to the bridge. `desktop`: as the page inside the Mac app.
+async function openApp({ desktop = false } = {}) {
   // Bundle sync_adapters.js with esbuild just like the HTML app does
   const adapterCode = (
     await esbuild.build({
@@ -244,6 +245,7 @@ test("HTML OSRSync + OSRBridgeAnki runs full two-way lossless sync with AnkiWeb"
     claudeUse: () => Promise.resolve(null),
     OSRStore: { saveAll: () => {} },
   };
+  if (desktop) sandbox.webkit = { messageHandlers: { socrates: {} } };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
@@ -261,6 +263,11 @@ test("HTML OSRSync + OSRBridgeAnki runs full two-way lossless sync with AnkiWeb"
     mediaData: () => Promise.resolve(null),
   };
   const sync = new sandbox.OSRSync(app);
+  return { sandbox, col, sync };
+}
+
+test("HTML OSRSync + OSRBridgeAnki runs full two-way lossless sync with AnkiWeb", async () => {
+  const { col, sync } = await openApp();
 
   // 1. Auto-detect picks bridge-anki
   const connected = await sync.connect();
@@ -335,6 +342,52 @@ finally:
   assert.match(r3.ankiweb, /Synced with AnkiWeb/);
   assert.equal(col.d.notes.filter((n) => !n.example).length, 4);
   assert.ok(col.d.notes.some((n) => n.f[0] === "From Mac Anki" && n.f[1] === "Synced via AnkiWeb"));
+});
+
+test("Mac app: moving to AnkiWeb from another sync method loses no cards", async () => {
+  const { col, sync } = await openApp({ desktop: true });
+  // As an earlier AnkiConnect or AnkiMCP sync leaves things: a card Anki has but AnkiWeb doesn't
+  // yet, and a last-sync mark newer than everything on AnkiWeb.
+  col.d.settings.syncMethod = "ankimcp";
+  col.d.sync.last = Math.floor(Date.now() / 1000) + 60;
+  const deck = { id: 1700000000001, anki: 1700000000001, name: "Only in Anki", conf: "a1" };
+  col.d.decks.push(deck);
+  col.reindex();
+  const note = col.addNote("basic", ["Not on AnkiWeb yet", "Still here"], deck.id, []);
+  note.anki = 1700000000002;
+  delete note.dirty; delete note.fdirty;
+  col.d.cards.filter((c) => c.nid === note.id).forEach((c) => { c.anki = 1700000000003; delete c.dirty; });
+  col.reindex();
+
+  await sync.run({});
+  assert.equal(sync.backend, "bridge-anki");
+  const fronts = () => col.d.notes.filter((n) => !n.example).map((n) => n.f[0]);
+  assert.ok(fronts().includes("Powerhouse of cell?"), "AnkiWeb's older cards arrive: " + fronts());
+  assert.ok(fronts().includes("Not on AnkiWeb yet"), "the card AnkiWeb doesn't have stays");
+
+  // and stays through the next syncs, in its own deck
+  await sync.run({});
+  assert.ok(fronts().includes("Not on AnkiWeb yet"));
+  const kept = col.d.notes.find((n) => n.f[0] === "Not on AnkiWeb yet");
+  assert.equal(col.deck[col.cardsOf[kept.id][0].did].name, "Only in Anki");
+
+  // A card deleted in Anki after that is still deleted here
+  const gone = col.d.notes.find((n) => n.f[0] === "From Mac Anki");
+  assert.ok(gone);
+  runPy(`
+from anki.collection import Collection
+col = Collection(${JSON.stringify(path.join(macDir, "collection.anki2"))})
+try:
+    auth = col.sync_login("tester", "secret123", ${JSON.stringify(`http://127.0.0.1:${syncPort}/`)})
+    col.sync_collection(auth, False)
+    col.remove_notes(col.find_notes('"From Mac Anki"'))
+    col.sync_collection(auth, False)
+finally:
+    col.close()
+`);
+  await sync.run({});
+  assert.ok(!fronts().includes("From Mac Anki"));
+  assert.ok(fronts().includes("Not on AnkiWeb yet"));
 });
 
 test("signing in to AnkiWeb from the app: own routes, never through /api/anki/call, password never echoed or kept", async () => {

@@ -742,6 +742,7 @@ export const OSRAnkiConnect = {
       const pullStarted = Math.floor(Date.now() / 1e3) - 2;
       summary.pulledNotes = await this.pullNotes(app, url, progress);
       S.sync.last = pullStarted;
+      S.sync.via = "ankiconnect";
     }
 
     // 9. Trigger AnkiWeb sync via AnkiConnect!
@@ -1645,6 +1646,49 @@ export const OSRBridgeAnki = {
   },
 };
 
+// The Mac and Windows apps, which carry their own bridge: "mac", "windows" or "" (a browser, Claude,
+// the iPhone and iPad app). There AnkiWeb sign-in is the main way to sync, with AnkiConnect and the
+// .colpkg file as the alternatives; AnkiMCP (a monthly call quota, for the same result) isn't offered.
+export function desktopApp() {
+  if (typeof window === "undefined" || globalThis.OSRNative?.active) return "";
+  if (window.osrWindowsSetup) return "windows";
+  const handlers = window.webkit?.messageHandlers;
+  return handlers?.socrates && !handlers.socratesNative ? "mac" : "";
+}
+
+// Why AnkiWeb can't sync yet in the Mac or Windows app, given the bridge's status.
+export function desktopAnkiWebNote(status) {
+  if (status?.available) return "Sign in to AnkiWeb in Settings \u203a Sync to sync your cards.";
+  return desktopApp() === "mac"
+    ? "AnkiWeb sync uses Anki\u2019s own sync engine. Install Anki on this Mac from apps.ankiweb.net (it can stay closed), then press Check again."
+    : "This copy of the app is missing its AnkiWeb part. Install the latest version of the app, then press Check again.";
+}
+
+// The Mac and Windows apps, moving to AnkiWeb from another way of syncing. The first pull reads
+// everything on AnkiWeb (the "changed since" mark came from the other method), and cards AnkiWeb
+// doesn't have are kept: they may simply not have been synced from Anki yet, and a pull would
+// otherwise take them for deleted. They stay on the kept list until they show up on AnkiWeb.
+function keepCardsMissingFromAnkiWeb(sync, meta) {
+  const col = sync.app.col, S = col.d;
+  if (!meta || !Array.isArray(meta.noteIds)) return meta;
+  const live = new Set(meta.noteIds);
+  const local = S.notes.filter((n) => n.anki);
+  const before = new Set(S.sync.keepNotes || []);
+  const kept = local.filter((n) => !live.has(n.anki) && (sync._switching || before.has(n.anki)));
+  // One that has reached AnkiWeb since: read everything again, to get its real schedule.
+  sync._readAll = !!sync._switching || local.some((n) => before.has(n.anki) && live.has(n.anki));
+  S.sync.keepNotes = kept.map((n) => n.anki);
+  if (!kept.length) return meta;
+  const decks = meta.decks.slice(), have = new Set(decks.map((d) => d.id));
+  kept.forEach((n) => (col.cardsOf[n.id] || []).forEach((c) => {
+    const deck = col.deck[c.odid || c.did];
+    if (!deck || !deck.anki || have.has(deck.anki)) return;
+    have.add(deck.anki);
+    decks.push({ id: deck.anki, name: deck.name, conf: Number(String(deck.conf).replace(/^a/, "")) || 1 });
+  }));
+  return Object.assign({}, meta, { decks, noteIds: meta.noteIds.concat(S.sync.keepNotes) });
+}
+
 // What the sync report says about changes a method couldn't send; they stay
 // waiting here (and in the pending count) until a sync that can carry them.
 export function unsentNote(n, via) {
@@ -1667,6 +1711,8 @@ export function installSyncAdapters() {
   proto.mode = function () {
     const s = (this.app && this.app.col && this.app.col.d && this.app.col.d.settings) || {};
     const direct = globalThis.OSRNative?.ankiWeb;
+    // Settings can come from another device's backup, or from before AnkiMCP was dropped here.
+    if (desktopApp() && (s.syncMethod === "ankimcp" || s.syncMethod === "ios-ankiweb")) return "auto";
     if (!direct && s.syncMethod === "ios-ankiweb") return "colpkg";
     return s.syncMethod || (direct ? "ios-ankiweb" : "auto");
   };
@@ -1683,10 +1729,16 @@ export function installSyncAdapters() {
     if (this.backend === "bridge-anki") {
       const self = this;
       const base = OSRBridgeAnki.defaultUrl(this.app);
-      return OSRBridgeAnki.call(base, tool, input || {}).catch((err) => {
-        self.note = (err && err.message) || "Bridge AnkiWeb couldn't be reached.";
-        throw err;
-      });
+      const args = Object.assign({}, input);
+      if (this._readAll && tool === "pull_notes") args.since = 0;
+      if (this._readAll && tool === "pull_revlog") args.days = 365;
+      return OSRBridgeAnki.call(base, tool, args).then(
+        (out) => (tool === "pull_meta" && desktopApp() ? keepCardsMissingFromAnkiWeb(self, out) : out),
+        (err) => {
+          self.note = (err && err.message) || "Bridge AnkiWeb couldn't be reached.";
+          throw err;
+        }
+      );
     }
     return origCall.call(this, tool, input);
   };
@@ -1722,7 +1774,7 @@ export function installSyncAdapters() {
             return true;
           }
           self.state = "unreachable";
-          self.note = st.available
+          self.note = desktopApp() && !s.bridgeAnkiUrl ? desktopAnkiWebNote(st) : st.available
             ? "AnkiWeb isn't signed in on your server yet. Sign in under Settings \u203a Sync \u203a AnkiWeb."
             : "Headless Anki isn't installed on this bridge yet (run setup-cloud-vm.sh or pip install anki).";
           self.app.changed();
@@ -1805,7 +1857,30 @@ export function installSyncAdapters() {
       return Promise.resolve(true);
     }
 
-    // Mode: auto. Outside Claude, a bridge signed in to AnkiWeb comes first: it has Anki's real
+    // Mode: auto in the Mac and Windows apps: AnkiWeb once signed in, until then Anki on this
+    // computer if AnkiConnect answers.
+    if (desktopApp()) {
+      return OSRBridgeAnki.status(OSRBridgeAnki.defaultUrl(self.app)).catch((err) => ({ error: err })).then((st) => {
+        const use = (backend, state, note) => {
+          self.backend = backend;
+          self.state = state;
+          self.note = note;
+          self.app.changed();
+          return state === "on";
+        };
+        if (st && st.loggedIn) {
+          self.bridgeAnkiStatus = st;
+          return use("bridge-anki", "on", "Connected to AnkiWeb" + (st.user ? " (" + st.user + ")" : "") +
+            (st.cards ? " \u00b7 " + Number(st.cards).toLocaleString() + " cards." : "."));
+        }
+        return OSRAnkiConnect.check(s.ankiConnectUrl).then(
+          (info) => use("ankiconnect", "on", "Connected to AnkiConnect v" + info.version + " (" + info.deckCount + " decks)."),
+          () => use("bridge-anki", "off", st && st.error ? (st.error.message || "Couldn't check AnkiWeb.") : desktopAnkiWebNote(st))
+        );
+      });
+    }
+
+    // Mode: auto elsewhere. Outside Claude, a bridge signed in to AnkiWeb comes first: it has Anki's real
     // schedule and no call quota, so AnkiMCP (via the VM's shim) is only the fallback.
     const bridgeFirst = typeof window !== "undefined" && !window.claude &&
       /^https?:$/i.test((window.location && window.location.protocol) || "")
@@ -1933,7 +2008,12 @@ export function installSyncAdapters() {
       if (self.backend === "bridge-anki") {
         const progress = opts.progress || (() => {});
         const report = { droppedExample: dropExample() };
-        const doAnkiWeb = opts.ankiweb !== false;
+        const saved = self.app.col.d.sync;
+        self._switching = !!desktopApp() && (saved.via ? saved.via !== "ankiweb" : (self.app.col.d.settings || {}).syncMethod !== "bridge-anki");
+        self._readAll = false;
+        // The "have Anki sync to AnkiWeb too" setting is about AnkiConnect; in the Mac and Windows
+        // apps this sync is AnkiWeb itself.
+        const doAnkiWeb = !!desktopApp() || opts.ankiweb !== false;
         const stepDown = doAnkiWeb && !opts.skipDown
           ? (progress("Syncing bridge with AnkiWeb…"),
              self.call("sync_down", {
@@ -1948,6 +2028,11 @@ export function installSyncAdapters() {
             return self.pull(progress);
           })
           .then(() => {
+            self._readAll = false;
+            if (desktopApp() && saved.via !== "ankiweb") {
+              saved.via = "ankiweb";
+              if (globalThis.OSRStore) globalThis.OSRStore.saveAll(self.app.col);
+            }
             report.droppedExample = report.droppedExample || dropExample();
             if (!doAnkiWeb) return null;
             progress("Uploading to AnkiWeb…");
@@ -1974,6 +2059,7 @@ export function installSyncAdapters() {
               return report;
             },
             (err) => {
+              self._readAll = false;
               self.pendCache = null;
               finishBusy();
               throw err;
@@ -2091,5 +2177,7 @@ export function installSyncAdapters() {
 globalThis.OSRBridgeAnki = OSRBridgeAnki;
 globalThis.OSRAnkiConnect = OSRAnkiConnect;
 globalThis.OSRAnkiMCP = OSRAnkiMCP;
+globalThis.OSRDesktopApp = desktopApp;
+globalThis.OSRDesktopAnkiWebNote = desktopAnkiWebNote;
 globalThis.OSRInstallSyncAdapters = installSyncAdapters;
 globalThis.OSRSyncUnsentNote = unsentNote;

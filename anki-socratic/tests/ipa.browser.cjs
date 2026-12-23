@@ -54,6 +54,7 @@ const assert = require("node:assert/strict");
     await account.waitFor();
     assert.equal(await page.evaluate(()=>OSR.sync.mode()),"ios-ankiweb");
     assert(await sync.isDisabled());
+    assert.equal(await page.locator('[data-x="syncMethod"] option[value="ankimcp"]').count(),1,"the iPad app keeps AnkiMCP");
     assert(await page.locator('[data-x="syncnow"]').isHidden());
     assert(await page.locator('[data-x="ankiweb"]').isHidden());
     assert((await sync.boundingBox()).height>=44);
