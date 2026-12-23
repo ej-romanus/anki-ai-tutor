@@ -27,7 +27,7 @@
 
   // What changed from base to post, record by record. keyOf picks a record's key.
   function diff(base, post, keyOf) {
-    var b = {}, p = {}, set = [], gone = [];
+    var b = /** @type {Record<string, any>} */ ({}), p = /** @type {Record<string, any>} */ ({}), set = [], gone = [];
     base.forEach(function (x) { b[keyOf(x)] = x; });
     post.forEach(function (x) { p[keyOf(x)] = x; });
     Object.keys(p).forEach(function (k) {
@@ -66,7 +66,7 @@
   function apply(col, delta, unpack) {
     var d = col.d, rep = { notes: 0, cards: 0, reviews: 0, settings: 0, removed: 0, kept: 0 };
     if (d.sample) {
-      var ex = {}; d.notes.forEach(function (n) { if (n.example) ex[n.id] = 1; });
+      var ex = /** @type {Record<string, any>} */ ({}); d.notes.forEach(function (n) { if (n.example) ex[n.id] = 1; });
       d.notes = d.notes.filter(function (n) { return !ex[n.id]; });
       d.cards = d.cards.filter(function (c) { return !ex[c.nid]; });
       d.decks = d.decks.filter(function (x) { return !x.example; });
@@ -74,8 +74,8 @@
     }
     // one list of records: apply set and gone where the fingerprint matches
     function merge(list, part, keyOf, toRec, tally) {
-      var at = {}; list.forEach(function (x, i) { at[keyOf(x)] = i; });
-      var drop = {};
+      var at = /** @type {Record<string, any>} */ ({}); list.forEach(function (x, i) { at[keyOf(x)] = i; });
+      var drop = /** @type {Record<string, any>} */ ({});
       part.set.forEach(function (s) {
         var i = at[s.k], v = toRec(s.v);
         if (i == null) {
@@ -134,7 +134,7 @@
   // map: doc id -> data. Complete inboxes, oldest first: [{id, keys, delta}].
   // A part whose checksum doesn't match marks its whole inbox damaged.
   function read(map) {
-    var by = {};
+    var by = /** @type {Record<string, any>} */ ({});
     Object.keys(map).forEach(function (k) {
       var v = map[k]; if (k.indexOf("x-") !== 0 || !v || !v.inbox) return;
       (by[v.inbox] = by[v.inbox] || { id: v.inbox, of: v.of, at: v.at || 0, parts: {}, keys: [] }).parts[v.part] = v;

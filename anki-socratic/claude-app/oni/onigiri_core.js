@@ -1328,12 +1328,13 @@
           var cmd=node.closest("[data-cmd]").dataset.cmd;
           if (!["decks","browse","stats","settings","add","sync"].includes(cmd)) return;
           if (!node.dataset.english) node.dataset.english=node.textContent;
-          node.textContent=tr(cmd,node.dataset.english);
+          var name=tr(cmd,node.dataset.english); if (node.textContent!==name) node.textContent=name;
         });
         d.querySelectorAll("[data-oni-tr]").forEach(function (el) {
           var key = el.getAttribute("data-oni-tr");
           var fb = el.getAttribute("data-oni-tr-fallback") || el.textContent;
-          if (key) el.textContent = tr(key, fb);
+          var said = key && tr(key, fb);
+          if (key && el.textContent !== said) el.textContent = said;
         });
         translateUi(d);
         // The open screen lives in its own document: switch it too.

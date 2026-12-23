@@ -2,40 +2,19 @@
    a worker, so nothing is uploaded and no AI account is needed. The runner and
    the speech model download the first time (about 95 MB, or 230 MB with a
    graphics processor); the browser keeps them.
-   The runner is code, so its files are pinned by version and SHA-256. The
-   model is data, never run as code.
+   The runner's files are checked in js/on_device.js. The model is data, never
+   run as code.
      OSR.studyLab.transcribe(file, onStatus) -> { done: Promise<string>, stop() } */
 (function (G) {
   "use strict";
   var O = G.OSR, S = O.studyLab;
   var RATE = 16000, WINDOW = 29, MAX_MIN = 180;
-  var CDN = "https://cdn.jsdelivr.net/npm/", ORT = CDN + "onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded";
-  var LIB = [CDN + "@huggingface/transformers@4.3.2/dist/transformers.min.js", "8b5a3171f8876bab2b1820a7d65eb87628e3d30bb5ea85b9dd398e76eb34decb"];
-  var CPU = { mjs: [ORT + ".mjs", "c57ca56328877353a575e51bbca6f18450027d6c9bf2307a2cb2c41363b4de9f"],
-    wasm: [ORT + ".wasm", "06ba057753da3847e4c24f02d91ab133455b0817c69a44993a9a53a2146df9e3"] };
-  var GPU = { mjs: [ORT + ".asyncify.mjs", "0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611"],
-    wasm: [ORT + ".asyncify.wasm", "49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082"] };
   var MODEL = "onnx-community/whisper-base";
-  var NO_NET = "Couldn't download the speech model. The first recording needs the internet.";
+  var NO_NET = "Couldn't download the speech model. The first recording needs the internet.", TOOL = { name: "speech tool", offline: NO_NET };
 
   S.isRecording = function (/** @type {any} */ file) {
     return /^(audio|video)\//.test(file.type || "") || /\.(mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac|webm|mp4|mov)$/i.test(file.name || "");
   };
-
-  /** A file of the runner, refused unless it is exactly the pinned one.
-   * @param {string[]} f @param {AbortSignal} signal @returns {Promise<ArrayBuffer>} */
-  function pinned(f, signal) {
-    return fetch(f[0], { signal: signal, credentials: "omit", referrerPolicy: "no-referrer" }).then(function (r) {
-      if (!r.ok) throw new Error(NO_NET);
-      return r.arrayBuffer();
-    }, function (e) { throw e && e.name === "AbortError" ? e : new Error(NO_NET); }).then(function (buf) {
-      return crypto.subtle.digest("SHA-256", buf).then(function (h) {
-        var hex = Array.from(new Uint8Array(h), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
-        if (hex !== f[1]) throw new Error("The speech tool's download didn't match the expected file, so it wasn't run.");
-        return buf;
-      });
-    });
-  }
 
   /** Any audio or video file as mono samples at Whisper's rate. @param {any} file @returns {Promise<Float32Array>} */
   function samples(file) {
@@ -133,9 +112,8 @@
     function stopped() { return Object.assign(new Error("Stopped."), { name: "AbortError" }); }
     /** One worker, ready to take pieces. @param {boolean} gpu @returns {Promise<(pcm:Float32Array)=>Promise<string>>} */
     function start(gpu) {
-      var rt = gpu ? GPU : CPU;
       say("Getting the speech model (first time only)…");
-      return Promise.all([LIB, rt.mjs, rt.wasm].map(function (f) { return pinned(f, stop.signal); })).then(function (b) {
+      return S.onDevice.files(gpu, TOOL, stop.signal).then(function (/** @type {ArrayBuffer[]} */ b) {
         var w = worker = new Worker(URL.createObjectURL(new Blob(["(" + workerMain + ")()"], { type: "text/javascript" })), { type: "module" });
         /** @param {any} msg @param {Transferable[]} move @param {string} key @returns {Promise<any>} */
         function ask(msg, move, key) {

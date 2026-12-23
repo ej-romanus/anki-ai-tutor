@@ -1,5 +1,6 @@
 // Blueprint Stage 3C: offline tutor, Mistake Notebook and concept memory (pure logic, no browser).
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import '../claude-app/js/core.js';
 import '../claude-app/js/colx.js';
@@ -201,4 +202,36 @@ test('a first question may use small words the answer also has', () => {
   const km = 'What does competitive inhibition do to Vmax and Km?';
   assert.equal(S.givenAway('What happens to Vmax and Km as the substrate increases?', 'Vmax is unchanged and Km increases.', km), '');
   assert.match(S.givenAway('Why is Vmax unchanged?', 'Vmax is unchanged and Km increases.', km), /unchanged/);
+});
+
+test('a telling word from a short answer counts as giving it away', () => {
+  const ph = 'What happens to stroma pH in the light?', up = 'It rises, because protons are pumped into the thylakoid lumen.';
+  assert.match(S.givenAway('How does the pH of the stroma change, and what is happening to protons that causes this?', up, ph), /protons/);
+  assert.equal(S.givenAway('A chloroplast goes from darkness into bright light. Which way does the acidity of the stroma move, and why?', up, ph), '');
+  assert.match(S.givenAway('The concern is what happens to serum potassium after it is given. What changes in the muscle?', 'It can cause a dangerous rise in potassium, because extra acetylcholine receptors spread across the muscle.', 'Why is suxamethonium avoided after major burns?'), /potassium/);
+});
+
+test('with the model on, answers in other words count and wrong ones still don\'t', async () => {
+  const load = f => JSON.parse(readFileSync(new URL('./fixtures/' + f + '.json', import.meta.url))), scores = load('meaning_scores');
+  let answer, good = 0, all = 0; const slipped = [];
+  S.meaning = { on: () => true, judge: async (card, said) => { const k = Object.keys(scores).find(k => k.startsWith(answer + '|') && said.endsWith(k.slice(answer.length + 1))), s = scores[k]; assert.ok(s, said); return { same: s[0], sameLow: s[1], clash: s[2] }; } };
+  try {
+    for (const [q, a, right, wrong] of load('offline_answers').concat(load('offline_answers_unseen'))) {
+      const { col, card } = oneCard(q, a); answer = a;
+      const ok = async said => { S.offlineReset(); return /How deep/.test((await S.offlineReply(col, card, said, [{ who: 's', text: said }])).message); };
+      for (const said of right) { all++; if (await ok(said)) good++; }
+      for (const said of wrong) if (await ok(said)) slipped.push(a + ' | ' + said);
+    }
+    assert.deepEqual(slipped, []);
+    assert.ok(good / all >= 0.94, good + ' of ' + all);
+    // the model never vouches for a wrong year, and no answer from it leaves the words to decide
+    assert.equal(S.sameMeaning('9 November 1989', '9 November 1998', 'When did the Berlin Wall fall?', { same: 1, sameLow: 1, clash: 0 }), '');
+    // a lost minus sign is wrong, whatever the model says
+    assert.equal(S.contradictions('cos x', '-cos x').length, 1);
+    assert.equal(S.contradictions('cos x', "it's cos x").length, 0);
+    assert.equal(S.contradictions('-70 mV', '−70 mV').length, 0);
+    S.meaning.judge = async () => null; S.offlineReset();
+    const { col, card } = oneCard('What does insulin do?', 'It lowers blood glucose');
+    assert.match((await S.offlineReply(col, card, 'lowers glucose in the blood', [{ who: 's', text: 'x' }])).message, /How deep/);
+  } finally { delete S.meaning; S.offlineReset(); }
 });

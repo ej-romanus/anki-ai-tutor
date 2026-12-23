@@ -77,11 +77,14 @@ server.listen(0, "127.0.0.1", async () => {
         if (s !== last) { last = s; console.log(((Date.now() - t) / 1000).toFixed(0) + "s " + s); }
         if (/^Imported/.test(s)) break;
         assert.ok(!/couldn't|failed|didn't|can't|No speech/i.test(s), s);
-        assert.ok(Date.now() - t < 420000, "took over 7 minutes");
+        assert.ok(Date.now() - t < (+process.env.MAX_MINUTES || 7) * 60000, "took too long");
         await page.waitForTimeout(500);
       }
       const text = await page.inputValue('[data-r="text"]');
-      console.log(text);
+      console.log(text.slice(0, 1500));
+      const heard = (text.match(/ask not what your country/gi) || []).length;
+      console.log("took " + ((Date.now() - t) / 60000).toFixed(1) + " minutes, heard the line " + heard + " times");
+      if (process.env.TIMES) assert.ok(heard >= 0.95 * +process.env.TIMES, "parts of the recording are missing");
       assert.match(text.toLowerCase().replace(/[^a-z ]/g, ""), /ask not what your country can do for you ask what you can do for your country/);
     }
   } catch (e) { console.error(e); process.exitCode = 1; }

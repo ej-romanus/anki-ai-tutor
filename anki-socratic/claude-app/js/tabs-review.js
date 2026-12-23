@@ -398,6 +398,9 @@
   // ---- the Socratic tutor: its own screen. Only the conversation shows
   // while it runs; when it ends, a result screen gives the grade, the answer
   // and what to work on, and rating from there goes straight to the next question.
+  /** What the tutor pane is showing, and the conversation on this card.
+   * @type {{ open: boolean, turns: {who: "s"|"t", text: string, voice?: boolean, visual?: any}[], busy: boolean, cid: number|null, keep: boolean, view: string, shown: number,
+   *   done?: boolean, grade?: number|null, depth?: number, summary?: string, missed?: string, err?: any, guard?: any, vc?: any, leaving?: boolean, [more: string]: any }} */
   var tutor = { open: false, turns: [], busy: false, cid: null, keep: false, view: "chat", shown: 0 };
   var GRADES = ["", "Again", "Hard", "Good", "Easy"];
   // The tutor may stress a word with *italics* or **bold**; nothing else is markup.
@@ -617,7 +620,7 @@
         O.review.tutorNote = { grade: tutor.grade, depth: tutor.depth || 0, summary: tutor.summary || "", missed: tutor.missed || "", assisted: wasAssisted };
         // Intervals shown on the grade buttons follow the depth the tutor found.
         if (O.review.state === "answer" && O.depthOpts) {
-          var ns = col().nextStates(c, O.depthOpts(O.review)), lb = {};
+          var ns = col().nextStates(c, O.depthOpts(O.review)), lb = /** @type {Record<string, any>} */ ({});
           [1, 2, 3, 4].forEach(function (g) { lb[g] = ns[g].label; });
           O.review.labels = lb;
         }
@@ -636,12 +639,12 @@
       else focusTutor();
     }
     var lastStudent = tutor.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
-    function offlineReply() { return O.studyLab.offlineTutor(col(), c, lastStudent ? lastStudent.text : "", tutor.turns); }
-    if (O.studyLab && O.studyLab.offlineTutor && O.settings().tutorOffline) { setTimeout(function () { finishReply(offlineReply()); }, 0); return; }
+    function offlineReply() { return O.studyLab.offlineReply(col(), c, lastStudent ? lastStudent.text : "", tutor.turns); }
+    if (O.studyLab && O.studyLab.offlineTutor && O.settings().tutorOffline) { setTimeout(function () { offlineReply().then(finishReply); }, 0); return; }
     O.studyLab.askTutor(O, c, tutor.turns).then(finishReply, function (e) {
       if (!rc() || rc().id !== cid) return;
       if (O.studyLab && O.studyLab.offlineTutor && O.studyLab.offlineFallback(e)) {
-        finishReply(offlineReply());
+        offlineReply().then(finishReply);
         return;
       }
       tutor.busy = false; tutor.err = O.askError(e); syncChat();

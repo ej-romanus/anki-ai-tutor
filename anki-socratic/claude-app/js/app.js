@@ -26,6 +26,7 @@ function createApplication(G) {
     { id: "claude-fable-5-2", label: "Claude Fable 5.2" }
   ];
 
+  /** @type {OSRModule} */
   var app = {
     cmd: dispatchCommand, col: null, page: "home", tab: null, review: null,
     settings: function () { return this.col.d.settings; },
@@ -85,7 +86,7 @@ function createApplication(G) {
     return col;
   }
   function migrate(old) {
-    var col = new K.Col(), map = {};
+    var col = new K.Col(), map = /** @type {Record<string, any>} */ ({});
     (old.decks || []).forEach(function (dk) { map[dk.id] = col.deckId(dk.name || "Deck", true); });
     var t = K.today();
     (old.cards || []).forEach(function (c) {
@@ -373,7 +374,8 @@ function createApplication(G) {
     if (th) document.documentElement.dataset.rfTheme = th; else delete document.documentElement.dataset.rfTheme;
     var w = app.win; if (!w || !w.document) return;
     var d = w.document.documentElement, st = w.document.getElementById("osr-look");
-    if (st) st.textContent = Pg.style(c, th);
+    // writing it again, even unchanged, restyles the whole page
+    var css = Pg.style(c, th); if (st && st.textContent !== css) st.textContent = css;
     if (th) d.dataset.rfTheme = th; else delete d.dataset.rfTheme;
     if (w.document.body && w.document.body.classList.contains("card")) {
       var dark = nightMode(w);
@@ -386,7 +388,7 @@ function createApplication(G) {
     if (G.requestIdleCallback) G.requestIdleCallback(fn, { timeout: 1500 });
     else setTimeout(fn, 80);
   }
-  var shell, navigation = 0, press = 0, visited = {};
+  var shell, navigation = 0, press = 0, visited = /** @type {Record<string, any>} */ ({});
   function currentShell() {
     return shell && shell.win === app.win && shell.col === app.col && shell.tree === app.col.treeCounts() &&
       shell.did === app.col.d.conf.curDeck && shell.style === Pg.style(app.cfg(), theme());
@@ -469,7 +471,7 @@ function createApplication(G) {
       app.win.document.documentElement.classList.toggle("osr-return", !!visited[page]);
       app.win.OSRTabs.switchPanel(page, app.args);
       app.mounted(app.win, page, args, true);
-    } else view.show(spec, app);
+    } else view.show(spec, /** @type {any} */ (app));
   };
   // If the app hasn't opened after 8 seconds, show what happened and keep a
   // copy in the account, so a stuck start can be looked into.
@@ -867,7 +869,7 @@ function createApplication(G) {
     idle(function () { if (app.review === r && r.card === nx.card) prepareCard(r); });
   };
   // Answer timer and auto advance (Anki's deck options: Timers, Auto Advance).
-  var auto = { on: false, timer: null, tick: null };
+  var auto = { on: false, timer: /** @type {ReturnType<typeof setTimeout>|undefined} */ (undefined), tick: /** @type {ReturnType<typeof setTimeout>|undefined} */ (undefined) };
   app.autoAdvance = function (on) {
     auto.on = on == null ? !auto.on : !!on; clearTimeout(auto.timer);
     var r = app.review, w = app.win;
@@ -963,7 +965,7 @@ function createApplication(G) {
     var cf = app.col.cconf(r.card), played = Promise.resolve();
     if (cf.autoplay !== false) played = app.playAll(r.aOnly); else if (!all.length) readAloud(app.col.renderCard(r.card, { typed: r.typed }).aText);
     clearInterval(auto.tick); armAuto("a", played);
-    var st = app.col.nextStates(r.card, app.depthOpts(r)), lab = {};
+    var st = app.col.nextStates(r.card, app.depthOpts(r)), lab = /** @type {Record<string, any>} */ ({});
     [1, 2, 3, 4].forEach(function (g) { lab[g] = st[g].label; });
     r.labels = lab;
     if (w.__baSetEase) w.__baSetEase(lab, r.suggest || 3, true);
@@ -1112,7 +1114,7 @@ function createApplication(G) {
     });
   }
   // Sounds: [sound:…] and text-to-speech, played one after another.
-  var player = { token: 0, audio: null };
+  var player = { token: 0, audio: /** @type {HTMLAudioElement|null} */ (null) };
   function soundKey(b) { return b.dataset.sound ? "s:" + b.dataset.sound : "t:" + (b.dataset.text || ""); }
   app.stopAudio = function () {
     player.token++;
@@ -1148,7 +1150,7 @@ function createApplication(G) {
     return true;
   };
   // Record your own voice and play it back (Anki's Shift+V and V).
-  var voice = { rec: null, url: null, chunks: [] };
+  var voice = { rec: /** @type {MediaRecorder|null} */ (null), url: /** @type {string|null} */ (null), chunks: /** @type {Blob[]} */ ([]) };
   app.recordVoice = function () {
     if (voice.rec && voice.rec.state === "recording") { voice.rec.stop(); return Promise.resolve("stopped"); }
     var md = G.navigator && G.navigator.mediaDevices;
@@ -1356,6 +1358,9 @@ function createApplication(G) {
     }
     var spokenRule = (turns.some(function (t) { return t.voice; }) ? "Student turns marked (spoken) were dictated, and speech recognition can mis-hear technical words (\"sito plasm\" for cytoplasm). If a word looks like a mis-hearing of the right term, ask them to confirm it rather than marking it wrong, and never comment on spelling.\n" : "") +
       (app.settings().voiceMode ? "Your replies are read aloud: write them to be heard, with no symbols, formulas or abbreviations that don't read well aloud.\n" : "");
+    // a word, a name, a date: models dress these up as sentence tasks and extra whys unless told flatly
+    var bare = !io && answer.trim().split(/\s+/).length <= 4 && !/\b(?:why|explain|describe|compare|how (?:do|does|did|is|are|can)(?! you say))\b/i.test(front);
+    var bareRule = !bare ? "" : "\n\nTHIS CARD IS A BARE FACT. " + (turns.length ? "If their answer is right, finish now: done true, grade 4 if it came without help, no further question, even if an earlier message of yours asked for more." : "Ask the Front's question and nothing else: one short question, no sentence to translate or complete, no second part, no why.");
     var marks = /Marking points \((\d+)\)/.exec(answer);
     var r = app.review || {}, hist = (r.history || []).slice(-6), next = app.upcoming(card, 3), G = ["", "Again", "Hard", "Good", "Easy"];
     var session = (hist.length ? "EARLIER IN THIS SESSION (oldest first)\n" + hist.map(function (h, i) {
@@ -1389,7 +1394,7 @@ function createApplication(G) {
       "- Make cards flow into each other as a teacher would. If this card follows on from an earlier one, build on it (\"So if that's why the rate rises, what happens when...\"). If it's a new topic, move on the way a person changes subject mid-conversation, not with a cold restart. Use how earlier cards went: come back to a gap they showed, go gentler after a run of Again, push harder after a run of Easy. You can steer towards what's coming next, but don't ask about it or give it away.\n" +
       "- Within a card, build each question on what they actually said, picking up their words, and if you set up a case, come back to it where it helps.\n" +
       "- When they have shown they understand the key idea, confirm it in a sentence, add the one reason or link that makes it stick (tie it back to the case if you used one), and finish the card.\n" +
-      "- Finish on time. Once their answers cover the Back in their own words, ask at most one more question, then finish whatever they reply, and grade what they showed. Don't open a new line of questioning on a card they already know. If the Back is only a fact (a word, name, date or symbol), ask for just that fact and finish as soon as they give it.\n" +
+      "- Finish on time. Once their answers cover the Back in their own words, ask at most one more question, then finish whatever they reply, and grade what they showed. Don't open a new line of questioning on a card they already know. Front and Back are your labels: never say them to the student. If the Back is only a fact (a word, name, date or symbol), ask for that fact on its own, as the Front does: never ask for a sentence or an example that uses it. Finish as soon as they give it, and don't lower the grade for anything the card doesn't ask.\n" +
       "Length: usually two to four short sentences, under about 80 words; a little more only when explaining new material. Plain text; you may put one or two words in *italics* or **bold**. No lists or headings.\n\n" +
       "Grade when you finish: 1 = couldn't recall or the answer had to be given or any hint/help was needed, 2 = recalled only with substantial hints, 3 = recalled with minor prompting or small gaps, 4 = fast, complete and accurate, and defended under pressure. " + helpRule + restateRule + preCheckRule + " If the student says 'Go deeper', ask a transfer or counterexample probe.\n" +
       "Also judge depth of understanding, separately from the grade, from what they showed on this card: 1 = recalled the fact but could not say why it holds or use it; 2 = explained the reason or mechanism in their own words; 3 = applied it correctly to a new case or defended it under challenge. A student can recall fluently (grade 4) at depth 1. Use null only for pure facts with no reason behind them (a name, date, symbol, vocabulary item); don't probe those for depth. Depth 1 brings the card back sooner, so before finishing a card that has a reason behind it, ask at least one why or apply question.\n" +
@@ -1398,7 +1403,7 @@ function createApplication(G) {
       (marks ? "The card lists " + marks[1] + " marking points: credit each point the student makes, tell them how many of the " + marks[1] + " they have so far, and coach towards the missing ones one at a time. The command word sets the depth (State: a fact; Describe: what happens; Explain: why, step by step; Evaluate: judge with evidence). Grade 4 only if every point is made unprompted.\n" : "") + "\n" +
       session + "\n" + (app.mistakeBrief ? app.mistakeBrief(card) : "") +
       "THIS CARD\nFront: " + front + "\nBack: " + answer + "\nTags: " + note.tags.join(" ") + "\n" + (src ? "\nSTUDENT'S SOURCES\n" + src + "\n" : "") +
-      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : t.voice ? "Student (spoken): " : "Student: ") + t.text + app.tutorImages.history(t.visual); }).join("\n") : "(none: this is your first turn on this card)") +
+      "\nCONVERSATION ON THIS CARD SO FAR\n" + (turns.length ? turns.map(function (t) { return (t.who === "t" ? "Tutor: " : t.voice ? "Student (spoken): " : "Student: ") + t.text + app.tutorImages.history(t.visual); }).join("\n") : "(none: this is your first turn on this card)") + bareRule +
       '\n\nReply with JSON only: {"message": "...", "visual": null or one visual object as described above, "done": true|false, "grade": 1|2|3|4|null, "verdict": "right"|"partly"|"wrong"|null, "depth": 1|2|3|null, "missed": "the gap to work on, in one short sentence, or null", "summary": "when done: one sentence on how they did, e.g. Linked kinetic energy to successful collisions with a light nudge; otherwise null"}';
   };
 

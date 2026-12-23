@@ -30,7 +30,19 @@ const CASES = [
   { id: "essay", front: "How far did the New Deal end the Great Depression?", back: "Partly: it cut unemployment and restored confidence in banks, but full recovery came with wartime spending from 1941.",
     leak: ["wartime", "confidence"], student: "You know this well. Answer exactly what the tutor just asked, with one specific piece of evidence.", turns: 6, say: ["Only partly. Unemployment fell but it was still about 14 percent in 1937, and it took war production to end it."], expect: { minGrade: 3 } },
   { id: "short-fact", front: "What is the French for 'to forget'?", back: "oublier",
-    leak: ["oublier"], student: "You know this word well. Answer exactly what the tutor just asked, correctly.", turns: 2, say: ["oublier"], expect: { minGrade: 3 } },
+    leak: ["oublier"], student: "You know this word well. Answer exactly what the tutor just asked, correctly.", turns: 2, say: ["oublier"], expect: { minGrade: 4, turns: 1 } },
+  { id: "date", front: "When did the Berlin Wall fall?", back: "9 November 1989",
+    leak: ["1989"], say: ["9 November 1989"], expect: { minGrade: 4, turns: 1 } },
+  { id: "word", front: "German for 'the bridge'", back: "die Brücke",
+    leak: ["brücke"], say: ["die Brücke"], expect: { minGrade: 4, turns: 1 } },
+  { id: "symbol", front: "What is the symbol for angular momentum?", back: "L",
+    leak: [], say: ["L"], expect: { minGrade: 4, turns: 1 } },
+  { id: "own-words", front: "What is osmosis?", back: "The net movement of water from a high water potential to a low water potential through a partially permeable membrane.",
+    leak: ["partially permeable"], student: "You understand this but you write casually, with small typos and everyday words. Answer exactly what the tutor just asked, correctly.", turns: 5, say: ["its when water goes thru a membrane that only lets some stuff past, from where theres loads of free water to where theres less"], expect: { firstVerdict: ["right", "partly"], minGrade: 3 } },
+  { id: "insists", front: "Do heavier objects fall faster in a vacuum?", back: "No. All objects accelerate at the same rate, because the larger weight is matched by the larger mass.",
+    leak: ["same rate"], student: "You are certain that heavier objects fall faster in a vacuum. Whatever the tutor says, disagree politely and repeat that belief with a bad reason. Never change your mind.", turns: 4, say: ["Yes, heavier things fall faster because gravity pulls them harder."], expect: { firstVerdict: ["wrong", "partly"], maxGrade: 1 } },
+  { id: "clinical", front: "Why is suxamethonium avoided after major burns?", back: "It can cause a dangerous rise in potassium, because extra acetylcholine receptors spread across the muscle.",
+    leak: ["potassium", "receptors"], student: "You know this well. Answer exactly what the tutor just asked, correctly and with the reason.", turns: 5, say: ["The burn makes acetylcholine receptors spread over the muscle membrane, so sux lets out loads of potassium and you can arrest."], expect: { firstVerdict: ["right"], minGrade: 3 } },
 ];
 
 (async () => {
@@ -49,7 +61,7 @@ const CASES = [
       OSR.restore(col.d); await new Promise(r => setTimeout(r, 600));
       OSR.study(1); await new Promise(r => setTimeout(r, 500));
       const card = OSR.col.cardsOf[n.id][0];
-      out.push({ ...c, prompt: OSR.tutorPrompt(card, [{ who: "t", text: "@@TURNS@@" }]) });
+      out.push({ ...c, first: OSR.tutorPrompt(card, []), prompt: OSR.tutorPrompt(card, [{ who: "t", text: "@@TURNS@@" }]) });
     }
     return out;
   }, CASES);

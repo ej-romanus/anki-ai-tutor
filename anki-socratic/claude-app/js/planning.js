@@ -44,7 +44,7 @@
   };
   // The same score for many cards: reads the settings once, not per comparison.
   function scorer(col) {
-    var st = settings(col), cmap = st.cardPriorities || {}, dmap = st.deckPriorities || {}, dcache = {};
+    var st = settings(col), cmap = st.cardPriorities || {}, dmap = st.deckPriorities || {}, dcache = /** @type {Record<string, any>} */ ({});
     return function (c) {
       var did = c.odid || c.did, dp = dcache[did];
       if (dp == null) dp = dcache[did] = dmap[did] == null ? 3 : clampPriority(dmap[did]);
@@ -73,7 +73,7 @@
   // plan never offers 2,000 new cards because the deck has them.
   S.visibleDue = function (col) {
     var t = K.today(), now = K.nowS(), hid = col.hiddenDeckIds(), out = [];
-    var tree = col.treeCounts ? col.treeCounts() : null, left = {};
+    var tree = col.treeCounts ? col.treeCounts() : null, left = /** @type {Record<string, any>} */ ({});
     var roots = Object.create(null), cached = col._visibleDue, until = Infinity;
     if (tree && cached && cached.tree === tree && now >= cached.at && now < cached.until)
       return cached.cards.slice();
@@ -149,7 +149,7 @@
     var list = S.overdueCards(col);
     var n = Math.max(1, Math.min(list.length, Math.round(+limit || list.length)));
     var chosen = list.slice(0, n);
-    var changes = [], byDay = {};
+    var changes = [], byDay = /** @type {Record<string, any>} */ ({});
     chosen.forEach(function (c, i) {
       var offset = 1 + (i % span);
       var target = t + offset;
@@ -212,7 +212,7 @@
       if (r.ease >= 1 && r.ease <= 4 && r.time > 0) times[r.ease].push(Math.min(90, Math.max(2, r.time / 1000)));
     });
     var defaults = { 1: 20, 2: 15, 3: 10, 4: 7 };
-    var cost = {};
+    var cost = /** @type {Record<string, any>} */ ({});
     [1, 2, 3, 4].forEach(function (g) {
       var a = times[g];
       if (a.length >= 5) { a.sort(function (x, y) { return x - y; }); cost[g] = a[Math.floor(a.length / 2)]; }
@@ -294,7 +294,7 @@
       if (hid[d] || (sub && !sub[d]) || c.queue < 0 || K.isBuried(c, t)) return false;
       var dk = col.deck[c.did]; return !!(dk && !dk.dyn);
     });
-    var groups = {};
+    var groups = /** @type {Record<string, any>} */ ({});
     function add(kind, key, label, c) {
       var id = kind + ":" + key;
       if (!groups[id]) groups[id] = { id: id, kind: kind, key: key, label: label, cids: [], recallSum: 0, recallN: 0 };
@@ -661,7 +661,7 @@
       if (sub) { var c = col.card[r.cid]; if (!c || !sub[c.odid || c.did]) return false; }
       return true;
     });
-    var buckets = {};
+    var buckets = /** @type {Record<string, any>} */ ({});
     var total = 0, passed = 0, ms = 0, grades = [0, 0, 0, 0, 0];
     revs.forEach(function (r) {
       var dk = K.dayKey(r.id);
@@ -717,7 +717,7 @@
     var found = [];
     return col.d.dconf.reduce(function (p, cf) {
       return p.then(function () {
-        var dids = {}, any = false;
+        var dids = /** @type {Record<string, any>} */ ({}), any = false;
         col.d.decks.forEach(function (d) { if (!d.dyn && col.confFor(d.id) === cf) { dids[d.id] = true; any = true; } });
         if (!any) return;
         var set = col.trainingSet(dids);
@@ -755,7 +755,7 @@
   // ------------------------------------------------------------ 5 Starter cards for Welcome Guide
   S.addStarterCards = function (col) {
     var did = col.deckId("Starter deck", true);
-    var existing = {};
+    var existing = /** @type {Record<string, any>} */ ({});
     col.d.notes.forEach(function (n) { existing[cleanText(K.stripHtml(n.f[0] || "")).toLowerCase()] = 1; });
     var starters = [
       ["Why does active recall strengthen memory more than re-reading?", "Retrieving an answer forces the brain to reconstruct the memory pathway, making future retrieval easier.", "Testing yourself reveals gaps that passive reading hides.", "Explain"],
