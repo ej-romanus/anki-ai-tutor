@@ -999,6 +999,17 @@
  .osw-host .osw-rail {max-height:none}
  .osw-host .osw-nav,.osw-host .osw-rail-toggle {display:none}
  .osw-host .osw-page-head-row {flex-wrap:wrap}
+ /* one level of card, the full width of the phone: the frames around it go */
+ .osw-host { background:transparent; border-radius:0; overflow:visible }
+ .osw-host .osw-shell { padding:0; gap:4px }
+ .osw-host .osw-panel { background:transparent; border:0; border-radius:0; box-shadow:none }
+ .osw-host .osw-picker { width:100%; margin:0 0 6px }
+ .osw-host .osw-rail-top { padding:0 0 8px }
+ .osw-host .osw-complexity { margin-inline:0 }
+ /* the labels sit on the page itself here, which is darker than the panel */
+ .osw-host .osw-complexity button:not(.is-active), .osw-host .osw-autosave:not(.is-saved) { color:var(--rf-settings-fg-muted) }
+ .osw-host .osw-page-head { padding-inline:0 }
+ .osw-host .osw-page-scroll { padding:14px 0 24px }
  .osw-host .osw-row.osw-row-seg { flex-direction: column; align-items: stretch; gap: 10px; }
  .osw-host .osw-row.osw-row-seg .osw-seg { width: 100%; box-sizing: border-box; display: flex; }
  .osw-host .osw-row.osw-row-seg .osw-seg button { flex: 1 1 0; min-width: 0; padding: 4px 6px; min-height: 34px; height: auto; white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }

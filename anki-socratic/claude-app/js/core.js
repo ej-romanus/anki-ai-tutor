@@ -13,12 +13,12 @@
   var C = { rollover: 4, msIds: G.OSR_MS_IDS === true, now: function () { return Date.now(); } };
   // The time-zone offset for each hour, kept: making a Date for every review
   // was most of the cost of the stats and the home screen.
-  var tzCache = {}, tzN = 0, tzLastH = NaN, tzLastO = 0;
+  var tzCache = /** @type {Record<string, any>} */ ({}), tzN = 0, tzLastH = NaN, tzLastO = 0;
   function tzOff(ms) {
     var h = Math.floor(ms / 3600000);
     if (h === tzLastH) return tzLastO;
     var o = tzCache[h];
-    if (o === undefined) { if (++tzN > 60000) { tzCache = {}; tzN = 1; } o = tzCache[h] = new Date(ms).getTimezoneOffset(); }
+    if (o === undefined) { if (++tzN > 60000) { tzCache = /** @type {Record<string, any>} */ ({}); tzN = 1; } o = tzCache[h] = new Date(ms).getTimezoneOffset(); }
     tzLastH = h; tzLastO = o;
     return o;
   }
@@ -89,7 +89,7 @@
   // the same state, so two devices' merged logs agree. null when the log
   // doesn't start at the card's first learning review.
   function replayMemory(rows, w) {
-    var seen = {}, l = (rows || []).filter(function (r) {
+    var seen = /** @type {Record<string, any>} */ ({}), l = (rows || []).filter(function (r) {
       return r && r.ease && r.type !== 4 && !(r.type === 3 && !r.ivl) && !seen[r.id] && (seen[r.id] = 1);
     }).sort(function (a, b) { return a.id - b.id; });
     if (!l[0] || l[0].type) return null;
@@ -265,7 +265,7 @@
   // Home needs deck counts, but usually no individual notes. Index saved
   // rows in idle slices. A synchronous lookup completes only its own index.
   function deferIndex(col, key, rows, group) {
-    var index = {}, i = 0, end = rows.length;
+    var index = /** @type {Record<string, any>} */ ({}), i = 0, end = rows.length;
     function fill(limit) {
       for (; i < limit; i++) {
         var row = rows[i];
@@ -325,7 +325,7 @@
   var deckOrder = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
   function hierarchy(col) {
     if (col._hierarchy) return col._hierarchy;
-    var direct = {}, all = {}, parts = {};
+    var direct = /** @type {Record<string, any>} */ ({}), all = /** @type {Record<string, any>} */ ({}), parts = /** @type {Record<string, any>} */ ({});
     var sorted = col.d.decks.slice();
     sorted.forEach(function (dk) {
       var path = parts[dk.id] = dk.name.split("::"), prefix = "";
@@ -390,7 +390,7 @@
     this.touch();
   };
   P.subtreeIds = function (did) {
-    var ids = {}; ids[did] = 1;
+    var ids = /** @type {Record<string, any>} */ ({}); ids[did] = 1;
     this.children(did, true).forEach(function (x) { ids[x.id] = 1; });
     return ids;
   };
@@ -420,7 +420,7 @@
   P.deleteDeck = function (did) {
     var self = this, ids = this.subtreeIds(did);
     Object.keys(ids).forEach(function (k) { if (self.deck[k] && self.deck[k].dyn) { self.emptyDyn(+k); } });
-    var nids = {};
+    var nids = /** @type {Record<string, any>} */ ({});
     this.d.cards.forEach(function (c) { if ((ids[c.did] && !self.deck[c.did].dyn) || ids[c.odid]) nids[c.nid] = 1; });
     Object.keys(nids).forEach(function (nid) { self.deleteNote(+nid, true); });
     this.d.decks = this.d.decks.filter(function (x) {
@@ -457,7 +457,7 @@
   P.ords = function (note) {
     var m = this.d.models[note.mid];
     if (m.cloze) {
-      var set = {}, names = clozeFields(m);
+      var set = /** @type {Record<string, any>} */ ({}), names = clozeFields(m);
       m.fields.forEach(function (n, i) {
         if (names.length && names.indexOf(n) < 0) return;
         clozeOrds(note.f[i] || "").forEach(function (o) { set[o - 1] = 1; });
@@ -484,7 +484,7 @@
     if (tags) note.tags = tags;
     note.mod = nowS();
     // a cloze edit may add cards
-    var have = {}; (this.cardsOf[note.id] || []).forEach(function (c) { have[c.ord] = c; });
+    var have = /** @type {Record<string, any>} */ ({}); (this.cardsOf[note.id] || []).forEach(function (c) { have[c.ord] = c; });
     var first = (this.cardsOf[note.id] || [])[0];
     this.ords(note).forEach(function (o) { if (!have[o] && first) self._newCard(note, o, first.did); });
     this.touch(note);
@@ -492,7 +492,7 @@
   P.deleteNote = function (nid, quiet) {
     var note = this.note[nid]; if (!note) return;
     if (note.anki) this.d.sync.deletedNotes.push(note.anki);
-    var cids = {}; (this.cardsOf[nid] || []).forEach(function (c) { cids[c.id] = 1; });
+    var cids = /** @type {Record<string, any>} */ ({}); (this.cardsOf[nid] || []).forEach(function (c) { cids[c.id] = 1; });
     this.d.notes = this.d.notes.filter(function (n) { return n.id !== nid; });
     this.d.cards = this.d.cards.filter(function (c) { return !cids[c.id]; });
     this.dirty.notes[note.k || 0] = 1;
@@ -501,7 +501,7 @@
 
   // Many notes at once: one pass over notes and cards, one reindex.
   P.deleteNotes = function (nids) {
-    var self = this, gone = {}, cids = {};
+    var self = this, gone = /** @type {Record<string, any>} */ ({}), cids = /** @type {Record<string, any>} */ ({});
     nids.forEach(function (nid) {
       var note = self.note[nid]; if (!note || gone[nid]) return;
       gone[nid] = 1;
@@ -826,7 +826,7 @@
     var qt = plain(q), at = plain(hr ? a.slice(hr.index + hr[0].length) : a.replace(q, ""));
     q = steps(q, false); a = steps(a, true);
     // cleaned when read: lists and sorting only want the text
-    var out = { qText: qt, aText: at }, memo = {};
+    var out = { qText: qt, aText: at }, memo = /** @type {Record<string, any>} */ ({});
     [["q", q], ["a", a]].forEach(function (p) {
       Object.defineProperty(out, p[0], { enumerable: true, configurable: true, get: function () { return p[0] in memo ? memo[p[0]] : (memo[p[0]] = css + clean(p[1], opts.scripts)); } });
     });
@@ -881,7 +881,7 @@
     C.rollover = input.roll;
     var out = { day: input.day, gen: input.gen, roll: input.roll, hidden: input.hidden, decks: {},
       all: { cur: [0,0], prev: [0,0] }, week: { n: 0, ms: 0 }, msN: 0, msSum: 0, fut: Array(14).fill(0), overdue: 0 };
-    var cards = {};
+    var cards = /** @type {Record<string, any>} */ ({});
     input.cards.forEach(function (c) { cards[c.id] = c; countCard(out, c, 1); });
     input.log.forEach(function (r) { countReview(out, r, cards[r.cid]); });
     return out;
@@ -910,14 +910,14 @@
   // Remaining limit for each deck when studying `root` (Anki v3: limits of
   // the selected deck and of each deck on the way down all apply).
   P.limits = function (root) {
-    var self = this, done = this.revToday(), out = {};
+    var self = this, done = this.revToday(), out = /** @type {Record<string, any>} */ ({});
     var ids = this.subtreeIds(root);
     function doneIn(did, kind) {
       var sub = self.subtreeIds(did), n = 0;
       for (var k in sub) n += (kind === "new" ? done.newDone : done.revDone)[k] || 0;
       return n;
     }
-    var cache = {};
+    var cache = /** @type {Record<string, any>} */ ({});
     function own(did, kind) {
       var key = did + kind; if (key in cache) return cache[key];
       var cf = self.confFor(did), dk = self.deck[did];
@@ -976,7 +976,7 @@
   P._patchQueue = function (ag, c, before, buried) {
     var v = ag && ag.value, now = nowS();
     if (!v || !v.mixed || v.list.indexOf(c) < 0) return;
-    var gone = {}, n = { new: v.counts.new, learn: v.counts.learn, review: v.counts.review };
+    var gone = /** @type {Record<string, any>} */ ({}), n = { new: v.counts.new, learn: v.counts.learn, review: v.counts.review };
     [before].concat(buried).forEach(function (b) {
       if (!v.list.some(function (x) { return x.id === b.id; })) return;
       gone[b.id] = 1;
@@ -1025,7 +1025,7 @@
     var Hc = new Map();
     function H(c) { var v = Hc.get(c); if (v === undefined) Hc.set(c, v = hash(c.id, t)); return v; }
     function dn(c) { return self.deck[c.did].name; }
-    var Rc = {};
+    var Rc = /** @type {Record<string, any>} */ ({});
     function R(c) { if (!(c.id in Rc)) Rc[c.id] = c.s ? fsrs(self.cconf(c).w).R(elapsedDays(c), c.s) : 0; return Rc[c.id]; }
     var RS = {
       day: function (a, b) { return a.due - b.due || H(a) - H(b); },
@@ -1054,8 +1054,8 @@
     if (cf.interdayMix === "after") revAll = rev.sort(rs).concat(dayLearn.sort(RS.day));
     else if (cf.interdayMix === "before") revAll = dayLearn.sort(RS.day).concat(rev.sort(rs));
     else revAll = dayLearn.concat(rev).sort(rs);
-    var used = {}, revOut = [], rootDepth = cf.limitsFromTop ? 1 : this.deck[root].name.split("::").length;
-    var paths = {};
+    var used = /** @type {Record<string, any>} */ ({}), revOut = [], rootDepth = cf.limitsFromTop ? 1 : this.deck[root].name.split("::").length;
+    var paths = /** @type {Record<string, any>} */ ({});
     function ancestors(c) {
       if (paths[c.did]) return paths[c.did];
       var path = self.deck[c.did].name.split("::"), out = [];
@@ -1101,7 +1101,7 @@
         take(groups.get(names[index]).sort(compare), "new", newOut);
       }
     } else take(neu.sort(G[cf.newGather] || G.deck), "new", newOut);
-    var gi = {}; newOut.forEach(function (c, i) { gi[c.id] = i; });
+    var gi = /** @type {Record<string, any>} */ ({}); newOut.forEach(function (c, i) { gi[c.id] = i; });
     var NS = {
       template: function (a, b) { return a.ord - b.ord || gi[a.id] - gi[b.id]; },
       templateRandom: function (a, b) { return a.ord - b.ord || H(a) - H(b); },
@@ -1150,7 +1150,7 @@
   // Due counts for every deck at once, limits applied bottom-up (as the
   // deck list shows them).
   P.treeCounts = function () {
-    var self = this, t = today(), end = dayEndS(), raw = {}, done = this.revToday();
+    var self = this, t = today(), end = dayEndS(), raw = /** @type {Record<string, any>} */ ({}), done = this.revToday();
     var cached = this._tree, now = nowS();
     if (cached && cached.gen === this.gen && cached.end === end && cached.day === t &&
         cached.roll === C.rollover && now >= cached.at && now < cached.until) return cached.out;
@@ -1165,7 +1165,7 @@
       else if (c.queue === 1) { if (c.due < end) r.learn++; }
       else if ((c.queue === 2 || c.queue === 3) && c.due <= t) { if (c.queue === 3) r.learn++; else r.review++; }
     });
-    var sorted = this.decksSorted(), out = {}, hid = this.hiddenDeckIds();
+    var sorted = this.decksSorted(), out = /** @type {Record<string, any>} */ ({}), hid = this.hiddenDeckIds();
     for (var i = sorted.length - 1; i >= 0; i--) {
       var dk = sorted[i], r = raw[dk.id], kids = this.children(dk.id, false).filter(function (k) { return !k.dyn && (!hid[k.id] || hid[dk.id]); });
       if (dk.dyn) { var dq = this.dynQueue(dk.id).counts; out[dk.id] = { new: dq.new, learn: dq.learn, review: dq.review, doneNew: 0, doneRev: 0 }; continue; }
@@ -1212,12 +1212,12 @@
   P.nextStates = function (c, opts) {
     var dk = this.deck[c.did];
     if (dk && dk.dyn && dk.resched === false) {
-      var pv = {}, secs = [0, dk.previewAgain == null ? 60 : dk.previewAgain, dk.previewHard == null ? 600 : dk.previewHard, dk.previewGood || 0, 0];
+      var pv = /** @type {Record<string, any>} */ ({}), secs = [0, dk.previewAgain == null ? 60 : dk.previewAgain, dk.previewHard == null ? 600 : dk.previewHard, dk.previewGood || 0, 0];
       for (var p = 1; p <= 4; p++) pv[p] = { preview: true, secs: secs[p], label: secs[p] ? fmtIvl(secs[p]) : "End" };
       return pv;
     }
     var self = this, cf = this.cconf(c), F = fsrs(cf.w), now = nowS(), t = today();
-    var el = elapsedDays(c), out = {};
+    var el = elapsedDays(c), out = /** @type {Record<string, any>} */ ({});
     var steps = (c.type === 3 || c.type === 2) ? cf.relearnSteps : cf.learnSteps;
     var max = cf.maxIvl || 36500, seed = (c.id % 100000) * 31 + c.reps;
     var plan = G.OSR && G.OSR.studyLab && G.OSR.studyLab.plan(this,c);
@@ -1392,7 +1392,7 @@
   // Review cards due on each day, for load balancing.
   P.dueByDay = function () {
     if (this._dbd) return this._dbd;
-    var o = {}; this.d.cards.forEach(function (c) { if (c.queue === 2) o[c.due] = (o[c.due] || 0) + 1; });
+    var o = /** @type {Record<string, any>} */ ({}); this.d.cards.forEach(function (c) { if (c.queue === 2) o[c.due] = (o[c.due] || 0) + 1; });
     return (this._dbd = o);
   };
   // The interval to use from the fuzz range: as Anki's load balancer, days

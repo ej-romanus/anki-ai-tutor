@@ -52,7 +52,6 @@ Exam mode|Modo examen|Mode examen|Prüfungsmodus|Modo prova|試験モード|考�
 Exam or subject|Examen o asignatura|Examen ou matière|Prüfung oder Fach|Prova ou matéria|試験または科目|考试或科目|시험 또는 과목
 Exam pace|Ritmo de examen|Rythme d'examen|Prüfungstempo|Ritmo de prova|試験ペース|考试节奏|시험 속도
 Exam preparation|Preparación de exámenes|Préparation aux examens|Prüfungsvorbereitung|Preparação para provas|試験対策|备考|시험 준비
-Exam preparation ›|Preparación de exámenes ›|Préparation aux examens ›|Prüfungsvorbereitung ›|Preparação para provas ›|試験対策 ›|备考 ›|시험 준비 ›
 Example deck ·|Mazo de ejemplo ·|Paquet d'exemple ·|Beispielstapel ·|Baralho de exemplo ·|サンプルデッキ ·|示例牌组 ·|예시 덱 ·
 Export Current Theme|Exportar el tema actual|Exporter le thème actuel|Aktuelles Design exportieren|Exportar o tema atual|現在のテーマを書き出す|导出当前主题|현재 테마 내보내기
 Export JSON|Exportar JSON|Exporter en JSON|JSON exportieren|Exportar JSON|JSONを書き出す|导出 JSON|JSON 내보내기

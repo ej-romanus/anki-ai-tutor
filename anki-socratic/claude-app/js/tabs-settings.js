@@ -105,6 +105,8 @@
       '<label class="osr-field"><span>What the tutor may use</span><select data-x="tutorMode"><option value="card"' + (s.tutorMode === "card" ? " selected" : "") + '>The card only</option><option value="sources"' + (s.tutorMode === "sources" ? " selected" : "") + '>The card and my sources</option><option value="open"' + (s.tutorMode === "open" ? " selected" : "") + ">The card, my sources and the tutor’s own knowledge + Wikimedia Commons images</option></select></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="tutorAuto"' + (s.tutorAuto ? " checked" : "") + "> Open the tutor on every card<span class='osr-kbd-hint'> (otherwise press T)</span></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="tutorOffline"' + (s.tutorOffline ? " checked" : "") + "> Offline tutor: check my answers against the card’s key terms and give step-by-step hints, without any AI (also used whenever no AI can be reached)</label>" +
+      (O.studyLab.meaning ? '<label class="osr-check"><input type="checkbox" data-meaning' + (O.studyLab.meaning.on() ? " checked" : "") + "> Judge meaning too, so an answer in your own words counts</label>" +
+        '<p class="dim small" role="status" data-meaning-status>A small checker for this device. It downloads about 110 MB once, then works offline. English cards only.</p>' : "") +
       (O.localModel ? '<fieldset><legend>Local AI on this computer</legend>' +
         '<p class="dim small">Use a running local server for AI requests on this device. No cloud fallback. Offline hints still take priority when selected.</p>' +
         '<label class="osr-field">Server<select data-local-server><option value="">Use standard providers</option><option value="ollama">Ollama · 11434</option><option value="studio">LM Studio · 1234</option>' +
@@ -197,6 +199,16 @@
     bind("tutorMode", function (v) { s.tutorMode = v; });
     bind("tutorAuto", function (v) { s.tutorAuto = v; });
     bind("tutorOffline", function (v) { s.tutorOffline = v; });
+    var mean = $("[data-meaning]", body), meaning = O.studyLab.meaning;
+    if (mean) mean.onchange = function () {
+      var line = $("[data-meaning-status]", body);
+      if (!mean.checked) { meaning.turn(false); line.textContent = "Off. Answers are checked by their key terms."; return; }
+      mean.disabled = true;
+      meaning.prepare(function (/** @type {string} */ t) { line.textContent = t; }).then(function () {
+        if (!meaning.turn(true)) throw new Error("Could not save on this device.");
+        line.textContent = "Ready. The offline tutor now judges meaning on this device.";
+      }).catch(function (/** @type {Error} */ e) { mean.checked = false; line.textContent = e.message; }).then(function () { mean.disabled = false; });
+    };
     $$("[data-tr]", body).forEach(function (cb) {
       cb.onchange = function () { var r = s.tutorRules || (s.tutorRules = {}); r[cb.dataset.tr] = cb.checked; C.touch(); save(); };
     });

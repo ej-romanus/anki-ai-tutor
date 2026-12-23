@@ -15,7 +15,7 @@
   var RSORT = { 0: "day", 1: "dayDeck", 2: "deckDay", 3: "ivlAsc", 4: "ivlDesc", 5: "easeAsc", 6: "easeDesc", 7: "rAsc", 11: "rDesc", 12: "overdue", 8: "random", 9: "added", 10: "addedDesc" };
   var MIX = { 0: "mix", 1: "after", 2: "before" };
   var QACT = { 0: "answer", 1: "reminder" }, AACT = { 0: "bury", 1: "again", 2: "good", 3: "hard", 4: "reminder" };
-  function inv(o) { var r = {}; Object.keys(o).forEach(function (k) { r[o[k]] = +k; }); return r; }
+  function inv(o) { var r = /** @type {Record<string, any>} */ ({}); Object.keys(o).forEach(function (k) { r[o[k]] = +k; }); return r; }
   G.OSRSyncEnums = { GATHER: GATHER, NSORT: NSORT, RSORT: RSORT, MIX: MIX, QACT: QACT, AACT: AACT };
   function presetOut(cf) {
     return { id: cf.id, anki: cf.anki || null, name: cf.name, newPerDay: cf.newPerDay, revPerDay: cf.revPerDay, learnSteps: cf.learnSteps,
@@ -93,7 +93,7 @@
         // a type of the app's own that a new note needs in Anki
         return !m.anki && !K.NOTETYPES[k] && d.notes.some(function (n) { return n.mid === k && !n.anki; });
       }).map(function (k) { return modelOut(k, d.models[k]); });
-      var localRev = {};
+      var localRev = /** @type {Record<string, any>} */ ({});
       d.revlog.forEach(function (r) { if (r.local) (localRev[r.cid] = localRev[r.cid] || []).push({ id: r.id, ease: r.ease, ivl: r.ivl, lastIvl: r.lastIvl, time: r.time, type: r.type }); });
       function state(c) {
         var cf = col.cconf(c), st = { type: c.type, queue: c.queue, ivl: c.ivl || 0, reps: c.reps || 0, lapses: c.lapses || 0 };
@@ -149,7 +149,7 @@
     // The number of changes() would send, without building them: the sidebar
     // asks after every answer, and changes() walks every note and card.
     countPending() {
-      var d = this.app.col.d, n = 0, localRev = new Set(), newMid = {}, example = new Set();
+      var d = this.app.col.d, n = 0, localRev = new Set(), newMid = /** @type {Record<string, any>} */ ({}), example = new Set();
       d.revlog.forEach(function (r) { if (r.local) localRev.add(r.cid); });
       d.notes.forEach(function (note) {
         if (note.example) {
@@ -219,7 +219,7 @@
           return send.then(function (out) {
             // Drop only images Anki stored, and ones this device no longer has (they can never
             // go); the rest wait for the next sync.
-            var stored = (out && out.media) || {}, gone = {};
+            var stored = (out && out.media) || {}, gone = /** @type {Record<string, any>} */ ({});
             files.forEach(function (f) { if (!f.data || Object.prototype.hasOwnProperty.call(stored, f.name)) gone[f.name] = 1; });
             d.sync.mediaPending = (d.sync.mediaPending || []).filter(function (x) { return !gone[x]; });
             col.dirty.meta = true;
@@ -234,7 +234,7 @@
       function fresh() { cur = { lastPull: d.sync.last || 0, decks: [], notesNew: [], notesEdit: [], cards: [], notesDelete: [], decksDelete: [], cardsDelete: [] }; batches.push(cur); n = 0; }
       fresh();
       cur.decks = all.decks; cur.notesDelete = all.notesDelete; cur.decksDelete = all.decksDelete; cur.cardsDelete = all.cardsDelete; cur.modelsDelete = all.modelsDelete;
-      var newCardIds = {};
+      var newCardIds = /** @type {Record<string, any>} */ ({});
       all.notesNew.forEach(function (nn) {
         if (n > 250) fresh();
         cur.notesNew.push(nn); n++;
@@ -293,7 +293,7 @@
         col.dirty.notes[note.k || 0] = 1;
       });
       // what Anki couldn't find stays waiting: it isn't marked as sent
-      var missing = {}; (out.missing || []).forEach(function (x) { missing[String(x)] = 1; });
+      var missing = /** @type {Record<string, any>} */ ({}); (out.missing || []).forEach(function (x) { missing[String(x)] = 1; });
       if (b.notesEdit.length) {
         var byRemote = new Map(col.d.notes.map(function (n) { return [n.anki, n]; }));
         b.notesEdit.forEach(function (e) {
@@ -311,7 +311,7 @@
       // Only what this batch carried is marked as sent: the reviews it listed
       // (not ones made while it was on its way), and a card's other changes
       // unless the sender could only send part of them (keepDirty).
-      var sentRev = {};
+      var sentRev = /** @type {Record<string, any>} */ ({});
       var newIds = out.cardIds || {};
       b.cards.forEach(function (c) {
         if (missing[String(c.id)] || (c.anki && missing[String(c.anki)])) return;
@@ -331,7 +331,7 @@
       });
       col.d.revlog.forEach(function (r) { if (r.local && sentRev[r.id + ":" + r.cid]) { delete r.local; if (out.reviewIds) r.id = out.reviewIds[r.cid + ":" + r.id] || r.id; var card = col.card[r.cid]; if (card && card.anki && card.anki !== r.cid) r.cid0 = r.cid; } });
       // deletions and images: drop just the ones sent
-      function sent(list) { var m = {}; (list || []).forEach(function (x) { m[typeof x === "object" && x ? x.name : x] = 1; }); return m; }
+      function sent(list) { var m = /** @type {Record<string, any>} */ ({}); (list || []).forEach(function (x) { m[typeof x === "object" && x ? x.name : x] = 1; }); return m; }
       [["notesDelete", "deletedNotes"], ["decksDelete", "deletedDecks"], ["cardsDelete", "deletedCards"], ["modelsDelete", "deletedModels"], ["media", "mediaPending"]].forEach(function (p) {
         var gone = sent(b[p[0]]); if (!(b[p[0]] || []).length || !d.sync[p[1]]) return;
         d.sync[p[1]] = d.sync[p[1]].filter(function (x) { return !gone[x]; });
@@ -347,7 +347,7 @@
         self.meta = meta;
         // "changed since" is compared with Anki's mod times, so take it from Anki's clock
         if (meta && +meta.now > 0) started = Math.floor(+meta.now) - 5;
-        var t = K.today(), byAnki = {};
+        var t = K.today(), byAnki = /** @type {Record<string, any>} */ ({});
         d.decks.forEach(function (dk) { if (dk.anki) byAnki[dk.anki] = dk; });
         meta.decks.forEach(function (ad) {
           if (ad.dyn) return;
@@ -360,7 +360,7 @@
           if (ad.collapsed) (d.conf.collapsed = d.conf.collapsed || {})[dk.id] = 1;
         });
         // drop decks deleted in Anki (only ones that came from Anki and hold no unsynced work)
-        var live = {}; meta.decks.forEach(function (x) { live[x.id] = 1; });
+        var live = /** @type {Record<string, any>} */ ({}); meta.decks.forEach(function (x) { live[x.id] = 1; });
         d.decks = d.decks.filter(function (dk) { return !dk.anki || live[dk.anki] || dk.dirty; });
         meta.configs.forEach(function (c) {
           var id = "a" + c.id, ex = d.dconf.find(function (x) { return x.id === id; });
@@ -384,7 +384,7 @@
             io: /image-occlusion/.test((m.tmpls[0] || {}).q || ""), fieldOrds: m.fields.map(function (_, i) { return i; }), tmplOrds: m.tmpls.map(function (_, i) { return i; }) };
         });
         // note types deleted in Anki (with no unsent notes here)
-        var liveM = {}; meta.models.forEach(function (m) { liveM["a" + m.id] = 1; });
+        var liveM = /** @type {Record<string, any>} */ ({}); meta.models.forEach(function (m) { liveM["a" + m.id] = 1; });
         Object.keys(d.models).forEach(function (k) {
           if (k.charAt(0) === "a" && !liveM[k] && !d.models[k].mdirty && !d.notes.some(function (n) { return n.mid === k; })) delete d.models[k];
         });
@@ -404,10 +404,10 @@
     pullNotes(meta, progress) {
       var self = this, col = this.app.col, d = col.d, since = d.sync.last || 0, t = K.today();
       var decks = (d.settings || {}).syncDecks || [], got = 0;
-      var byAnkiNote = {}, byAnkiCard = {};
+      var byAnkiNote = /** @type {Record<string, any>} */ ({}), byAnkiCard = /** @type {Record<string, any>} */ ({});
       d.notes.forEach(function (n) { if (n.anki) byAnkiNote[n.anki] = n; });
       d.cards.forEach(function (c) { if (c.anki) byAnkiCard[c.anki] = c; });
-      var deckByAnki = {}; d.decks.forEach(function (dk) { if (dk.anki) deckByAnki[dk.anki] = dk.id; });
+      var deckByAnki = /** @type {Record<string, any>} */ ({}); d.decks.forEach(function (dk) { if (dk.anki) deckByAnki[dk.anki] = dk.id; });
       var fill = d.conf.fillChunk || 0, inFill = d.notes.filter(function (n) { return (n.k || 0) === fill; }).length;
       function page(offset, after) {
         var args = { decks: decks, since: since, offset: offset, limit: 400 };
@@ -452,7 +452,7 @@
         // Absence of a live-ID snapshot never authorizes deleting the local collection.
         if (!Array.isArray(meta.noteIds)) return;
         // notes deleted in Anki
-        var live = {}; (meta.noteIds || []).forEach(function (id) { live[id] = 1; });
+        var live = /** @type {Record<string, any>} */ ({}); (meta.noteIds || []).forEach(function (id) { live[id] = 1; });
         var syncAll = !decks.length;
         var gone = d.notes.filter(function (n) {
           if (!n.anki || live[n.anki] || n.dirty || n.fdirty) return false;
@@ -469,7 +469,7 @@
     pullRevlog(progress) {
       var self = this, col = this.app.col, d = col.d;
       var days = d.sync.last ? Math.min(365, Math.ceil((Date.now() / 1000 - d.sync.last) / 86400) + 2) : 365;
-      var have = new Set(), aliases = new Map(), grew = {};
+      var have = new Set(), aliases = new Map(), grew = /** @type {Record<string, any>} */ ({});
       d.cards.forEach(function (card) { if (card.anki) aliases.set(card.anki, card.id); });
       function key(id, cid) { return id + ":" + (aliases.get(cid) || cid); }
       d.revlog.forEach(function (r) { have.add(key(r.id, r.cid)); });

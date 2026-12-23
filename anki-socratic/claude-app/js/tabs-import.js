@@ -111,7 +111,7 @@
     void C;
   };
   function parseDelimited(text) {
-    var lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = {}, body = [];
+    var lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = /** @type {Record<string, any>} */ ({}), body = [];
     lines.forEach(function (l) { var m = /^#([a-z ]+):(.*)$/i.exec(l); if (m && !body.length) meta[m[1].trim().toLowerCase()] = m[2].trim(); else body.push(l); });
     var src = body.join("\n"), sep = { tab: "\t", semicolon: ";", comma: ",", pipe: "|", colon: ":", space: " " }[(meta.separator || "").toLowerCase()] || meta.separator;
     if (!sep) { var first = body.filter(function (x) { return x.trim(); }).slice(0, 5).join("\n"); sep = /\t/.test(first) ? "\t" : /;/.test(first) ? ";" : ","; }
@@ -254,10 +254,10 @@
       return;
     }
     if (data && data.kind === "osr-deck") {
-      var C = col(), dmap = {}, nmap = {}, cmap = {}, added = 0;
+      var C = col(), dmap = /** @type {Record<string, any>} */ ({}), nmap = /** @type {Record<string, any>} */ ({}), cmap = /** @type {Record<string, any>} */ ({}), added = 0;
       (data.decks || []).forEach(function (dk) { dmap[dk.id] = C.deckId(dk.name, true); });
       for (var k in data.models || {}) if (!C.d.models[k]) C.d.models[k] = data.models[k];
-      var exist = {}; C.d.notes.forEach(function (n) { if (n.guid) exist[n.guid] = 1; });
+      var exist = /** @type {Record<string, any>} */ ({}); C.d.notes.forEach(function (n) { if (n.guid) exist[n.guid] = 1; });
       (data.notes || []).forEach(function (n) {
         if (n.guid && exist[n.guid]) return;
         var first = (data.cards || []).filter(function (c) { return c.nid === n.id; })[0];

@@ -21,7 +21,7 @@
   function parseOccl(text) {
     var out = [], m; SHAPE_RE.lastIndex = 0;
     while ((m = SHAPE_RE.exec(text || ""))) {
-      var p = {}; m[3].split(":").filter(Boolean).forEach(function (kv) { var i = kv.indexOf("="); p[kv.slice(0, i)] = kv.slice(i + 1); });
+      var p = /** @type {Record<string, any>} */ ({}); m[3].split(":").filter(Boolean).forEach(function (kv) { var i = kv.indexOf("="); p[kv.slice(0, i)] = kv.slice(i + 1); });
       if (m[2] === "rect" || m[2] === "ellipse") {
         // Anki gives an ellipse its radii (rx, ry) from the top-left corner
         var ell = m[2] === "ellipse" && p.rx != null;
@@ -62,7 +62,7 @@
         d.style.left = s.left * 100 + "%"; d.style.top = s.top * 100 + "%"; d.style.width = s.width * 100 + "%"; d.style.height = s.height * 100 + "%";
         wrap.appendChild(d);
       });
-      var n = st.shapes.filter(function (s) { return !s.raw; }).length, ords = {}, kept = st.shapes.length - n;
+      var n = st.shapes.filter(function (s) { return !s.raw; }).length, ords = /** @type {Record<string, any>} */ ({}), kept = st.shapes.length - n;
       st.shapes.forEach(function (s) { ords[s.ord] = 1; });
       $('[data-x="info"]', box).textContent = n ? plural(Object.keys(ords).length, "card") + " from " + plural(n, "shape") + (kept ? " (and " + kept + " shapes drawn in Anki, kept as they are)" : "") + ". Click a shape to select it; drag to move; drag its corner to resize. Give each box a label so the answer side and the tutor can name it." : "";
       // the label box follows the selection
@@ -90,7 +90,7 @@
     labIn.addEventListener("blur", function () { draw(); });
     function nextOrd() { var m = 0; st.shapes.forEach(function (s) { m = Math.max(m, s.ord); }); return m + 1; }
     function renumber() {
-      var map = {}, k = 0;
+      var map = /** @type {Record<string, any>} */ ({}), k = 0;
       st.shapes.slice().sort(function (a, b) { return a.ord - b.ord; }).forEach(function (s) { if (!(s.ord in map)) map[s.ord] = ++k; });
       st.shapes.forEach(function (s) { s.ord = map[s.ord]; });
     }
@@ -100,7 +100,7 @@
     $('[data-x="group"]', box).onclick = function () { var ix = selIdx(); if (ix.length < 2) { T.toast("Select two or more shapes first (Shift+click)."); return; } var o = Math.min.apply(null, ix.map(function (i) { return st.shapes[i].ord; })); ix.forEach(function (i) { st.shapes[i].ord = o; }); renumber(); draw(); };
     $('[data-x="ungroup"]', box).onclick = function () { selIdx().forEach(function (i, k) { if (k) st.shapes[i].ord = nextOrd(); }); renumber(); draw(); };
     $('[data-x="del"]', box).onclick = function () { var ix = selIdx(); st.shapes = st.shapes.filter(function (_, i) { return ix.indexOf(i) < 0; }); st.sel = {}; renumber(); draw(); };
-    function pickFile(f) { if (!f || !/^image\//.test(f.type)) return; O.storeImage(f).then(function (r) { st.image = r.name; st.url = r.url; st.shapes = []; st.sel = {}; draw(); $('[data-x="pick"]', box).parentNode.lastChild.textContent = "Change image…"; }, err); }
+    function pickFile(f) { if (!f || !/^image\//.test(f.type)) return; O.storeImage(f).then(function (r) { st.image = r.name; st.url = r.url; st.shapes = []; st.sel = /** @type {Record<string, any>} */ ({}); draw(); $('[data-x="pick"]', box).parentNode.lastChild.textContent = "Change image…"; }, err); }
     $('[data-x="pick"]', box).onchange = function (e) { pickFile(e.target.files[0]); e.target.value = ""; };
     stage.addEventListener("paste", function (e) { var f = (e.clipboardData.files || [])[0]; if (f) { e.preventDefault(); pickFile(f); } });
     stage.addEventListener("dragover", function (e) { e.preventDefault(); });
@@ -117,11 +117,11 @@
       var sh = e.target.closest(".osr-ioed-shape"), drag = null;
       if (sh) {
         var i = +sh.dataset.i, s = st.shapes[i];
-        if (e.shiftKey || e.metaKey || e.ctrlKey) { if (st.sel[i]) delete st.sel[i]; else st.sel[i] = 1; } else if (!st.sel[i]) { st.sel = {}; st.sel[i] = 1; }
+        if (e.shiftKey || e.metaKey || e.ctrlKey) { if (st.sel[i]) delete st.sel[i]; else st.sel[i] = 1; } else if (!st.sel[i]) { st.sel = /** @type {Record<string, any>} */ ({}); st.sel[i] = 1; }
         drag = { kind: e.target.dataset.h ? "size" : "move", list: selIdx().map(function (j) { var q = st.shapes[j]; return { s: q, l: q.left, t: q.top, w: q.width, h: q.height }; }), one: { s: s, l: s.left, t: s.top, w: s.width, h: s.height } };
       } else if (st.tool !== "select") {
         var ns = { ord: nextOrd(), type: st.tool, left: x0, top: y0, width: 0, height: 0 };
-        st.shapes.push(ns); st.sel = {}; st.sel[st.shapes.length - 1] = 1;
+        st.shapes.push(ns); st.sel = /** @type {Record<string, any>} */ ({}); st.sel[st.shapes.length - 1] = 1;
         drag = { kind: "new", one: { s: ns } };
       } else { st.sel = {}; draw(); return; }
       e.preventDefault(); stage.setPointerCapture(e.pointerId); draw();
@@ -155,7 +155,7 @@
 
   // ============================================================ change note type
   T.changeNotetype = function (nids, done) {
-    var C = col(), mids = {}; nids.forEach(function (n) { mids[C.note[n].mid] = 1; });
+    var C = col(), mids = /** @type {Record<string, any>} */ ({}); nids.forEach(function (n) { mids[C.note[n].mid] = 1; });
     var from = Object.keys(mids);
     if (from.length !== 1) { T.toast("Choose notes of one note type to change them."); return; }
     var om = C.d.models[from[0]], to = from[0];
@@ -179,7 +179,7 @@
       var nm = C.d.models[to];
       var fm = nm.fields.map(function (_, i) { return +$('[data-k="f' + i + '"]', d).value; });
       var tm = nm.cloze || om.cloze ? [] : nm.tmpls.map(function (_, i) { return +$('[data-k="t' + i + '"]', d).value; });
-      var used = {}, dupe = tm.some(function (x) { if (x < 0) return false; if (used[x]) return true; used[x] = 1; return false; });
+      var used = /** @type {Record<string, any>} */ ({}), dupe = tm.some(function (x) { if (x < 0) return false; if (used[x]) return true; used[x] = 1; return false; });
       if (dupe) { T.toast("Each old card can go to one new card only."); return; }
       try { var r = C.changeNotetype(nids, to, fm, tm); save(); closeModal(); T.toast("Changed." + (r.removed ? " " + plural(r.removed, "card") + " removed." : "")); if (done) done(); } catch (e) { err(e); }
     };
@@ -416,7 +416,7 @@
     };
     // FSRS: optimize, evaluate, reschedule
     var fsrsOut = $('[data-x="fsrs"]', form), busy = /** @type {boolean | "stop"} */ (false);
-    function dids() { var o = {}; C.d.decks.forEach(function (x) { if (!x.dyn && x.conf === cf.id) o[x.id] = 1; }); return o; }
+    function dids() { var o = /** @type {Record<string, any>} */ ({}); C.d.decks.forEach(function (x) { if (!x.dyn && x.conf === cf.id) o[x.id] = 1; }); return o; }
     function curW() { var v = $('[data-k="w"]', form).value.trim(); if (!v) return null; var w = v.split(/[\s,]+/).map(Number); return w.length >= 17 && !w.some(isNaN) ? w : null; }
     $('[data-x="eval"]', form).onclick = function () {
       var set = C.trainingSet(dids()); if (!set.seqs.length) { fsrsOut.textContent = "No review history in these decks yet."; return; }

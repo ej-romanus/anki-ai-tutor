@@ -300,7 +300,7 @@
   // ================================================================ speech
   function ttsMarkup(html) {
     return html.replace(/\[anki:tts([^\]]*)\]([\s\S]*?)\[\/anki:tts\]/g, function (all, args, text) {
-      var a = {}; String(args).trim().split(/\s+/).forEach(function (p) { var k = p.split("="); if (k.length === 2) a[k[0]] = k[1]; else if (p && !a.lang) a.lang = p; });
+      var a = /** @type {Record<string, any>} */ ({}); String(args).trim().split(/\s+/).forEach(function (p) { var k = p.split("="); if (k.length === 2) a[k[0]] = k[1]; else if (p && !a.lang) a.lang = p; });
       var t = decode(text).trim(); if (!t) return "";
       return '<button type="button" class="osr-sound osr-tts" data-lang="' + esc((a.lang || "").replace("_", "-")) + '" data-speed="' + esc(a.speed || "1") + '" data-text="' + esc(t) + '" title="Read aloud" aria-label="Read aloud: ' + esc(t.slice(0, 60)) + '">▶</button>';
     });

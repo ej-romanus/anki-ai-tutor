@@ -30,7 +30,7 @@
     $$("[data-s]", tools).forEach(function (b) { b.onclick = function () { stx.scope = b.dataset.s; T.mount("stats", {}); }; });
     $$("[data-d]", tools).forEach(function (b) { b.onclick = function () { stx.days = +b.dataset.d; T.mount("stats", {}); }; });
     var ids = stx.scope === "deck" && C.deck[C.d.conf.curDeck] ? C.subtreeIds(C.d.conf.curDeck) : null;
-    var cards = C.d.cards.filter(function (c) { return !ids || ids[c.did]; }), cset = {};
+    var cards = C.d.cards.filter(function (c) { return !ids || ids[c.did]; }), cset = /** @type {Record<string, any>} */ ({});
     cards.forEach(function (c) { cset[c.id] = 1; });
     var revs = ids ? C.d.revlog.filter(function (r) { return cset[r.cid]; }) : C.d.revlog;
     var t = K.today(), pal = PAL[isDark() ? "dark" : "light"];
@@ -42,7 +42,7 @@
       tile(tr.filter(function (r) { return r.type === 0 && !r.notFirst; }).length, "new cards") + "</div></section>";
     // habit
     var i, hb = habit(C), studied = 0, secsAll = 0, nAll = 0;
-    if (ids) { var sd = {}; revs.forEach(function (r) { var k = t - K.dayKey(r.id); if (k >= 0 && k < stx.days) sd[k] = 1; }); studied = Object.keys(sd).length; }
+    if (ids) { var sd = /** @type {Record<string, any>} */ ({}); revs.forEach(function (r) { var k = t - K.dayKey(r.id); if (k >= 0 && k < stx.days) sd[k] = 1; }); studied = Object.keys(sd).length; }
     else for (i = 0; i < stx.days; i++) if (hb.by[t - i] > 0) studied++;
     revs.forEach(function (r) { if (t - K.dayKey(r.id) < stx.days) { secsAll += (r.time || 0) / 1000; nAll++; } });
     html += '<section class="osr-card-panel"><h3>Habit</h3><div class="osr-tiles">' +
@@ -62,7 +62,7 @@
       '<p class="dim small">Estimated from each card\'s memory model: the sum of the chances you\'d recall each studied card right now.</p></section>';
     // topics: decks one level below the scope, weakest first
     var parent = stx.scope === "deck" && C.deck[C.d.conf.curDeck] ? C.deck[C.d.conf.curDeck].name : "";
-    var groups = {}, depth = parent ? parent.split("::").length : 0;
+    var groups = /** @type {Record<string, any>} */ ({}), depth = parent ? parent.split("::").length : 0;
     cards.forEach(function (c) {
       var dn = (C.deck[c.odid || c.did] || {}).name || ""; var seg = dn.split("::"); var key = seg.slice(0, Math.min(seg.length, depth + 1)).join("::");
       var g = groups[key] || (groups[key] = { n: 0, mature: 0, R: 0, nR: 0, rev: 0, ok: 0 });
@@ -151,7 +151,7 @@
       html += chartBox("Retrievability", Rs.length ? "Average chance you'd recall a card right now: " + Math.round(avg(Rs) * 100) + "%" : "", hist(Rs.map(function (x) { return x * 100; }), [50, 60, 70, 80, 85, 90, 95, 101], ["<50%", "50–60%", "60–70%", "70–80%", "80–85%", "85–90%", "90–100%"], "var(--rf-accent)"));
       // cards added
       var addedPer = []; for (i = 0; i < stx.days; i++) addedPer.push(0);
-      var nseen = {};
+      var nseen = /** @type {Record<string, any>} */ ({});
       cards.forEach(function (c) { if (nseen[c.nid]) return; nseen[c.nid] = 1; var k = t - K.dayKey(K.idMs(c.nid)); if (k >= 0 && k < stx.days) addedPer[stx.days - 1 - k] += (C.cardsOf[c.nid] || []).filter(function (x) { return cset[x.id]; }).length; });
       var addedTot = addedPer.reduce(function (a, b) { return a + b; }, 0);
       html += chartBox("Added", plural(addedTot, "card") + " added in the last " + stx.days + " days", bars(addedPer.map(function (v, i) { return { v: v, label: new Date(Date.now() - (stx.days - 1 - i) * 864e5).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }; }), "var(--rf-accent)", [stx.days - 1 + " days ago", "", "Today"]));
@@ -177,14 +177,14 @@
   function moreStats(C, cards, revs, t) {
     var days = stx.days, html = "", i, inP = revs.filter(function (r) { return t - K.dayKey(r.id) < days; });
     var fmtMin = function (ms) { var m = ms / 60000; return m < 1 ? "<1 min" : m < 90 ? Math.round(m) + " min" : (m / 60).toFixed(1) + " h"; };
-    var labels = {}, dayLabel = function (k) { return labels[k] || (labels[k] = new Date(Date.now() - k * 864e5).toLocaleDateString(undefined, { day: "numeric", month: "short" })); };
+    var labels = /** @type {Record<string, any>} */ ({}), dayLabel = function (k) { return labels[k] || (labels[k] = new Date(Date.now() - k * 864e5).toLocaleDateString(undefined, { day: "numeric", month: "short" })); };
     // sessions: reviews with gaps under 10 minutes
     var sess = [], cur = null;
     inP.forEach(function (r) {
       if (!cur || r.id - cur.end > 10 * 60000) { cur = { start: r.id, end: r.id, n: 0, ms: 0 }; sess.push(cur); }
       cur.end = r.id; cur.n++; cur.ms += Math.min(r.time || 0, 60000);
     });
-    var byDay = {}; inP.forEach(function (r) { var k = K.dayKey(r.id); byDay[k] = (byDay[k] || 0) + 1; });
+    var byDay = /** @type {Record<string, any>} */ ({}); inP.forEach(function (r) { var k = K.dayKey(r.id); byDay[k] = (byDay[k] || 0) + 1; });
     var bestK = null; for (var k in byDay) if (bestK == null || byDay[k] > byDay[bestK]) bestK = k;
     var longest = sess.reduce(function (a, x) { return x.ms > a.ms ? x : a; }, { ms: 0, n: 0 });
     var totMs = sess.reduce(function (a, x) { return a + x.ms; }, 0);
@@ -219,7 +219,7 @@
     var secs = inP.filter(function (r) { return r.time > 0; }).map(function (r) { return Math.min(r.time, 60000) / 1000; });
     if (secs.length) html += chartBox("Answer time", "Median " + median(secs).toFixed(1) + "s a card, last " + days + " days", hist(secs, [2, 5, 10, 20, 30, 60.1], ["<2s", "2–5s", "5–10s", "10–20s", "20–30s", "30–60s"], "var(--rf-accent)"));
     // learning new cards
-    var firsts = {}, steps = {}, grad = {};
+    var firsts = /** @type {Record<string, any>} */ ({}), steps = /** @type {Record<string, any>} */ ({}), grad = /** @type {Record<string, any>} */ ({});
     revs.forEach(function (r) {
       if (firsts[r.cid] == null && r.type === 0) firsts[r.cid] = r;
       if (r.type === 0 && !grad[r.cid]) { steps[r.cid] = (steps[r.cid] || 0) + 1; if (r.ivl > 0) grad[r.cid] = r.id; }

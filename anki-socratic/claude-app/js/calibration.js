@@ -144,13 +144,14 @@
     const counts = S.calibration(O.col,new Set(cards.map(c => c.id)));
     const chart = doc.createElement("div");
     chart.className = "sr-chart";
-    chart.innerHTML = '<h3>Confidence and recall</h3><small>Share of rated attempts recalled (Hard, Good or Easy)</small>'+counts.map(b => {
+    const rated = counts.some(b => b.n);
+    chart.innerHTML = '<h3>Confidence and recall</h3><small>'+(rated ? 'Share of rated attempts recalled (Hard, Good or Easy)' : 'Mark cards Sure, Unsure or Guess before you see the answer, and this shows how often each one was right.')+'</small>'+(rated ? counts : []).map(b => {
       const pct = b.n ? Math.round(100*b.correct/b.n) : 0;
       return '<div><span>'+b.level+'</span><span class="sr-track"><i style="width:'+pct+'%"></i></span><span>'+(b.n ? pct+'% · '+b.n : 'No ratings')+'</span></div>';
     }).join("");
     panel.appendChild(chart);
     // Hypercorrection: errors made with high confidence are the ones most worth re-testing.
-    if (O.mistakes && O.mistakesSession) {
+    if (rated && O.mistakes && O.mistakesSession) {
       const ids = new Set(cards.map(c => c.id));
       /** @type {Mistake[]} */
       const mistakes = O.mistakes({ days: 90 });

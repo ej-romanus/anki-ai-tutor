@@ -12,13 +12,14 @@
     readFields = H.readFields, tagBox = H.tagBox, dupeWatch = H.dupeWatch;
 
   // ------------------------------------------------------------ Browse
+  /** @type {{ q: string, sel: Record<string, any>, sort: string, dir: number, active: number|null, last: number|null, side: boolean, [more: string]: any }} */
   var br = { q: "", sel: {}, sort: "due", dir: 1, active: null, last: null, side: O.settings().browseSide !== false && W.innerWidth > 1100 };
   /** @type {Array<[number,string,string]>} */
   var BASE_FLAGS = [[1, "Red", "#d64545"], [2, "Orange", "#e8913a"], [3, "Green", "#4caf50"], [4, "Blue", "#3b7fc4"], [5, "Pink", "#e46fb5"], [6, "Turquoise", "#2bb3b0"], [7, "Purple", "#8a5cd1"]];
   // The reviewer's custom flag names and colours (Onigiri's flag settings) apply here too.
   var FLAGS = BASE_FLAGS;
   function customFlags() {
-    var cfg = {}; try { cfg = (W.OSROnigiri && W.OSROnigiri.getConfig && (W.OSROnigiri.getConfig().onigiri_reviewer_flag_icons || {})) || {}; } catch (e) {}
+    var cfg = /** @type {Record<string, any>} */ ({}); try { cfg = (W.OSROnigiri && W.OSROnigiri.getConfig && (W.OSROnigiri.getConfig().onigiri_reviewer_flag_icons || {})) || {}; } catch (e) {}
     FLAGS = BASE_FLAGS.map(function (f) {
       var c = cfg[f[0]] || {}, color = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i.test(String(c.color || "").trim()) ? String(c.color).trim() : f[2];
       D.documentElement.style.setProperty("--rf-flag" + f[0], color);
@@ -40,7 +41,7 @@
   TABS.browse = function (body, args, tools) {
     customFlags();
     if (args.q != null) br.q = args.q;
-    if (args.edit) { br.active = args.edit; br.sel = {}; br.sel[args.edit] = 1; }
+    if (args.edit) { br.active = args.edit; br.sel = /** @type {Record<string, any>} */ ({}); br.sel[args.edit] = 1; }
     var s = O.settings();
     tools.innerHTML = '<input type="search" id="osr-search" class="osr-search" placeholder="Search cards or notes" aria-label="Search" value="' + esc(br.q) + '">' +
       '<div class="osr-seg small" role="group" aria-label="Show"><button type="button" data-mode="cards" class="' + (s.browseNotes ? "" : "on") + '">Cards</button><button type="button" data-mode="notes" class="' + (s.browseNotes ? "on" : "") + '">Notes</button></div>' +
@@ -65,7 +66,7 @@
   function sidebar(body) {
     var side = $('[data-x="side"]', body), C = col(), s = O.settings();
     function item(label, q, extra) { return '<button type="button" class="osr-bside-i" data-q="' + esc(q) + '"' + (extra || "") + ">" + label + "</button>"; }
-    var tags = C.allTags(), tree = {};
+    var tags = C.allTags(), tree = /** @type {Record<string, any>} */ ({});
     tags.forEach(function (t) { var parts = t.tag.split("::"), path = ""; parts.forEach(function (p, i) { path = path ? path + "::" + p : p; if (!tree[path]) tree[path] = { name: p, depth: i, n: 0 }; }); tree[t.tag].n = t.n; });
     var saved = s.savedSearches || [];
     side.innerHTML =
@@ -165,7 +166,7 @@
     function fail(err) {
       if (br.request !== request) return;
       enable(); tw.onscroll = null;
-      br.res = []; br.active = br.last = null; br.sel = {};
+      br.res = []; br.active = br.last = null; br.sel = /** @type {Record<string, any>} */ ({});
       tw.innerHTML = '<p class="osr-pad err">' + esc(err.message || "Invalid query") + ' <button type="button" class="osr-link">Search help</button></p>';
       $("button", tw).onclick = searchHelp; bulk(body); editor(body);
     }
@@ -194,8 +195,8 @@
     var mobile = isMobileBrowse(), tbody, all, last = "", frame;
     function rowHeight() { return mobile ? 76 : 40; }
     function spacer(h) {
-      var span = mobile ? 2 : cols.length + 2;
-      return h ? '<tr aria-hidden="true" class="osr-gap"><td colspan="' + span + '" style="height:' + h + 'px"></td></tr>' : "";
+      // one cell: spanning columns a narrow window hides would leave a strip empty on the right
+      return h ? '<tr aria-hidden="true" class="osr-gap"><td style="height:' + h + 'px"></td></tr>' : "";
     }
     function setupTable() {
       var headCols = mobile ? [cols[0]] : cols;
@@ -231,7 +232,7 @@
       tbody = $("tbody", tw); all = $('[data-x="all"]', tw); last = "";
       var help = $('[data-x="help"]', tw); if (help) help.onclick = searchHelp;
       var colBtn = $('[data-x="cols"]', tw); if (colBtn) colBtn.onclick = function () { columnPicker(this, body); };
-      all.onchange = function () { br.sel = {}; if (all.checked) res.forEach(function (c) { br.sel[c.id] = 1; }); selection(false); };
+      all.onchange = function () { br.sel = /** @type {Record<string, any>} */ ({}); if (all.checked) res.forEach(function (c) { br.sel[c.id] = 1; }); selection(false); };
       tbody.onclick = function (e) {
         var tr = e.target.closest("tr[data-id]"); if (!tr) return;
         var id = +tr.dataset.id;
@@ -242,7 +243,7 @@
         if (e.shiftKey && br.last) {
           var a = res.indexOf(C.card[br.last]), b = res.indexOf(C.card[id]);
           res.slice(Math.min(a,b), Math.max(a,b) + 1).forEach(function (c) { br.sel[c.id] = 1; });
-        } else { br.sel = {}; br.sel[id] = 1; }
+        } else { br.sel = /** @type {Record<string, any>} */ ({}); br.sel[id] = 1; }
         br.last = br.active = id; selection(true);
       };
       tbody.onkeydown = function (e) { if (e.key === "Enter" && e.target.dataset.id) e.target.click(); };
@@ -324,7 +325,7 @@
     $('[data-x="ok"]').onclick = closeModal;
   }
   function selected() { return Object.keys(br.sel).map(Number).filter(function (id) { return col().card[id]; }); }
-  function selNotes(ids) { var o = {}; ids.forEach(function (i) { o[col().card[i].nid] = 1; }); return Object.keys(o).map(Number); }
+  function selNotes(ids) { var o = /** @type {Record<string, any>} */ ({}); ids.forEach(function (i) { o[col().card[i].nid] = 1; }); return Object.keys(o).map(Number); }
   function selCards(ids) {
     // in notes mode a selected row stands for all of the note's cards
     if (!O.settings().browseNotes) return ids;
@@ -387,18 +388,18 @@
   function emptyCards() {
     var C = col(), ids = C.emptyCards();
     if (!ids.length) { modal('<h2>Empty cards</h2><p>No empty cards.</p><div class="osr-actions"><button type="button" class="osr-btn primary" data-do="close">Close</button></div>'); return; }
-    var byType = {}; ids.forEach(function (id) { var c = C.card[id], m = C.d.models[C.note[c.nid].mid]; byType[m.name] = (byType[m.name] || 0) + 1; });
+    var byType = /** @type {Record<string, any>} */ ({}); ids.forEach(function (id) { var c = C.card[id], m = C.d.models[C.note[c.nid].mid]; byType[m.name] = (byType[m.name] || 0) + 1; });
     var d = modal("<h2>Empty cards</h2><p>" + plural(ids.length, "card") + " have nothing on the front any more (or their cloze number is gone):</p><ul>" + Object.keys(byType).map(function (k) { return "<li>" + esc(k) + ": " + byType[k] + "</li>"; }).join("") + '</ul><label class="osr-check"><input type="checkbox" data-x="keep" checked> Keep notes that would lose all their cards</label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary danger" data-x="go">Delete them</button></div>');
     $('[data-x="no"]', d).onclick = closeModal;
     $('[data-x="go"]', d).onclick = function () {
-      var keep = $('[data-x="keep"]', d).checked, gone = {}; ids.forEach(function (i) { gone[i] = 1; });
+      var keep = $('[data-x="keep"]', d).checked, gone = /** @type {Record<string, any>} */ ({}); ids.forEach(function (i) { gone[i] = 1; });
       var list = ids.filter(function (id) { var c = C.card[id]; return !keep || (C.cardsOf[c.nid] || []).some(function (x) { return !gone[x.id]; }); });
       C.deleteCards(list); save(); closeModal(); T.toast(plural(list.length, "card") + " deleted.");
       if (T.page === "browse") O.go("browse", {});
     };
   }
   function findReplace(nids, body) {
-    var C = col(), fields = {}; nids.forEach(function (n) { (C.d.models[C.note[n].mid] || { fields: [] }).fields.forEach(function (f) { fields[f] = 1; }); });
+    var C = col(), fields = /** @type {Record<string, any>} */ ({}); nids.forEach(function (n) { (C.d.models[C.note[n].mid] || { fields: [] }).fields.forEach(function (f) { fields[f] = 1; }); });
     var d = modal('<h2>Find and replace</h2><label class="osr-field"><span>Find</span><input type="text" data-x="f" autofocus></label><label class="osr-field"><span>Replace with</span><input type="text" data-x="r"></label>' +
       '<label class="osr-field"><span>In</span><select data-x="in"><option value="*">All fields</option><option value="tags">Tags</option>' + Object.keys(fields).map(function (f) { return '<option value="' + esc(f) + '">' + esc(f) + "</option>"; }).join("") + "</select></label>" +
       '<label class="osr-check"><input type="checkbox" data-x="sel" checked> Selected notes only (' + nids.length + ')</label><label class="osr-check"><input type="checkbox" data-x="re"> Treat input as a regular expression</label><label class="osr-check"><input type="checkbox" data-x="case"> Match case</label>' +

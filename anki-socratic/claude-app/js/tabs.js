@@ -16,10 +16,12 @@
   var O = W.OSR; if (!O) return;
   var K = O.K, esc = K.esc, D = W.document;
   var col = function () { return O.col; };
+  /** @type {OSRModule} */
   var T = {};
   W.OSRTabs = T;
   // Shared with the screen files and with tabsx.js, look.js and the rest;
   // filled in at the end of this file, and by each screen file as it loads.
+  /** @type {OSRModule} */
   var H = {}; T._ = H;
 
   // ------------------------------------------------------------ helpers
@@ -608,7 +610,7 @@
       }
     }
     if (T.page === "review") { if (H.reviewKey) H.reviewKey(e, k); return; }
-    var nav = {}; NAV_KEYS.forEach(function (x) { nav[x[0]] = x[1]; });
+    var nav = /** @type {Record<string, any>} */ ({}); NAV_KEYS.forEach(function (x) { nav[x[0]] = x[1]; });
     if (nav[k.toLowerCase()] && T.page !== nav[k.toLowerCase()]) { O.cmd(nav[k.toLowerCase()], W); e.preventDefault(); return; }
     if ((T.page === "home" || T.page === "congrats") && (k === "s" || k === "Enter") && col().deck[col().d.conf.curDeck]) {
       if (T.page === "home" || k === "s") { O.study(col().d.conf.curDeck); e.preventDefault(); }
@@ -705,7 +707,7 @@
       if (kind === "mistakes") { closeModal(); O.mistakesSession(did, { days: v }); return; }
       if (kind === "forgot") {
         // one pass over the history, not one per card
-        var forgot = {}; c.d.revlog.forEach(function (r) { if (r.ease === 1 && now - r.id < v * 864e5) forgot[r.cid] = 1; });
+        var forgot = /** @type {Record<string, any>} */ ({}); c.d.revlog.forEach(function (r) { if (r.ease === 1 && now - r.id < v * 864e5) forgot[r.cid] = 1; });
         list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue >= 0 && forgot[x.id]; });
       }
       else if (kind === "ahead") list = c.d.cards.filter(function (x) { return ids[x.did] && x.queue === 2 && x.due > t && x.due <= t + v; }).sort(function (a, b) { return a.due - b.due; });
@@ -721,7 +723,7 @@
   function toCsv(rows) { return rows.map(function (r) { return r.map(function (v) { v = String(v == null ? "" : v); return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join("\t"); }).join("\n"); }
   T.exportDeck = function (did) {
     var c = col(), ids = did ? c.subtreeIds(did) : null, dk = did ? c.deck[did] : { name: "All decks" };
-    var nids = {}; c.d.cards.forEach(function (x) { if (!ids || ids[x.odid || x.did]) nids[x.nid] = 1; });
+    var nids = /** @type {Record<string, any>} */ ({}); c.d.cards.forEach(function (x) { if (!ids || ids[x.odid || x.did]) nids[x.nid] = 1; });
     var notes = c.d.notes.filter(function (n) { return nids[n.id] && !n.example; });
     var fresh = notes.filter(function (n) { return !n.anki; }).length, fromAnki = notes.length - fresh;
     var A = W.OSRApkg;
@@ -761,7 +763,7 @@
         var rows = notes.map(function (n) { return n.f.concat([n.tags.join(" "), c.deck[c.cardsOf[n.id][0].did].name, c.d.models[n.mid].name]); });
         download(safe + ".txt", "#separator:tab\n#html:true\n#tags column:" + (Math.max.apply(null, notes.map(function (n) { return n.f.length; }).concat([1])) + 1) + "\n" + toCsv(rows));
       } else {
-        var cids = {}, cards = c.d.cards.filter(function (x) { if (nids[x.nid]) { cids[x.id] = 1; return true; } return false; });
+        var cids = /** @type {Record<string, any>} */ ({}), cards = c.d.cards.filter(function (x) { if (nids[x.nid]) { cids[x.id] = 1; return true; } return false; });
         download(safe + ".osr.json", JSON.stringify({ kind: "osr-deck", ver: 1, decks: c.d.decks.filter(function (x) { return !ids || ids[x.id]; }), models: c.d.models, notes: notes, cards: cards, revlog: c.d.revlog.filter(function (r) { return cids[r.cid]; }) }));
       }
     };

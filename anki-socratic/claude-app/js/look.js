@@ -159,7 +159,7 @@
     return { lv: lv, into: n - lo, need: hi - lo, left: hi - n, pct: (n - lo) / (hi - lo) };
   }
   function life(C) {
-    var rv = C.d.revlog, h = T.habit(C), ms = 0, hours = [], early = 0, late = 0, firstAt = rv.length ? rv[0].id : 0, deckN = {};
+    var rv = C.d.revlog, h = T.habit(C), ms = 0, hours = [], early = 0, late = 0, firstAt = rv.length ? rv[0].id : 0, deckN = /** @type {Record<string, any>} */ ({});
     for (var i = 0; i < 24; i++) hours.push(0);
     rv.forEach(function (r) {
       ms += Math.min(r.time || 0, 60000);
