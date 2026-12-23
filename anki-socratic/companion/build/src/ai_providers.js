@@ -8,9 +8,9 @@ import { bridgeFetch, pairBridge, forgetBridge, getBridgeToken } from "./bridge_
 import { isNativeApp, directModels, directHealth, askDirect } from "./native_app.js";
 
 export const PROVIDERS = [
-  { id: "claude", label: "Claude", effortLabel: "Thinking effort", cliHint: "Claude Code CLI (claude) or Antigravity (agy)" },
-  { id: "gemini", label: "Gemini", effortLabel: "Thinking effort", cliHint: "Gemini CLI (gemini) or Antigravity (agy)" },
-  { id: "chatgpt", label: "ChatGPT", effortLabel: "Reasoning effort", cliHint: "ChatGPT desktop app / Codex CLI (codex)" },
+  { id: "claude", label: "Claude", effortLabel: "Thinking effort", cliHint: "Uses Claude Code on your computer. Needs a paid Claude plan" },
+  { id: "gemini", label: "Gemini", effortLabel: "Thinking effort", cliHint: "Uses Google Antigravity or Gemini CLI on your computer" },
+  { id: "chatgpt", label: "ChatGPT", effortLabel: "Reasoning effort", cliHint: "Uses Codex or the ChatGPT app on your computer" },
 ];
 
 export const MODELS_BY_PROVIDER = {
@@ -385,13 +385,16 @@ export function installAIProviders() {
     }
     // If AI hasn't been set up yet outside claude.ai, prompt to set it up right here or jump to Settings!
     if (!isAISetup(s)) {
+      const notSetUp = { code: "not_setup", message: "Set up an AI provider in Settings to use the tutor." };
+      // "Cancel" holds for the rest of this visit: the tutor carries on without AI.
+      if (opts.tutor && app.aiNotNow) return Promise.reject(notSetUp);
       if (!opts._retried && app.win && app.win.OSRTabs && app.win.OSRTabs.aiSetupDialog) {
         return app.win.OSRTabs.aiSetupDialog({ fromTutor: true }).then((didSetup) => {
-          if (!didSetup) throw { message: "Set up an AI provider in Settings to use the tutor." };
+          if (!didSetup) { if (opts.tutor) app.aiNotNow = true; throw notSetUp; }
           return app.ask(prompt, tier, Object.assign({}, opts, { _retried: true }));
         });
       }
-      return Promise.reject({ message: "Set up an AI provider in Settings to use the tutor." });
+      return Promise.reject(notSetUp);
     }
 
     // Phone copy & paste only mode

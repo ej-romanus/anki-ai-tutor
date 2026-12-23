@@ -348,9 +348,9 @@ jobs:
           cat > notes.md <<EOF
           One build of Neurogenesis $VERSION for every device, from commit $short ($GITHUB_REF_NAME).
 
-          - **Mac**: Socrates-Mac.zip. The Mac app updates itself from here.
+          - **Mac**: Socrates-Mac.zip, for Apple silicon and Intel. First time only: macOS blocks it, so go to System Settings > Privacy & Security and choose Open Anyway. The Mac app updates itself from here.
           - **iPad / iPhone**: Socrates.ipa (placeholder signature) or Socrates-unsigned.ipa; re-sign before installing (ios-app/README.md).
-          - **Windows**: Socrates-Windows.zip. Extract and run Socrates.exe (the app is called Neurogenesis); it tells you when a newer one is here.
+          - **Windows**: Socrates-Windows.zip. Extract and run Socrates.exe (the app is called Neurogenesis); it tells you when a newer one is here. If Windows warns you the first time, choose More info, then Run anyway.
           - **Cloud VM (Tailscale)**: Socratic-Bridge.zip, then \`./deploy-to-cloud-vm.sh --update user@host\` from inside it. Socratic-Review.html alone is the same page.
           - **Web folder**: Socratic-Review-Web.zip.
           - **Games pack** (optional): Settings > Games downloads it for you. Socrates-Games-Pack.osrpack is the same pack to import by hand on a device that is offline.

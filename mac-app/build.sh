@@ -12,10 +12,15 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
 
 # Entry point must be named main.swift when compiling multiple Swift files with top-level code.
 cp SocraticReviewApp.swift build/main.swift
-swiftc -O -target "$(uname -m)-apple-macos13.0" \
-  -o "$APP/Contents/MacOS/Socrates" \
-  build/main.swift Bridge.swift HeadlessAnki.swift Updater.swift \
-  -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications -lsqlite3
+# One app for Apple silicon and Intel Macs.
+for arch in arm64 x86_64; do
+  swiftc -O -target "$arch-apple-macos13.0" \
+    -o "build/Socrates-$arch" \
+    build/main.swift Bridge.swift HeadlessAnki.swift Updater.swift \
+    -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications -lsqlite3
+done
+lipo -create build/Socrates-arm64 build/Socrates-x86_64 -output "$APP/Contents/MacOS/Socrates"
+lipo "$APP/Contents/MacOS/Socrates" -verify_arch arm64 x86_64
 [ -x "$APP/Contents/MacOS/Socrates" ] || { echo "Build failed"; exit 1; }
 # The bundle keeps the file name Socrates.app so the auto-updater of every
 # installed copy still finds it; Finder, the Dock and Spotlight show this name.

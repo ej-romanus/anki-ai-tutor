@@ -117,6 +117,7 @@
   var PHRASES = /** @type {[RegExp, string][]} */ ([
     [/\b(?:(?:do|does|did|is|are|was|were)(?:n['’]?t| not) (?:be )?(?:chang(?:e|ed|ing)|affected|altered)|(?:stay|remain|keep)(?:s|ed)? (?:(?:exactly )?the same|constant)|(?:has |have )?no (?:change|effect)|unaffected|unaltered)\b/gi, "unchanged"],
     [/\b(?:un|not )able to\b/gi, "cannot"],
+    [/\b(?:lets?|letting|allows?)\b(?=[^.;,]{1,30}\bthrough\b)/gi, "permeable to"],
     [/\b(?:go|goes|going|went|gone|speed|speeds|sped)(?: it| them)? up\b/gi, "increases"],
     [/\b(?:go|goes|going|went|gone|slow|slows|slowed)(?: it| them)? down\b/gi, "decreases"],
     [/\b(?:give|gives|giving|given|gave)(?: it)? (?:out|off|up)\b/gi, "releases"],
@@ -333,7 +334,8 @@
     }
     if (st.tries >= 3) return finish(1, 1, "wrong", { message: "That's three tries with " + all.hit.length + " of " + N + " key terms. Reveal the answer and study the gap: it comes back soon." });
     if (clash || number && all.ratio >= 0.6) return reply({ verdict: "wrong", message: number ? "Close, but check the number and answer again." : "That doesn't agree with the card. Check each part of what you said, and answer again." });
-    return reply({ message: "So far " + all.hit.length + " of " + N + " key terms. Still missing " + all.miss.length + ", starting with: " + all.miss.slice(0, 4).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ". Try again with what's missing, or type “hint”." });
+    return reply({ message: "So far " + all.hit.length + " of " + N + " key terms. Still missing " + all.miss.length + ", starting with: " + all.miss.slice(0, 4).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ". Try again with what's missing, or type “hint”." +
+      (st.tries === 1 && S.meaning && !S.meaning.on() ? "\n\nThis check looks for the card's own words. To have the meaning checked as well, turn on “Judge meaning too” in Settings › AI & tutor." : "") });
   };
 
   // ------------------------------------------------------------ An AI tutor's first question
@@ -365,6 +367,7 @@
   // The tutor's next reply. A first question that gives the answer away is asked for once more.
   S.askTutor = function (/** @type {any} */ app, /** @type {any} */ card, /** @type {any[]} */ turns, /** @type {any} */ opts) {
     var prompt = app.tutorPrompt(card, turns), tier = turns.length < 2 ? "quick" : "default";
+    opts = Object.assign({ tutor: true }, opts);
     return app.ask(prompt, tier, opts).then(function (/** @type {any} */ v) {
       if (turns.length || !v || !v.message || app.settings().aiPhoneHandoffOnly) return v;
       var words = S.givenAway(v.message, S.offlineAnswer(app.col, card), app.cardFront(card));
