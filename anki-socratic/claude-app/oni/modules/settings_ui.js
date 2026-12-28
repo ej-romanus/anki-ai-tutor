@@ -1510,6 +1510,15 @@
 
       Object.keys(navBtns).forEach(function (id) {
         navBtns[id].classList.toggle("is-active", id === currentPage);
+        if (id === currentPage) navBtns[id].setAttribute("aria-current", "page");
+        else navBtns[id].removeAttribute("aria-current");
+      });
+      // the open page's name is in sight in the menu
+      requestAnimationFrame(function () {
+        var b = navBtns[currentPage];
+        if (!b || !navEl.clientHeight) return;
+        var a = b.getBoundingClientRect(), n = navEl.getBoundingClientRect();
+        if (a.top < n.top || a.bottom > n.bottom) navEl.scrollTop += a.top - n.top - (n.height - a.height) / 2;
       });
 
       if (searchQuery.trim()) {

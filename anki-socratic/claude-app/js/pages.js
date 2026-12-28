@@ -12,7 +12,7 @@
   // custom property (--rf-side-icon-url), and browsers disagree on whether a
   // relative url() there is read from the page or from the stylesheet that
   // uses it (oni/sidebar.css), so "icons" worked in Chrome only by accident.
-  function assetUrl(dir) { try { return new URL(O + dir, G.document.baseURI).href; } catch (e) { return dir; } }
+  function assetUrl(/** @type {string} */ dir) { try { return new URL(O + dir, G.document.baseURI).href; } catch (e) { return dir; } }
 
   var DEF = {
     light: { bg: "#eeeeee", inset: "#ffffff", fg: "#212121", subtle: "#5f5f5f", border: "#e0e0e0", accent: "#0077c8", new: "#a3c5e8", learn: "#e8a3a3", review: "#a3e8b8" },
@@ -20,7 +20,7 @@
   };
   var MAP = { bg: "--bg", inset: "--canvas-inset", fg: "--fg", subtle: "--fg-subtle", border: "--border", accent: "--accent-color", new: "--new-count-bubble-bg", learn: "--learn-count-bubble-bg", review: "--review-count-bubble-bg" };
   var HEX = /^#[0-9a-fA-F]{3,8}$|^rgba?\([0-9.,\s%]+\)$/;
-  function color(v, fb) { return typeof v === "string" && HEX.test(v.trim()) ? v.trim() : fb; }
+  /** @param {any=} fb */ function color(v, fb) { return typeof v === "string" && HEX.test(v.trim()) ? v.trim() : fb; }
 
   // The user's Onigiri settings (from Anki when linked) or Onigiri's defaults.
   // Answer-button colours of the Things reviewer, per mode.
@@ -110,7 +110,7 @@
     if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
     return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
   }
-  function relLum(rgb) {
+  function relLum(/** @type {number[]} */ rgb) {
     var c = rgb.map(function (v) { var x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   }
@@ -120,7 +120,7 @@
     var la = relLum(ra), lb = relLum(rb);
     return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
   }
-  function pickOnColor(bg, darkInk, lightInk) {
+  function pickOnColor(bg, darkInk, /** @type {string} */ lightInk) {
     var dk = parseHex(darkInk) ? darkInk : "#1c1c1e";
     var lt = parseHex(lightInk) ? lightInk : "#ffffff";
     return contrastRatio(bg, dk) > contrastRatio(bg, lt) ? dk : lt;
@@ -139,17 +139,17 @@
     }
     return 92;
   }
-  function shades(accent, bg) {
+  function shades(accent, /** @type {number[]} */ bg) {
     var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(accent || "") || [0, "6c", "8c", "ff"];
     var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
     return [0.22, 0.45, 0.72, 1].map(function (q) {
-      function h(a, z) { var v = Math.floor(a + (z - a) * q); return (v < 16 ? "0" : "") + v.toString(16); }
+      function h(/** @type {number} */ a, /** @type {number} */ z) { var v = Math.floor(a + (z - a) * q); return (v < 16 ? "0" : "") + v.toString(16); }
       return "#" + h(bg[0], r) + h(bg[1], g) + h(bg[2], b);
     });
   }
   // Card text: the note type's own styling (as AnkiMobile and Anki without
   // Onigiri's card styling show it), or Onigiri's serif, centred style.
-  function cardStyle(col) {
+  function cardStyle(/** @type {OSRCol} */ col) {
     var st = col.d.settings || {}, oni = st.useOnigiri === false ? null : st.onigiri;
     var extTt = st.onigiriExt && st.onigiriExt.things_theme;
     if (st.cardStyle) return st.cardStyle === "onigiri" ? "onigiri" : "native";
@@ -157,7 +157,7 @@
     if (oni && oni.reviewer_card_styling != null) return oni.reviewer_card_styling ? "onigiri" : "native";
     return "native";
   }
-  var lastStyle;
+  /** @type {any} */ var lastStyle;
   function style(c, accentMode) {
     // The images are big data: URLs, and ext is the whole Onigiri settings tree (gallery
     // images included) that renderStyle never reads. Compare those by reference, not by
@@ -180,7 +180,7 @@
       decl.push("--rf-" + mode + "-progress-color:" + color(c.progress, acc) + ";");
     });
     var sf = c.surfaces || {}, wall = sf.wall || {};
-    function pct(key, fallback) { return Math.min(100, Math.max(0, wall[key] == null ? fallback : +wall[key] || 0)) + "%"; }
+    function pct(/** @type {string} */ key, /** @type {number} */ fallback) { return Math.min(100, Math.max(0, wall[key] == null ? fallback : +wall[key] || 0)) + "%"; }
     decl.push("--rf-wall-pos:" + pct("x", 50) + " " + pct("y", 50) + ";");
     decl.push("--rf-wall-size:" + (+wall.zoom > 100 ? Math.min(220, +wall.zoom) + "% auto" : "cover") + ";");
     if (c.density === "compact") decl.push("--rf-row-height:36px!important;--rf-gap:8px!important;");
@@ -216,10 +216,10 @@
     var hm = color(c.heatmapColor, accent);
     var d = shades(color(c.heatmapColor, color(c.dark["--accent-color"], "#0077c8")), [12, 14, 22]);
     var l = shades(color(c.heatmapColor, color(c.light["--accent-color"], "#0077c8")), [246, 243, 236]);
-    function lv(s) { return "--rf-hm-l1:" + s[0] + "!important;--rf-hm-l2:" + s[1] + "!important;--rf-hm-l3:" + s[2] + "!important;--rf-hm-l4:" + s[3] + "!important;"; }
+    function lv(/** @type {string[]} */ s) { return "--rf-hm-l1:" + s[0] + "!important;--rf-hm-l2:" + s[1] + "!important;--rf-hm-l3:" + s[2] + "!important;--rf-hm-l4:" + s[3] + "!important;"; }
     void hm;
     // the user's answer-button colours and font beat the stylesheets' own
-    function ez(m) { var e = (c.ease || {})[m] || {}, o = ""; for (var k in e) o += "--rf-" + k + ":" + e[k] + "!important;"; return o; }
+    function ez(/** @type {string} */ m) { var e = (c.ease || {})[m] || {}, o = ""; for (var k in e) o += "--rf-" + k + ":" + e[k] + "!important;"; return o; }
     var eDark = ez("dark"), eLight = ez("light"), extra = "";
     if (eDark) extra += ':root,:root[data-rf-theme="dark"],:root.night-mode{' + eDark + "}" + '@media (prefers-color-scheme:dark){:root:not([data-rf-theme="light"]){' + eDark + "}}";
     if (eLight) extra += ':root[data-rf-theme="light"]{' + eLight + "}" + '@media (prefers-color-scheme:light){:root:not([data-rf-theme="dark"]){' + eLight + "}}";
@@ -255,17 +255,17 @@
     while (counts[p] > 0) { s++; p--; }
     return s;
   }
-  function deckTree(col, current) {
+  function deckTree(/** @type {OSRCol} */ col, current) {
     var tc = col.treeCounts(), prev = col._rows, conf = col.d.conf;
     if (prev && prev.tc === tc && prev.view === col.viewGen && prev.current === current && prev.shown === conf.showHiddenDecks) return prev.rows;
     var doneToday = col.revToday().byDeck;
-    var rows = [], hid = col.hiddenDeckIds(), showHid = !!col.d.conf.showHiddenDecks;
-    col.decksSorted().forEach(function (dk) {
+    /** @type {any[]} */ var rows = [], hid = col.hiddenDeckIds(), showHid = !!col.d.conf.showHiddenDecks;
+    col.decksSorted().forEach(function (/** @type {OSRDeck} */ dk) {
       if (hid[dk.id] && !showHid) return;
       var parts = dk.name.split("::"), n = tc[dk.id] || { new: 0, learn: 0, review: 0 };
       var done = 0, sub = col.subtreeIds(dk.id);
       for (var k in sub) done += doneToday[k] || 0;
-      if (dk.id === 1 && dk.name === "Default" && col.d.decks.length > 1 && !col.children(dk.id, true).length && !col.d.cards.some(function (c) { return c.did === 1; })) return;
+      if (dk.id === 1 && dk.name === "Default" && col.d.decks.length > 1 && !col.children(dk.id, true).length && !col.d.cards.some(function (/** @type {OSRCard} */ c) { return c.did === 1; })) return;
       rows.push({ did: dk.id, name: parts[parts.length - 1], path: dk.name, depth: parts.length - 1,
         new: n.new, learn: n.learn, review: n.review, done: done, current: dk.id === current, filtered: !!dk.dyn, hidden: !!hid[dk.id],
         collapsed: !!(col.d.conf.collapsed || {})[dk.id] && col.children(dk.id).length > 0 });
@@ -273,7 +273,7 @@
     col._rows = { tc: tc, view: col.viewGen, current: current, shown: conf.showHiddenDecks, rows: rows };
     return rows;
   }
-  function standing(col, c) {
+  function standing(/** @type {OSRCol} */ col, c) {
     var hs = c.opts.sidebar.heroStat, tc = col.treeCounts(), prev = col._standing;
     if (prev && prev.tc === tc && prev.hs === hs) return prev.data;
     var byDay = col.reviewsByDay(), t = K.today(), tree = deckTree(col, col.d.conf.curDeck), n = 0, l = 0, r = 0;
@@ -297,17 +297,17 @@
     if (!nz.length) return function () { return 0; };
     var uniq = nz.filter(function (v, i) { return i === 0 || nz[i - 1] !== v; });
     if (uniq.length <= 4) return function (n) { var i = uniq.indexOf(n); return n > 0 && i >= 0 ? i + 1 : 0; };
-    function pct(p) { return nz[Math.max(0, Math.min(nz.length - 1, Math.round(p * (nz.length - 1))))]; }
+    function pct(/** @type {number} */ p) { return nz[Math.max(0, Math.min(nz.length - 1, Math.round(p * (nz.length - 1))))]; }
     var peak = nz[nz.length - 1], med = pct(0.5) || 1, p95 = pct(0.95) || 1, skew = peak / med, out = peak / p95;
     if (out > 3 && nz.length >= 8) { var q1 = pct(0.25), q2 = pct(0.5), q3 = pct(0.75);
       return function (n) { return n <= 0 ? 0 : n <= q1 ? 1 : n <= q2 ? 2 : n <= q3 ? 3 : 4; }; }
     if (skew > 10) { var lp = Math.log1p(peak) || 1; return function (n) { return n <= 0 ? 0 : Math.min(4, 1 + Math.floor(Math.log1p(n) * 4 / lp)); }; }
     if (skew > 3) { var sp = Math.sqrt(peak) || 1; return function (n) { return n <= 0 ? 0 : Math.min(4, 1 + Math.floor(Math.sqrt(n) * 4 / sp)); }; }
-    return function (n) { return n <= 0 ? 0 : Math.min(4, 1 + Math.floor(n * 4 / (peak + 0.0001))); };
+    return function (/** @type {number} */ n) { return n <= 0 ? 0 : Math.min(4, 1 + Math.floor(n * 4 / (peak + 0.0001))); };
   }
-  function dateOf(idx, t) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (t - idx)); return d; }
-  function dow(idx, t) { return dateOf(idx, t).getDay(); }
-  function heatmap(col, weeks) {
+  function dateOf(/** @type {number} */ idx, t) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (t - idx)); return d; }
+  function dow(/** @type {number} */ idx, t) { return dateOf(idx, t).getDay(); }
+  function heatmap(/** @type {OSRCol} */ col, weeks) {
     var counts = col.reviewsByDay(), t = K.today(), start = t - (weeks * 7 - 1);
     var gs = start - dow(start, t), vis = /** @type {Record<string, any>} */ ({}), nz = [];
     for (var k in counts) if (+k >= start && +k <= t) { vis[k] = counts[k]; if (counts[k] > 0) nz.push(counts[k]); }
@@ -337,7 +337,7 @@
       spans.map(function (s) { return '<span class="rf-hm-mon" style="width:' + s[1] * 14 + 'px">' + (s[1] >= 2 ? "<span>" + s[0] + "</span>" : "") + "</span>"; }).join("") +
       '</div><div class="rf-hm-grid">' + cells.join("") + "</div></div></div></div>";
   }
-  function weeklyChart(col, days) {
+  function weeklyChart(/** @type {OSRCol} */ col, /** @type {number} */ days) {
     var counts = col.reviewsByDay(), t = K.today(), start = t - (days - 1), gs = start - dow(start, t);
     var cols = Math.floor((t - gs) / 7) + 1, weekly = [];
     for (var c = 0; c < cols; c++) {
@@ -352,7 +352,7 @@
     var area = line + " L" + pts[pts.length - 1][0].toFixed(1) + "," + B.toFixed(1) + " L" + pts[0][0].toFixed(1) + "," + B.toFixed(1) + " Z";
     // A year back starts in the same month it ends: the first label says
     // which year, the last one says "Today".
-    function sd(idx) { var d = dateOf(idx, t); return idx === t ? "Today" : MONTHS[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== dateOf(t, t).getFullYear() ? ", " + d.getFullYear() : ""); }
+    function sd(/** @type {number} */ idx) { var d = dateOf(idx, t); return idx === t ? "Today" : MONTHS[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== dateOf(t, t).getFullYear() ? ", " + d.getFullYear() : ""); }
     return '<section class="ba-review-chart" aria-label="Weekly review counts over the last ' + days + ' days">' +
       '<div class="ba-analytics-head"><span>Weekly reviews</span><strong>' + total.toLocaleString() + "<small> total</small></strong></div>" +
       (total ? "" : '<div class="osr-chart-hint">Study a card to start your weekly chart.</div>') +
@@ -361,7 +361,7 @@
       '<line x1="12" y1="116" x2="628" y2="116" class="ba-chart-grid" /><path d="' + area + '" class="ba-chart-area" /><path d="' + line + '" class="ba-chart-line" /></svg>' +
       '<div class="ba-chart-labels"><span>' + sd(start) + "</span><span>" + sd(start + Math.floor((days - 1) / 2)) + "</span><span>" + sd(t) + "</span></div></section>";
   }
-  function practice(col, c) {
+  function practice(/** @type {OSRCol} */ col, c) {
     var parts = [];
     if (c.showChart) parts.push(weeklyChart(col, c.heatmapWeeks * 7));
     if (c.showHeatmap) parts.push('<section class="ba-heatmap-card">' + heatmap(col, c.heatmapWeeks) + "</section>");
@@ -371,8 +371,8 @@
   // ------------------------------------------------------------ reviewer
   // Icons come from oni/icons.js (one Lucide set); looked up when a page is
   // built, since the build also loads this file without a window.
-  function ico(n) { return G.OSRIcon ? G.OSRIcon(n) : ""; }
-  function reviewerHead(name, counts) {
+  function ico(/** @type {string} */ n) { return G.OSRIcon ? G.OSRIcon(n) : ""; }
+  function reviewerHead(/** @type {string} */ name, counts) {
     var segs = name.split("::").filter(Boolean), leaf = esc(segs[segs.length - 1] || "Studying");
     return '<header class="ba-rv-head"><div class="ba-rv-head-left">' +
       '<button class="ba-rv-back" type="button" data-do="ba:decks" title="Back to decks (Esc)" aria-label="Back to decks">‹</button>' +
@@ -387,7 +387,7 @@
       '<button class="ba-rv-icon-btn" type="button" data-do="more" title="More options (M)" aria-label="More options">' + ico("ellipsis") + "</button></div></header>";
   }
   var EASE = '<div class="ba-rv-ease" role="group" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
-    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" data-do="ease' + e + '" data-ease="' + e + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
+    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" data-do="ease' + e + '" data-ease="' + e + '" data-word="' + ["", "Again", "Hard", "Good", "Easy"][e] + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
   }).join("") + "</div>";
 
   // ------------------------------------------------------------ specs
@@ -398,16 +398,16 @@
   // so Review doesn't parse Browse, Stats or Settings, and Congrats only tabs.js.
   var ASSETS = {
     home: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "heatmap.css", O + "decklist.css", O + "sidebar.css", O + "deckopts.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/voice.js", "js/speech.js", "js/natural_voice.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js", "js/on_device.js", "js/transcribe.js", "js/meaning.js"] },
+      js: [O + "cmdk.js", O + "heatmap.js", O + "decklist.js", O + "homedeck.js", O + "homefilter.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/voice.js", "js/speech.js", "js/natural_voice.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/apkg.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js", "js/on_device.js", "js/transcribe.js", "js/meaning.js"] },
     tab: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "notifications.css", OSR_CSS, "css/exam.css"]),
-      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/voice.js", "js/speech.js", "js/natural_voice.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js", "js/on_device.js", "js/transcribe.js", "js/meaning.js"] },
+      js: [O + "cmdk.js", O + "decklist.js", O + "sidebar.js", O + "deckopts.js", "js/tabs.js", "js/voice.js", "js/speech.js", "js/natural_voice.js", "js/tabs-editor.js", "js/tabs-add.js", "js/tabs-browse.js", "js/tabs-stats.js", "js/tabs-import.js", "js/tabs-settings.js", "js/apkg.js", "js/tabsx.js", "js/look.js", "js/features.js", "js/progress.js", "js/notebook.js", "js/exam.js", "js/sandbox.js", "js/on_device.js", "js/transcribe.js", "js/meaning.js"] },
     review: { css: BASE_CSS.concat([O + "theme.css", O + "cmdk.css", O + "reviewer.css", O + "notifications.css", O + "reviewer_extras.css", OSR_CSS]),
       js: [O + "cmdk.js", O + "reviewer.js", O + "reviewer_extras.js", "js/tabs.js", "js/voice.js", "js/speech.js", "js/natural_voice.js", "js/tabs-editor.js", "js/on_device.js", "js/meaning.js", "js/offline_tutor.js", "js/tabs-review.js", "js/tabsx.js", "js/look.js", "js/features.js"] },
     congrats: { css: BASE_CSS.concat([O + "theme.css", O + "sidebar.css", O + "deckopts.css", O + "decklist.css", O + "congrats.css", O + "cmdk.css", O + "notifications.css", OSR_CSS]),
-      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
+      js: [O + "cmdk.js", O + "sidebar.js", O + "deckopts.js", O + "decklist.js", O + "congrats.js", "js/tabs.js", "js/apkg.js", "js/tabsx.js", "js/look.js", "js/features.js"] }
   };
   Object.keys(ASSETS).forEach(function (key) { ASSETS[key].css.push("css/things.css"); });
-  function home(col, c, theme) {
+  function home(/** @type {OSRCol} */ col, c, theme) {
     return {
       page: "home", theme: theme, bg: c.image ? "image" : "", style: style(c, theme), css: ASSETS.home.css, js: ASSETS.home.js,
       globals: { __baDeckIconBase: assetUrl("deck-icons"), __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks,
@@ -418,7 +418,7 @@
   }
   // Add, Browse, Stats and Settings sit beside the sidebar,
   // as Onigiri embeds Anki's own windows as tabs.
-  function tab(col, c, theme, name, args) {
+  function tab(/** @type {OSRCol} */ col, c, theme, /** @type {string} */ name, args) {
     return {
       page: "tab", tab: name, args: args || {}, theme: theme, style: style(c, theme), css: ASSETS.tab.css, js: ASSETS.tab.js,
       globals: { __baDeckIconBase: assetUrl("deck-icons"), __baOpts: c.opts, __baDeckTree: deckTree(col, col.d.conf.curDeck), __baStandingData: standing(col, c), __baTasksData: col.d.tasks },
@@ -426,7 +426,7 @@
       body: '<main class="osr-tab" data-tab="' + esc(name) + '"></main>'
     };
   }
-  function reviewer(col, c, theme, deckName, counts) {
+  function reviewer(/** @type {OSRCol} */ col, c, theme, deckName, counts) {
     return {
       page: "review", cardStyle: cardStyle(col), theme: theme, style: style(c, theme), css: ASSETS.review.css, js: ASSETS.review.js,
       globals: { __baOpts: c.opts },
@@ -436,7 +436,7 @@
         '<section class="osr-tutor" id="osr-tutor" hidden></section>'
     };
   }
-  function congrats(col, c, theme, did) {
+  function congrats(/** @type {OSRCol} */ col, c, theme, /** @type {OSRDid} */ did) {
     var tree = deckTree(col, did), ids = col.subtreeIds(did), t = K.today();
     var st = { thisDeck: 0, timeSec: 0, breakdown: { again: 0, hard: 0, good: 0, easy: 0 } };
     col.d.revlog.forEach(function (r) {

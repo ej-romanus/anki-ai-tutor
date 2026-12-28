@@ -7,15 +7,15 @@
   var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._, Pg = W.OSRPages;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, ask = H.ask, save = H.save, TABS = H.TABS;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
   H.TITLES.profile = "Profile";
   H.TITLES.appearance = "Appearance";
 
   function settings() { return O.settings(); }
   function look() { var s = settings(); return s.look || (s.look = {}); }
   function profile() { var s = settings(); return s.profile || (s.profile = {}); }
-  var frame, refreshPreview;
-  function changed(live) {
+  /** @type {any} */ var frame, /** @type {any} */ refreshPreview;
+  /** @param {any=} live */ function changed(live) {
     if (!live) { col().touchView(); save(); }
     if (frame) return;
     frame = W.requestAnimationFrame(function () {
@@ -54,7 +54,7 @@
     }
     return "Onigiri (Default)";
   }
-  function defaultOf(key, mode, b) {
+  function defaultOf(/** @type {string} */ key, mode, b) {
     var L = look(), m = mode;
     if (m && Pg.MAP[key]) return hex(b[m][Pg.MAP[key]] || Pg.DEF[m][key]);
     if (m && key === "sidebar") return hex(((L[m] || {}).bg) || b[m]["--bg"] || Pg.DEF[m].bg);
@@ -67,13 +67,13 @@
     if (key.indexOf("active.") === 0) return hex(b.active[key.slice(7)] || acc);
     return "#888888";
   }
-  function getVal(key, mode) {
+  function getVal(/** @type {string} */ key, mode) {
     var L = look();
     if (key.indexOf("active.") === 0) return (L.active || {})[key.slice(7)] || "";
     if (!mode) return L[key] || "";
     return (L[mode] || {})[key] || "";
   }
-  function setVal(key, mode, v) {
+  function setVal(/** @type {string} */ key, mode, v) {
     var L = look();
     if (key.indexOf("active.") === 0) { L.active = L.active || {}; if (v) L.active[key.slice(7)] = v; else delete L.active[key.slice(7)]; return; }
     if (!mode) { if (v) L[key] = v; else delete L[key]; return; }
@@ -108,7 +108,7 @@
   function mode() { var t = O.theme(); return t || (W.matchMedia && W.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); }
 
   // ------------------------------------------------------------ pictures
-  function shrink(file, max, quality, limit) {
+  function shrink(/** @type {File} */ file, /** @type {number} */ max, /** @type {number} */ quality, /** @type {number} */ limit) {
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = async function () {
@@ -133,7 +133,7 @@
     });
   }
   // A square crop from the middle, for the profile photo.
-  function square(file, size) {
+  function square(/** @type {File} */ file, /** @type {number} */ size) {
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = function () {
@@ -145,7 +145,7 @@
       img.src = url;
     });
   }
-  function pickFile(accept, fn) {
+  function pickFile(/** @type {string} */ accept, /** @type {(...args: any[]) => any} */ fn) {
     var inp = D.createElement("input"); inp.type = "file"; inp.accept = accept; inp.style.display = "none";
     inp.onchange = function () { var f = inp.files && inp.files[0]; inp.remove(); if (f) fn(f); };
     D.body.appendChild(inp); inp.click();
@@ -153,13 +153,13 @@
 
   // ------------------------------------------------------------ profile numbers
   // Levels grow with reviews: level n needs 25·n·(n−1) reviews in all.
-  function levelOf(n) {
+  function levelOf(/** @type {number} */ n) {
     var lv = 1; while (25 * (lv + 1) * lv <= n) lv++;
     var lo = 25 * lv * (lv - 1), hi = 25 * (lv + 1) * lv;
     return { lv: lv, into: n - lo, need: hi - lo, left: hi - n, pct: (n - lo) / (hi - lo) };
   }
-  function life(C) {
-    var rv = C.d.revlog, h = T.habit(C), ms = 0, hours = [], early = 0, late = 0, firstAt = rv.length ? rv[0].id : 0, deckN = /** @type {Record<string, any>} */ ({});
+  function life(/** @type {OSRCol} */ C) {
+    var rv = C.d.revlog, h = T.habit(C), ms = 0, /** @type {number[]} */ hours = [], early = 0, late = 0, firstAt = rv.length ? rv[0].id : 0, deckN = /** @type {Record<string, any>} */ ({});
     for (var i = 0; i < 24; i++) hours.push(0);
     rv.forEach(function (r) {
       ms += Math.min(r.time || 0, 60000);
@@ -168,7 +168,7 @@
       var c = C.card[r.cid]; if (c) { var top = ((C.deck[c.odid || c.did] || {}).name || "").split("::")[0]; deckN[top] = (deckN[top] || 0) + 1; }
     });
     var learnt = 0, mature = 0;
-    C.d.cards.forEach(function (c) { if (c.type !== 0) learnt++; if (c.type === 2 && c.ivl >= 21) mature++; });
+    C.d.cards.forEach(function (/** @type {OSRCard} */ c) { if (c.type !== 0) learnt++; if (c.type === 2 && c.ivl >= 21) mature++; });
     var best = -1; hours.forEach(function (n, hr) { if (best < 0 || n > hours[best]) best = hr; });
     var fav = Object.keys(deckN).sort(function (a, b) { return deckN[b] - deckN[a]; })[0] || "";
     var studyDays = Object.keys(h.by).filter(function (k) { return h.by[k] > 0; }).length;
@@ -193,13 +193,13 @@
       ["Night owl", "50 reviews after 11 pm", L.late, 50]
     ];
   }
-  function initials(name) {
+  function initials(/** @type {string} */ name) {
     var p = String(name || "").trim().split(/\s+/).filter(Boolean);
     if (!p.length) return "";
     return (p[0].charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : "")).toUpperCase();
   }
   var AV_COLORS = ["#8cacb4", "#4f7cff", "#2e9d6a", "#d06a1f", "#c94f79", "#7a5cd6", "#c69142", "#5f6b7a"];
-  function avatar(size, pct) {
+  function avatar(/** @type {number} */ size, /** @type {number} */ pct) {
     var p = profile(), photo = O.image("avatar"), ini = initials(p.name), r = 47, c = 2 * Math.PI * r;
     var ring = pct == null ? "" : !(pct > 0) ? '<svg class="osr-av-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="' + r + '" class="bg"/></svg>' : '<svg class="osr-av-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="' + r + '" class="bg"/><circle cx="50" cy="50" r="' + r + '" class="fg" stroke-dasharray="' + (c * Math.max(0.02, Math.min(1, pct))).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 50 50)"/></svg>';
     var face = photo ? '<img src="' + esc(photo) + '" alt="">' : ini ? "<b>" + esc(ini) + "</b>" :
@@ -251,14 +251,14 @@
 
   // ------------------------------------------------------------ Profile page
   // Other Onigiri settings pages need Settings' own controls: open them there.
-  function openSettingsPage(page, subtab) {
+  function openSettingsPage(/** @type {string} */ page, subtab) {
     if (page === "profile" || page === "appearance") O.go(page, {});
     else O.go("settings", { onigiriPage: page, onigiriSubtab: subtab });
   }
-  TABS.profile = function (body) {
+  TABS.profile = function (/** @type {HTMLElement} */ body) {
     var C = col(), p = profile(), L = life(C), lv = levelOf(L.reviews);
-    function fmtHrs(ms) { var m = Math.round(ms / 60000); return m < 60 ? m + " min" : (m / 60).toFixed(m < 600 ? 1 : 0) + " h"; }
-    function hourName(h) { return h < 0 ? "—" : (h % 12 || 12) + (h < 12 ? " am" : " pm"); }
+    function fmtHrs(/** @type {number} */ ms) { var m = Math.round(ms / 60000); return m < 60 ? m + " min" : (m / 60).toFixed(m < 600 ? 1 : 0) + " h"; }
+    function hourName(/** @type {number} */ h) { return h < 0 ? "—" : (h % 12 || 12) + (h < 12 ? " am" : " pm"); }
     var ms = milestones(L), got = ms.filter(function (m) { return m[2] >= m[3]; }).length;
     body.innerHTML =
       '<section class="osr-card-panel osr-prof-hero">' +
@@ -283,7 +283,7 @@
         return '<div class="osr-badge' + (done ? " got" : "") + '"><span class="osr-badge-i" style="--p:' + Math.round(pct * 100) + '%">' + (done ? W.OSRIcon("check") : Math.round(pct * 100) + "%") + '</span><span><b>' + esc(m[0]) + "</b><span>" + esc(m[1]) + (done ? "" : " · " + Math.max(0, m[2]).toLocaleString() + " of " + m[3].toLocaleString()) + "</span></span></div>";
       }).join("") + "</div></section>" +
       '<section class="osr-card-panel"><h3>Make it yours</h3><p class="dim small">Colours for every part of the app, in light and dark, a wallpaper behind your decks, and the type.</p><div class="osr-actions left"><button type="button" class="osr-btn primary" data-x="look">Appearance…</button></div></section>';
-    function tile(v, l) { return '<div class="osr-tile"><b>' + (typeof v === "number" ? v.toLocaleString() : v) + "</b><span>" + l + "</span></div>"; }
+    function tile(v, /** @type {string} */ l) { return '<div class="osr-tile"><b>' + (typeof v === "number" ? v.toLocaleString() : v) + "</b><span>" + l + "</span></div>"; }
     function commit() { col().touch(); save(); chip(); }
     var nm = $('[data-x="name"]', body), bio = $('[data-x="bio"]', body);
     nm.onchange = function () { p.name = nm.value.trim().slice(0, 40); commit(); };
@@ -317,7 +317,7 @@
   // ------------------------------------------------------------ Appearance page
   // Keep undo local to this editing session. Saved looks travel with
   // collection preferences, while wallpaper bytes stay in local storage.
-  var history = [], redo = [], last, previewPage = "Home", previewMode;
+  /** @type {any[]} */ var history = [], /** @type {any[]} */ redo = [], /** @type {any} */ last, previewPage = "Home", /** @type {string | null | undefined} */ previewMode;
   function snapshot() {
     return { look: JSON.stringify(look()), theme: settings().theme || "system", image: O.image("wallpaper") };
   }
@@ -328,7 +328,7 @@
     }
     last = next;
   }
-  function appearanceTools(body, remount) {
+  function appearanceTools(/** @type {HTMLElement} */ body, remount) {
     var s = settings(), L = look(), library = s.themeLibrary || [], favorites = s.favoriteThemes || [];
     checkpoint();
     var preview = el('<section class="osr-card-panel osr-live"><div class="osr-actions left">' +
@@ -350,7 +350,7 @@
     refreshPreview = function () {
       if (!preview.isConnected && T.page !== "appearance") return;
       var m = previewMode || mode(), b = base();
-      function color(key) { return hex(getVal(key, m) || defaultOf(key, m, b)); }
+      function color(/** @type {string} */ key) { return hex(getVal(key, m) || defaultOf(key, m, b)); }
       var ratio = Math.min(contrast(color("fg"), color("bg")), contrast(color("fg"), color("inset")));
       var label = $("[role=status]", preview);
       label.textContent = "Contrast " + ratio.toFixed(1) + "∶1" + (ratio < 4.5 ? " · Low" : "");
@@ -382,13 +382,13 @@
     });
     body.onchange = function () { checkpoint(); refreshPreview(); };
   }
-  TABS.appearance = function (body) {
+  TABS.appearance = function (/** @type {HTMLElement} */ body) {
     var s = settings(), L = look(), b = base(), curMode = O.themeMode ? O.themeMode() : (s.theme || "system");
-    var swatch = function (key, m) {
+    var swatch = function (/** @type {string} */ key, /** @type {string} */ m) {
       var v = getVal(key, m), d = defaultOf(key, m, b);
       return '<label class="osr-csw' + (v ? " set" : "") + '" title="' + (m ? (m === "light" ? "Light" : "Dark") + ": " : "") + (v || d) + '"><input type="color" data-k="' + key + '" data-m="' + (m || "") + '" value="' + hex(v || d) + '"><span style="background:' + esc(v || d) + '"></span></label>';
     };
-    var reset = function (key, m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">' + W.OSRIcon("rotate-ccw") + '</button>'; };
+    var reset = function (/** @type {string} */ key, /** @type {string} */ m) { return '<button type="button" class="osr-sw-reset" data-r="' + key + '" data-m="' + (m || "") + '" title="Back to the default" aria-label="Back to the default">' + W.OSRIcon("rotate-ccw") + '</button>'; };
     var bgL = hex(getVal("bg", "light") || defaultOf("bg", "light", b));
     var accL = hex(getVal("accent", "light") || defaultOf("accent", "light", b));
     var bgD = hex(getVal("bg", "dark") || defaultOf("bg", "dark", b));
@@ -435,7 +435,7 @@
       }).join("") +
       '<p class="dim small" data-x="warn"></p></section>';
     var img = O.image("wallpaper"), sf = L.surfaces || {};
-    var slider = function (s2, k, lab, min, max, def, unit) {
+    var slider = function (/** @type {string} */ s2, /** @type {string} */ k, /** @type {string} */ lab, /** @type {number} */ min, /** @type {number} */ max, /** @type {number} */ def, /** @type {string} */ unit) {
       var v = (sf[s2] || {})[k]; v = v == null ? def : v;
       return '<label class="osr-range"><span>' + lab + '</span><input type="range" min="' + min + '" max="' + max + '" value="' + v + '" data-s="' + s2 + '" data-sk="' + k + '"' + (img ? "" : " disabled") + '><output>' + v + unit + "</output></label>";
     };
@@ -450,7 +450,7 @@
         slider("decks", "opacity", "Deck list opacity", 20, 100, 100, "%") + slider("decks", "blur", "Deck list blur", 0, 30, 0, "px") +
         slider("widgets", "opacity", "Widgets opacity", 20, 100, 100, "%") + slider("widgets", "blur", "Widgets blur", 0, 30, 0, "px") +
       "</div></section>";
-    var opt = function (k, list, curV) { return '<select data-o="' + k + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (String(curV || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
+    var opt = function (/** @type {string} */ k, /** @type {string[][]} */ list, curV) { return '<select data-o="' + k + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (String(curV || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
     var bc = Pg.cfg(s.useOnigiri === false ? null : s.onigiri, null, "", s.onigiriExt);
     var radVal = L.radius != null ? L.radius : 12, glassVal = L.glass != null ? L.glass : 0;
     html += '<section class="osr-card-panel"><h3>Shape &amp; glass</h3><div class="osr-ranges">' +
@@ -551,7 +551,7 @@
           var cv = document.createElement("canvas"); cv.width = cv.height = 24;
           var cx = cv.getContext("2d"); cx.drawImage(pic, 0, 0, 24, 24);
           var px = cx.getImageData(0, 0, 24, 24).data, lum = [];
-          var lin = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+          var lin = function (/** @type {number} */ v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
           for (var i = 0; i < px.length; i += 4) lum.push(0.2126 * lin(px[i]) + 0.7152 * lin(px[i + 1]) + 0.0722 * lin(px[i + 2]));
           lum.sort(function (a, b) { return a - b; });
           if (O.image("wallpaper") !== img) return;
@@ -566,7 +566,7 @@
     if (wallNow && !(O.cfg().tone)) sampleTone(wallNow);
     var nw = $('[data-x="nowall"]', body);
     if (nw) nw.onclick = function () { O.setImage("wallpaper", ""); changed(); remount(); };
-    function applyImportedTheme(raw) {
+    function applyImportedTheme(/** @type {string} */ raw) {
       var j = JSON.parse(raw);
       if (j && j.kind === "osr-theme" && typeof j.look === "object") {
         s.look = j.look;
@@ -588,7 +588,7 @@
     };
     $('[data-x="importTheme"]', body).onclick = function () {
       pickFile(".json,application/json", function (f) {
-        f.text().then(function (txt) {
+        f.text().then(function (/** @type {string} */ txt) {
           try { applyImportedTheme(txt); } catch (e) { T.toast(e.message || "That isn't a theme from this app.", "error"); }
         });
       });
@@ -635,7 +635,7 @@
 
   // ------------------------------------------------------------ hooks
   var mount = T.mount, refresh = T.refresh;
-  T.mount = function (page, args) {
+  T.mount = function (/** @type {string} */ page, args) {
     mount(page, args);
     if ((page === "profile" || page === "appearance") && W.__baSetActive) W.__baSetActive("none");
     chip();

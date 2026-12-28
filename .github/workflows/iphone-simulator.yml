@@ -1,0 +1,99 @@
+# Uses the real iPhone / iPad app in Apple's simulator: studying, the tutor with the on-screen
+# keyboard, adding a card, closing and reopening, turning the device, dark mode. The pictures of
+# every step are kept with the run.
+name: iPhone and iPad app
+
+on:
+  push:
+    branches: ["main", "claude/**", "codex/**"]
+    paths:
+      - ".github/workflows/iphone-simulator.yml"
+      - "ios-app/**"
+      - "anki-socratic/claude-app/**"
+      - "anki-socratic/companion/**"
+      - "mac-app/StudyRecorder.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: ${{ matrix.device }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The simulator starts while the app is built.
+      - name: Start the simulator
+        run: |
+          xcrun simctl list devices available
+          case "${{ matrix.device }}" in
+            iPhone) want='^ +iPhone 1[67] \(' ;;
+            iPad) want='^ +iPad (Air|Pro) 11-inch \([^)]*\) \(' ;;
+          esac
+          id=$(xcrun simctl list devices available | grep -E "$want" | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "DEVICE_ID=$id" >> "$GITHUB_ENV"
+          # The on-screen keyboard only shows when no hardware keyboard is connected.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$id"
+      - name: Build the page and the project
+        run: |
+          brew install xcodegen
+          ios-app/build-page.sh
+          (cd ios-app && xcodegen)
+      - name: Build the app and its tests
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          xcodebuild -project Socrates.xcodeproj -scheme Socrates -sdk iphonesimulator \
+            -destination "id=$DEVICE_ID" -derivedDataPath sim \
+            CODE_SIGNING_ALLOWED=NO build-for-testing | tail -30
+      - name: Use the app
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          xcrun simctl bootstatus "$DEVICE_ID"
+          use() {
+            xcodebuild -project Socrates.xcodeproj -scheme Socrates -sdk iphonesimulator \
+              -destination "id=$DEVICE_ID" -derivedDataPath sim -parallel-testing-enabled NO \
+              -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 \
+              "$@" test-without-building 2>&1 | tee -a test.log | grep -E "Test Case|error:|Executed|\*\*"
+          }
+          fail=0
+          # A busy simulator sometimes stops drawing. One more try, from a restart and a fresh install.
+          if ! use -resultBundlePath light.xcresult; then
+            echo "::warning::The app tests failed once; trying again after restarting the simulator"
+            xcrun simctl uninstall "$DEVICE_ID" com.socraticreview.ios || true
+            xcrun simctl shutdown "$DEVICE_ID" || true
+            xcrun simctl boot "$DEVICE_ID"
+            xcrun simctl bootstatus "$DEVICE_ID"
+            use -resultBundlePath again.xcresult || fail=1
+          fi
+          xcrun simctl ui "$DEVICE_ID" appearance dark
+          TEST_RUNNER_DARK=1 use -resultBundlePath dark.xcresult -only-testing:SocratesUITests/StudyUITests/testDarkMode || fail=1
+          exit $fail
+      - name: Collect the pictures
+        if: always()
+        working-directory: ios-app
+        run: |
+          tail -40 test.log
+          for r in light again dark; do [ -d $r.xcresult ] || continue; xcrun xcresulttool export attachments --path $r.xcresult --output-path shots/$r || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.device }}
+          path: ios-app/shots
+          if-no-files-found: ignore
+          retention-days: 14

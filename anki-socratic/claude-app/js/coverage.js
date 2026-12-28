@@ -1,7 +1,7 @@
 (function (G) {
   "use strict";
   const O = G.OSR, K = G.OSRCore, S = O.studyLab, esc = K.esc;
-  const clean = text => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  const clean = (/** @type {string} */ text) => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 
   S.SPEC_RUBRIC = {
     1: "Unfamiliar",
@@ -11,17 +11,17 @@
     5: "Mastery"
   };
 
-  S.points = text => Array.from(new Set(String(text || "").split(/\r?\n/).map(line => line.replace(/^\s*[-*•]\s+/,"").trim()).filter(Boolean)));
+  S.points = (/** @type {string} */ text) => Array.from(new Set(String(text || "").split(/\r?\n/).map(line => line.replace(/^\s*[-*•]\s+/,"").trim()).filter(Boolean)));
   S.specKey = point => clean(point).slice(0, 140);
 
-  S.getSpecRating = function (col, did, point) {
+  S.getSpecRating = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did, point) {
     const ratings = (col.d.settings || {}).specRatings || {};
     const key = S.specKey(point);
     if (!key) return null;
     return (ratings[did] && ratings[did][key]) || (ratings[0] && ratings[0][key]) || null;
   };
 
-  S.setSpecRating = function (col, did, point, rating, note) {
+  S.setSpecRating = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did, point, rating, /** @type {OSRNote} */ note) {
     const r = Math.max(1, Math.min(5, Math.round(Number(rating) || 0)));
     const key = S.specKey(point);
     if (!key || !r) return null;
@@ -41,7 +41,7 @@
     return entry;
   };
 
-  S.getStructuredSpec = function (col, did) {
+  S.getStructuredSpec = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did) {
     const settings = col.d.settings || {};
     const structured = (settings.specStructured || {})[did];
     if (structured && Array.isArray(structured.topics) && structured.topics.length) {
@@ -58,7 +58,7 @@
     };
   };
 
-  S.saveStructuredSpec = function (col, did, spec) {
+  S.saveStructuredSpec = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did, spec) {
     const settings = col.d.settings || (col.d.settings = {});
     const topics = (Array.isArray(spec.topics) ? spec.topics : []).map(t => {
       const topicName = String(t.topic || t.name || "General").trim().slice(0, 120);
@@ -76,7 +76,7 @@
       return pts.length ? { topic: topicName, points: pts } : null;
     }).filter(Boolean);
     const title = String(spec.title || "Exam specification").trim().slice(0, 120);
-    const flat = [];
+    /** @type {any[]} */ const flat = [];
     const seen = new Set();
     topics.forEach(t => t.points.forEach(p => {
       if (!seen.has(p.full)) { seen.add(p.full); flat.push(p.full); }
@@ -88,7 +88,7 @@
     return { title, topics, flat };
   };
 
-  S.discoverSpec = async function (col, opts) {
+  S.discoverSpec = async function (/** @type {OSRCol} */ col, opts) {
     opts = opts || {};
     const query = String(opts.query || "").trim();
     const dids = Array.isArray(opts.dids) && opts.dids.length ? opts.dids : (opts.did ? [opts.did] : []);
@@ -122,8 +122,8 @@
 
   // Content words, roughly stemmed, so "membranes" meets "membrane" and "permeability" meets "permeable".
   const STOP = new Set("the and for with from that this which what when where their there into onto over under about between within without each other than then also such these those using used describe explain state outline including include includes role roles function functions structure structures example examples type types".split(" "));
-  function stem(w) { return w.replace(/(ations?|ities|ity|ing|ed|ies|es|s|al|ive|ion|ions)$/,"").slice(0, 8); }
-  function keywords(text) {
+  function stem(/** @type {string} */ w) { return w.replace(/(ations?|ities|ity|ing|ed|ies|es|s|al|ive|ion|ions)$/,"").slice(0, 8); }
+  function keywords(/** @type {string} */ text) {
     const out = new Set();
     clean(text).split(" ").forEach(w => { if (w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w)) out.add(stem(w)); });
     return out;
@@ -132,9 +132,9 @@
   // linked it (settings.specLinks), or when it shares most of the point's
   // content words, each word weighted by how rare it is across these cards
   // (TF-IDF style): "membrane" counts for more than "cell" in a biology deck.
-  S.coverage = function (col,cards,points,did) {
+  S.coverage = function (/** @type {OSRCol} */ col,/** @type {OSRCard[]} */ cards,points,/** @type {OSRDid} */ did) {
     const matches = new Map(), byStem = new Map(), byId = new Map();
-    cards.forEach(c => {
+    cards.forEach((/** @type {OSRCard} */ c) => {
       byId.set(c.id, c);
       const n = col.note[c.nid], m = col.d.models[n.mid];
       const spec = clean(K.stripHtml(n.f[m.fields.indexOf("Spec")] || ""));
@@ -175,7 +175,7 @@
     const settings = col.d.settings || (col.d.settings = {});
     const store = (settings.specLinks || (settings.specLinks = {}));
     const bucket = store[did || 0] || (store[did || 0] = {});
-    const fronts = cards.map(c => {
+    const fronts = cards.map((/** @type {OSRCard} */ c) => {
       const n = col.note[c.nid];
       return { c, text: K.stripHtml((n.f[0] || "") + " — " + (n.f[1] || "")).replace(/\s+/g," ").slice(0, 160), kw: keywords(K.stripHtml((n.f[0] || "") + " " + (n.f[1] || ""))) };
     });
@@ -213,12 +213,12 @@
     return '<span class="osr-rating-pill r' + r + '" title="' + esc(title) + '">' + r + '/5 · ' + esc(label) + '</span>';
   }
 
-  S.spec = function (panel,row,cards,did,render,selDids) {
+  S.spec = function (panel,row,/** @type {OSRCard[]} */ cards,/** @type {OSRDid} */ did,render,selDids) {
     const doc = panel.ownerDocument, col = O.col, settings = col.d.settings;
     const previous = panel.querySelector(".sr-spec");
     if (previous) previous.remove();
     const spec = S.getStructuredSpec(col, did);
-    const flatPoints = [];
+    /** @type {any[]} */ const flatPoints = [];
     spec.topics.forEach(t => t.points.forEach(p => flatPoints.push(p.full)));
     const area = doc.createElement("section"); area.className = "sr-spec";
     panel.appendChild(area);
@@ -363,7 +363,7 @@
     });
   };
   S.verified = (material,quote) => typeof quote === "string" && quote.trim().length > 0 && quote.length <= 900 && material.includes(quote.trim());
-  S.source = function (col,did,text) {
+  S.source = function (/** @type {OSRCol} */ col,/** @type {OSRDid} */ did,/** @type {string} */ text) {
     const sources = col.d.sources || (col.d.sources = []);
     const existing = sources.find(s => s.did === did && s.text === text);
     if (existing) return existing;
@@ -373,7 +373,7 @@
     col.touch();
     return s;
   };
-  S.link = function (container,note) {
+  S.link = function (container,/** @type {OSRNote} */ note) {
     const e = note && note.evidence;
     if (!e || !e.passage) return;
     S.button(container,"Show in notes",() => {

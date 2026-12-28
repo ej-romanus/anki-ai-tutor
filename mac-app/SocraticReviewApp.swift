@@ -87,6 +87,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.contentView = webView
         window.center()
         window.setFrameAutosaveName("SocraticReviewMain")
+        // never taller or wider than the screen: the rating buttons would sit under the Dock
+        if let room = (window.screen ?? NSScreen.main)?.visibleFrame,
+           window.frame.width > room.width || window.frame.height > room.height {
+            window.setFrame(NSRect(x: room.minX, y: room.minY, width: min(window.frame.width, room.width),
+                                   height: min(window.frame.height, room.height)), display: false)
+            window.center()
+        }
         window.isReleasedWhenClosed = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.reveal() }
         Task { @MainActor [weak self] in

@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces a run still waiting: GitHub's Macs are few, and old runs held up the queue.
+concurrency:
+  group: bridge-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   node-and-windows:
     runs-on: ubuntu-latest

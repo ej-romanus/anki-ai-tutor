@@ -1,6 +1,6 @@
 (function (G) {
   "use strict";
-  /** @typedef {{id:number,nid:number,did:number,odid?:number}} CalibrationCard */
+  /** @typedef {{id:number,nid:number,did:number,ord:number,odid?:number}} CalibrationCard */
   /** @typedef {{a:CalibrationCard,b:CalibrationCard,score:number}} Candidate */
   /** @typedef {{cid:number,g:number,m?:string}} Miss */
   /** @typedef {{cid:number,confident:boolean,passedToday:boolean}} Mistake */

@@ -27,7 +27,7 @@
 
   // What changed from base to post, record by record. keyOf picks a record's key.
   function diff(base, post, keyOf) {
-    var b = /** @type {Record<string, any>} */ ({}), p = /** @type {Record<string, any>} */ ({}), set = [], gone = [];
+    var b = /** @type {Record<string, any>} */ ({}), p = /** @type {Record<string, any>} */ ({}), /** @type {any[]} */ set = [], /** @type {any[]} */ gone = [];
     base.forEach(function (x) { b[keyOf(x)] = x; });
     post.forEach(function (x) { p[keyOf(x)] = x; });
     Object.keys(p).forEach(function (k) {
@@ -63,17 +63,17 @@
   }
 
   // Apply a delta to the collection. Returns what was taken and what was kept.
-  function apply(col, delta, unpack) {
+  function apply(/** @type {OSRCol} */ col, delta, unpack) {
     var d = col.d, rep = { notes: 0, cards: 0, reviews: 0, settings: 0, removed: 0, kept: 0 };
     if (d.sample) {
       var ex = /** @type {Record<string, any>} */ ({}); d.notes.forEach(function (n) { if (n.example) ex[n.id] = 1; });
       d.notes = d.notes.filter(function (n) { return !ex[n.id]; });
-      d.cards = d.cards.filter(function (c) { return !ex[c.nid]; });
+      d.cards = d.cards.filter(function (/** @type {OSRCard} */ c) { return !ex[c.nid]; });
       d.decks = d.decks.filter(function (x) { return !x.example; });
       delete d.sample;
     }
     // one list of records: apply set and gone where the fingerprint matches
-    function merge(list, part, keyOf, toRec, tally) {
+    function merge(list, part, keyOf, toRec, /** @type {string} */ tally) {
       var at = /** @type {Record<string, any>} */ ({}); list.forEach(function (x, i) { at[keyOf(x)] = i; });
       var drop = /** @type {Record<string, any>} */ ({});
       part.set.forEach(function (s) {
@@ -121,10 +121,10 @@
   // Inbox documents carry the delta as plain JSON, split by records into
   // parts of about PART characters, each with a checksum of its content.
   function pack(delta, id) {
-    var parts = [], cur = null, size = 0, at = Date.now();
+    /** @type {any[]} */ var parts = [], /** @type {any} */ cur = null, size = 0, at = Date.now();
     function fresh() { cur = { meta: {}, notes: { set: [], gone: [] }, cards: { set: [], gone: [] }, revlog: { set: [], gone: [] } }; parts.push(cur); size = 0; }
     fresh();
-    function add(kind, list, x) { var n = canon(x).length; if (size && size + n > PART) fresh(); cur[kind][list].push(x); size += n; }
+    function add(/** @type {string} */ kind, /** @type {string} */ list, x) { var n = canon(x).length; if (size && size + n > PART) fresh(); cur[kind][list].push(x); size += n; }
     Object.keys(delta.meta).forEach(function (k) { var n = canon(delta.meta[k]).length; if (size && size + n > PART) fresh(); cur.meta[k] = delta.meta[k]; size += n; });
     ["notes", "cards", "revlog"].forEach(function (kind) { ["set", "gone"].forEach(function (list) { delta[kind][list].forEach(function (x) { add(kind, list, x); }); }); });
     return Promise.resolve(parts.map(function (d, i) {

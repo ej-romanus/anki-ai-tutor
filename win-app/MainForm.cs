@@ -51,6 +51,7 @@ public sealed class MainForm : Form
         Directory.CreateDirectory(localData);
         _stateFile = Path.Combine(localData, "window.json");
         RestoreWindowBounds();
+        FitToScreen();
 
         _port = 18765;
         var webDir = ResolveWebDir(exeDir);
@@ -267,6 +268,14 @@ public sealed class MainForm : Form
             }
         }
         catch { }
+    }
+
+    /// Never opens taller or wider than the desktop: the rating buttons would sit under the taskbar.
+    private void FitToScreen()
+    {
+        var room = Screen.FromPoint(Cursor.Position).WorkingArea;
+        if (Width > room.Width || Height > room.Height)
+            Size = new Size(Math.Min(Width, room.Width), Math.Min(Height, room.Height));
     }
 
     private void SaveWindowBounds()

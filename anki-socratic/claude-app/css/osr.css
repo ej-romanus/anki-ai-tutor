@@ -141,11 +141,11 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-search { width: min(560px, 60vw); }
 
 /* ---------- editor */
-.osr-fmt { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; align-items: center; }
+.osr-fmt { display: flex; flex-wrap: wrap; gap: 2px clamp(0px, .2vw, 2px); margin-bottom: 8px; align-items: center; }
 .osr-fmt-sep { width: 1px; height: 18px; background: var(--rf-line-2); margin: 0 4px; }
 .osr-fmt-col { color: #d33c3c; font-weight: 700; border-bottom: 3px solid #d33c3c; line-height: 1; }
 .osr-fmt-hl { background: #fff3a3; color: #333; padding: 0 2px; border-radius: 2px; }
-.osr-fmt button { min-width: 32px; height: 28px; border: 1px solid transparent; background: none; border-radius: 7px; color: var(--rf-ink-dim); cursor: pointer; font: 13px var(--rf-sans); }
+.osr-fmt button { min-width: 30px; height: 28px; border: 1px solid transparent; background: none; border-radius: 7px; color: var(--rf-ink-dim); cursor: pointer; font: 13px var(--rf-sans); }
 @media (hover: hover) and (pointer: fine) {
 .osr-fmt button:hover { background: var(--rf-row-hover); border-color: var(--rf-line); color: var(--rf-ink); }
 }
@@ -199,6 +199,13 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-btn.icon { min-width: 36px; padding-left: 8px; padding-right: 8px; }
 .osr-seg.small button { padding: 5px 12px; font-size: 12.5px; }
 .osr-tab-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* the search gives way before a button drops to a line of its own */
+.osr-sb-toolbar .osr-link.small { font-size: 13px; }
+/* out of the row, but still there for screen readers to announce into */
+.osr-actions > span:empty { position: absolute; }
+.osr-tab-tools:has(> .osr-search) { flex: 1 1 320px; justify-content: flex-end; flex-wrap: nowrap; }
+.osr-tab-tools > .osr-search ~ * { flex: none !important; }
+.osr-tab-tools > .osr-search { flex: 1 1 100px; width: auto; min-width: 0; max-width: 560px; text-overflow: ellipsis; }
 .osr-help td { vertical-align: top; padding: 6px 8px; font-size: 13px; }
 .osr-help code button { font: 12.5px ui-monospace, Menlo, Consolas, monospace; text-align: left; }
 .osr-prev { min-height: 200px; max-height: 60vh; overflow: auto; padding: 16px; border: 1px solid var(--rf-line); border-radius: 12px; background: var(--rf-paper); margin: 10px 0; }
@@ -215,6 +222,8 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 @container (max-width: 900px) { .osr-cards:not(.osr-cards-mobile) tr > :nth-child(n+7):not(:last-child) { display: none; } }
 @container (max-width: 800px) { .osr-cards:not(.osr-cards-mobile) tr > :nth-child(n+6):not(:last-child) { display: none; } }
 @container (max-width: 700px) { .osr-cards:not(.osr-cards-mobile) tr > :nth-child(n+5):not(:last-child) { display: none; } .osr-cards:not(.osr-cards-mobile) { min-width: 0; } }
+/* a question column set wider than the room left would push the due dates off the edge */
+@container (max-width: 560px) { .osr-cards:not(.osr-cards-mobile) th:nth-child(2) { width: auto !important; } }
 .osr-editor { background: var(--rf-panel); border: 1px solid var(--rf-line); border-radius: var(--rf-radius, 14px); padding: 16px; overflow: auto; max-height: calc(100dvh - 170px); box-sizing: border-box; }
 .osr-ed-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .osr-ed-head .osr-link { margin-left: auto; font-size: 13px; }
@@ -323,7 +332,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 /* ---------- reviewer: tutor panel */
 .osr-elab { font-size: .72em; color: var(--rf-ink-dim, #757575); margin-top: .8em; line-height: 1.45; }
 /* the tutor: a screen of its own over the card */
-.osr-tutor { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--rf-paper); color: var(--rf-ink); font: 15px/1.5 var(--rf-sans); text-align: left; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+.osr-tutor { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--rf-paper); color: var(--rf-ink); font: 15px/1.5 var(--rf-sans); text-align: left; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
 .osr-tutor[hidden] { display: none; }
 .osr-tt-top { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 10px 14px; }
 .osr-tt-back { justify-self: start; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--rf-line-2); background: var(--rf-panel); color: var(--rf-ink); border-radius: 999px; padding: 6px 14px 6px 10px; font: 500 13.5px var(--rf-sans); cursor: pointer; transition: background .15s, transform .15s; }
@@ -357,6 +366,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-send { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--rf-accent); color: var(--rf-on-accent, #fff); display: grid; place-items: center; cursor: pointer; transition: opacity .15s, transform .15s; }
 .osr-tt-send svg { width: 18px; height: 18px; }
 .osr-tt-send:disabled { opacity: .4; cursor: default; }
+.osr-tt-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .osr-tt-hints { display: flex; justify-content: flex-start; align-items: center; gap: 16px; flex-wrap: wrap; padding: 6px 6px 0; font-size: 12px; color: var(--rf-ink-dim); }
 .osr-tt-hints .osr-tt-kbd { margin-left: auto; }
 .osr-tt-hints .osr-link { font-size: 13px; }
@@ -462,9 +472,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     background: color-mix(in oklab, var(--rf-key, var(--rf-ink-faint)) 11%, transparent);
     opacity: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
   }
-  .ba-rv-ease-key::before { font: 600 15px/1 var(--rf-sans); color: var(--rf-key); }
-  .ba-rv-ease-1::before { content: "Again"; } .ba-rv-ease-2::before { content: "Hard"; }
-  .ba-rv-ease-3::before { content: "Good"; } .ba-rv-ease-4::before { content: "Easy"; }
+  .ba-rv-ease-key::before { content: attr(data-word); white-space: nowrap; font: 600 15px/1 var(--rf-sans); color: var(--rf-key); }
   .ba-rv-ease-key .ba-rv-ease-int { font-size: 12px; }
   .ba-rv-ease { gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)); max-width: 640px; }
   .ba-rv-ease[hidden] + .osr-show {
@@ -999,10 +1007,13 @@ body.card .osr-modal { font: 16px/1.45 var(--rf-ui-font, "Poppins", -apple-syste
 /* iPad, and anything wider than a phone: the page beside the sidebar, and
    the sidebar itself (fixed at the top of the screen) */
 body.ba-with-side { padding-top: env(safe-area-inset-top, 0px); }
+/* scrolled text passes behind the clock, not through it */
+:root:not([data-rf-background="image"]) body.ba-with-side::after { content: ""; position: fixed; inset: var(--osr-pan, 0px) 0 auto var(--rf-side-w, 264px); height: env(safe-area-inset-top, 0px); z-index: 59; background: var(--rf-paper); pointer-events: none; }
 body.ba-with-side .ba-side { padding-top: calc(24px + env(safe-area-inset-top, 0px)); }
 @media (max-width: 700px) {
   .ba-rv-head { padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important; }
   body.ba-with-side { padding-top: env(safe-area-inset-top, 0px); }
+  :root:not([data-rf-background="image"]) body.ba-with-side::after { left: 0; }
 }
 
 /* Phones: the tab bar's More button and its sheet (New deck, Import,
@@ -1046,9 +1057,7 @@ body.ba-editing .osr-show { display: none; }
     min-width: calc(96px * var(--rf-chrome-scale, 1));
     padding: calc(12px * var(--rf-chrome-scale, 1)) calc(22px * var(--rf-chrome-scale, 1));
   }
-  body.osr-labels .ba-rv-ease-key::before { font: 600 calc(14px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--rf-key); }
-  body.osr-labels .ba-rv-ease-1::before { content: "Again"; } body.osr-labels .ba-rv-ease-2::before { content: "Hard"; }
-  body.osr-labels .ba-rv-ease-3::before { content: "Good"; } body.osr-labels .ba-rv-ease-4::before { content: "Easy"; }
+  body.osr-labels .ba-rv-ease-key::before { content: attr(data-word); white-space: nowrap; font: 600 calc(14px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--rf-key); }
   body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { font-size: calc(12.5px * var(--rf-chrome-scale, 1)); font-weight: 500; color: var(--rf-ink-dim, var(--rf-ink-faint)); }
   /* Tactile pills: a colour-tinted surface, the interval under the label and
      the 1-4 keycap beside it, like the Show answer [Space] pill. */
@@ -1066,6 +1075,11 @@ body.ba-editing .osr-show { display: none; }
     padding: 3px 5px; border-radius: 5px; background: var(--rf-row-hover);
   }
   body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { grid-area: int; }
+  @media (max-width: 560px) { /* a narrow window: share the width, never past its edges */
+    .ba-rv-ease.ba-rv-ease { gap: 8px; padding-inline: 12px; }
+    body.osr-labels .ba-rv-ease-key { flex: 1 1 0; min-width: 0; padding-inline: 4px; column-gap: 0; justify-content: center; }
+    body.osr-labels .ba-rv-ease-key::after { display: none; }
+  }
   body.osr-labels .ba-rv-ease-key[data-default] { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--rf-key) 55%, transparent); }
   body.osr-labels .ba-rv-ease-key.ba-rv-ease-key:hover { background: color-mix(in oklab, var(--rf-key) 14%, transparent); }
   body.osr-labels .ba-rv-ease-key:active { transform: scale(.97); }
@@ -1175,7 +1189,7 @@ html:has(body.card), body.card { overscroll-behavior: none; }
   body.osr-tab-page:has(.osw-host) .osw-host {
     height: 100dvh !important;
     border-radius: 0;
-    background: var(--rf-bg, var(--rf-settings-outer)) !important;
+    background: var(--rf-settings-outer) !important;
   }
 }
 
@@ -1226,10 +1240,27 @@ html:has(body.card), body.card { overscroll-behavior: none; }
   .ba-cg { padding: 28px 18px 48px; }
 }
 
+.osr-noai { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--rf-line); }
+.osr-noai p { margin: 0; flex: 1; font-size: 13px; color: var(--rf-ink-dim); }
+.osr-noai .osr-btn { flex: none; min-height: 44px; }
+/* Menus look the same in every browser: Safari and the Mac app drew the system's own grey ones. */
+.osr-page select, .osr-field select, .osr-dialog select, .osr-easy select {
+  appearance: none; -webkit-appearance: none; padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 16px; }
+.osr-field select:is([multiple], [size]) { background-image: none; padding-right: 10px; }
+/* With a mouse plugged in, macOS and Windows keep scroll bars on screen; here it squeezed the labels. */
+.ba-side { scrollbar-width: none; }
+:is(.ba-side, .ba-side-pager-track)::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* The Mac app, when macOS always shows scroll bars: with scrollbar-width: none WebKit still
+   draws the handle, so only the rule above is used there. */
+@supports (font: -apple-system-body) { :root :is(.ba-side, .ba-side-pager-track) { scrollbar-width: auto !important; } }
+.ba-side-actions-grid .ba-side-item:is([data-cmd="create"], [data-cmd="import"]) { gap: 6px; white-space: nowrap; }
+
 /* --- Custom thin scrollbars in Safari / WebKit ------------------------ */
-.ba-side::-webkit-scrollbar, .osr-dialog::-webkit-scrollbar, .osr-tablewrap::-webkit-scrollbar, .osr-editor::-webkit-scrollbar, .osr-tt-log::-webkit-scrollbar { width: 8px; height: 8px; }
-.ba-side::-webkit-scrollbar-thumb, .osr-dialog::-webkit-scrollbar-thumb, .osr-tablewrap::-webkit-scrollbar-thumb, .osr-editor::-webkit-scrollbar-thumb, .osr-tt-log::-webkit-scrollbar-thumb { background: var(--rf-line-2, rgba(127,127,127,.3)); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
-.ba-side::-webkit-scrollbar-track, .osr-dialog::-webkit-scrollbar-track, .osr-tablewrap::-webkit-scrollbar-track, .osr-editor::-webkit-scrollbar-track, .osr-tt-log::-webkit-scrollbar-track { background: transparent; }
+.osr-dialog::-webkit-scrollbar, .osr-tablewrap::-webkit-scrollbar, .osr-editor::-webkit-scrollbar, .osr-tt-log::-webkit-scrollbar { width: 8px; height: 8px; }
+.osr-dialog::-webkit-scrollbar-thumb, .osr-tablewrap::-webkit-scrollbar-thumb, .osr-editor::-webkit-scrollbar-thumb, .osr-tt-log::-webkit-scrollbar-thumb { background: var(--rf-line-2, rgba(127,127,127,.3)); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+.osr-dialog::-webkit-scrollbar-track, .osr-tablewrap::-webkit-scrollbar-track, .osr-editor::-webkit-scrollbar-track, .osr-tt-log::-webkit-scrollbar-track { background: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   .osr-show:active, .osr-prof:active, .ba-side-cmdk:active, .osr-sheet-row:active, .ba-cmdk-item:active,
@@ -1371,9 +1402,6 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 .osr-rep-table th, .osr-rep-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border, rgba(127,127,127,.18)); }
 .osr-concept-list { max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .osr-concept-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,.08); }
-.osr-welcome-dots { display: flex; gap: 6px; margin-bottom: 10px; }
-.osr-welcome-dots span { width: 22px; height: 4px; border-radius: 99px; background: rgba(127,127,127,.28); }
-.osr-welcome-dots span.on { background: var(--rf-accent, #0077c8); }
 .osr-spread-list { margin: 8px 0 12px; padding-left: 18px; font-size: 13px; }
 .osr-home-tasks { display: none; }
 .osr-home-tasks form { display: flex; align-items: center; gap: 8px; }
@@ -1402,6 +1430,7 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 .osr-keyboard .osr-tt-field textarea { max-height: 12vh; }
 @media (pointer: coarse), (max-width: 600px) {
   .osr-tutor .osr-tt-in { padding-inline: 10px; }
+  .osr-tt-choices .osr-btn { min-height: 44px; }
   .osr-tt-hints { gap: 0; justify-content: space-between; padding: 0; }
   .osr-tt-hints .osr-action-short { display: inline; }
   .osr-tt-hints .osr-action-full, .osr-tt-hints .osr-tt-kbd { display: none; }
@@ -1410,10 +1439,15 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
   .osr-tutor-picture figcaption { gap: 0 10px; margin-top: 0; }
   .osr-tutor-picture .osr-io { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .osr-tutor .osr-tt-log { padding: 8px 12px; gap: 12px; }
-  .osr-tutor .osr-tt-top { padding-top: 6px; }
+  .osr-tutor .osr-tt-top { padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
   .osr-tutor .sr-confidence { padding-block: 2px; }
   .osr-keyboard .osr-tt-log { scroll-behavior: auto; }
   .osr-keyboard .osr-tt-hints { display: none; }
+}
+/* While the on-screen keyboard is up: no tab bar on top of it, and Save sits right above it. */
+@media (max-width: 700px) {
+  :root.osr-typing .ba-side .ba-side-actions-grid { visibility: hidden; }
+  :root.osr-typing body.ba-with-side .osr-actions.sticky { bottom: 0; }
 }
 
 .osr-selection {

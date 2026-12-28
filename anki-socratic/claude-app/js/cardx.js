@@ -30,7 +30,7 @@
   var LIMFUNCS = "lim liminf limsup max min sup inf argmax argmin";
   var ACC = { hat: "^", widehat: "^", bar: "‾", overline: "‾", vec: "→", overrightarrow: "→", dot: "˙", ddot: "¨", tilde: "~", widetilde: "~", check: "ˇ", breve: "˘", acute: "´", grave: "`" };
   var IGNORE = "displaystyle textstyle scriptstyle scriptscriptstyle limits nolimits left. right. middle big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr label nonumber notag";
-  function letters(t, base, skip) {
+  function letters(t, /** @type {number} */ base, skip) {
     return Array.from(t).map(function (ch) {
       if (skip[ch]) return skip[ch];
       var c = ch.charCodeAt(0);
@@ -41,7 +41,7 @@
   }
   var BB = { C: "ℂ", H: "ℍ", N: "ℕ", P: "ℙ", Q: "ℚ", R: "ℝ", Z: "ℤ" }, CAL = { B: "ℬ", E: "ℰ", F: "ℱ", H: "ℋ", I: "ℐ", L: "ℒ", M: "ℳ", R: "ℛ" };
   // Splits a table body at & or \\, outside braces and nested environments.
-  function splitTop(t, sep) {
+  function splitTop(/** @type {string} */ t, /** @type {string} */ sep) {
     var out = [], depth = 0, cur = "", i = 0;
     while (i < t.length) {
       if (t.startsWith("\\begin{", i)) depth++;
@@ -80,7 +80,7 @@
       if (ch === "\\") { var c = cmd(); return c === "{" ? "{" : c === "}" ? "}" : SYM[c] || (c === "|" ? "‖" : ""); }
       i++; return ch === "." ? "" : ch;
     }
-    function seq(end) {
+    /** @param {any=} end */ function seq(end) {
       var out = [];
       while (i < s.length) {
         ws(); if (i >= s.length) break;
@@ -99,7 +99,7 @@
       var tag = lim ? (sub && sup ? "munderover" : sub ? "munder" : "mover") : (sub && sup ? "msubsup" : sub ? "msub" : "msup");
       out.push("<" + tag + ">" + base + (sub || "") + (sup || "") + "</" + tag + ">");
     }
-    function env(name) {
+    function env(/** @type {string} */ name) {
       var endTag = "\\end{" + name + "}", d = 0, st = i, j = i;
       for (; j < s.length; j++) {
         if (s.startsWith("\\begin{", j)) d++;
@@ -170,9 +170,9 @@
     return row(seq());
   }
   // \ce{…}: formulas with subscripts, charges, states and reaction arrows.
-  function ce(t) {
-    var out = [], i = 0, m;
-    function charge(sup) {
+  function ce(/** @type {string} */ t) {
+    /** @type {any[]} */ var out = [], i = 0, m;
+    function charge(/** @type {string} */ sup) {
       var last = out.pop() || "<mrow></mrow>";
       if (/^<msub>/.test(last)) out.push(last.replace(/^<msub>/, "<msubsup>").replace(/<\/msub>$/, "<mo>" + esc(sup) + "</mo></msubsup>"));
       else out.push("<msup>" + last + "<mo>" + esc(sup) + "</mo></msup>");
@@ -197,15 +197,15 @@
     }
     return "<mrow>" + out.join("") + "</mrow>";
   }
-  function decode(h) {
+  function decode(/** @type {string} */ h) {
     return h.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
   }
-  function texToMathml(src, display) {
+  function texToMathml(/** @type {string} */ src, /** @type {boolean} */ display) {
     try { return '<math class="osr-math" display="' + (display ? "block" : "inline") + '">' + tex(decode(src)) + "</math>"; }
     catch (e) { return null; }
   }
   // Every \( \) and \[ \] in some card HTML, as MathML.
-  function mathify(html) {
+  function mathify(/** @type {string} */ html) {
     if (html.indexOf("\\(") < 0 && html.indexOf("\\[") < 0) return html;
     // tags (with their attributes) and script/style bodies are skipped whole,
     // so math is only ever made from text the card shows. A formula may span
@@ -213,7 +213,7 @@
     // but never the start of a script, style or textarea: a formula ending
     // inside an attribute or a <style> would turn the text after it into live
     // markup (found by tests/xss_fuzz.browser.cjs).
-    return html.replace(/(<(script|style|textarea)\b[\s\S]*?<\/\2\s*>)|(<(?:[^>"']|"[^"]*"|'[^']*')*>)|\\\[((?:<(?!(?:script|style|textarea)\b)(?:[^>"']|"[^"]*"|'[^']*')*>|[^<])*?)\\\]|\\\(((?:<(?!(?:script|style|textarea)\b)(?:[^>"']|"[^"]*"|'[^']*')*>|[^<])*?)\\\)/gi, function (all, skip, n, tag, d, inl) {
+    return html.replace(/(<(script|style|textarea)\b[\s\S]*?<\/\2\s*>)|(<(?:[^>"']|"[^"]*"|'[^']*')*>)|\\\[((?:<(?!(?:script|style|textarea)\b)(?:[^>"']|"[^"]*"|'[^']*')*>|[^<])*?)\\\]|\\\(((?:<(?!(?:script|style|textarea)\b)(?:[^>"']|"[^"]*"|'[^']*')*>|[^<])*?)\\\)/gi, function (all, skip, n, /** @type {string} */ tag, d, inl) {
       if (skip || tag) return all;
       var m = texToMathml(d != null ? d : inl, d != null);
       return m == null ? all : m;
@@ -222,14 +222,14 @@
 
   // ================================================================ image occlusion
   function num(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
-  function drawIO(root, side, container, masks) {
+  /** @param {any=} container @param {any=} masks */ function drawIO(root, side, container, masks) {
     var box = container || root.querySelector("#image-occlusion-container"); if (!box) return;
     var img = box.querySelector("img"); if (!img) return;
     var shapes = masks || Array.prototype.slice.call(root.querySelectorAll("[data-shape]"));
     var cv = box.querySelector("canvas"); if (cv) cv.style.display = "none";
     box.classList.add("osr-io");
     var css = (root.ownerDocument.defaultView || window).getComputedStyle(cv || box);
-    function v(name, fb) { var x = css.getPropertyValue(name).trim(); return x || fb; }
+    function v(/** @type {string} */ name, /** @type {string} */ fb) { var x = css.getPropertyValue(name).trim(); return x || fb; }
     var colors = {
       inactive: v("--inactive-shape-color", "#ffeba2"), active: v("--active-shape-color", "#ff8e8e"),
       inactiveBorder: v("--inactive-shape-border", "1px #212121"), activeBorder: v("--active-shape-border", "1px #212121"),
@@ -240,8 +240,8 @@
       var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
       if (!W || !H) return;
       var old = box.querySelector("svg.osr-io-masks"); if (old) old.remove();
-      var parts = [];
-      shapes.forEach(function (el, idx) {
+      /** @type {string[]} */ var parts = [];
+      shapes.forEach(function (el, /** @type {number} */ idx) {
         var d = el.dataset, cls = el.className, active = /\bcloze\b/.test(cls) && !/inactive/.test(cls), hl = /cloze-highlight/.test(cls);
         var hideAll = d.oi === "1";
         var shown = d.shape === "text" || active || (!hl && !active && hideAll) || hl;
@@ -255,7 +255,7 @@
         else if (d.shape === "ellipse") { var rx = (d.rx != null ? num(d.rx) : num(d.width) / 2) * sx, ry = (d.ry != null ? num(d.ry) : num(d.height) / 2) * sy; parts.push('<ellipse cx="' + (left + rx) + '" cy="' + (top + ry) + '" rx="' + rx + '" ry="' + ry + '"' + common + rot + "/>"); }
         else if (d.shape === "polygon" && d.points) {
           // the points say for themselves whether they're fractions of the image or pixels
-          var raw = d.points.trim().split(/\s+/).map(function (p) { var xy = p.split(","); return [num(xy[0]), num(xy[1])]; });
+          var raw = d.points.trim().split(/\s+/).map(function (/** @type {string} */ p) { var xy = p.split(","); return [num(xy[0]), num(xy[1])]; });
           var pf = raw.every(function (q) { return q[0] <= 1 && q[1] <= 1; });
           var pts = raw.map(function (q) { return (pf ? q[0] * W : q[0]) + "," + (pf ? q[1] * H : q[1]); }).join(" ");
           parts.push('<polygon points="' + pts + '"' + common + "/>");
@@ -292,14 +292,14 @@
     var tg = root.querySelector("#toggle");
     if (tg) {
       tg.type = "button"; tg.classList.add("osr-btn");
-      tg.onclick = function (e) { e.stopPropagation(); box.classList.toggle("osr-io-off"); };
+      tg.onclick = function (/** @type {Event} */ e) { e.stopPropagation(); box.classList.toggle("osr-io-off"); };
     }
     void side;
   }
 
   // ================================================================ speech
-  function ttsMarkup(html) {
-    return html.replace(/\[anki:tts([^\]]*)\]([\s\S]*?)\[\/anki:tts\]/g, function (all, args, text) {
+  function ttsMarkup(/** @type {string} */ html) {
+    return html.replace(/\[anki:tts([^\]]*)\]([\s\S]*?)\[\/anki:tts\]/g, function (all, args, /** @type {string} */ text) {
       var a = /** @type {Record<string, any>} */ ({}); String(args).trim().split(/\s+/).forEach(function (p) { var k = p.split("="); if (k.length === 2) a[k[0]] = k[1]; else if (p && !a.lang) a.lang = p; });
       var t = decode(text).trim(); if (!t) return "";
       return '<button type="button" class="osr-sound osr-tts" data-lang="' + esc((a.lang || "").replace("_", "-")) + '" data-speed="' + esc(a.speed || "1") + '" data-text="' + esc(t) + '" title="Read aloud" aria-label="Read aloud: ' + esc(t.slice(0, 60)) + '">▶</button>';
@@ -311,7 +311,7 @@
     var l = lang.toLowerCase();
     return vs.filter(function (v) { return v.lang.toLowerCase() === l; })[0] || vs.filter(function (v) { return v.lang.toLowerCase().slice(0, 2) === l.slice(0, 2); })[0] || null;
   }
-  function speak(text, lang, rate) {
+  function speak(/** @type {string} */ text, lang, rate) {
     return new Promise(function (res) {
       if (!G.speechSynthesis || !G.SpeechSynthesisUtterance) { res(false); return; }
       var u = new G.SpeechSynthesisUtterance(text);
@@ -339,13 +339,13 @@
     // {{hint:}} links whose handler was cleaned away (card scripts off)
     Array.prototype.slice.call(root.querySelectorAll("a.hint")).forEach(function (a) {
       if (a.hasAttribute("onclick")) return;
-      a.addEventListener("click", function (e) {
+      a.addEventListener("click", function (/** @type {Event} */ e) {
         e.preventDefault(); e.stopPropagation();
         var next = a.nextElementSibling; a.style.display = "none"; if (next) next.style.display = "block";
       });
     });
     Array.prototype.slice.call(root.querySelectorAll(".osr-tts")).forEach(function (b) {
-      b.onclick = function (e) { e.stopPropagation(); if (G.speechSynthesis) G.speechSynthesis.cancel(); speak(b.dataset.text, b.dataset.lang, b.dataset.speed); };
+      b.onclick = function (/** @type {Event} */ e) { e.stopPropagation(); if (G.speechSynthesis) G.speechSynthesis.cancel(); speak(b.dataset.text, b.dataset.lang, b.dataset.speed); };
     });
   }
 

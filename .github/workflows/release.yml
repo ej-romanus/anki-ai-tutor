@@ -120,6 +120,20 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
           ditto -c -k --sequesterRsrc --keepParent "$APP" Socrates-Mac.zip
           ls -la Socrates-Mac.zip
+      # The zip people download, unpacked and used: study, add a card, quit, open it again.
+      - name: Use the packaged app
+        timeout-minutes: 8
+        run: |
+          ditto -x -k Socrates-Mac.zip "$RUNNER_TEMP/unpacked"
+          swiftc anki-socratic/tests/real_apps/mac.swift -o "$RUNNER_TEMP/use-app"
+          "$RUNNER_TEMP/use-app" "$RUNNER_TEMP/unpacked/Socrates.app" "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-mac
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: Socrates-Mac
@@ -283,6 +297,21 @@ jobs:
           if (Test-Path $outZip) { Remove-Item -Force $outZip }
           Compress-Archive -Path "$pkg\*" -DestinationPath $outZip -CompressionLevel Optimal
           Get-Item $outZip | Format-List Name, Length
+      # The zip people download, unpacked and used: study, add a card, close, open it again.
+      - name: Use the packaged app
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          Expand-Archive Socrates-Windows.zip -DestinationPath "$env:RUNNER_TEMP/unpacked" -Force
+          powershell -NoProfile -ExecutionPolicy Bypass -File anki-socratic/tests/real_apps/windows.ps1 "$env:RUNNER_TEMP/unpacked" "$env:RUNNER_TEMP/shots"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-windows
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: Socrates-Windows
@@ -351,7 +380,12 @@ jobs:
           VERSION: ${{ needs.web.outputs.version }}
         run: |
           short="${GITHUB_SHA::7}"
-          cat > notes.md <<EOF
+          # What changed since the last release: the titles of the pull requests in it.
+          last="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name || true)"
+          news="$(gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="v$VERSION" -f target_commitish="$GITHUB_SHA" ${last:+-f previous_tag_name="$last"} \
+            --jq .body | sed -nE 's#^\* (.*) by @[^ ]+ in (https://[^ ]+/([0-9]+))$#- \1 ([\3](\2))#p' || true)"
+          if [ -n "$news" ]; then printf '**New in this version**\n\n%s\n\n' "$news" > notes.md; else : > notes.md; fi
+          cat >> notes.md <<EOF
           One build of Neurogenesis $VERSION for every device, from commit $short ($GITHUB_REF_NAME).
 
           - **Mac**: Socrates-Mac.zip, for Apple silicon and Intel. First time only: macOS blocks it, so go to System Settings > Privacy & Security and choose Open Anyway. The Mac app updates itself from here.

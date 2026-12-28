@@ -13,7 +13,7 @@ interface Window {
   OSRAI?: OSRModule;
   // ---- engines (pure logic)
   /** core.js: collection, FSRS-6, cloze, sanitizer */
-  OSRCore: OSRModule;
+  OSRCore: OSRModule & { Col: { new(data?: any, deferIndexes?: boolean): OSRCol; prototype: OSRCol } };
   /** cardx.js: MathJax→MathML, image occlusion, TTS */
   OSRCardX: OSRModule;
   /** store.js: IndexedDB persistence */
@@ -37,11 +37,11 @@ interface Window {
 
   // ---- app shell and screens
   /** app.js: the running app (collection, settings, ask, tutor) */
-  OSR: OSRModule;
+  OSR: OSRModule & { col: OSRCol };
   /** pages.js: routes and per-page asset lists */
   OSRPages: OSRModule;
   /** tabs*.js: screen code (review, browse, add, stats, settings, ...) */
-  OSRTabs: OSRModule;
+  OSRTabs: OSRModule & { _: OSRModule & { O: OSRModule & { col: OSRCol }; col: () => OSRCol } };
   /** oni/: the Onigiri-derived theme layer */
   OSROnigiri: OSRModule;
   /** oni/icons.js provides SVG markup and platform-specific shortcut labels. */

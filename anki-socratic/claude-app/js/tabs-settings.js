@@ -95,8 +95,8 @@
   function groupSettings(body) {
     var labels = ["General", "Appearance", "Studying", "AI", "Audio", "Collection", "Sync", "Data", "Advanced"];
     var sections = {};
-    function owner(key) { return $('[data-x="' + key + '"]', body).closest("section"); }
-    function create(name) {
+    function owner(/** @type {string} */ key) { return $('[data-x="' + key + '"]', body).closest("section"); }
+    function create(/** @type {string} */ name) {
       var node = el('<section class="osr-card-panel"><h3>' + name + '</h3></section>');
       body.appendChild(node); return node;
     }
@@ -106,7 +106,7 @@
     sections.Audio = $('[data-x="voiceMode"]', body) ? owner("voiceMode") : create("Audio");
     sections.General = create("General"); sections.Collection = create("Collection");
     sections.Advanced = $(".osr-credits", body);
-    function move(name, key, selector) {
+    /** @param {any=} selector */ function move(/** @type {string} */ name, /** @type {string} */ key, selector) {
       sections[name].appendChild($('[data-x="' + key + '"]', body).closest(selector || "label"));
     }
     move("General", "dailyGoal", ".osr-row"); move("General", "rollover");
@@ -171,7 +171,7 @@
       '<div class="osr-row"><label class="osr-field narrow"><span>Daily goal (reviews)</span><input type="number" min="1" max="2000" step="5" data-x="dailyGoal" value="' + (+s.dailyGoal || 50) + '"></label></div>' +
       '<label class="osr-check"><input type="checkbox" data-x="passFail"' + (s.passFail ? " checked" : "") + "> Pass/fail: only Again and Good (Hard and Easy count as Good)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="buttonLabels"' + (s.buttonLabels !== false ? " checked" : "") + "> Show button labels: Show answer, and Again, Hard, Good and Easy over the intervals (phones always show them)</label>" +
-      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts === true ? " checked" : "") + "> Run inline card scripts in an isolated frame. Only enable this for trusted decks. Typed answers use the standard reviewer. External scripts and direct access to the collection are blocked.</label>" +
+      '<label class="osr-check"><input type="checkbox" data-x="cardScripts"' + (s.cardScripts === true ? " checked" : "") + "> Run the scripts inside cards (only for decks you trust; they can’t reach your collection)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="readAloud"' + (s.readAloud ? " checked" : "") + "> Read cards aloud when they have no audio of their own</label>" +
       '<div class="osr-row"><label class="osr-field"><span>Voice language</span><input type="text" data-x="readLang" value="' + esc(s.readLang || "") + '" placeholder="e.g. en-GB (empty: the device’s)"></label><label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="readRate" value="' + (s.readRate || 1) + '"></label></div>' +
       '<p class="dim small">Answer timer, auto advance, audio and display order are per preset, in each deck’s options. While studying, Shift+A turns auto advance on.</p>' +
@@ -200,13 +200,13 @@
         $('[data-x="effortf"]', body).classList.toggle("off", r.value.indexOf("claude-") !== 0);
       };
     });
-    function bind(k, fn) { var e = $('[data-x="' + k + '"]', body); e.onchange = function () { fn(e.type === "checkbox" ? e.checked : e.value); C.touch(); save(); }; }
+    function bind(/** @type {string} */ k, /** @type {(...args: any[]) => any} */ fn) { var e = $('[data-x="' + k + '"]', body); e.onchange = function () { fn(e.type === "checkbox" ? e.checked : e.value); C.touch(); save(); }; }
     bind("effort", function (v) { s.effort = v; });
     bind("passFail", function (v) { s.passFail = v; });
     bind("buttonLabels", function (v) { s.buttonLabels = v; });
     bind("cardScripts", function (v) { s.cardScripts = v; });
     bind("readAloud", function (v) { s.readAloud = v; });
-    bind("readLang", function (v) { s.readLang = v.trim(); });
+    bind("readLang", function (/** @type {string} */ v) { s.readLang = v.trim(); });
     bind("readRate", function (v) { s.readRate = Math.max(0.5, Math.min(2, +v || 1)); });
     $('[data-x="nts"]', body).onclick = function () { O.go("notetypes", {}); };
     $('[data-x="lookpage"]', body).onclick = function () { O.go("appearance", {}); };
@@ -269,7 +269,7 @@
       var vp = $('[data-x="voicePause"]', body);
       vp.oninput = function () { $('[data-x="voicePauseOut"]', body).textContent = (+vp.value).toFixed(1) + " s"; };
       bind("voicePause", function (v) { s.voicePause = Math.max(1, Math.min(6, +v || 2.8)); });
-      bind("voiceLang", function (v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; voices(); models(); });
+      bind("voiceLang", function (/** @type {string} */ v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; voices(); models(); });
       $('[data-x="voiceTest"]', body).onclick = function () { O.voice.unlock(); O.voice.say("Here's how I'll sound. What does the mitochondrion do, and why does a muscle cell need so many?"); };
       fillVoices(body, s);
       function voices() { fillVoices(body, s); }
@@ -308,7 +308,7 @@
       O.save(true);
       var data = { kind: "osr-backup", ver: 1, at: Date.now(), col: C.d };
       function local() { return JSON.stringify(data); }
-      function deliver(json) { download("socratic-review-" + new Date().toISOString().slice(0, 10) + ".json", json); }
+      function deliver(/** @type {string} */ json) { download("socratic-review-" + new Date().toISOString().slice(0, 10) + ".json", json); }
       if (O.jobs && C.d.notes.length > 1500) O.jobs.task("json", data, local).then(deliver);
       else deliver(local());
     };
@@ -316,7 +316,7 @@
     $('[data-x="apkg"]', body).onclick = function () { T.exportDeck(null); };
     showBackups(body); showBackupFolder(body);
     $('[data-x="reset"]', body).onclick = function () {
-      ask("Start over?", "Type DELETE to remove every deck, card and review in this app. Anki keeps its own copy.", "", "Delete everything", function (v) { if (v.trim() === "DELETE") W.OSRStore.backup("Before starting over").then(function () { O.restore(null); }); else T.toast("Nothing was deleted."); });
+      ask("Start over?", "Type DELETE to remove every deck, card and review in this app. Anki keeps its own copy.", "", "Delete everything", function (/** @type {string} */ v) { if (v.trim() === "DELETE") W.OSRStore.backup("Before starting over").then(function () { O.restore(null); }); else T.toast("Nothing was deleted."); });
     };
     var Oni = W.OSROnigiri;
     if (Oni && typeof Oni.openSettingsUI === "function") {
@@ -326,7 +326,7 @@
       if (lastPage === "profile" || lastPage === "appearance") lastPage = null;
       var targetPage = args.onigiriPage || T._pendingOnigiriPage || grpMap[args.group || T._pendingSettingsGroup || O.settingsGroup || ""] || lastPage || "studying_fsrs";
       T._pendingOnigiriPage = null; T._pendingSettingsGroup = null;
-      function ownerSec(k) { var x = $('[data-x="' + k + '"]', body); return x ? x.closest("section") : null; }
+      function ownerSec(/** @type {string} */ k) { var x = $('[data-x="' + k + '"]', body); return x ? x.closest("section") : null; }
       ownerSec("dailyGoal").dataset.settingsPanel = "Studying";
       var bundles = {
         ai_tutor: [ownerSec("tutorMode"), ownerSec("voiceMode")].filter(Boolean),

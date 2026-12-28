@@ -37,7 +37,7 @@
           const list = data[/** @type {"cards"|"notes"|"revlog"} */(x.name)];
           list.push(...x.value); return; }
         if (x.kind === "rows") {
-          if (!C) C = new self.OSRCore.Col(data);
+          if (!C) C = /** @type {any} */ (new self.OSRCore.Col(data));
           if (!C) throw Error("Missing collection");
           out = C.browseRows.apply(C, x.value);
         } else if (x.kind === "json") out = JSON.stringify(x.value);

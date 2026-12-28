@@ -23,7 +23,7 @@
     if (/^(what|why|how) (is|does) (this|it)\b/i.test(q) || others.some((/** @type {any} */ x) => key(x) === key(q))) issues.push("Add a distinguishing cue");
     return issues;
   };
-  function listy(text) {
+  function listy(/** @type {string} */ text) {
     const parts = String(text).replace(/(\d),(\d)/g, "$1$2").split(/[,;\n]|\s+and\s+(?=[^,;\n]+$)/).map(x => x.trim()).filter(Boolean);
     return parts.length >= 3 && parts.filter(x => x.split(/\s+/).length <= 6).length >= 3;
   }
@@ -53,7 +53,7 @@
     if (!c.s || !c.lastReview || !c.type) return 0;
     return K.fsrs(col.cconf(c).w).R(K.elapsedDays(c) + days,c.s);
   };
-  S.active = c => c.queue >= 0 && !K.isBuried(c,K.today()) && !c.odid;
+  S.active = (/** @type {OSRCard} */ c) => c.queue >= 0 && !K.isBuried(c,K.today()) && !c.odid;
   S.selectCards = function (/** @type {any} */ col, opts) {
     opts = opts || {};
     const did = Number(opts.did || 0);
@@ -85,7 +85,7 @@
   };
   // What selectCards(...).cards.length gives for every deck at once, in one pass
   // over the cards (calling it per deck was decks x cards on every keystroke).
-  let countsMemo = null;
+  /** @type {any} */ let countsMemo = null;
   S.deckCounts = function (/** @type {any} */ col, includeSubdecks, onePerNote) {
     const hid = col.hiddenDeckIds();
     const key = col.gen + ":" + (col.viewGen || 0) + ":" + col.d.decks.length + ":" + (includeSubdecks ? 1 : 0) + ":" + (onePerNote ? 1 : 0) + ":" + K.today() + ":" + Object.keys(hid).join(",");
@@ -254,7 +254,7 @@
     if (all.cards.length >= minCount) return { did: 0, name: "All decks", count: all.cards.length };
     return null;
   };
-  function cleanBlock(html) {
+  function cleanBlock(/** @type {string} */ html) {
     const s = String(html || "")
       .replace(/<style\b[\s\S]*?<\/style>/gi, "")
       .replace(/<script\b[\s\S]*?<\/script>/gi, "")
@@ -269,9 +269,9 @@
       .replace(/\n{3,}/g, "\n\n")
       .trim();
   }
-  function oneLine(text) { return String(text || "").replace(/\s+/g, " ").trim(); }
-  function clip(text, n) { return text.length > n ? text.slice(0, n - 1) + "…" : text; }
-  S.splitEvidence = function (text, maxChars) {
+  function oneLine(/** @type {string} */ text) { return String(text || "").replace(/\s+/g, " ").trim(); }
+  function clip(/** @type {string} */ text, /** @type {number} */ n) { return text.length > n ? text.slice(0, n - 1) + "…" : text; }
+  S.splitEvidence = function (/** @type {string} */ text, maxChars) {
     const s = String(text || "").trim();
     if (!maxChars || s.length <= maxChars) return { text: s, truncated: false, omittedChars: 0 };
     const slice = s.slice(0, maxChars);
@@ -293,8 +293,8 @@
       const rawAll = rawFields.join("\n");
       const imgMatches = rawAll.match(/<img\b[^>]*>|<svg\b[\s\S]*?<\/svg>/gi) || [];
       const audioMatches = rawAll.match(/\[sound:[^\]]*\]|<audio\b[^>]*>/gi) || [];
-      const imgAlts = [];
-      imgMatches.forEach(tag => {
+      /** @type {string[]} */ const imgAlts = [];
+      imgMatches.forEach((/** @type {string} */ tag) => {
         const am = /\b(?:alt|title)\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
         const val = am && (am[1] || am[2] || "").trim();
         if (val && imgAlts.indexOf(val) < 0) imgAlts.push(val);
@@ -306,14 +306,14 @@
       if (audioMatches.length) {
         uninspected.push(audioMatches.length + " audio clip" + (audioMatches.length === 1 ? "" : "s") + " on this card could not be inspected");
       }
-      const fi = name => { const idx = F.indexOf(name); return idx < 0 ? "" : cleanBlock(rawFields[idx]); };
+      const fi = (/** @type {string} */ name) => { const idx = F.indexOf(name); return idx < 0 ? "" : cleanBlock(rawFields[idx]); };
       let q = "", a = "", spec = "";
-      const extraFields = [];
+      /** @type {any[]} */ const extraFields = [];
       if (fi("Front") && (F.indexOf("Answer") >= 0 || F.indexOf("Back") >= 0) && !m.cloze && !c.ord) {
         q = fi("Front");
         a = [fi("Answer") || fi("Back"), fi("Elaboration")].filter(Boolean).join("\n\n");
         spec = fi("Spec");
-        F.forEach((name, idx) => {
+        F.forEach((/** @type {string} */ name, /** @type {number} */ idx) => {
           if (name === "Front" || name === "Answer" || name === "Back" || name === "Elaboration" || name === "Spec") return;
           const val = cleanBlock(rawFields[idx]);
           if (val) extraFields.push({ name: name || ("Field " + (idx + 1)), text: val });
@@ -324,7 +324,7 @@
         a = cleanBlock(h.a || h.aText);
         if (q && a.indexOf(q) === 0) a = a.slice(q.length).trim();
         const combinedNorm = oneLine(q + " " + a).toLowerCase();
-        rawFields.forEach((raw, idx) => {
+        rawFields.forEach((/** @type {string} */ raw, /** @type {number} */ idx) => {
           const val = cleanBlock(raw);
           if (!val) return;
           const norm = oneLine(val).toLowerCase();
@@ -363,7 +363,7 @@
     const maxCards = opts.maxCards || 18;
     const maxCardChars = opts.maxCardChars || 8000;
     const batches = [];
-    let cur = [], curChars = 0;
+    /** @type {any[]} */ let cur = [], curChars = 0;
     items.forEach(item => {
       const len = S.formatCardEvidence(item.t || item, { maxCardChars }).length + 12;
       if (cur.length && (cur.length >= maxCards || curChars + len > maxBatchChars)) {
@@ -384,28 +384,28 @@
     col.answer(c,4,elapsed);
     return true;
   };
-  function modal(doc,title) {
+  function modal(doc,/** @type {string} */ title) {
     const box = doc.createElement("dialog");
     box.className = "sr-dialog";
     box.setAttribute("aria-label",title);
     box.innerHTML = '<div class="sr-row"><h3>'+esc(title)+'</h3><button class="osr-btn" type="button">Close</button></div><div class="sr-inner"></div>';
     box.querySelector("button").onclick = () => box.close();
     box.onclose = () => box.remove();
-    box.onkeydown = e => e.stopPropagation();
+    box.onkeydown = (/** @type {Event} */ e) => e.stopPropagation();
     doc.body.appendChild(box);
     box.showModal();
     return box.lastElementChild;
   }
   S.modal = modal;
-  function button(el,label,fn,primary) {
+  /** @param {any=} primary */ function button(el,/** @type {string} */ label,fn,primary) {
     const b = el.ownerDocument.createElement("button");
     b.type = "button"; b.className = "osr-btn" + (primary ? " primary" : "");
     b.textContent = label; b.onclick = fn; el.appendChild(b);
     return b;
   }
   S.button = button;
-  function quiz(doc,cards,test) {
-    const col = O.col, el = modal(doc,test ? "Test out" : "Final drill");
+  function quiz(doc,cards,/** @type {boolean} */ test) {
+    const col = /** @type {OSRCol} */ (O.col), el = modal(doc,test ? "Test out" : "Final drill");
     let i = 0, promoted = 0;
     function next() {
       const c = cards[i++];
@@ -418,7 +418,7 @@
       const original = JSON.stringify(col.note[c.nid].f);
       el.innerHTML = '<small>'+i+' / '+cards.length+'</small><h3>'+esc(card.qText)+'</h3><label>Your answer<textarea rows="2"></textarea></label><p class="dim"></p>';
       const field = el.querySelector("textarea"), msg = el.querySelector("p");
-      function reveal(sure) {
+      function reveal(/** @type {boolean} */ sure) {
         const answer = field.value.trim();
         if (test && !answer) { msg.textContent = "Type an answer or skip this card."; return; }
         el.querySelectorAll("button").forEach(b => b.remove());
@@ -447,7 +447,7 @@
     }
     next();
   }
-  S.finish = function (doc,ids) {
+  S.finish = function (/** @type {Document} */ doc,ids) {
     const cards = S.drill(O.col,ids || []);
     if (cards.length) quiz(doc,cards,false);
   };
@@ -473,14 +473,14 @@
     parts.slice(1).forEach(p => {
       let added;
       if (sameType) {
-        const nf = model.fields.map((name,i) => i === f.q ? esc(p.front) : i === f.a ? esc(p.answer) : keep.test(name) ? f.note.f[i] || "" : "");
+        const nf = model.fields.map((/** @type {string} */ name,i) => i === f.q ? esc(p.front) : i === f.a ? esc(p.answer) : keep.test(name) ? f.note.f[i] || "" : "");
         added = col.addNote(f.note.mid,nf,c.odid || c.did,f.note.tags.slice());
       } else added = col.addNote("basic",[esc(p.front),esc(p.answer)],c.odid || c.did,f.note.tags.slice());
       if (f.note.evidence) added.evidence = f.note.evidence;
     });
   };
   function doctor(doc,cards,refresh) {
-    const col = O.col, el = modal(doc,"Card doctor");
+    const col = /** @type {OSRCol} */ (O.col), el = modal(doc,"Card doctor");
     let i = 0;
     function show() {
       const c = cards[i], f = S.fields(col,c), card = col.renderCard(c);
@@ -494,7 +494,7 @@
         const result = doc.createElement("div"); el.appendChild(result);
         result.textContent = "Checking clarity and interference…";
         try {
-          const data = {question:K.stripHtml(f.note.f[f.q]),answer:K.stripHtml(f.note.f[f.a])};
+          const data = /** @type {Record<string, any>} */ ({question:K.stripHtml(f.note.f[f.q]),answer:K.stripHtml(f.note.f[f.a])});
           const linked = f.note.evidence;
           if (linked) data.passage = linked.passage;
           const factCheck = linked ? " Check the answer against the passage. In reason, state whether it is supported, contradicted or not established, and why. Only propose supported facts." : "";

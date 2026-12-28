@@ -64,7 +64,7 @@ test('offline tutor: hints reveal step by step and cap the grade at Again', () =
   const { col, card } = oneCard('What do enzymes do?', 'Enzymes lower the activation energy of reactions');
   const out = talk(col, card, ['hint', 'hint', 'hint', 'hint', 'enzymes lower activation energy', '2']);
   // 'enzymes' is in the question, so it isn't a key term of the answer
-  assert.match(out[0].message, /4 key terms/);
+  assert.match(out[0].message, /Key terms in the answer: 4\./);
   assert.match(out[1].message, /Enzymes l···· the a········· e····· of r········/);
   assert.match(out[2].message, /Enzymes/);
   assert.match(out[3].message, /The answer/);
@@ -96,12 +96,12 @@ test('offline tutor: a good answer passes even when the card adds an explanation
   const { col, card } = oneCard(q, 'At rest the membrane is far more permeable to K⁺ than to Na⁺.');
   const said = talk(col, card, ['Leak K+ channels make the resting membrane far more permeable to potassium than sodium']);
   assert.match(said[0].message, /How deep/);
-  assert.match(talk(col, card, ['because of chloride pumps'])[0].message, /So far 0 of/);
+  assert.match(talk(col, card, ['because of chloride pumps'])[0].message, /Key terms covered: 0 of/);
 });
 
 test('offline tutor: short symbols still count after they are said', () => {
   const { col, card } = oneCard('What falls when acid is added?', 'pH');
-  assert.match(talk(col, card, ['the pH'])[0].message, /You covered 1 of 1/);
+  assert.match(talk(col, card, ['the pH'])[0].message, /Key terms covered: 1 of 1/);
 });
 
 test('key terms keep symbols and match their names', () => {
@@ -242,4 +242,77 @@ test('with the model on, answers in other words count and wrong ones still don\'
     const { col, card } = oneCard('What does insulin do?', 'It lowers blood glucose');
     assert.match((await S.offlineReply(col, card, 'lowers glucose in the blood', [{ who: 's', text: 'x' }])).message, /How deep/);
   } finally { delete S.meaning; S.offlineReset(); }
+});
+
+test('offline tutor: an answer it cannot match can be compared with the card', () => {
+  const { col, card } = oneCard('What did the Magna Carta establish?', 'That the king was subject to the law');
+  const out = talk(col, card, ["the king wasn't above the law", 'Compare with the card', 'maybe', 'Yes', 'Could apply it']);
+  assert.deepEqual(out[0].choices, ['Compare with the card']);
+  assert.match(out[1].message, /\*\*The card:\*\* That the king was subject to the law/);
+  assert.match(out[1].message, /\*\*You:\*\* the king wasn't above the law/);
+  assert.deepEqual(out[1].choices, ['Yes', 'Partly', 'No']);
+  assert.match(out[2].message, /yes, partly or no/);
+  assert.match(out[3].message, /How deep/);
+  assert.equal(out[4].grade, 3, 'your own word for it never earns Easy');
+  assert.equal(talk(col, card, ['he had to follow rules made by parliament', 'compare', 'no'])[2].grade, 1);
+  assert.equal(talk(col, card, ['he had to follow rules made by parliament', 'compare', 'partly'])[2].grade, 2);
+  assert.equal(talk(col, card, ['hint', 'he had to follow the rules too', 'compare', 'yes', '3'])[4].grade, 1, 'a hint still counts');
+  assert.match(talk(col, card, ['compare'])[0].message, /Answer first/);
+  // three real tries end in a comparison, not in Again
+  assert.match(talk(col, card, ['rulers must obey parliament', 'monarchs have limits now', 'nobody stands over statutes'])[2].message, /judge it yourself/);
+});
+
+test('offline tutor: more for less, and a comparison turned round, are the wrong way', () => {
+  const back = 'Less ATP is made, as the sea heats faster than the land';
+  assert.equal(S.contradictions(back, 'more ATP is made').length, 1);
+  assert.equal(S.contradictions(back, 'less ATP is made').length, 0);
+  assert.equal(S.contradictions(back, 'the land heats faster than the sea').length, 1);
+  assert.equal(S.contradictions(back, 'the land heats slower than the sea').length, 0);
+  assert.equal(S.contradictions('It doubles', 'it halves').length, 1);
+});
+
+test('offline tutor: on cards it had never seen, no good answer ends as wrong', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cards = JSON.parse(readFileSync(new URL('./fixtures/offline_answers_dec28.json', import.meta.url), 'utf8'));
+  let refused = 0, bad = 0;
+  for (const [q, a, right, wrong] of cards) {
+    const { col, card } = oneCard(q, a);
+    for (const said of right) {
+      const r = talk(col, card, [said])[0];
+      assert.ok(/How deep/.test(r.message) || r.choices && r.choices[0] === 'Compare with the card', a + ' | ' + said + '\n' + r.message);
+    }
+    for (const said of wrong) { bad++; if (!/How deep/.test(talk(col, card, [said])[0].message)) refused++; }
+  }
+  assert.ok(refused >= 18, refused + ' of ' + bad + ' wrong answers refused');
+});
+
+test('offline tutor: cards in the app\'s other seven languages', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cards = JSON.parse(readFileSync(new URL('./fixtures/offline_answers_languages.json', import.meta.url), 'utf8'));
+  let good = 0, passed = 0;
+  for (const [q, a, right, wrong] of cards) {
+    const { col, card } = oneCard(q, a);
+    for (const said of right) { good++; if (/How deep/.test(talk(col, card, [said])[0].message)) passed++; }
+    for (const said of wrong) assert.doesNotMatch(talk(col, card, [said])[0].message, /How deep/, a + ' | ' + said);
+  }
+  assert.ok(passed >= good * 0.9, passed + ' of ' + good + ' good answers accepted');
+  assert.deepEqual(['El perro come', 'Le chat et la souris', 'Der Hund und die Katze', 'O cão é grande', '犬です', '狗', '개', 'The dog barks'].map(S.tongueOf),
+    ['es', 'fr', 'de', 'pt', 'ja', 'zh', 'ko', 'en']);
+});
+
+test('offline tutor: speaks the app\'s language, and understands its own buttons', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const code of ['es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'ja-JP', 'zh-CN', 'ko-KR']) {
+    const ui = JSON.parse(readFileSync(new URL('../claude-app/oni/assets/i18n/' + code + '.json', import.meta.url), 'utf8')).__ui;
+    globalThis.onigiriPhrase = text => { assert.ok(ui[text], code + ' has no: ' + text); return ui[text]; };
+    try {
+      const { col, card } = oneCard('Why does ice float?', 'Because ice is less dense than liquid water');
+      const out = talk(col, card, ['', 'its molecules sit further apart in a lattice', ui['Compare with the card'], ui.Yes, ui['Could explain why']]);
+      assert.deepEqual(out[1].choices, [ui['Compare with the card']]);
+      assert.deepEqual(out[2].choices, [ui.Yes, ui.Partly, ui.No]);
+      assert.equal(out[4].done, true, code); assert.equal(out[4].depth, 2);
+      const word = /[“«„「‘]\s?([^”»“」’]+?)\s?[”»“」’]/.exec(ui['Offline tutor (no AI connected). Answer in your own words and I\'ll check it against the key terms. Type “hint” for a clue (it counts as help).'])[1];
+      assert.equal(talk(col, card, [word])[0].assisted, true, code + ' hint word ' + word);
+    } finally { delete globalThis.onigiriPhrase; }
+  }
 });

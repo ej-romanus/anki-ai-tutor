@@ -9,11 +9,11 @@
   if (!O || !T || !T._ || !O.studyLab) return;
   var K = O.K, S = O.studyLab, esc = K.esc, D = W.document, H = T._;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, closeModal = H.closeModal, save = H.save, TABS = H.TABS;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
 
   H.TITLES.reading = "Reading";
 
-  function downloadJson(name, obj) {
+  function downloadJson(/** @type {string} */ name, obj) {
     var text = JSON.stringify(obj, null, 2);
     if (H.download) { H.download(name, text, "application/json"); return; }
     var blob = new Blob([text], { type: "application/json" });
@@ -23,53 +23,14 @@
     T.toast("Exported " + name + ".");
   }
 
-  function deckOptionsHtml(selectedDid) {
+  function deckOptionsHtml(/** @type {number} */ selectedDid) {
     return col().decksSorted().filter(function (d) { return !d.dyn; }).map(function (d) {
       return '<option value="' + d.id + '"' + (+selectedDid === d.id ? " selected" : "") + ">" + esc(d.name) + "</option>";
     }).join("");
   }
 
-  // ------------------------------------------------------------ Welcome guide (4 steps + 5 starter cards)
-  function showWelcomeGuide() {
-    var step = 0;
-    var steps = [
-      { title: "Study with FSRS-6", body: "Neurogenesis schedules every card with FSRS-6 spaced repetition. Rate each card honestly (Again, Hard, Good, Easy), use Daily plan when short on time, or set an Exam date to peak on exam day." },
-      { title: "Think with the Socratic Tutor", body: "Press T during any review to talk through an answer. Ask for a hint or click Go deeper to test your understanding from a new angle. Offline hints work even without AI configured." },
-      { title: "Read, scan and practise exams", body: "Use Reading to work through long articles paragraph by paragraph, import lecture captions (.srt/.vtt) or scan textbook photos, and sit timed practice papers in Exam." },
-      { title: "Start your library", body: "Import an Anki deck, sync with Anki, or add five starter Socratic cards right now to try the reviewer and tutor." }
-    ];
-    var d = modal('<div class="osr-welcome"></div>');
-    function draw() {
-      var st = steps[step], box = $(".osr-welcome", d);
-      box.innerHTML =
-        '<div class="osr-welcome-dots">' + steps.map(function (_, i) { return '<span class="' + (i === step ? "on" : "") + '"></span>'; }).join("") + "</div>" +
-        '<p class="dim small">Step ' + (step + 1) + " of " + steps.length + "</p>" +
-        "<h2>" + esc(st.title) + "</h2><p>" + esc(st.body) + "</p>" +
-        '<div class="osr-actions">' +
-          (step > 0 ? '<button type="button" class="osr-btn" data-x="prev">Back</button>' : '<button type="button" class="osr-btn" data-x="skip">Skip</button>') +
-          (step === steps.length - 1
-            ? '<button type="button" class="osr-btn" data-x="starters">Add 5 starter cards</button><button type="button" class="osr-btn primary" data-x="done">Start studying</button>'
-            : '<button type="button" class="osr-btn primary" data-x="next">Next</button>') +
-        "</div>";
-      var prev = $('[data-x="prev"]', box), next = $('[data-x="next"]', box), skip = $('[data-x="skip"]', box), done = $('[data-x="done"]', box), stBtn = $('[data-x="starters"]', box);
-      function markSeen() { O.settings().welcomeSeen = true; col().touch(); save(); }
-      if (prev) prev.onclick = function () { step--; draw(); };
-      if (next) next.onclick = function () { step++; draw(); };
-      if (skip) skip.onclick = function () { markSeen(); closeModal(); };
-      if (done) done.onclick = function () { markSeen(); closeModal(); };
-      if (stBtn) stBtn.onclick = function () {
-        var res = S.addStarterCards(col());
-        markSeen(); save(); closeModal();
-        T.toast(res.added ? "Added " + plural(res.added, "starter card") + "." : "Starter cards are already in your library.");
-        O.go("home", {});
-      };
-    }
-    draw();
-  }
-  T.showWelcomeGuide = showWelcomeGuide;
-
   // ------------------------------------------------------------ Concept review modal
-  function showConceptPicker(initialDid) {
+  function showConceptPicker(/** @type {number} */ initialDid) {
     var C = col();
     var selDids = initialDid ? [+initialDid] : [];
     var d = modal('<h2>Concept review</h2><p class="dim small">Tick one or more decks (or leave unticked for all visible decks) to study every active card for a topic, spec point or tag together, then return to your normal mixed queue.</p>' +
@@ -78,7 +39,7 @@
     $('[data-x="no"]', d).onclick = closeModal;
     var tickBox = $('[data-x="dtick"]', d), listBox = $('[data-x="list"]', d);
     function draw() {
-      var items = [];
+      /** @type {any[]} */ var items = [];
       if (!selDids.length) {
         items = S.concepts(C, 0);
       } else if (selDids.length === 1) {
@@ -89,7 +50,7 @@
           S.concepts(C, did).forEach(function (g) {
             var key = g.kind + ":" + g.key;
             if (!merged[key]) merged[key] = { kind: g.kind, key: g.key, label: g.label, cids: [] };
-            g.cids.forEach(function (cid) { if (merged[key].cids.indexOf(cid) < 0) merged[key].cids.push(cid); });
+            g.cids.forEach(function (/** @type {number} */ cid) { if (merged[key].cids.indexOf(cid) < 0) merged[key].cids.push(cid); });
           });
         });
         items = Object.keys(merged).map(function (k) {
@@ -163,7 +124,7 @@
     var slot = $(".osr-todaycard .osr-today-slot", home);
     var panel = el('<div class="osr-home-extra osr-plan-card' + (slot ? ' osr-plan-inline' : ' osr-card-panel') + '">' +
       '<details class="osr-plan-details"' + (wasOpen ? " open" : "") + '>' +
-        '<summary><span>Plan options &amp; full pool (' + plural(plan.totalAvailable, "card") + " · ~" + plan.totalMinutes + ' min)</span>' +
+        '<summary><span>Plan options and all cards (' + plural(plan.totalAvailable, "card") + " · ~" + plan.totalMinutes + ' min)</span>' +
         (overdueN > 1 ? '<span class="osr-pill warn">' + overdueN + ' overdue</span>' : '') + '</summary>' +
         '<div class="osr-plan-body">' +
           '<div class="osr-row"><label class="osr-field narrow"><span>I have (minutes)</span><input type="number" min="5" max="180" step="5" value="' + plan.minutes + '" data-x="mins"></label>' +
@@ -235,7 +196,7 @@
     $('[data-x="goConcept"]', panel).onclick = function () { showConceptPicker(0); };
 
     // Compact Home tasks widget for narrow screens (desktop already shows sidebar tasks)
-    var tasksPanel = el('<section class="osr-card-panel osr-home-extra osr-home-tasks"><h3>Tasks</h3><form data-x="tf"><input type="text" placeholder="Add a study task…" maxlength="200" data-x="ti"><button type="submit" class="osr-btn small">Add</button></form><ul class="osr-task-list" data-x="tl"></ul></section>');
+    var tasksPanel = el('<section class="osr-card-panel osr-home-extra osr-home-tasks"><h3>Tasks</h3><form data-x="tf"><input type="text" placeholder="Add a study task…" maxlength="200" data-x="ti" aria-label="Task"><button type="submit" class="osr-btn small" aria-label="Add task">Add</button></form><ul class="osr-task-list" data-x="tl"></ul></section>');
     home.appendChild(tasksPanel);
     function renderHomeTasks() {
       var list = C.d.tasks || [], ul = $('[data-x="tl"]', tasksPanel);
@@ -246,7 +207,7 @@
       $$("[data-tid]", ul).forEach(function (cb) { cb.onchange = function () { O.cmd("task-toggle:" + cb.dataset.tid); renderHomeTasks(); }; });
       $$("[data-tdel]", ul).forEach(function (b) { b.onclick = function () { O.cmd("task-remove:" + b.dataset.tdel); renderHomeTasks(); }; });
     }
-    $('[data-x="tf"]', tasksPanel).onsubmit = function (e) {
+    $('[data-x="tf"]', tasksPanel).onsubmit = function (/** @type {Event} */ e) {
       e.preventDefault();
       var inp = $('[data-x="ti"]', tasksPanel), v = inp.value.trim();
       if (!v) return;
@@ -275,8 +236,8 @@
   }
 
   // ------------------------------------------------------------ Reading tab (Incremental reading)
-  var readState = { adding: false, archive: false, openId: null, drafts: {} };
-  TABS.reading = function (body, args, tools) {
+  var readState = /** @type {Record<string, any>} */ ({ adding: false, archive: false, openId: null, drafts: {} });
+  TABS.reading = function (/** @type {HTMLElement} */ body, args, tools) {
     var C = col(), all = S.readings(C);
     tools.innerHTML = '<button type="button" class="osr-btn primary" data-x="toggleAdd">' + (readState.adding ? "Cancel" : "Add source") + '</button>' +
       '<button type="button" class="osr-btn' + (readState.archive ? " on" : "") + '" data-x="toggleArch">' + (readState.archive ? "Showing finished" : "Finished") + '</button>';
@@ -343,7 +304,7 @@
       var f = fileIn.files && fileIn.files[0]; if (!f) return;
       var stat = $('[data-r="fstat"]', body), ta = $('[data-r="text"]', body), ti = $('[data-r="title"]', body);
       stat.textContent = "Reading " + f.name + "…";
-      S.importSourceFile(f, stat).then(function (txt) {
+      S.importSourceFile(f, stat).then(function (/** @type {string} */ txt) {
         ta.value = (ta.value ? ta.value + "\n\n" : "") + txt;
         if (!ti.value.trim()) ti.value = f.name.replace(/\.[^.]+$/, "");
         stat.textContent = "Imported " + f.name + ".";
@@ -435,7 +396,7 @@
               save(); kb.textContent = "Saved"; kb.disabled = true;
             };
           });
-        }, function (e) { b.disabled = false; out.innerHTML = '<p class="osr-exam-err">' + esc(O.askError(e)) + '</p>'; });
+        }, function (/** @type {Event} */ e) { b.disabled = false; out.innerHTML = '<p class="osr-exam-err">' + esc(O.askError(e)) + '</p>'; });
       };
     });
   };
@@ -452,7 +413,7 @@
       inp.onchange = function () {
         var f = inp.files && inp.files[0]; if (!f) return;
         stat.textContent = "Reading " + f.name + "…";
-        S.importSourceFile(f, stat).then(function (txt) {
+        S.importSourceFile(f, stat).then(function (/** @type {string} */ txt) {
           ta.value = (ta.value ? ta.value + "\n\n" : "") + txt;
           stat.textContent = "Added " + f.name + ".";
         }, function (e) { stat.textContent = (e && e.message) || "Couldn't read file."; });
@@ -486,12 +447,12 @@
   }
 
   // ------------------------------------------------------------ Deck options: Deck Priority + CMRR Optimal Retention
-  function enhanceOptions(body, args) {
+  function enhanceOptions(/** @type {HTMLElement} */ body, args) {
     var form = $("form.osr-opts", body);
     if (!form || form.querySelector(".osr-cmrr-row")) return;
     var C = col(), did = (args && args.did) || C.d.conf.curDeck || 1;
     var pri = S.deckPriority(C, did);
-    var priSec = el('<section class="osr-card-panel"><h3>Deck priority</h3><div class="osr-row"><label class="osr-field"><span>Priority (1 is highest, used in Daily plan &amp; queue ordering)</span><select data-x="dpri">' +
+    var priSec = el('<section class="osr-card-panel"><h3>Deck priority</h3><div class="osr-row"><label class="osr-field"><span>Priority (1 is highest; sets the order of the daily plan and queue)</span><select data-x="dpri">' +
       [1, 2, 3, 4, 5].map(function (p) { return '<option value="' + p + '"' + (pri === p ? " selected" : "") + '>Priority ' + p + (p === 1 ? " (Highest)" : p === 3 ? " (Default)" : p === 5 ? " (Lowest)" : "") + '</option>'; }).join("") +
       '</select></label></div></section>');
     $('[data-x="dpri"]', priSec).onchange = function (e) { S.setDeckPriority(C, did, +e.target.value); save(); T.toast("Deck priority set to P" + e.target.value + "."); };
@@ -522,7 +483,7 @@
   }
 
   // ------------------------------------------------------------ Stats: Concept review, Tutor vs self-rating audit, Review report
-  function enhanceStats(body) {
+  function enhanceStats(/** @type {HTMLElement} */ body) {
     if (body.querySelector(".osr-report-panel") || body.querySelector(".osr-nb")) return;
     var C = col();
 
@@ -566,13 +527,13 @@
     drawReport();
   }
 
-  // ------------------------------------------------------------ Settings: Monthly optimiser, Study reminders, Welcome guide
-  function enhanceSettings(body) {
+  // ------------------------------------------------------------ Settings: Monthly optimiser, Study reminders, quick tour
+  function enhanceSettings(/** @type {HTMLElement} */ body) {
     if (body.querySelector(".osr-extra-settings")) return;
     var C = col(), st = O.settings();
     var hr = st.reminderHour != null ? +st.reminderHour : 17;
     var sec = el('<section class="osr-card-panel osr-extra-settings"><h3>Planning &amp; reminders</h3>' +
-      '<label class="osr-check"><input type="checkbox" data-es="monthly"' + (st.monthlyOptimize ? " checked" : "") + '> Monthly FSRS optimiser check on launch (suggests weights without applying automatically)</label>' +
+      '<label class="osr-check"><input type="checkbox" data-es="monthly"' + (st.monthlyOptimize ? " checked" : "") + '> Check once a month if your scheduling can be improved (it asks before changing anything)</label>' +
       '<div class="osr-actions left"><button type="button" class="osr-btn small" data-es="checkOpt">Run optimiser check now</button><span class="dim small" data-es="optMsg"></span></div>' +
       '<hr class="osr-sep">' +
       '<label class="osr-check"><input type="checkbox" data-es="rem"' + (st.reminders ? " checked" : "") + '> Study reminders when cards are due (Mac &amp; browser notifications)</label>' +
@@ -616,7 +577,7 @@
     };
     $('[data-es="remHr"]', sec).onchange = function (e) { st.reminderHour = +e.target.value; C.touch(); save(); if (S.reminders) S.reminders.notifyNative(C); };
     $('[data-es="testRem"]', sec).onclick = function () { if (S.reminders) S.reminders.fireNow(C, true); };
-    $('[data-es="welcome"]', sec).onclick = function () { var On = (host && host.OSROnigiri) || W.OSROnigiri; if (On && On.openTour) On.openTour(); else showWelcomeGuide(); };
+    $('[data-es="welcome"]', sec).onclick = function () { var On = (host && host.OSROnigiri) || W.OSROnigiri; if (On && On.openTour) On.openTour(); };
     $('[data-es="starters"]', sec).onclick = function () {
       var res = S.addStarterCards(C); save();
       T.toast(res.added ? "Added " + plural(res.added, "starter card") + "." : "Starter cards are already in your library.");
@@ -624,7 +585,7 @@
   }
 
   // ------------------------------------------------------------ Reviewer: Priority badge & Concept review pill
-  function enhanceReviewer(card) {
+  function enhanceReviewer(/** @type {OSRCard} */ card) {
     if (!card) return;
     var head = $(".ba-rv-head, .ba-rv-top") || D.body;
     var existing = $(".osr-rv-meta", head);
@@ -649,7 +610,7 @@
 
   // ------------------------------------------------------------ Hook mount / refresh / newCard
   var origMount = T.mount;
-  T.mount = function (page, args) {
+  T.mount = function (/** @type {string} */ page, args) {
     origMount(page, args);
     var body = $("main.osr-tab");
     // Home's extras come from T.refresh, which mount has just run.
