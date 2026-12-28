@@ -23,13 +23,31 @@ concurrency:
 
 jobs:
   simulator:
+    name: ${{ matrix.device }}
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The simulator starts while the app is built.
+      - name: Start the simulator
+        run: |
+          xcrun simctl list devices available
+          case "${{ matrix.device }}" in
+            iPhone) want='^ +iPhone 1[67] \(' ;;
+            iPad) want='^ +iPad (Air|Pro) 11-inch \([^)]*\) \(' ;;
+          esac
+          id=$(xcrun simctl list devices available | grep -E "$want" | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "DEVICE_ID=$id" >> "$GITHUB_ENV"
+          # The on-screen keyboard only shows when no hardware keyboard is connected.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$id"
       - name: Build the page and the project
         run: |
           brew install xcodegen
@@ -40,36 +58,32 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project Socrates.xcodeproj -scheme Socrates -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim \
+            -destination "id=$DEVICE_ID" -derivedDataPath sim \
             CODE_SIGNING_ALLOWED=NO build-for-testing | tail -30
-      - name: Use it on an iPhone and an iPad
+      - name: Use the app
         working-directory: ios-app
         run: |
           set -o pipefail
-          xcrun simctl list devices available
-          phone=$(xcrun simctl list devices available | grep -oE '^ +iPhone 1[67] \(' | tail -1 | sed 's/^ *//;s/ ($//')
-          pad=$(xcrun simctl list devices available | grep -oE '^ +iPad (Air|Pro) 11-inch \([^)]*\)' | tail -1 | sed 's/^ *//')
-          fail=0
-          for d in "$phone" "$pad"; do
-            tag=$(echo "$d" | cut -d' ' -f1)
-            echo "== $d"
-            # The on-screen keyboard only shows when no hardware keyboard is connected.
-            defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-            xcodebuild -project Socrates.xcodeproj -scheme Socrates -sdk iphonesimulator \
-              -destination "platform=iOS Simulator,name=$d" -derivedDataPath sim \
-              -resultBundlePath "$tag.xcresult" -parallel-testing-enabled NO \
-              test-without-building 2>&1 | grep -vE "^    t = |^$" | tail -60 || fail=1
-            xcrun xcresulttool export attachments --path "$tag.xcresult" --output-path "shots/$tag" || true
-          done
-          exit $fail
+          xcrun simctl bootstatus "$DEVICE_ID"
+          xcodebuild -project Socrates.xcodeproj -scheme Socrates -sdk iphonesimulator \
+            -destination "id=$DEVICE_ID" -derivedDataPath sim \
+            -resultBundlePath result.xcresult -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 \
+            test-without-building 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|\*\*"
+      - name: Collect the pictures
+        if: always()
+        working-directory: ios-app
+        run: |
+          tail -40 test.log
+          xcrun xcresulttool export attachments --path result.xcresult --output-path shots
       - name: TEMP pictures in the log
         if: always()
         run: |
-          cd ios-app/shots && for d in *; do [ -f "$d/manifest.json" ] && echo "MAN $(tr -d '\n' < "$d/manifest.json")"; for f in "$d"/*.png; do sips -s format jpeg -s formatOptions 45 -Z 1000 "$f" --out /tmp/p.jpg >/dev/null; echo "PIC $f"; base64 -b 4000 -i /tmp/p.jpg | sed 's/^/B64 /'; done; done
+          cd ios-app/shots && echo "MAN $(tr -d '\n' < manifest.json)"; for f in *.png; do sips -s format jpeg -s formatOptions 45 -Z 1000 "$f" --out /tmp/p.jpg >/dev/null; echo "PIC $f"; base64 -b 4000 -i /tmp/p.jpg | sed 's/^/B64 /'; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures-iphone-ipad
+          name: pictures-${{ matrix.device }}
           path: ios-app/shots
           if-no-files-found: ignore
           retention-days: 14
