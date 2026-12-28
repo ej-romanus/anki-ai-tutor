@@ -64,7 +64,7 @@
   /** @type {{postMessage:(m:any)=>Promise<any>}|null} */ var link = host && host.messageHandlers && host.messageHandlers.osrSpeech || null;
   /** @type {Record<number, Report>} */ var live = {};
   var apple = {
-    name: "apple", off: false, checked: "", is: "none",
+    name: "apple", off: false, bad: 0, checked: "", is: "none",
     /** Asks the app once for each language. @returns {Promise<void>} */
     check: function () {
       var l = V.lang();
@@ -91,7 +91,7 @@
       live[id] = report;
       if (link) link.postMessage({ op: "start", id: id, lang: V.lang(), pause: pause }).then(function (r) {
         if (!r || !r.error || !live[id]) return;
-        if (r.code !== "mic") apple.off = true;  // the next press uses the other engine
+        if (r.code !== "mic" && ++apple.bad > 2) apple.off = true;  // the next press uses the other engine
         delete live[id];
         report("error", r.code === "mic" ? BLOCKED : r.error); report("state", "idle");
       }, function () { apple.off = true; delete live[id]; report("state", "idle"); });
@@ -113,7 +113,7 @@
     /** @type {any} */ var asr = null;
     /** @type {any} */ var how = {};
     var R = 16000, FRAME = 320, SILENT = 0.004;
-    /** @typedef {{id:number, pause:number, pcm:Float32Array, n:number, at:number, first:number, last:number, spoke:boolean, stop:boolean, upto:number, text:string, floor:number[], loud:number, part:number}} Hearing */
+    /** @typedef {{id:number, pause:number, pcm:Float32Array, n:number, at:number, first:number, last:number, spoke:boolean, stop:boolean, upto:number, text:string, floor:number[], loud:number, part:number, low:number[], key:string, since:number, seen:number}} Hearing */
     /** @type {Hearing|null} */ var t = null;
     var busy = false, took = 0;
     /** @param {BlobPart} b @param {string} type */
@@ -142,6 +142,9 @@
       return out.subarray(0, k);
     }
 
+    // Loudness is judged without the lowest sounds: a fan or traffic rumbles under
+    // 150 Hz, and rises and falls enough to pass for talking.
+    var HP = (function () { var w = 2 * Math.PI * 180 / R, c = Math.cos(w), a = Math.sin(w) / Math.SQRT2, d = 1 + a; return [(1 + c) / 2 / d, -(1 + c) / d, -2 * c / d, (1 - a) / d]; })();
     /** Adds sound and marks where the voice is: louder than the room, whose level
      * is the quietest moment of the last three seconds. @param {Hearing} h @param {Float32Array} x */
     function hear(h, x) {
@@ -149,7 +152,10 @@
       h.pcm.set(x, h.n); h.n += x.length;
       while (h.part + FRAME <= h.at + h.n) {
         var from = h.part - h.at, s = 0;
-        for (var i = from; i < from + FRAME; i++) s += h.pcm[i] * h.pcm[i];
+        for (var i = from; i < from + FRAME; i++) {
+          var v = h.pcm[i], l = h.low, y = HP[0] * (v + l[1]) + HP[1] * l[0] - HP[2] * l[2] - HP[3] * l[3];
+          h.low = [v, l[0], y, l[2]]; s += y * y;
+        }
         var level = Math.sqrt(s / FRAME);
         h.part += FRAME; h.floor.push(level); h.floor.shift();
         var room = Math.min.apply(null, h.floor), talking = h.part - h.last < R * 0.3;
@@ -170,14 +176,17 @@
       took = performance.now() - t0;
       return String(r.text || "").replace(/\[[A-Z_ ]+\]|\([a-z ]+ (?:music|noise)\)/g, " ").replace(/\s+/g, " ").trim();
     }
+    /** No new words for longer than the pause, though the room isn't quiet: the answer is
+     * over all the same. Counted in sound, so a slow device isn't cut off. @param {Hearing} h */
+    function still(h) { return h.since >= 0 ? h.seen - h.since >= h.pause + R * 0.8 : h.seen >= R * 30; }
     /** @param {Hearing} h @param {number} to */
     async function finish(h, to) {
-      var text = h.upto >= h.last + R * 0.12 ? h.text : await write(h.pcm.slice(0, to - h.at));
+      var text = h.upto >= h.last + R * 0.12 || still(h) && !h.stop ? h.text : await write(h.pcm.slice(0, to - h.at));
       if (h === t && text) W.postMessage({ turn: h.id, kind: "final", text: text });
     }
     /** One piece of work, if there is any. @param {Hearing} h @returns {Promise<boolean>} */
     async function next(h) {
-      var now = h.at + h.n, quiet = now - h.last, over = h.stop || (h.spoke ? quiet >= h.pause : now >= R * 10);
+      var now = h.at + h.n, quiet = now - h.last, over = h.stop || still(h) || (h.spoke ? quiet >= h.pause : now >= R * 10);
       if (h.first < 0) { if (over) end(h); return false; }
       var till = Math.min(now, h.last + R * 0.25);
       if (over) { await finish(h, till); end(h); return false; }
@@ -194,7 +203,9 @@
       var waited = now - Math.max(h.upto, h.first);
       if (h.upto < h.last + R * 0.12 && (quiet >= R * 0.2 || waited >= Math.max(R * 0.3, took * 1.5 * R / 1000))) {
         var sofar = await write(h.pcm.slice(0, h.n));
-        h.upto = now; h.text = sofar;
+        h.upto = now; h.text = sofar; h.seen = now;
+        var key = sofar.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+        if (key && key !== h.key) { h.key = key; h.since = now; }
         if (h === t && sofar) W.postMessage({ turn: h.id, kind: "partial", text: sofar });
         return true;
       }
@@ -239,7 +250,7 @@
       }
       if (m.op === "start") {
         rate = 0; how.lang = m.lang;
-        t = { id: m.turn, pause: m.pause * R, pcm: new Float32Array(R * 30), n: 0, at: 0, first: -1, last: -R, spoke: false, stop: false, upto: -1, text: "", floor: Array(150).fill(0.001), loud: 0, part: 0 };
+        t = { id: m.turn, pause: m.pause * R, pcm: new Float32Array(R * 30), n: 0, at: 0, first: -1, last: -R, spoke: false, stop: false, upto: -1, text: "", floor: Array(150).fill(0.001), loud: 0, part: 0, low: [0, 0, 0, 0], key: "", since: -1, seen: 0 };
         return;
       }
       if (!t || m.turn !== t.id) return;
@@ -277,10 +288,11 @@
   /** @type {Worker|null} */ var worker = null;
   /** @type {Promise<Worker>|null} */ var loading = null;
   /** The model in the worker. */ var inside = "";
+  /** Whether it can listen yet. */ var hot = false;
   /** @type {{id:number, report:Report, close:()=>void}|null} */ var now = null;
   var idle = 0;
   /** @type {(t:string)=>void} */ var told = noop;
-  function shut() { clearTimeout(idle); if (worker) worker.terminate(); worker = null; loading = null; inside = ""; }
+  function shut() { clearTimeout(idle); if (worker) worker.terminate(); worker = null; loading = null; inside = ""; hot = false; }
   function rest() { clearTimeout(idle); idle = G.setTimeout(function () { if (!now) shut(); }, IDLE); }  // it holds memory a phone would like back
   /** @param {string} m */
   function plainly(m) { return /fetch|network|load failed/i.test(m) ? TOOL.offline : /memory|alloc|device.*lost/i.test(m) ? "This device ran out of memory for that speech model. A smaller one will work." : "The speech model failed: " + m.slice(0, 160); }
@@ -303,7 +315,7 @@
         w.onmessage = function (/** @type {any} */ e) {
           var d = e.data;
           if (d.load != null) told(Math.round(d.load * 100) + "%");
-          else if (d.ready) { mark(m.id, true); rest(); res(w); }
+          else if (d.ready) { mark(m.id, true); hot = true; rest(); res(w); }
           else if (d.failed) rej(new Error(plainly(d.failed)));
           else if (now && d.turn === now.id) {
             var n = now;
@@ -373,22 +385,29 @@
     }).catch(noop);
   }
   var BOX = "transformers-cache";
+  /** Apple's own model comes from the system, so it is fetched as soon as a tutor opens. @param {any} e */
+  function fetchIt(e) { if (getting) return; getting = true; e.get(noop).catch(noop).finally(function () { getting = false; }); }
   V.fast = {
     state: function () { var e = best(); return e ? e.state() : "none"; },
     name: function () { var e = best(); return e ? e.name : ""; },
     check: function () { return Promise.all([apple.check(), looked, still()]).then(noop); },
     /** From a tap, so that listening can start by itself later on. */
     unlock: function () { if (best() === own) sounds(); },
-    warm: function () { V.fast.check().then(function () { var e = best(); if (e && e.state() === "ready") e.warm(); }); },
+    warm: function () { V.fast.check().then(function () { var e = best(); if (e) { if (e.state() === "ready") e.warm(); else fetchIt(e); } }); },
     /** another: the browser can listen meanwhile, so Apple's own download doesn't hold up this answer.
      * @param {boolean} another */
     pick: function (another) {
-      var e = best(); if (!e || e.state() === "ready" || !another) return e;
-      if (!getting) { getting = true; e.get(noop).catch(noop).finally(function () { getting = false; }); }
+      var e = best();
+      // a big model takes a while to load, and Apple's can listen until it is there
+      if (e === own && !hot && apple.state() === "ready") { own.warm(); return apple; }
+      if (!e || e.state() === "ready" || !another) return e;
+      fetchIt(e);
       return null;
     },
     // For Settings, and the same in js/natural_voice.js.
     apple: function () { return apple.state() !== "none"; },
+    /** Whether this is the Mac app. */
+    desk: function () { return !!link && !navigator.maxTouchPoints; },
     /** Whether models can be installed here at all. */
     can: able,
     models: function () {
@@ -400,7 +419,12 @@
     /** The model in use, or "" for what's built in. */
     chosen: function () { var m = chosen(); return m ? m.id : ""; },
     /** The choice belongs to the device. @param {string} id */
-    choose: function (id) { own.off = false; keep(CHOICE, id || null); if (!now) { shut(); V.fast.warm(); } },
+    choose: function (id) {
+      // one that was just installed is loaded already
+      var keeps = inside === id && !own.off;
+      own.off = false; keep(CHOICE, id || null);
+      if (!now) { if (!keeps) shut(); V.fast.warm(); }
+    },
     /** @param {string} id @param {(t:string)=>void} say @returns {Promise<void>} */
     install: function (id, say) {
       var m = model(id); if (!m || !able()) return Promise.reject(new Error("This browser can't run speech models."));

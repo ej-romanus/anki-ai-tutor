@@ -123,7 +123,8 @@ server.listen(0, "127.0.0.1", async () => {
       page.on("request", q => { if (/huggingface|jsdelivr/.test(q.url())) asked.push(q.url()); });
       await page.evaluate(([FAKE, RUNNER]) => {
         const b = s => new TextEncoder().encode(s).buffer;
-        Object.assign(OSR.studyLab.onDevice, { files: async (gpu, tool, signal, bare) => [b(bare ? RUNNER : FAKE), b(""), b("")] });
+        window.__loads = 0;
+        Object.assign(OSR.studyLab.onDevice, { files: async (gpu, tool, signal, bare) => { window.__loads++; return [b(bare ? RUNNER : FAKE), b(""), b("")]; } });
       }, [FAKE, RUNNER]);
       assert.deepEqual(await page.evaluate(() => [OSR.voice.fast.state(), OSR.voice.fast.pick(false)]), ["none", null]);
       await page.evaluate(() => OSR.go("settings", {}));
@@ -138,6 +139,8 @@ server.listen(0, "127.0.0.1", async () => {
       await list.getByText("Installed.").waitFor();
       assert.ok(await row("small").locator("input").isChecked(), "an installed model is used");
       assert.equal(await page.evaluate(() => OSR.voice.fast.state()), "ready");
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => __loads), 1, "a model that was just installed isn't loaded a second time");
       await page.evaluate(() => OSR.go("home", {}));
       await page.waitForFunction(() => OSR.mounts && !document.querySelector("[data-models]"));
 
@@ -149,6 +152,24 @@ server.listen(0, "127.0.0.1", async () => {
       const ended = r.log.at(-1)[0];
       assert.ok(ended > 2800 && ended < 4200, "ends a second after the last sound: " + ended);
       assert.equal(r.open, 0, "the microphone is closed");
+
+      // A real room is never silent: a fan's rumble, and a voice in the next room that
+      // comes and goes. No new words come, so the answer is over all the same.
+      for (const [name, hz, loud, beat] of [["rumble", 45, 0.028, 1.3], ["murmur", 400, 0.024, 2.3]]) {
+        await page.evaluate(([hz, loud, beat]) => {
+          __sounds([[0.2, 0.6], [0.9, 1.3], [1.6, 2.0]]);
+          const words = __mic.onOpen;
+          __mic.onOpen = (c, out) => {
+            words(c, out);
+            const o = c.createOscillator(), g = c.createGain(), m = c.createOscillator(), depth = c.createGain();
+            o.frequency.value = hz; m.frequency.value = beat; g.gain.value = loud / 2; depth.gain.value = loud / 2;
+            m.connect(depth); depth.connect(g.gain); o.connect(g); g.connect(out); o.start(); m.start(); o.stop(c.currentTime + 12);
+          };
+        }, [hz, loud, beat]);
+        r = await turn({ pause: 1 });
+        assert.equal(r.final, "word1 word2 word3", name + ": " + JSON.stringify(r.log));
+        assert.ok(r.log.at(-1)[0] < 5500, name + " doesn't keep an answer open: " + r.log.at(-1)[0]);
+      }
 
       // Stop ends it at once, with the last word
       await page.evaluate(() => __sounds([[0.2, 0.6], [0.9, 1.4]]));
@@ -232,7 +253,7 @@ server.listen(0, "127.0.0.1", async () => {
           if (m.op === "status") return { state: "ready" };
           if (m.op === "start" && window.__refuse) return { error: "no", code: "mic" };
           if (m.op === "start") { window.__id = m.id; setTimeout(() => { OSRSpeech(m.id, "partial", "osmosis"); OSRSpeech(m.id, "partial", "osmosis is"); }, 20); }
-          if (m.op === "stop") setTimeout(() => { OSRSpeech(m.id, "final", "Osmosis is diffusion."); OSRSpeech(m.id, "state", "idle"); }, 20);
+          if (m.op === "stop" && !window.__hang) setTimeout(() => { OSRSpeech(m.id, "final", "Osmosis is diffusion."); OSRSpeech(m.id, "state", "idle"); }, 20);
           return {};
         } } }) });
       });
@@ -241,8 +262,41 @@ server.listen(0, "127.0.0.1", async () => {
       assert.equal(await app.evaluate(() => OSR.voice.fast.name()), "apple");
       const said = await app.evaluate(() => new Promise(res => { const log = []; OSR.voice.listen((k, v) => { log.push(k + ":" + v); if (v === "idle") res(log); }); setTimeout(() => OSR.voice.stop(), 120); }));
       assert.deepEqual(said, ["state:listening", "partial:osmosis", "partial:osmosis is", "final:Osmosis is diffusion.", "state:idle"]);
+      // An engine that never says it has finished: the button goes off at once, a second
+      // press or a short wait ends it with the words so far, and so does a missed silence.
+      await app.evaluate(() => {
+        window.__hang = true; OSR.settings().voicePause = 1;
+        const box = document.createElement("div"); box.id = "t"; box.innerHTML = "<textarea></textarea>"; document.body.append(box);
+        box.append(OSR.voice.micFor(box.firstChild, {}));
+      });
+      const state = () => app.evaluate(() => [document.querySelector("#t button").getAttribute("aria-pressed"), OSR.voice.listening(), document.querySelector("#t textarea").value]);
+      const press = () => app.evaluate(() => document.querySelector("#t button").click());
+      const words = () => app.waitForFunction(() => /osmosis is$/.test(document.querySelector("#t textarea").value));
+      const closes = () => app.waitForFunction(() => !OSR.voice.listening(), null, { timeout: 8000 });
+      await press(); await words(); assert.equal((await state())[0], "true");
+      await press(); assert.deepEqual((await state()).slice(0, 2), ["false", true], "off at once, while the last words are written");
+      await press(); assert.deepEqual(await state(), ["false", false, "osmosis is "]);
+      await app.evaluate(() => { document.querySelector("#t textarea").value = ""; });
+      await press(); await words(); await press(); await closes(); assert.deepEqual(await state(), ["false", false, "osmosis is "]);
+      await app.evaluate(() => { document.querySelector("#t textarea").value = ""; });
+      await press(); await words(); await closes(); assert.deepEqual(await state(), ["false", false, "osmosis is "]);
+      await app.evaluate(() => { window.__hang = false; delete OSR.settings().voicePause; });
       const refused = await app.evaluate(() => new Promise(res => { window.__refuse = true; const log = []; OSR.voice.listen((k, v) => { log.push(k); if (v === "idle") res(log); }); }));
       assert.deepEqual(refused, ["state", "error", "state"]);
+
+      // An installed model takes a while to load. Apple's listens until it is there.
+      await app.evaluate(FAKE => {
+        window.__refuse = false; window.__loads = 0;
+        const b = s => new TextEncoder().encode(s).buffer;
+        Object.assign(OSR.studyLab.onDevice, { files: () => new Promise(res => { window.__loads++; window.__arrive = () => res([b(FAKE), b(""), b("")]); }) });
+        localStorage.setItem("osr.speech", "small"); localStorage.setItem("osr.speechModel", "small");
+      }, FAKE);
+      const picks = () => app.evaluate(() => OSR.voice.fast.pick(false).name);
+      assert.deepEqual([await app.evaluate(() => OSR.voice.fast.chosen()), await picks()], ["small", "apple"]);
+      assert.equal(await app.evaluate(() => __loads), 1, "it is being loaded meanwhile");
+      await app.evaluate(() => __arrive());
+      await app.waitForFunction(() => OSR.voice.fast.pick(false).name === "own");
+      assert.equal(await app.evaluate(() => __loads), 1);
       console.log("speech: words while talking, ends by itself, Stop, long answers, sent answers, refusals, installing and removing, and the apps' own recognition");
       return;
     }
@@ -270,7 +324,7 @@ server.listen(0, "127.0.0.1", async () => {
     for (const set of new Set(out.map(r => r.set))) {
       const rows = out.filter(r => r.set === set), sum = f => rows.reduce((a, r) => a + f(r), 0), mid = f => rows.map(f).sort((a, b) => a - b)[rows.length >> 1];
       const wer = sum(r => r.bad) / sum(r => r.of);
-      console.log("RESULT " + size + " " + set + ": " + rows.length + " recordings, " + (wer * 100).toFixed(1) + "% of words wrong, first words after " + mid(r => r.first) + " ms, over " + Math.round(mid(r => r.end)) + " ms after the recording ended");
+      console.log("RESULT " + size + " " + set + ": " + rows.length + " recordings, " + (wer * 100).toFixed(1) + "% of words wrong, first words after " + mid(r => r.first) + " ms, over " + Math.round(mid(r => r.end)) + " ms after the recording ended, slowest first words " + Math.max(...rows.map(r => r.first)) + " ms");
       assert.ok(wer < 0.15, set + " got worse");
     }
   } catch (e) { console.error(e); process.exitCode = 1; }
