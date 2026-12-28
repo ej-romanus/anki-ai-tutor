@@ -92,6 +92,27 @@ interface OSRReview {
   [extra: string]: any;
 }
 
+/** What FSRS remembers about a card: stability in days, difficulty 1 to 10. */
+interface OSRMemory { s: number; d: number }
+
+/** Browse search: a piece of what was typed, and the tree made of the pieces. */
+interface OSRToken { t: string; v?: string }
+interface OSRTerm {
+  op: "all" | "term" | "not" | "and" | "or";
+  /** a term's text */
+  v: string;
+  a: OSRTerm; b: OSRTerm;
+}
+type OSRTest = (c: OSRCard, note: OSRNote) => any;
+
+/** One card's history for the FSRS optimizer: days since the review before, and the ratings. */
+interface OSRSeq { cid: number; dt: number[]; r: number[] }
+
+/** Says what a long job is doing, in words. */
+type OSRProgress = ((text: string) => void) | null | undefined;
+/** What Anki's side of a sync sends or gets. Not checked: it comes from other programs and versions. */
+type OSRWire = any;
+
 /** Everything that is saved. */
 interface OSRData {
   /** the day the collection was made */
@@ -181,7 +202,7 @@ interface OSRCol {
   retrievability(c: OSRCard): any;
 
   // ---- colx.js
-  compileTerm(raw: string): any;
+  compileTerm(raw: string): OSRTest;
   search(q: string): any;
   allTags(): { tag: string; n: number }[];
   setTags(note: OSRNote, tags: string[]): void;

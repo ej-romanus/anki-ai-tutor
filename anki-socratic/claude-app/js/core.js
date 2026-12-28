@@ -3,7 +3,7 @@
    Anki's v3 queue rules and the FSRS-6 scheduler, so cards can be studied
    for weeks away from Anki and the reviews replayed into Anki later.
    Pure logic: no DOM, no storage. */
-(function installCore(G) {
+(function installCore(/** @type {any} */ G) {
   "use strict";
   var DAY = 86400;
 
@@ -39,26 +39,26 @@
   var W6 = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722,
     0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912,
     0.0658, 0.1542];
-  function params(w) {
+  function params(/** @type {number[] | null | undefined} */ w) {
     w = (w && w.length >= 17) ? w.slice() : W6.slice();
     if (w.length < 19) w = w.concat([0.5425, 0.0912].slice(w.length - 17));
     if (w.length < 21) { w[19] = 0; w[20] = 0.5; } // FSRS-5 parameters
     return w;
   }
-  function fsrs(w) {
-    w = params(w);
+  function fsrs(/** @type {number[] | null | undefined} */ given) {
+    var w = params(given);
     var decay = -w[20], factor = Math.pow(0.9, 1 / decay) - 1;
     function clampD(/** @type {number} */ d) { return Math.min(10, Math.max(1, d)); }
-    function d0(g) { return w[4] - Math.exp(w[5] * (g - 1)) + 1; }
+    function d0(/** @type {number} */ g) { return w[4] - Math.exp(w[5] * (g - 1)) + 1; }
     var f = {
       w: w,
-      R: function (/** @type {number} */ t, s) { return Math.pow(1 + factor * t / s, decay); },
-      days: function (s, r) { return s / factor * (Math.pow(r, 1 / decay) - 1); },
-      ivl: function (s, r, /** @type {number} */ max) {
+      R: function (/** @type {number} */ t, /** @type {number} */ s) { return Math.pow(1 + factor * t / s, decay); },
+      days: function (/** @type {number} */ s, /** @type {number} */ r) { return s / factor * (Math.pow(r, 1 / decay) - 1); },
+      ivl: function (/** @type {number} */ s, /** @type {number} */ r, /** @type {number} */ max) {
         return Math.min(max || 36500, Math.max(1, Math.round(f.days(s, r))));
       },
-      init: function (g) { return { s: Math.max(w[g - 1], 0.001), d: clampD(d0(g)) }; },
-      next: function (mem, g, /** @type {number} */ elapsed) {
+      init: function (/** @type {number} */ g) { return { s: Math.max(w[g - 1], 0.001), d: clampD(d0(g)) }; },
+      next: function (/** @type {OSRMemory} */ mem, /** @type {number} */ g, /** @type {number} */ elapsed) {
         var s = Math.min(36500, mem.s), d = mem.d, ns;
         var nd = clampD(w[7] * d0(4) + (1 - w[7]) * (d + (-w[6] * (g - 3)) * (10 - d) / 9));
         if (elapsed < 1) {
@@ -88,10 +88,10 @@
   // whole study days between them. The same rows in any order or repeated give
   // the same state, so two devices' merged logs agree. null when the log
   // doesn't start at the card's first learning review.
-  function replayMemory(rows, w) {
-    var seen = /** @type {Record<string, any>} */ ({}), l = (rows || []).filter(function (r) {
+  function replayMemory(/** @type {OSRReview[]} */ rows, /** @type {number[] | null | undefined} */ w) {
+    var seen = /** @type {Record<string, any>} */ ({}), l = (rows || []).filter(function (/** @type {OSRReview} */ r) {
       return r && r.ease && r.type !== 4 && !(r.type === 3 && !r.ivl) && !seen[r.id] && (seen[r.id] = 1);
-    }).sort(function (a, b) { return a.id - b.id; });
+    }).sort(function (/** @type {OSRReview} */ a, /** @type {OSRReview} */ b) { return a.id - b.id; });
     if (!l[0] || l[0].type) return null;
     var F = fsrs(w), m = F.init(l[0].ease), i = 1;
     for (; i < l.length; i++) m = F.next(m, l[i].ease, dayKey(l[i].id) - dayKey(l[i - 1].id));
@@ -101,7 +101,7 @@
 
   // Anki's interval fuzz, seeded per card and review so a preview and the
   // answer agree.
-  function rng(seed) {
+  function rng(/** @type {number} */ seed) {
     var x = (seed >>> 0) || 1;
     return function () { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
   }
@@ -113,7 +113,7 @@
     var lo = Math.min(max, Math.max(min, Math.round(ivl - delta))), hi = Math.min(max, Math.max(min, Math.round(ivl + delta)));
     return [lo, hi === lo && hi > 2 && hi < max ? lo + 1 : hi];
   }
-  function fuzz(/** @type {number} */ ivl, /** @type {number} */ min, /** @type {number} */ max, seed) {
+  function fuzz(/** @type {number} */ ivl, /** @type {number} */ min, /** @type {number} */ max, /** @type {number} */ seed) {
     var r = fuzzRange(ivl, min, max);
     return Math.floor(rng(seed)() * (r[1] - r[0] + 1)) + r[0];
   }
@@ -147,7 +147,7 @@
   // When a note or card was made: Anki ids are milliseconds, the app's are
   // milliseconds times a thousand.
   function idMs(/** @type {number} */ id) { return id > 1e14 ? Math.floor(id / 1000) : id; }
-  var DEFAULT_CONF = {
+  var DEFAULT_CONF = /** @type {OSRPreset} */ ({
     id: 1, name: "Default",
     newPerDay: 20, revPerDay: 200, learnSteps: [1, 10], relearnSteps: [10],
     retention: 0.9, maxIvl: 36500, leechFails: 8, leechAction: "tag",
@@ -161,9 +161,9 @@
     // easy days (Mon..Sun: 1 normal, 0.5 reduced, 0 minimum) and load balancing
     easyDays: [1, 1, 1, 1, 1, 1, 1], loadBalance: true,
     desc: ""
-  };
+  });
   var IO_Q = '{{#Header}}<div>{{Header}}</div>{{/Header}}\n<div style="display: none">{{cloze:Occlusion}}</div>\n<div id="err"></div>\n<div id="image-occlusion-container">\n    {{Image}}\n    <canvas id="image-occlusion-canvas"></canvas>\n</div>\n<script>\ntry {\n    anki.imageOcclusion.setup();\n} catch (exc) {\n    document.getElementById("err").innerHTML = `Error loading image occlusion. Is your Anki version up to date?<br><br>${exc}`;\n}\n</script>\n';
-  var NOTETYPES = {
+  var NOTETYPES = /** @type {Record<string, any>} */ ({
     basic: { name: "Basic", fields: ["Front", "Back"],
       tmpls: [{ name: "Card 1", q: "{{Front}}", a: "{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}" }] },
     reversed: { name: "Basic (and reversed card)", fields: ["Front", "Back"],
@@ -185,16 +185,16 @@
       tmpls: [{ name: "Recall", q: "<div class=\"sc-head\"><div class=\"sc-crumb\"><b>{{Subdeck}}</b>{{#Spec}}<span class=\"sc-spec\"> \u203a {{Spec}}</span>{{/Spec}}</div>{{#Command}}<span class=\"sc-cmd\" data-cmd=\"{{text:Command}}\">{{Command}}</span>{{/Command}}</div>\n<div class=\"sc-front\">{{Front}}</div>\n{{#Steps}}<details class=\"sc-steps\"><summary>Steps</summary><section class=\"sc-steps-body\">{{Steps}}</section></details>{{/Steps}}\n<script>\n(function () {\n  document.querySelectorAll(\"details.sc-steps\").forEach(function (d) {\n    var b = d.querySelector(\".sc-steps-body\");\n    if (!b || b.getAttribute(\"data-n\")) return;\n    var items = b.querySelectorAll(\"li\");\n    if (!items.length) {\n      var parts = b.innerHTML.split(/<br\\s*\\/?>|<\\/div>|<\\/p>|\\n/i).map(function (x) {\n        return x.replace(/<\\/?(div|p)[^>]*>/gi, \"\").replace(/^\\s*(\\d+[.)]|[-*\\u2022])\\s*/, \"\").trim();\n      }).filter(function (x) { return x.replace(/<[^>]+>/g, \"\").trim(); });\n      b.innerHTML = \"<ol>\" + parts.map(function (x) { return \"<li>\" + x + \"</li>\"; }).join(\"\") + \"</ol>\";\n      items = b.querySelectorAll(\"li\");\n    }\n    b.setAttribute(\"data-n\", items.length);\n    d.querySelector(\"summary\").textContent = items.length + (items.length === 1 ? \" step\" : \" steps\");\n    if (document.getElementById(\"answer\")) d.open = true;\n  });\n})();\n</script>",
         a: "{{FrontSide}}\n<hr id=answer>\n<div class=\"sc-answer\">{{Answer}}</div>\n{{#Elaboration}}<div class=\"sc-elab\">{{Elaboration}}</div>{{/Elaboration}}\n{{#Visual}}<pre class=\"sc-visual\">{{Visual}}</pre>{{/Visual}}\n{{#Mnemonic}}<div class=\"sc-extra\"><b>Memory aid:</b> {{Mnemonic}}</div>{{/Mnemonic}}\n{{#Hook}}<div class=\"sc-extra\"><b>Your example:</b> {{Hook}}</div>{{/Hook}}\n{{#Source}}<div class=\"sc-source\">{{Source}}</div>{{/Source}}\n<script>document.querySelectorAll(\"details.sc-steps\").forEach(function (d) { d.open = true; });</script>" }],
       css: ".card { font-family: -apple-system, system-ui, sans-serif; font-size: 20px; line-height: 1.45;\n  text-align: left; max-width: 42em; margin: 0 auto; padding: 0 12px; }\n.sc-head { margin-bottom: .8em; }\n.sc-crumb { font-size: 15px; line-height: 1.4; margin-bottom: .75em; }\n.sc-crumb b { font-weight: 700; opacity: .85; }\n.sc-spec { opacity: .6; }\n.sc-cmd { display: inline-block; padding: .3em .85em; border-radius: 999px; font-size: 15px; font-weight: 700;\n  letter-spacing: .01em; color: #fff; background: #2b7f7c; }\n.sc-cmd[data-cmd=\"State\" i], .sc-cmd[data-cmd=\"Name\" i], .sc-cmd[data-cmd=\"Define\" i], .sc-cmd[data-cmd=\"Give\" i],\n.sc-cmd[data-cmd=\"List\" i], .sc-cmd[data-cmd=\"Identify\" i], .sc-cmd[data-cmd=\"Label\" i] { background: #3768b8; }\n.sc-cmd[data-cmd=\"Calculate\" i], .sc-cmd[data-cmd=\"Suggest\" i], .sc-cmd[data-cmd=\"Predict\" i], .sc-cmd[data-cmd=\"Deduce\" i],\n.sc-cmd[data-cmd=\"Determine\" i], .sc-cmd[data-cmd=\"Estimate\" i], .sc-cmd[data-cmd=\"Use\" i], .sc-cmd[data-cmd=\"Sketch\" i],\n.sc-cmd[data-cmd=\"Draw\" i], .sc-cmd[data-cmd=\"Plot\" i] { background: #a5620f; }\n.sc-cmd[data-cmd=\"Evaluate\" i], .sc-cmd[data-cmd=\"Discuss\" i], .sc-cmd[data-cmd=\"Compare\" i], .sc-cmd[data-cmd=\"Contrast\" i],\n.sc-cmd[data-cmd=\"Assess\" i], .sc-cmd[data-cmd=\"Justify\" i], .sc-cmd[data-cmd=\"Analyse\" i], .sc-cmd[data-cmd=\"Analyze\" i] { background: #7a4bb0; }\n.sc-front { font-size: 1.3em; font-weight: 700; line-height: 1.3; }\n.sc-steps { margin-top: .9em; }\n.sc-steps summary { cursor: pointer; list-style: none; font-size: 17px; font-weight: 600; font-style: italic; opacity: .6; }\n.sc-steps summary::-webkit-details-marker { display: none; }\n.sc-steps summary::before { content: \"\\25B8\\00a0\"; font-style: normal; }\n.sc-steps[open] summary::before { content: \"\\25BE\\00a0\"; }\n.sc-steps ol { margin: .45em 0 0; padding-left: 1.4em; }\n.sc-steps li { margin: .2em 0; }\n.sc-answer { font-weight: 600; }\n.sc-elab { margin-top: .6em; font-style: italic; opacity: .85; }\n.sc-visual { font-size: 14px; background: rgba(127,127,127,.12); padding: 8px; border-radius: 6px; overflow-x: auto; }\n.sc-extra { margin-top: .6em; font-size: 16px; }\n.sc-source { margin-top: .8em; font-size: 13px; opacity: .6; }\n" }
-  };
+  });
   var BASE_CSS = ".card{font-family:inherit;font-size:var(--rf-card-font-size,28px);text-align:center}";
 
   // The app's Socratic Card of an earlier version (three fields, a plain
   // front) gains the add-on's fields and its exam-style layout.
   var OLD_SOCRATIC_Q = ["{{Front}}"];
-  function upgradeSocratic(m) {
+  function upgradeSocratic(/** @type {OSRNotetype} */ m) {
     if (!m || m.anki) return;
     var want = NOTETYPES.socratic;
-    want.fields.forEach(function (f) { if (m.fields.indexOf(f) < 0) m.fields.push(f); });
+    want.fields.forEach(function (/** @type {string} */ f) { if (m.fields.indexOf(f) < 0) m.fields.push(f); });
     if (m.tmpls.length === 1 && OLD_SOCRATIC_Q.indexOf(m.tmpls[0].q) >= 0) {
       m.tmpls[0] = JSON.parse(JSON.stringify(want.tmpls[0])); m.css = want.css;
     }
@@ -205,7 +205,7 @@
     "Define", "Outline", "Identify", "Name", "Give", "List", "Justify", "Analyse", "Analyze", "Interpret",
     "Predict", "Deduce", "Sketch", "Draw", "Determine", "Estimate", "Show", "Assess", "Distinguish",
     "Summarise", "Summarize", "Label", "Complete", "Plot", "Use", "Comment"];
-  function commandWord(front) {
+  function commandWord(/** @type {string} */ front) {
     var text = stripHtml(front || "").trim(), m = /^([A-Za-z]+)/.exec(text);
     if (!m) return "";
     var first = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase(), low = text.toLowerCase();
@@ -220,11 +220,11 @@
     return String(html).replace(/<details class="sc-steps"><summary>Steps<\/summary><section class="sc-steps-body">([\s\S]*?)<\/section><\/details>/g, function (all, body) {
       var n = (body.match(/<li[\s>]/gi) || []).length, list = body;
       if (!n) {
-        var parts = body.split(/<br\s*\/?>|<\/div>|<\/p>|\n/i).map(function (x) {
+        var parts = body.split(/<br\s*\/?>|<\/div>|<\/p>|\n/i).map(function (/** @type {string} */ x) {
           return x.replace(/<\/?(div|p)[^>]*>/gi, "").replace(/^\s*(\d+[.)]|[-*\u2022])\s*/, "").trim();
-        }).filter(function (x) { return x.replace(/<[^>]+>/g, "").trim(); });
+        }).filter(function (/** @type {string} */ x) { return x.replace(/<[^>]+>/g, "").trim(); });
         n = parts.length;
-        list = "<ol>" + parts.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ol>";
+        list = "<ol>" + parts.map(function (/** @type {string} */ x) { return "<li>" + x + "</li>"; }).join("") + "</ol>";
       }
       if (!n) return "";
       return '<details class="sc-steps"' + (open ? " open" : "") + "><summary>" + n + (n === 1 ? " step" : " steps") + '</summary><section class="sc-steps-body" data-n="' + n + '">' + list + "</section></details>";
@@ -241,7 +241,8 @@
     };
   }
 
-  function Col(data, deferIndexes = false) {
+  /** @this {OSRCol} */
+  function Col(/** @type {OSRData | null} */ data, deferIndexes = false) {
     this.d = data || emptyCol();
     var d = this.d;
     if (!d.models) d.models = {};
@@ -264,7 +265,7 @@
 
   // Home needs deck counts, but usually no individual notes. Index saved
   // rows in idle slices. A synchronous lookup completes only its own index.
-  function deferIndex(col, /** @type {string} */ key, rows, /** @type {boolean} */ group) {
+  function deferIndex(/** @type {OSRCol} */ col, /** @type {string} */ key, /** @type {any[]} */ rows, /** @type {boolean} */ group) {
     var index = /** @type {Record<string, any>} */ ({}), i = 0, end = rows.length;
     function fill(/** @type {number} */ limit) {
       for (; i < limit; i++) {
@@ -516,13 +517,14 @@
   };
 
   // ------------------------------------------------------------ templates
-  function stripHtml(s) { return String(s).replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'"); }
-  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function stripHtml(/** @type {any} */ s) { return String(s).replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'"); }
+  var ESC = /** @type {Record<string, string>} */ ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" });
+  function esc(/** @type {any} */ s) { return String(s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
   // ---- clozes, as Anki parses them: nested, several numbers ({{c1,2::…}}),
   // hints, and image occlusion shapes.
-  function clozeFields(m) {
+  function clozeFields(/** @type {OSRNotetype} */ m) {
     /** @type {string[]} */ var out = [], re = /\{\{[^}]*?cloze:([^}:]+?)\s*\}\}/g, x;
-    m.tmpls.forEach(function (t) { re.lastIndex = 0; while ((x = re.exec(t.q))) if (out.indexOf(x[1].trim()) < 0) out.push(x[1].trim()); });
+    m.tmpls.forEach(function (/** @type {OSRTemplate} */ t) { re.lastIndex = 0; while ((x = re.exec(t.q))) if (out.indexOf(x[1].trim()) < 0) out.push(x[1].trim()); });
     return out;
   }
   function clozeOrds(/** @type {string} */ txt) {
@@ -530,9 +532,10 @@
     while ((x = re.exec(String(txt)))) x[1].split(",").forEach(function (s) { var n = +s; if (n > 0 && out.indexOf(n) < 0) out.push(n); });
     return out;
   }
+  /** A cloze deletion: the numbers it belongs to, its text and nested deletions, and its hint.
+   * @typedef {{ kids: (string | Cloze)[], ords: number[], open: string, hint?: string }} Cloze */
   function parseCloze(/** @type {string} */ txt) {
-    /** @typedef {{ kids: any[], ords?: number[], open?: string, hint?: string }} Cloze */
-    var root = /** @type {Cloze} */ ({ kids: [] }), stack = [root], re = /\{\{c(\d+(?:,\d+)*)::|\}\}/g, x, last = 0;
+    var root = /** @type {Cloze} */ ({ kids: [], ords: [], open: "" }), stack = [root], re = /\{\{c(\d+(?:,\d+)*)::|\}\}/g, x, last = 0;
     txt = String(txt);
     function text(/** @type {string} */ t) { if (t) stack[stack.length - 1].kids.push(t); }
     while ((x = re.exec(txt))) {
@@ -546,7 +549,7 @@
         }
         stack[stack.length - 1].kids.push(node);
       } else {
-        var nd = { ords: x[1].split(",").map(Number), kids: [], open: x[0] };
+        var nd = /** @type {Cloze} */ ({ ords: x[1].split(",").map(Number), kids: [], open: x[0] });
         stack.push(nd);
       }
     }
@@ -559,21 +562,23 @@
     }
     return root.kids;
   }
-  function ioShape(body) {
+  function ioShape(/** @type {string} */ body) {
     var parts = body.split(":"); if (parts[0] !== "image-occlusion") return null;
-    var sh = { shape: parts[1] || "rect" };
+    var sh = /** @type {Record<string, string>} */ ({ shape: parts[1] || "rect" });
     parts.slice(2).forEach(function (/** @type {string} */ p) { var i = p.indexOf("="); if (i > 0) sh[p.slice(0, i)] = p.slice(i + 1); });
     return sh;
   }
-  function flat(nodes) { return nodes.map(function (k) { return typeof k === "string" ? k : flat(k.kids); }).join(""); }
-  function cloze(/** @type {string} */ txt, /** @type {number} */ ord, answer) {
+  /** @returns {string} */
+  function flat(/** @type {(string | Cloze)[]} */ nodes) { return nodes.map(/** @returns {string} */ function (/** @type {string | Cloze} */ k) { return typeof k === "string" ? k : flat(k.kids); }).join(""); }
+  function cloze(/** @type {string} */ txt, /** @type {number} */ ord, /** @type {any} */ answer) {
     var n = ord + 1;
-    function out(nodes) {
-      return nodes.map(function (x) {
+    /** @returns {string} */
+    function out(/** @type {(string | Cloze)[]} */ nodes) {
+      return nodes.map(/** @returns {string} */ function (/** @type {string | Cloze} */ x) {
         if (typeof x === "string") return x;
-        var active = x.ords.indexOf(n) >= 0, body = flat(x.kids), io = ioShape(body);
-        if (io) {
-          var attrs = Object.keys(io).map(function (k) { return " data-" + k.replace(/[^a-z0-9-]/gi, "") + '="' + esc(io[k]) + '"'; }).join("");
+        var active = x.ords.indexOf(n) >= 0, body = flat(x.kids), shape = ioShape(body);
+        if (shape) {
+          var io = shape, attrs = Object.keys(io).map(function (k) { return " data-" + k.replace(/[^a-z0-9-]/gi, "") + '="' + esc(io[k]) + '"'; }).join("");
           return '<div class="' + (active ? (answer ? "cloze-highlight" : "cloze") : "cloze-inactive") + '" data-ordinal="' + x.ords.join(",") + '"' + attrs + "></div>";
         }
         if (!active) return '<span class="cloze-inactive" data-ordinal="' + x.ords.join(",") + '">' + out(x.kids) + "</span>";
@@ -585,8 +590,8 @@
   }
   /** @param {string} txt @param {number} ord @param {boolean} [question] */
   function clozeOnly(txt, ord, question) {
-    var n = ord + 1; /** @type {string[]} */ /** @type {any[]} */ /** @type {any[]} */ var got = [];
-    (function walk(/** @type {any[]} */ nodes) {
+    var n = ord + 1, got = /** @type {string[]} */ ([]);
+    (function walk(/** @type {(string | Cloze)[]} */ nodes) {
       nodes.forEach(function (x) {
         if (typeof x === "string") return;
         if (x.ords.indexOf(n) >= 0) got.push(question ? x.hint || "..." : flat(x.kids)); else walk(x.kids);
@@ -596,13 +601,13 @@
   }
 
   // ---- typing the answer: Anki's comparison, character by character.
-  function normType(s, /** @type {boolean} */ nc) {
+  function normType(/** @type {any} */ s, /** @type {boolean} */ nc) {
     s = stripHtml(String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<\/(div|p)>/gi, " ")).replace(/\s+/g, " ").trim();
     if (s.normalize) s = s.normalize("NFC");
     if (nc && s.normalize) s = s.normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC");
     return s;
   }
-  function typeCompare(given, expected, /** @type {boolean} */ nc) {
+  function typeCompare(/** @type {string} */ given, /** @type {string} */ expected, /** @type {boolean} */ nc) {
     var a = normType(given, nc), b = normType(expected, nc);
     if (!a) return '<code id="typeans">' + esc(b) + "</code>";
     if (a === b) return '<code id="typeans"><span class="typeGood">' + esc(b) + "</span></code>";
@@ -627,8 +632,8 @@
   }
   var TYPE_INPUT = '<input type="text" id="typeans" class="osr-typeans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type the answer" placeholder="Type the answer">';
 
-  function render(/** @type {OSRNotetype} */ m, /** @type {string} */ tmpl, note, /** @type {number} */ ord, ctx) {
-    var fmap = {};
+  function render(/** @type {OSRNotetype} */ m, /** @type {string} */ tmpl, /** @type {{mid: string, f: string[], tags?: string[], [extra: string]: any}} */ note, /** @type {number} */ ord, /** @type {any} */ ctx) {
+    var fmap = /** @type {Record<string, string>} */ ({});
     m.fields.forEach(function (n, i) { fmap[n] = note.f[i] || ""; });
     // names and tags are text, not HTML (as {{text:}} gives them)
     fmap.Tags = esc((note.tags || []).join(" "));
@@ -636,20 +641,19 @@
     fmap.Type = esc(m.name); fmap.Card = esc((m.tmpls[ord] || m.tmpls[0]).name);
     fmap.CardFlag = "flag" + (ctx.flag || 0);
     if (ctx.front != null) fmap.FrontSide = String(ctx.front).replace(/<input[^>]*id="typeans"[^>]*>/, "");
-    function has(name) {
+    function has(/** @type {string} */ name) {
       var v = fmap[name] || "";
       if (m.cloze && ctx.ord != null && /\{\{c\d/.test(v) && clozeFields(m).indexOf(name) >= 0) return clozeOrds(v).indexOf(ord + 1) >= 0;
       return !/^(?:[ \t-\r]|<\/?(?:br|div) ?\/?>)*$/i.test(v);  // Anki's own rule: &nbsp; or an empty <b> counts as filled
     }
-    /** @type {Record<string, string>} */ var fields = fmap;
-    if (m.cloze && !fields["c" + (ord + 1)]) fields["c" + (ord + 1)] = "1";  // {{#c1}}: only on that cloze's card
+    if (m.cloze && !fmap["c" + (ord + 1)]) fmap["c" + (ord + 1)] = "1";  // {{#c1}}: only on that cloze's card
     tmpl = tmpl.replace(/<!--[\s\S]*?-->/g, "");
     // sections, innermost first
     var prev;
     do {
       prev = tmpl;
       tmpl = tmpl.replace(/\{\{([#^])\s*([^}]+?)\s*\}\}((?:(?!\{\{[#^])[\s\S])*?)\{\{\/\s*\2\s*\}\}/g, function (all, /** @type {string} */ kind, /** @type {string} */ name, inner) {
-        var key = name.split(":").pop();
+        var key = name.split(":").pop() || "";
         var on = has(key);
         return (kind === "#" ? on : !on) ? inner : "";
       });
@@ -657,7 +661,7 @@
     var typed = false;
     tmpl = tmpl.replace(/\{\{([^}]+?)\}\}/g, function (all, expr) {
       expr = expr.trim();
-      var parts = expr.split(":"), name = parts.pop().trim(), filters = parts.map(function (f) { return f.trim(); });
+      var parts = expr.split(":"), name = parts.pop().trim(), filters = parts.map(function (/** @type {string} */ f) { return f.trim(); });
       var v = fmap[name];
       if (v == null) return "";
       if (filters[0] === "type") {
@@ -699,8 +703,8 @@
   var SAFE_ATTRS = ("class id style title alt dir lang width height align valign colspan rowspan span start reversed type open " +
     "border cellpadding cellspacing bgcolor nowrap color face size controls loop muted preload poster src href target role hidden " +
     "placeholder autocomplete autocapitalize autocorrect spellcheck label kind srclang datetime").split(" ");
-  var URL_ATTRS = { src: 1, href: 1, poster: 1 };
-  function urlScheme(v) {
+  var URL_ATTRS = /** @type {Record<string, number>} */ ({ src: 1, href: 1, poster: 1 });
+  function urlScheme(/** @type {string} */ v) {
     var t = String(v).replace(/[\u0000-\u0020\u007f-\u00a0\u1680\u2000-\u200f\u2028\u2029\u202f\u205f\u3000\ufeff]+/g, "").toLowerCase();
     var m = /^([a-z][a-z0-9+.\-]*):/.exec(t);
     return { scheme: m ? m[1] : "", t: t };
@@ -708,14 +712,14 @@
   // A link or media URL: http(s), blob:, data: media for media, or a
   // relative name (Anki's media files). Checked on the parsed value, so
   // entities and spaces can't hide a javascript: scheme.
-  function safeUrl(v, attr) {
+  function safeUrl(/** @type {string} */ v, /** @type {string} */ attr) {
     var u = urlScheme(v), s = u.scheme;
     if (!s || s === "http" || s === "https" || s === "blob") return true;
     if (s === "mailto" || s === "tel") return attr === "href";
     if (s === "data") return attr !== "href" && /^data:(image|audio|video)\//.test(u.t);
     return false;
   }
-  function cssUrlOk(u) { var s = urlScheme(u.replace(/^\s*["']?|["']?\s*$/g, "")).scheme; return !s || /^(https?|data|blob)$/.test(s); }
+  function cssUrlOk(/** @type {string} */ u) { var s = urlScheme(u.replace(/^\s*["']?|["']?\s*$/g, "")).scheme; return !s || /^(https?|data|blob)$/.test(s); }
   // CSS that could run code or pull in other sheets: expression(),
   // script URLs, behaviors and bindings, @import. Escapes and comments are
   // undone before the check; what can't be fixed in place is dropped whole.
@@ -735,7 +739,7 @@
       .replace(/url\s*\(([^)]*)\)/gi, function (a, u) { return cssUrlOk(u) ? a : "none"; });
     return cssBad(out) ? "" : out;
   }
-  function cleanAttr(el, /** @type {string} */ tag, a) {
+  function cleanAttr(/** @type {Element} */ el, /** @type {string} */ tag, /** @type {Attr} */ a) {
     var name = a.name.toLowerCase(), v = a.value;
     if (/^on/.test(name)) return false;
     if (/^data-[a-z0-9_.\-]+$/.test(name) || /^aria-[a-z]+$/.test(name)) return true;
@@ -745,7 +749,7 @@
     if (name === "target") return /^_(blank|self)$/i.test(v);
     return true;
   }
-  function scrub(node) {
+  function scrub(/** @type {Node} */ node) {
     var kids = Array.prototype.slice.call(node.childNodes);
     for (var i = 0; i < kids.length; i++) {
       var k = kids[i];
@@ -772,7 +776,7 @@
       scrub(k);
     }
   }
-  /** @type {Document | null} */ var tplDoc = null;
+  var tplDoc = /** @type {any} */ (null);
   function sanitize(/** @type {string} */ html) {
     html = String(html == null ? "" : html);
     if (html.indexOf("<") < 0) return html;
@@ -786,7 +790,7 @@
     return t.innerHTML;
   }
   // keep: the user lets note types run their scripts and handlers, as Anki does
-  function clean(/** @type {string} */ html, keep) {
+  function clean(/** @type {string} */ html, /** @type {any} */ keep) {
     if (keep) return String(html);
     return sanitize(html);
   }
@@ -795,21 +799,21 @@
   // A note type's CSS sits in the card layer, above the app's sheets as in
   // Anki (its fonts and sizes apply); the theme keeps card colours readable
   // with !important rules in the app layer. @import must stay at the top level.
-  function cardCss(css) {
+  function cardCss(/** @type {string} */ css) {
     /** @type {string[]} */ var imports = [], body = safeCss(cleanCss(css || "")).replace(/@import\s[^;]*;/gi, function (m) { imports.push(m); return ""; });
     return imports.join("\n") + "\n@layer oni, app, card, ui;\n@layer card {\n" + BASE_CSS + body + "\n}";
   }
   // A note's id across Anki: Anki's own when known, else one made from the
   // app's id. Here (not only in apkg.js) so sync's worker has it too.
   var GUID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&()*+,-./:;<=>?@[]^_`{|}~";
-  function guid(n) {
+  function guid(/** @type {{id: number, guid?: string, [extra: string]: any}} */ n) {
     if (n.guid) return n.guid;
     var x = BigInt(Math.floor(n.id)), s = "";
     do { s = GUID_CHARS[Number(x % 91n)] + s; x /= 91n; } while (x > 0n);
     return "osr" + s;
   }
   // HTML as text only: what's read aloud or shown in a list
-  function textOnly(h) { return String(h).replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ""); }
+  function textOnly(/** @type {any} */ h) { return String(h).replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ""); }
   P.tmplFor = function (c, note) { var m = this.d.models[(note || this.note[c.nid]).mid]; return m.cloze ? m.tmpls[0] : (m.tmpls[c.ord] || m.tmpls[0]); };
   // opts.typed: what was typed into a {{type:}} box on the front.
   P.renderCard = function (c, opts) {
@@ -818,8 +822,8 @@
     var deck = (this.deck[c.odid || c.did || 0] || {}).name || "", base = { deck: deck, flag: c.flags, ord: c.ord };
     var q = render(m, t.q, note, c.ord, Object.assign({ answer: false }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, typed: opts.typed }, base));
-    var css = "<style>" + cardCss(m.css) + "</style>";
-    var plain = function (h) { return stripHtml(textOnly(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
+    var css = "<style>" + cardCss(m.css || "") + "</style>";
+    var plain = function (/** @type {any} */ h) { return stripHtml(textOnly(h).replace(/<details class="sc-steps"[\s\S]*?<\/details>/g, "")).replace(/\[\/?anki:tts[^\]]*\]/g, "").trim(); };
     // The answer's own text: after <hr id=answer> when the template has one
     // (a {{type:}} front renders differently on the back, so the front can't
     // simply be cut out), else the back without the front.
@@ -842,11 +846,11 @@
     var q = m.cloze ? render(m, t.q, note, c.ord, Object.assign({ answer: false }, base)) : render(m, t.q, note, c.ord, Object.assign({ answer: false, wrap: true }, base));
     var a = render(m, t.a, note, c.ord, Object.assign({ answer: true, front: q, wrap: !m.cloze, typed: opts.typed }, base));
     if (m.cloze && !m.io) a = a.replace(/(<br>\s*)([\s\S]*)$/, function (all, br, rest) { return br + (rest.trim() ? rest : ""); });
-    return "<style>" + cardCss(m.css) + "</style>" + clean(steps(a, true), opts.scripts);
+    return "<style>" + cardCss(m.css || "") + "</style>" + clean(steps(a, true), opts.scripts);
   };
 
   // ------------------------------------------------------------ counting
-  function tally(out, r, /** @type {OSRCard} */ c) {
+  function tally(/** @type {any} */ out, /** @type {OSRReview} */ r, /** @type {OSRCard} */ c) {
     out.n++; out.ms += r.time || 0; out.byEase[r.ease]++;
     if (!c) return;
     out.byDeck[c.did] = (out.byDeck[c.did] || 0) + 1;
@@ -855,7 +859,7 @@
   }
   // Rolling 30-day comparison and forecast. Drilldowns combine buckets,
   // so changing a deck path never scans the review history again.
-  function countCard(out, /** @type {OSRCard} */ c, /** @type {number} */ sign) {
+  function countCard(/** @type {any} */ out, /** @type {OSRCard} */ c, /** @type {number} */ sign) {
     var did = c.odid || c.did, decks = out.decks;
     var b = decks[did] || (decks[did] = { cards: 0, due7: 0, cur: [0,0], prev: [0,0] });
     b.cards += sign;
@@ -867,7 +871,7 @@
       if (n < 14) out.fut[Math.max(n, 0)] += sign;
     } else if (c.queue === 1) out.fut[0] += sign;
   }
-  function countReview(out, r, /** @type {OSRCard} */ c) {
+  function countReview(/** @type {any} */ out, /** @type {OSRReview} */ r, /** @type {OSRCard} */ c) {
     var k = out.day - dayKey(r.id); if (k < 0 || k >= 60) return;
     var ms = Math.min(r.time || 0, 60000);
     if (k < 7) { out.week.n++; out.week.ms += ms; }
@@ -878,13 +882,13 @@
     var deck = c && out.decks[c.odid || c.did];
     if (deck) { deck[key][0]++; deck[key][1] += ok; }
   }
-  function summary(input) {
+  function summary(/** @type {{cards: OSRCard[], log: OSRReview[], [extra: string]: any}} */ input) {
     C.rollover = input.roll;
     var out = { day: input.day, gen: input.gen, roll: input.roll, hidden: input.hidden, decks: {},
       all: { cur: [0,0], prev: [0,0] }, week: { n: 0, ms: 0 }, msN: 0, msSum: 0, fut: Array(14).fill(0), overdue: 0 };
     var cards = /** @type {Record<string, any>} */ ({});
-    input.cards.forEach(function (c) { cards[c.id] = c; countCard(out, c, 1); });
-    input.log.forEach(function (r) { countReview(out, r, cards[r.cid]); });
+    input.cards.forEach(function (/** @type {OSRCard} */ c) { cards[c.id] = c; countCard(out, c, 1); });
+    input.log.forEach(function (/** @type {OSRReview} */ r) { countReview(out, r, cards[r.cid]); });
     return out;
   }
   P.summaryInput = function () {
@@ -969,7 +973,7 @@
     this._agenda = { root: root, at: now, built: now, day: today(), gen: this.gen, roll: C.rollover, value: value };
     return value;
   };
-  function splitLearn(v, /** @type {number} */ now) {
+  function splitLearn(/** @type {any} */ v, /** @type {number} */ now) {
     /** @type {any[]} */ var nowL = [], /** @type {any[]} */ later = [];
     v.learn.forEach(function (/** @type {OSRCard} */ c) { (c.due <= now ? nowL : later).push(c); });
     return { list: nowL.concat(v.mixed).concat(later), counts: v.counts, laterLearn: later, learn: v.learn, mixed: v.mixed };
@@ -979,11 +983,11 @@
     if (!v || !v.mixed || v.list.indexOf(c) < 0) return;
     var gone = /** @type {Record<string, any>} */ ({}), n = { new: v.counts.new, learn: v.counts.learn, review: v.counts.review };
     [before].concat(buried).forEach(function (b) {
-      if (!v.list.some(function (x) { return x.id === b.id; })) return;
+      if (!v.list.some(function (/** @type {any} */ x) { return x.id === b.id; })) return;
       gone[b.id] = 1;
       if (b.queue === 0) n.new--; else if (b.queue === 2) n.review--; else n.learn--;
     });
-    function keep(x) { return !gone[x.id]; }
+    function keep(/** @type {any} */ x) { return !gone[x.id]; }
     var learn = v.learn.filter(keep), mixed = v.mixed.filter(keep);
     if (c.queue === 1 && c.due <= now + 20 * 60) {
       var i = 0; while (i < learn.length && learn[i].due <= c.due) i++;
@@ -1024,25 +1028,25 @@
     learn.sort(function (a, b) { return a.due - b.due; });
     // sort keys are worked out once per card, not on every comparison
     var Hc = new Map();
-    function H(c) { var v = Hc.get(c); if (v === undefined) Hc.set(c, v = hash(c.id, t)); return v; }
+    function H(/** @type {OSRCard} */ c) { var v = Hc.get(c); if (v === undefined) Hc.set(c, v = hash(c.id, t)); return v; }
     function dn(/** @type {OSRCard} */ c) { return self.deck[c.did].name; }
     var Rc = /** @type {Record<string, any>} */ ({});
-    function R(c) { if (!(c.id in Rc)) Rc[c.id] = c.s ? fsrs(self.cconf(c).w).R(elapsedDays(c), c.s) : 0; return Rc[c.id]; }
-    var RS = {
-      day: function (a, b) { return a.due - b.due || H(a) - H(b); },
-      dayDeck: function (a, b) { return a.due - b.due || dn(a).localeCompare(dn(b)) || H(a) - H(b); },
-      deckDay: function (a, b) { return dn(a).localeCompare(dn(b)) || a.due - b.due || H(a) - H(b); },
-      ivlAsc: function (a, b) { return a.ivl - b.ivl || H(a) - H(b); },
-      ivlDesc: function (a, b) { return b.ivl - a.ivl || H(a) - H(b); },
-      easeAsc: function (a, b) { return (b.d || 5) - (a.d || 5) || H(a) - H(b); },
-      easeDesc: function (a, b) { return (a.d || 5) - (b.d || 5) || H(a) - H(b); },
-      rAsc: function (a, b) { return R(a) - R(b) || H(a) - H(b); },
-      rDesc: function (a, b) { return R(b) - R(a) || H(a) - H(b); },
-      overdue: function (a, b) { return R(a) - R(b) || H(a) - H(b); },
-      random: function (a, b) { return H(a) - H(b); },
-      added: function (a, b) { return a.nid - b.nid || a.ord - b.ord; },
-      addedDesc: function (a, b) { return b.nid - a.nid || a.ord - b.ord; }
-    };
+    function R(/** @type {OSRCard} */ c) { if (!(c.id in Rc)) Rc[c.id] = c.s ? fsrs(self.cconf(c).w).R(elapsedDays(c), c.s) : 0; return Rc[c.id]; }
+    var RS = /** @type {Record<string, (a: OSRCard, b: OSRCard) => number>} */ ({
+      day: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return a.due - b.due || H(a) - H(b); },
+      dayDeck: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return a.due - b.due || dn(a).localeCompare(dn(b)) || H(a) - H(b); },
+      deckDay: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return dn(a).localeCompare(dn(b)) || a.due - b.due || H(a) - H(b); },
+      ivlAsc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return a.ivl - b.ivl || H(a) - H(b); },
+      ivlDesc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return b.ivl - a.ivl || H(a) - H(b); },
+      easeAsc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return (b.d || 5) - (a.d || 5) || H(a) - H(b); },
+      easeDesc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return (a.d || 5) - (b.d || 5) || H(a) - H(b); },
+      rAsc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return R(a) - R(b) || H(a) - H(b); },
+      rDesc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return R(b) - R(a) || H(a) - H(b); },
+      overdue: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return R(a) - R(b) || H(a) - H(b); },
+      random: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return H(a) - H(b); },
+      added: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return a.nid - b.nid || a.ord - b.ord; },
+      addedDesc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return b.nid - a.nid || a.ord - b.ord; }
+    });
     var rsBase = RS[cf.reviewSort] || RS.day;
     var hasPri = !!(self.d.settings && ((self.d.settings.deckPriorities && Object.keys(self.d.settings.deckPriorities).length) || (self.d.settings.cardPriorities && Object.keys(self.d.settings.cardPriorities).length)));
     function priOf(/** @type {OSRCard} */ c) {
@@ -1050,7 +1054,7 @@
       var cp = c.priority != null ? c.priority : ((self.d.settings && self.d.settings.cardPriorities && self.d.settings.cardPriorities[c.id]) || 3);
       return dp + cp;
     }
-    var rs = hasPri ? function (a, b) { return priOf(a) - priOf(b) || rsBase(a, b); } : rsBase;
+    var rs = hasPri ? function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return priOf(a) - priOf(b) || rsBase(a, b); } : rsBase;
     var revAll;
     if (cf.interdayMix === "after") revAll = rev.sort(rs).concat(dayLearn.sort(RS.day));
     else if (cf.interdayMix === "before") revAll = dayLearn.sort(RS.day).concat(rev.sort(rs));
@@ -1063,7 +1067,7 @@
       for (var i = rootDepth; i <= path.length; i++) { var anc = self.deckByName[path.slice(0, i).join("::").toLowerCase()]; if (anc && lim[anc.id]) out.push(anc); }
       return paths[c.did] = out;
     }
-    function take(list, /** @type {string} */ kind, out) {
+    function take(/** @type {OSRCard[]} */ list, /** @type {string} */ kind, /** @type {OSRCard[]} */ out) {
       cards: for (var j = 0; j < list.length && out.length < lim[root][kind]; j++) {
         var c = list[j];
         var anc = ancestors(c);
@@ -1073,19 +1077,19 @@
           // new cards also count against the review limit unless the preset says not to
           if (kind === "new" && !cf.newIgnoreRevLimit && (used[a.id + "rev"] || 0) + (used[a.id + "new"] || 0) >= lim[a.id].rev) continue cards;
         }
-        anc.forEach(function (a) { used[a.id + kind] = (used[a.id + kind] || 0) + 1; });
+        anc.forEach(function (/** @type {OSRDeck} */ a) { used[a.id + kind] = (used[a.id + kind] || 0) + 1; });
         out.push(c);
       }
     }
     take(revAll, "rev", revOut);
-    var G = {
-      deck: function (a, b) { return dn(a).localeCompare(dn(b)) || a.due - b.due || a.ord - b.ord; },
-      deckRandom: function (a, b) { return dn(a).localeCompare(dn(b)) || hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
-      posAsc: function (a, b) { return a.due - b.due || a.ord - b.ord; },
-      posDesc: function (a, b) { return b.due - a.due || a.ord - b.ord; },
-      randomNotes: function (a, b) { return hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
-      randomCards: function (a, b) { return H(a) - H(b); }
-    };
+    var G = /** @type {Record<string, (a: OSRCard, b: OSRCard) => number>} */ ({
+      deck: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return dn(a).localeCompare(dn(b)) || a.due - b.due || a.ord - b.ord; },
+      deckRandom: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return dn(a).localeCompare(dn(b)) || hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
+      posAsc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return a.due - b.due || a.ord - b.ord; },
+      posDesc: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return b.due - a.due || a.ord - b.ord; },
+      randomNotes: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
+      randomCards: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return H(a) - H(b); }
+    });
     // Visit deck buckets in display order. Once the parent quota is full,
     // later decks cannot contribute, so don't sort their cards.
     /** @type {any[]} */ var newOut = [];
@@ -1103,12 +1107,12 @@
       }
     } else take(neu.sort(G[cf.newGather] || G.deck), "new", newOut);
     var gi = /** @type {Record<string, any>} */ ({}); newOut.forEach(function (c, i) { gi[c.id] = i; });
-    var NS = {
-      template: function (a, b) { return a.ord - b.ord || gi[a.id] - gi[b.id]; },
-      templateRandom: function (a, b) { return a.ord - b.ord || H(a) - H(b); },
-      noteRandomTemplate: function (a, b) { return hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
-      random: function (a, b) { return H(a) - H(b); }
-    };
+    var NS = /** @type {Record<string, (a: OSRCard, b: OSRCard) => number>} */ ({
+      template: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return a.ord - b.ord || gi[a.id] - gi[b.id]; },
+      templateRandom: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return a.ord - b.ord || H(a) - H(b); },
+      noteRandomTemplate: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return hash(a.nid, t) - hash(b.nid, t) || a.ord - b.ord; },
+      random: function (/** @type {OSRCard} */ a, /** @type {OSRCard} */ b) { return H(a) - H(b); }
+    });
     if (NS[cf.newSort]) newOut.sort(NS[cf.newSort]);
     var nowLearn = learn.filter(function (c) { return c.due <= now; });
     var laterLearn = learn.filter(function (c) { return c.due > now; });
@@ -1224,20 +1228,20 @@
     var plan = G.OSR && G.OSR.studyLab && G.OSR.studyLab.plan(this,c);
     // No positive day interval fits once the last pre-exam day arrives.
     var deadline = plan && plan.days > 1 ? plan.days - 1 : max;
-    var memNow = c.s ? { s: c.s, d: c.d } : null;
+    var memNow = c.s ? { s: c.s, d: c.d || 5 } : null;
     function mem(/** @type {number} */ g) { return memNow ? F.next(memNow, g, el) : F.init(g); }
     // Interval in days before rounding, and the day picked for it (Anki's fuzz).
-    function raw(m) { return F.days(m.s, plan ? plan.target : cf.retention); }
-    function days(/** @type {number} */ iv, m) { return { type: 2, queue: 2, due: t + iv, ivl: iv, left: 0, s: m.s, d: m.d, secs: iv * DAY }; }
-    function whole(m) { return F.ivl(m.s, plan ? plan.target : cf.retention, max); }
+    function raw(/** @type {OSRMemory} */ m) { return F.days(m.s, plan ? plan.target : cf.retention); }
+    function days(/** @type {number} */ iv, /** @type {OSRMemory} */ m) { return { type: 2, queue: 2, due: t + iv, ivl: iv, left: 0, s: m.s, d: m.d, secs: iv * DAY }; }
+    function whole(/** @type {OSRMemory} */ m) { return F.ivl(m.s, plan ? plan.target : cf.retention, max); }
     // With no steps set, FSRS picks the delay, which can be under a day.
-    function short(/** @type {number} */ type, m) { return raw(m) < 0.5 ? stepState(type, 0, m, Math.floor(raw(m) * DAY)) : null; }
+    function short(/** @type {number} */ type, /** @type {OSRMemory} */ m) { return raw(m) < 0.5 ? stepState(type, 0, m, Math.floor(raw(m) * DAY)) : null; }
     // A learning card leaves its steps; Easy is always later than Good.
-    function grad(m, /** @type {number} */ g) {
+    function grad(/** @type {OSRMemory} */ m, /** @type {number} */ g) {
       function pick(/** @type {number} */ x, /** @type {number} */ min) { return self.pickIvl(Math.max(1, Math.round(x)), min, max, seed, cf); }
       return days(pick(raw(m), g === 4 ? self.pickIvl(raw(mem(3)), 1, max, seed, cf) + 1 : 1), m);
     }
-    function stepState(/** @type {number} */ type, /** @type {number} */ idx, m, /** @type {number} */ delaySecs) {
+    function stepState(/** @type {number} */ type, /** @type {number} */ idx, /** @type {OSRMemory} */ m, /** @type {number} */ delaySecs) {
       var due = now + delaySecs, st = { type: type, ivl: c.ivl, left: idx, s: m.s, d: m.d, secs: delaySecs, queue: 1, due: due };
       if (delaySecs >= DAY) { st.queue = 3; st.due = dayKey(due * 1000); }
       return st;
@@ -1264,7 +1268,7 @@
         if (g === 1) {
           if (cf.relearnSteps.length) st = stepState(3, 0, m, cf.relearnSteps[0] * 60);
           else st = short(3, m) || days(whole(m), m);
-          st.lapse = 1;
+          /** @type {any} */ (st).lapse = 1;
         } else {
           // an interval no shorter than the last one stays that way, and Hard < Good < Easy
           var iv = raw(m), least = Math.round(iv) > c.ivl ? c.ivl + 1 : fuzzRange(iv, 1, max)[1] >= c.ivl ? c.ivl : 1;
@@ -1349,7 +1353,7 @@
     if (stats && stats.gen === this.gen - 1 && stats.day === today() && stats.roll === C.rollover &&
         (before.odid || before.did) === (c.odid || c.did)) {
       countCard(stats, before, -1); countCard(stats, c, 1);
-      buried.forEach(function (sib) { countCard(stats, sib, -1); countCard(stats, this.card[sib.id], 1); }, this);
+      buried.forEach(function (sib) { countCard(stats, sib, -1); countCard(stats, self.card[sib.id], 1); });
       countReview(stats, r, c); delete stats.mistakes; stats.gen = this.gen;
     }
     return { revlog: r, leech: tagged };
@@ -1368,13 +1372,13 @@
       Object.assign(c, u.before); c.dirty = 1;
       this.d.revlog = this.d.revlog.filter(function (r) { return r.id !== u.rid; });
       this.revByCard[c.id] = (this.revByCard[c.id] || []).filter(function (r) { return r.id !== u.rid; });
-      u.buried.forEach(function (b) { var s = self.card[b.id]; if (s) { Object.assign(s, b); s.dirty = 1; } });
+      u.buried.forEach(function (/** @type {OSRCard} */ b) { var s = self.card[b.id]; if (s) { Object.assign(s, b); s.dirty = 1; } });
       this.touch(this.note[c.nid]); this.dirty.revlog = true;
       return c;
     }
     if (u.kind === "hide") {
       /** @type {any} */ var first = null;
-      u.before.forEach(function (b) {
+      u.before.forEach(function (/** @type {OSRCard} */ b) {
         var h = self.card[b.id]; if (!h) return;
         h.queue = b.queue; h.mod = b.mod; h.dirty = 1;
         if (b.buriedDay == null) delete h.buriedDay; else h.buriedDay = b.buriedDay;
@@ -1566,5 +1570,5 @@
     dayKey: dayKey, today: today, nowS: nowS, dayEndS: dayEndS, fmtIvl: fmtIvl, clock: C,
     stripHtml: stripHtml, esc: esc, render: render, NOTETYPES: NOTETYPES, DEFAULT_CONF: DEFAULT_CONF,
     cloze: cloze, clozeOnly: clozeOnly, clozeOrds: clozeOrds, clozeFields: clozeFields, parseCloze: parseCloze, ioShape: ioShape,
-    typeCompare: typeCompare, parseReplyJSON: parseReplyJSON, guid: guid, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, seeUid: seeUid, rng: rng, elapsedDays: function (c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
+    typeCompare: typeCompare, parseReplyJSON: parseReplyJSON, guid: guid, clean: clean, sanitize: sanitize, steps: steps, commandWord: commandWord, COMMANDS: COMMANDS, uid: uid, seeUid: seeUid, rng: rng, elapsedDays: function (/** @type {OSRCard} */ c) { return elapsedDays(c); }, BASE_CSS: BASE_CSS };
 })(typeof window !== "undefined" ? window : globalThis);
