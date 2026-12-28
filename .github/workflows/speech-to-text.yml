@@ -103,9 +103,15 @@ jobs:
             echo "$repo $(curl -fsSL "https://huggingface.co/api/models/$repo" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
           done
       - if: "!startsWith(matrix.what, 'voice')"
-        run: |
-          command -v afconvert > /dev/null || { sudo apt-get update -q; sudo apt-get install -yq sox; }
-          bash tools/speech_samples.sh "$RUNNER_TEMP/samples"
+        id: samples
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/samples
+          key: spoken-${{ runner.os }}-${{ hashFiles('anki-socratic/tools/speech_samples.sh', 'anki-socratic/tests/fixtures/spoken_biology.txt') }}
+      - if: "!startsWith(matrix.what, 'voice')"
+        run: command -v afconvert > /dev/null || { sudo apt-get update -q; sudo apt-get install -yq sox; }
+      - if: "!startsWith(matrix.what, 'voice') && steps.samples.outputs.cache-hit != 'true'"
+        run: bash tools/speech_samples.sh "$RUNNER_TEMP/samples"
       - if: matrix.what == 'apple'
         working-directory: mac-app
         run: |

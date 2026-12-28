@@ -16,7 +16,8 @@ while IFS= read -r line; do
   echo "$line" > "$out/bio-$n.txt"; n=$((n + 1))
 done < "$here/../tests/fixtures/spoken_biology.txt"
 fi
-curl -fsSL --retry 3 https://www.openslr.org/resources/31/dev-clean-2.tar.gz | tar xz -C "$tmp"
+curl -fsSL --retry 5 --retry-all-errors -o "$tmp/people.tar.gz" https://www.openslr.org/resources/31/dev-clean-2.tar.gz
+tar xzf "$tmp/people.tar.gz" -C "$tmp"
 n=10
 # the first middling sentence of twelve different speakers
 for f in $(find "$tmp/LibriSpeech/dev-clean-2" -name '*.trans.txt' | sort); do
