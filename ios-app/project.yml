@@ -17,6 +17,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: ../mac-app/LiveSpeech.swift
       - path: Resources/Assets.xcassets
       - path: Resources/Settings.bundle
       - path: Resources/LaunchScreen.storyboard
@@ -64,6 +65,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
+        UIDesignRequiresCompatibility: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.socraticreview.ios

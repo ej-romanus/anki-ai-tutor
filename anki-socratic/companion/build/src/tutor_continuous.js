@@ -272,11 +272,15 @@
               '<button type="submit" class="osr-tt-send" aria-label="Send" title="Send (Enter)">' + SEND_SVG + '</button>' +
             '</div>' +
             '<div class="osr-tt-hints">' +
+              (app.voice && app.voice.canSpeak() && app.voice.canListen()
+                ? '<button type="button" class="osr-talk-go" data-x="talk" title="Talk with the tutor out loud, hands-free">' + MIC_SVG + 'Speak mode</button>'
+                : '') +
               '<button type="button" class="osr-link" data-x="dunno">I don\u2019t know</button>' +
               '<button type="button" class="osr-link" data-x="deeper">Go deeper</button>' +
               '<span class="osr-tt-kbd">Enter sends \xB7 Shift+Enter new line \xB7 Scroll up for earlier cards</span>' +
             '</div>' +
           '</form>' +
+          '<div class="osr-talk" data-x="talkPanel" role="group" aria-label="Speak mode" hidden></div>' +
         '</div>' +
       '</div>' +
       '<div class="osr-tt-drawers" data-x="drawers">' +
@@ -418,7 +422,24 @@
         root: el, ta: ta, mic: $('[data-x="mic"]', el), speaker: $('[data-x="voice"]', el),
         send: sendStudentInput, resize: resize,
         open: function () { var t = ensureSession(); return !!(t && t.open); },
-        toast: function (m) { if (tabs.toast) tabs.toast(m); }
+        toast: function (m) { if (tabs.toast) tabs.toast(m); },
+        talk: $('[data-x="talk"]', el) ? {
+          go: $('[data-x="talk"]', el), panel: $('[data-x="talkPanel"]', el), form: form,
+          busy: function () { var c = ensureSession().cur; return !!(c && c.busy); },
+          failed: function () { var c = ensureSession().cur; return !!(c && c.err); },
+          retry: askTutor,
+          hint: function () { $('[data-x="dunno"]', el).click(); },
+          last: function () {
+            var c = ensureSession().cur, last = c && c.turns[c.turns.length - 1];
+            return last && last.who === "t" ? last.text : "";
+          },
+          finish: function () {
+            var c = ensureSession().cur;
+            if (!c || !c.done || c.rated) return false;
+            rateFromContinuousTutor(app.settings().passFail && c.grade !== 1 ? 3 : c.grade);
+            return true;
+          }
+        } : null
       });
     }
   }
@@ -782,8 +803,10 @@
 
   // Automatic rating is on and still going to rate this card. Closing the tutor or
   // asking something more calls it off, and then the grade is the student's to press.
+  // Speak mode has no buttons to press, so it uses the tutor's rating too.
+  function autoRateOn() { return !!(app.settings().tutorAutoRate || app.voice && app.voice.talking); }
   function autoRates(tt) {
-    return !!app.settings().tutorAutoRate && !!(tt.autoTimer || tt.pendingAutoEase || (tt.cur && tt.cur.busy));
+    return autoRateOn() && !!(tt.autoTimer || tt.pendingAutoEase || (tt.cur && tt.cur.busy));
   }
 
   function renderRateBar() {
@@ -1026,7 +1049,7 @@
             rev.labels = dlb;
           }
 
-          var autoRate = !!app.settings().tutorAutoRate;
+          var autoRate = autoRateOn();
           var info = cardSummaryText(card);
           var fbObj = {
             cardNum: cur.cardNum,
@@ -1135,6 +1158,7 @@
       cur.busy = false;
       cur.err = app.askError ? app.askError(err) : String((err && err.message) || err);
       renderThread(true);
+      if (voiceCtl) voiceCtl.failed();
     }
   }
 

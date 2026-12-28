@@ -127,6 +127,9 @@ jobs:
           node tests/phone_keyboard.browser.cjs "$html"
           node tests/overnight.browser.cjs "$html"
           node tests/transcribe.browser.cjs "$html"
+          node tests/speech.browser.cjs "$html"
+          node tests/natural_voice.browser.cjs "$html"
+          node tests/speak_mode.browser.cjs "$html"
           node tests/meaning.browser.cjs "$html"
           CHECK=1 node tools/perf/measure.cjs "$html" 4
           CHECK=1 node tools/perf/measure.cjs companion/dist/web 4
