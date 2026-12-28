@@ -9,7 +9,51 @@
 
   // ------------------------------------------------------------ Settings
   // Voice answers (js/voice.js): the tutor reads aloud and listens.
-  function voicePause(s) { var v = +s.voicePause; return v >= 1 && v <= 6 ? v : 2.8; }
+  /** What listens or speaks when nothing is installed or chosen. @param {string} kind */
+  function builtIn(kind) {
+    var F = O.voice.fast;
+    if (kind === "natural") return "The voices your device comes with. Nothing to install.";
+    return F.apple() ? "Apple’s speech recognition, on this device. Quickest, with nothing to add. Medium gets more words right." : O.voice.hears() ? "Your browser’s own speech recognition. Nothing to install." : "This browser can’t listen by itself, so install one of these.";
+  }
+  /** The models for listening (js/speech.js) or for the voice (js/natural_voice.js). @param {string} kind */
+  function modelRows(kind) {
+    var M = O.voice[kind], now = M.chosen();
+    /** @param {string} id @param {string} title @param {string} note @param {boolean} have @param {string} why @param {number} mb */
+    function row(id, title, note, have, why, mb) {
+      var size = mb >= 1000 ? (mb / 1000).toFixed(1) + " GB" : mb + " MB";
+      return '<div class="osr-speech-row"><label class="osr-check"><input type="radio" name="osr-' + kind + '" value="' + id + '"' + (id === now ? " checked" : "") + (have ? "" : " disabled") + "><span><b>" + esc(title) + '</b><small class="dim">' + esc(why || note) + "</small></span></label>" +
+        (id ? '<button type="button" class="osr-btn small" data-model="' + id + '"' + (why && !have ? " disabled" : "") + ">" + (have ? "Remove" : "<span>Install</span> " + size) + "</button>" : "") + "</div>";
+    }
+    return row("", "Built in", builtIn(kind), true, "", 0) + M.models().map(function (/** @type {any} */ m) { return row(m.id, m.title, m.note, m.have, m.why, m.mb); }).join("") + '<p class="dim small" role="status"></p>';
+  }
+  /** @param {string} kind @param {string} title */
+  function modelList(kind, title) { return O.voice[kind].can() ? '<fieldset class="osr-speech" data-models="' + kind + '"><legend>' + title + "</legend>" + modelRows(kind) + "</fieldset>" : ""; }
+  /** Installing, removing and choosing. A download goes on when the screen is left.
+   * @param {any} box @param {() => void} changed */
+  function wireModels(box, changed) {
+    var kind = box.dataset.models, M = O.voice[kind], busy = false;
+    /** @param {string} [note] */
+    function paint(note) {
+      if (!box.isConnected || busy) return;
+      box.innerHTML = "<legend>" + box.firstElementChild.innerHTML + "</legend>" + modelRows(kind);
+      if (note) $("[role=status]", box).textContent = note;
+      changed();
+    }
+    box.onchange = function (/** @type {any} */ e) { M.choose(e.target.value); changed(); };
+    box.onclick = function (/** @type {any} */ e) {
+      var b = e.target.closest("[data-model]"); if (!b || busy) return;
+      var m = M.models().filter(function (/** @type {any} */ x) { return x.id === b.dataset.model; })[0];
+      if (m.have) { M.remove(m.id).then(function () { paint("Removed."); }); return; }
+      O.voice.unlock();
+      busy = true;
+      $$("button", box).forEach(function (/** @type {any} */ x) { x.disabled = true; });
+      b.textContent = "0%";
+      /** @param {string} t */
+      function end(t) { busy = false; if (box.isConnected) paint(t); else O.toast(t); }
+      M.install(m.id, function (/** @type {string} */ t) { b.textContent = t; }).then(function () { end("Installed. It works without the internet from now on."); }, function (/** @type {any} */ err) { end(err.message); });
+    };
+    if (M.check) M.check().then(function () { paint(); });
+  }
   function voiceSettings(s) {
     var V = O.voice; if (!V || !(V.canSpeak() || V.canListen())) return "";
     return '<section class="osr-card-panel"><h3>Voice</h3><p class="dim small">Answer the tutor out loud and hear its replies. ' +
@@ -17,10 +61,11 @@
       '<label class="osr-check"><input type="checkbox" data-x="voiceMode"' + (s.voiceMode ? " checked" : "") + "> Voice on: the tutor reads its replies aloud</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="voiceHandsFree"' + (s.voiceHandsFree !== false ? " checked" : "") + (V.canListen() ? "" : " disabled") + "> Listen again after the tutor has spoken (hands-free)</label>" +
       '<label class="osr-check"><input type="checkbox" data-x="voiceAutoSend"' + (s.voiceAutoSend !== false ? " checked" : "") + (V.canListen() ? "" : " disabled") + "> Send my answer when I stop talking</label>" +
+      modelList("fast", "Listening") + modelList("natural", "Speaking") +
       '<div class="osr-row"><label class="osr-field"><span>Tutor’s voice</span><select data-x="tutorVoice"><option value="">Automatic</option></select></label>' +
       '<label class="osr-field narrow"><span>Language</span><input type="text" data-x="voiceLang" value="' + esc(s.voiceLang || "") + '" placeholder="' + esc(s.readLang || (navigator.language || "en-GB")) + '"></label>' +
       '<label class="osr-field narrow"><span>Speed</span><input type="number" min="0.5" max="2" step="0.1" data-x="tutorRate" value="' + (+s.tutorRate || 1) + '"></label></div>' +
-      '<label class="osr-field"><span>Pause before sending: <output data-x="voicePauseOut">' + voicePause(s).toFixed(1) + ' s</output></span><input type="range" min="1" max="6" step="0.2" data-x="voicePause" value="' + voicePause(s) + '"' + (V.canListen() ? "" : " disabled") + ' aria-describedby="osr-vp-hint"><small class="dim" id="osr-vp-hint">How long you can stop to think before your spoken answer is sent.</small></label>' +
+      '<label class="osr-field"><span>Pause before sending: <output data-x="voicePauseOut">' + V.pause().toFixed(1) + ' s</output></span><input type="range" min="1" max="6" step="0.2" data-x="voicePause" value="' + V.pause() + '"' + (V.canListen() ? "" : " disabled") + ' aria-describedby="osr-vp-hint"><small class="dim" id="osr-vp-hint">How long you can stop to think before your spoken answer is sent.</small></label>' +
       '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="voiceTest">Hear the voice</button></div></section>';
   }
   // How strictly the tutor grades (s.tutorRules, read by app.tutorPrompt, the
@@ -42,8 +87,10 @@
   var listeningForVoices = false;
   function fillVoices(root, s) {
     var sel = $('[data-x="tutorVoice"]', root); if (!sel || !O.voice) return;
-    var vs = O.voice.voices();
-    sel.innerHTML = '<option value="">Automatic</option>' + vs.map(function (v) { return '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === s.tutorVoice ? " selected" : "") + ">" + esc(v.name + " (" + v.lang + ")") + "</option>"; }).join("");
+    var vs = O.voice.voices(), own = O.voice.natural.voices();
+    /** @param {{id:string, name:string}} v */
+    function option(v) { return '<option value="' + v.id + '"' + (v.id === s.tutorVoice ? " selected" : "") + ">" + esc(v.name) + "</option>"; }
+    sel.innerHTML = '<option value="">Automatic</option>' + own.map(option).join("") + vs.map(function (v) { return '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === s.tutorVoice ? " selected" : "") + ">" + esc(v.name + " (" + v.lang + ")") + "</option>"; }).join("");
   }
   function groupSettings(body) {
     var labels = ["General", "Appearance", "Studying", "AI", "Audio", "Collection", "Sync", "Data", "Advanced"];
@@ -222,9 +269,12 @@
       var vp = $('[data-x="voicePause"]', body);
       vp.oninput = function () { $('[data-x="voicePauseOut"]', body).textContent = (+vp.value).toFixed(1) + " s"; };
       bind("voicePause", function (v) { s.voicePause = Math.max(1, Math.min(6, +v || 2.8)); });
-      bind("voiceLang", function (/** @type {string} */ v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; fillVoices(body, s); });
+      bind("voiceLang", function (/** @type {string} */ v) { v = v.trim(); if (v) s.voiceLang = v; else delete s.voiceLang; voices(); models(); });
       $('[data-x="voiceTest"]', body).onclick = function () { O.voice.unlock(); O.voice.say("Here's how I'll sound. What does the mitochondrion do, and why does a muscle cell need so many?"); };
       fillVoices(body, s);
+      function voices() { fillVoices(body, s); }
+      function models() { $$("[data-models]", body).forEach(function (/** @type {any} */ box) { wireModels(box, voices); }); }
+      models();
       var HW = W; if (HW.speechSynthesis && !listeningForVoices) { listeningForVoices = true; var onVoices = function () { fillVoices(D, O.settings()); };
         HW.speechSynthesis.addEventListener("voiceschanged", onVoices);
         if (W.osrDispose) W.osrDispose(function () { HW.speechSynthesis.removeEventListener("voiceschanged", onVoices); }); }

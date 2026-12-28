@@ -6,6 +6,5 @@ import "./calibration.js";
 import "./coverage.js";
 import "./planning.js";
 import "./mistakes.js";
-import "./voice.js";
 import "../oni/notifications.js";
 import "../oni/onigiri_core.js";

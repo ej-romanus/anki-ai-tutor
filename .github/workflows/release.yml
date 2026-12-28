@@ -99,6 +99,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      # Spoken answers use Apple's newest speech recognition, which needs Xcode 26 to build.
+      - name: Use Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
       - uses: actions/download-artifact@v4
         with:
           name: page
@@ -144,6 +147,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # Spoken answers use Apple's newest speech recognition, which needs Xcode 26 to build.
+      - name: Use Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
       - uses: actions/download-artifact@v4
         with:
           name: page

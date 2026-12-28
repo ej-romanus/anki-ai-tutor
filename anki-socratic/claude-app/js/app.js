@@ -1431,7 +1431,7 @@ function createApplication(G) {
         : "This is a diagram card and you don't know the covered part's name. Ask the student to name it and say what it does, then have them use Reveal to check against the picture; take their word for whether they were right, and grade from that.\n";
     }
     var spokenRule = (turns.some(function (t) { return t.voice; }) ? "Student turns marked (spoken) were dictated, and speech recognition can mis-hear technical words (\"sito plasm\" for cytoplasm). If a word looks like a mis-hearing of the right term, ask them to confirm it rather than marking it wrong, and never comment on spelling.\n" : "") +
-      (app.settings().voiceMode ? "Your replies are read aloud: write them to be heard, with no symbols, formulas or abbreviations that don't read well aloud.\n" : "");
+      (app.settings().voiceMode || app.voice && app.voice.talking ? "Your replies are read aloud: write them to be heard, with no symbols, formulas or abbreviations that don't read well aloud.\n" : "");
     // a word, a name, a date: models dress these up as sentence tasks and extra whys unless told flatly
     var bare = !io && answer.trim().split(/\s+/).length <= 4 && !/\b(?:why|explain|describe|compare|how (?:do|does|did|is|are|can)(?! you say))\b/i.test(front);
     var bareRule = !bare ? "" : "\n\nTHIS CARD IS A BARE FACT. " + (turns.length ? "If their answer is right, finish now: done true, grade 4 if it came without help, no further question, even if an earlier message of yours asked for more." : "Ask the Front's question and nothing else: one short question, no sentence to translate or complete, no second part, no why.");
