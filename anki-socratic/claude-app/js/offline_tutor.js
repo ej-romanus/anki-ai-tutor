@@ -90,6 +90,7 @@
     });
     return out;
   }
+  var SIZES = /^(?:big|larg|small|long|short|high|low|fast|slow|thick|thin|wide|narrow|strong|weak|hot|cold|great)(?:e?r|e?st|e)?$/i;
   // The terms where the student says the opposite of the card: [{ word, stem, said }]
   S.contradictions = function (/** @type {string} */ answer, /** @type {string} */ said) {
     /** @type {Record<string, number>} */ var card = {}, noCard = negated(answer), noSaid = negated(said), out = /** @type {any[]} */ ([]);
@@ -316,6 +317,9 @@
       return reply({ message: "That means the same as the card. How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
     }
     var wrong = S.contradictions(answer, q);
+    // "because they are big", when the card calls something else small: a size on its own
+    // doesn't say what it describes, so it isn't the card the wrong way round.
+    if (N > 2 && !S.keywordCheck(answer, q, question).hit.length) wrong = wrong.filter(function (/** @type {any} */ w) { return !SIZES.test(w.said); });
     if (wrong.length) {
       st.tries++; st.slips = (st.slips || 0) + 1;
       st.best = st.best || S.keywordCheck(answer, st.said, question);

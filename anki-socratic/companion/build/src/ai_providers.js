@@ -17,6 +17,8 @@ export const MODELS_BY_PROVIDER = {
   claude: [
     { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", sub: "Balanced, fast & strong", efforts: ["low", "medium", "high"] },
     { id: "claude-opus-5-5", label: "Claude Opus 5.5", sub: "Deepest reasoning", efforts: ["low", "medium", "high", "max"] },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", sub: "Needs an up-to-date Claude Code", efforts: ["low", "medium", "high"] },
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6", sub: "Needs an up-to-date Claude Code", efforts: ["low", "medium", "high", "max"] },
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", sub: "Fastest replies", efforts: ["low", "medium", "high"] },
     { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", sub: "Claude Code default", efforts: ["low", "medium", "high"] },
     { id: "claude-opus-4-6", label: "Claude Opus 4.6", sub: "Complex material", efforts: ["low", "medium", "high", "max"] },

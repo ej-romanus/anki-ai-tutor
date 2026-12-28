@@ -42,6 +42,7 @@
       this.busy = false;
       this.pendCache = null;
       this.meta = null;
+      this.removed = "";
     }
 
 
@@ -401,6 +402,18 @@
         });
       });
     }
+    // Most of the collection gone from Anki at once can be a new Anki profile or an emptied
+    // account rather than a clear-out, so there is a backup to go back to before it goes here.
+    /** @param {any[]} gone the notes about to be removed @returns {Promise<void>} */
+    beforeRemoving(gone) {
+      var self = this, synced = this.app.col.d.notes.filter(function (/** @type {any} */ n) { return n.anki; }).length;
+      if (gone.length < 20 || gone.length * 2 <= synced) return Promise.resolve();
+      var count = gone.length.toLocaleString();
+      return G.OSRStore.backup("Before a sync removed " + count + " notes").then(function (/** @type {boolean} */ kept) {
+        if (!kept) throw new Error("Anki no longer has " + count + " of the notes here, and a backup couldn't be made, so none were removed. Check which profile is open in Anki.");
+        self.removed = count + " notes that Anki no longer has were removed. To get them back, go to Settings \u203a Data & backup";
+      });
+    }
     pullNotes(meta, progress) {
       var self = this, col = this.app.col, d = col.d, since = d.sync.last || 0, t = K.today();
       var decks = (d.settings || {}).syncDecks || [], got = 0;
@@ -461,9 +474,13 @@
           if (syncAll) return true;
           return cs.some(function (c) { var dk = col.deck[c.did]; return dk && dk.anki && decks.some(function (x) { return col.subtreeIds(x)[c.did]; }); });
         });
-        gone.forEach(function (n) { col.deleteNote(n.id, true); });
-        col.d.sync.deletedNotes = (col.d.sync.deletedNotes || []).filter(function (id) { return !gone.some(function (n) { return n.anki === id; }); });
-        col.reindex();
+        return self.beforeRemoving(gone).then(remove);
+        function remove() {
+          var ids = /** @type {Record<string, any>} */ ({});
+          gone.forEach(function (n) { ids[n.anki] = 1; col.deleteNote(n.id, true); });
+          col.d.sync.deletedNotes = (col.d.sync.deletedNotes || []).filter(function (id) { return !ids[id]; });
+          col.reindex();
+        }
       });
     }
     pullRevlog(progress) {

@@ -92,8 +92,10 @@ export const KEY_LINKS = {
 // models is fetched when a key is saved and added after these.
 export const DIRECT_MODELS = {
   claude: [
-    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", sub: "Balanced, fast & strong", efforts: ["low", "medium", "high", "xhigh", "max"] },
-    { id: "claude-opus-5-5", label: "Claude Opus 5.5", sub: "Deepest reasoning", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", sub: "Balanced, fast & strong", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6", sub: "Deepest reasoning", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", sub: "Fastest, cheapest", efforts: ["low", "medium", "high", "xhigh", "max"] },
   ],
   gemini: [
@@ -164,7 +166,7 @@ const AI_TIMEOUT = 600;
 
 // Models that take server-side fallbacks: a safety-classifier refusal (biology content can
 // trip one) is answered by a fallback model instead of failing.
-const CLAUDE_FALLBACKS = /^claude-(opus-5-5|sonnet-5-5|opus-5|fable-5)/;
+const CLAUDE_FALLBACKS = /^claude-(opus-5|sonnet-5-[56]|fable-5)/;
 
 async function askClaude(model, effort, prompt) {
   const body = {

@@ -382,7 +382,10 @@
     var deck = (this.deck[c.odid || c.did] || {}).name || "";
     if (cached && cached.deck === deck && cached.flags === c.flags && cached.ord === c.ord && cached.gen === this.gen) return cached;
     var r = this.renderCard(c), q = stripHtml(r.qText).replace(/\s+/g, " ").trim();
-    [deck, deck.split("::").pop()].forEach(function (name) {
+    // The list has its own deck column: drop a deck name the card's template prints
+    // first, but never the first word of a question that happens to match it.
+    var model = this.d.models[n.mid], side = model && (model.tmpls[model.cloze ? 0 : c.ord] || {}).q;
+    if (/\{\{[^}]*(Deck|Subdeck)\}\}/.test(side || "")) [deck, deck.split("::").pop()].forEach(function (name) {
       if (name && q.indexOf(name + " ") === 0) q = q.slice(name.length).trim();
     });
     return row.cards[c.id] = { deck: deck, flags: c.flags, ord: c.ord, gen: this.gen, question: q,

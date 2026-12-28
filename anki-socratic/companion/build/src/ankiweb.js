@@ -196,6 +196,7 @@ export async function directSync(app, native, opts={}) {
       progress("Sending changes to AnkiWeb…");
       stamp=await transmit(request,db,meta);
     }
+    if (sync.beforeRemoving) await sync.beforeRemoving(api.gone(merged,col));
     if (col!==app.col || col.gen!==generation) throw Error("Local changes are still pending. Sync again.");
     const examples=col.d.notes.filter(n=>n.example&&!n.anki);
     if (merged.notes.length) {

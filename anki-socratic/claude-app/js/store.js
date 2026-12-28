@@ -11,7 +11,7 @@
   var T = function (m) { if (G.osrTrace) G.osrTrace(m); };
   var SLOW_MS = 4000, GIVE_UP_MS = 90000;
   /** @type {OSRModule} */
-  var S = { db: null, base: "", mode: "pending", writing: {}, queued: {}, timer: null, onStatus: function () {}, last: {} };
+  var S = { db: null, base: "", mode: "pending", writing: {}, queued: {}, failed: {}, timer: null, onStatus: function () {}, last: {} };
 
   // Claude's storage hands back read-only (frozen) data; the collection is
   // edited in place, so work on a copy.
@@ -52,6 +52,29 @@
     } catch (e) { return false; }
   }
   function lsRemove(key) { try { localStorage.removeItem(LP + key); if (lsKeys && lsKeys[key]) { delete lsKeys[key]; localStorage.setItem(LIDX, JSON.stringify({ v: 1, keys: Object.keys(lsKeys), at: Date.now() })); } } catch (e) {} }
+
+  // Two tabs or windows of the app share one browser copy. Each save leaves a
+  // mark; a window that finds someone else's mark holds an old copy, so it
+  // saves nothing (that would undo the other window's work) until it has read
+  // the collection again. app.js does that through onOutdated.
+  var MARK = "osr-saved-by", TAB = Math.random().toString(36).slice(2), marks = 0;
+  // Safari passes localStorage between windows a moment late, so the mark is
+  // also a record in the database, checked inside each save (persist).
+  /** @type {string|null} */ var seen = null;
+  /** @type {string|null} */ var wasThere = null;
+  /** @type {string|undefined} */ var inDb;
+  function mark() { try { return localStorage.getItem(MARK); } catch (e) { return seen; } }
+  function leaveMark() { try { localStorage.setItem(MARK, TAB + "." + (++marks)); seen = wasThere = mark(); } catch (e) {} return TAB + "." + marks; }
+  function outdated() { var m = mark(); return S.mode !== "pending" && (!!S.stale || (m !== seen && m !== wasThere)); }
+  /** @param {any} col */
+  function closed(col) {
+    if (!col.retired && !outdated()) return false;
+    S.missed = true; // a save to make after all, if no other window has saved
+    if (col.retired) return true;
+    cancelSave();
+    if (S.onOutdated) S.onOutdated();
+    return true;
+  }
 
   // The browser mirror is a transactionally replaced set of ordinary
   // collection documents plus a small overlay for answers. A grade never
@@ -111,7 +134,8 @@
     return data;
   }
   function browserCopy() {
-    return openMirror().then(function (db) {
+    seen = wasThere = mark(); S.stale = false;
+    return (mirror ? Promise.resolve(mirror) : openMirror()).then(function (db) {
       if (!db) return lsGet();
       mirror = db;
       return new Promise(function (resolve, reject) {
@@ -120,7 +144,9 @@
         tx.onabort = function () { reject(tx.error); };
         tx.oncomplete = function () {
           try {
-            var data = decode(keys.result, values.result);
+            var data = decode(keys.result, values.result), at = keys.result.indexOf("mark");
+            inDb = at < 0 ? undefined : values.result[at];
+            if (inDb) seen = JSON.parse(inDb);
             if (!data) return resolve(lsGet());
             baseline = data;
             resolve({ d: data });
@@ -129,18 +155,50 @@
       });
     });
   }
+  /** Was the mark in the database left by this window, or there when it read the collection?
+   * @param {string|undefined} by */
+  function known(by) { return !by || by === inDb || by.indexOf('"' + TAB + ".") === 0; }
+  // The collection as another window left it, or null when none has saved.
+  // The database decides; localStorage only hints, and in Safari can be behind.
+  /** @returns {Promise<any>} */
+  function reread() {
+    if (!mirror || S.stale) return readAgain();
+    return new Promise(function (resolve, reject) {
+      var last = mirror.transaction("docs").objectStore("docs").get("mark");
+      last.onerror = function () { reject(last.error); };
+      last.onsuccess = function () { if (known(last.result)) { seen = wasThere = mark(); resolve(null); } else resolve(readAgain()); };
+    });
+  }
+  /** @returns {Promise<any>} */
+  function readAgain() {
+    cancelSave(); S.col = null; lsKeys = null;
+    patches = {}; months = {}; deltaCount = 0;
+    return browserCopy().then(function (/** @type {any} */ local) { return local && local.d; });
+  }
+  // Saves on their way. When the page is being left they are committed at once,
+  // so the storage process finishes them even though the page is gone.
+  /** @type {Set<any>} */ var open = new Set();
+  function commitOpen() { open.forEach(function (tx) { try { tx.commit(); } catch (e) {} }); }
   function persist(out, full, compact) {
-    var tx, done = false;
+    /** @type {any} */ var tx;
+    var done = false, late = false;
     writes++;
     function status(ok) {
       if (done) return;
-      done = true; writes--;
+      done = true; writes--; open.delete(tx);
+      if (late) { S.stale = true; cancelSave(); if (S.onOutdated) S.onOutdated(); return; }
       if (!ok) { baseline = null; T("Browser save failed"); }
       if (S.localOk !== ok) { S.localOk = ok; S.onStatus(); }
     }
     try {
       tx = mirror.transaction("docs", "readwrite");
       var st = tx.objectStore("docs");
+      var last = st.get("mark");
+      last.onsuccess = function () {
+        if (known(last.result)) return;
+        late = true; // another window saved after this one read: undo this save
+        try { tx.abort(); } catch (e) { late = false; }
+      };
       if (full) st.clear();
       else if (compact) ["grade-", "delta-"].forEach(function (key) { st.delete(G.IDBKeyRange.bound(key, key + "\uffff")); });
       Object.keys(out).forEach(function (key) {
@@ -150,9 +208,9 @@
       });
       tx.oncomplete = function () { status(true); };
       tx.onabort = function () { status(false); };
-      // Let the storage process commit even if navigation immediately
-      // tears down the page, without waiting for another event-loop turn.
-      if (tx.commit) tx.commit();
+      st.put(JSON.stringify(leaveMark()), "mark");
+      open.add(tx);
+      if (G.document && G.document.visibilityState === "hidden") commitOpen();
     } catch (e) {
       if (tx) tx.abort();
       status(false);
@@ -353,12 +411,30 @@
     S.writing[key] = true;
     var ref = S.db.collection(S.base).doc(key);
     var p = value === null ? ref.delete() : ref.set(JSON.parse(JSON.stringify(value)));
-    p.then(function () { S.last[key] = Date.now(); }, function (e) { S.error = (e && e.message) || String(e); S.onStatus(); })
+    p.then(function () { S.last[key] = Date.now(); delete S.failed[key]; if (!Object.keys(S.failed).length) S.error = null; },
+      function (/** @type {any} */ e) { S.failed[key] = { value: value }; S.error = (e && e.message) || String(e); retryLater(); })
       .then(function () {
         S.writing[key] = false;
         if (key in S.queued) { var v = S.queued[key]; delete S.queued[key]; write(key, v); } else S.onStatus();
       });
   }
+  // A document the account didn't take is sent again: after 5 seconds, then
+  // less and less often up to 5 minutes apart, and when the connection returns.
+  var wait = 5000;
+  function retryLater() {
+    if (S.again) return;
+    S.again = setTimeout(retryFailed, wait);
+    wait = Math.min(wait * 2, 300000);
+  }
+  function retryFailed() {
+    clearTimeout(S.again); S.again = null;
+    var keys = Object.keys(S.failed);
+    if (!keys.length) { wait = 5000; return; }
+    // a newer value already on its way replaces the one that failed
+    keys.forEach(function (key) { if (!S.writing[key]) write(key, S.failed[key].value); });
+    S.again = setTimeout(retryFailed, wait);
+  }
+  if (G.addEventListener) G.addEventListener("online", retryFailed);
   // Save what changed, a moment after the last change.
   function cancelSave() {
     clearTimeout(S.timer);
@@ -368,6 +444,7 @@
   // A field-only edit cannot change chunk membership. Fall back to the
   // document path for added clozes, sync, other dirty work or compaction.
   function saveNote(col, note) {
+    if (closed(col)) return false;
     if (!mirror || S.oldMirror || baseline !== col.d || S.mode !== "local" || S.timer || S.idle != null ||
         deltaCount >= 128 || col.dirty.full || col.dirty.sources || col.dirty.revlog) return false;
     var out = /** @type {Record<string, any>} */ ({});
@@ -379,6 +456,7 @@
     return true;
   }
   function save(col, now, grade) {
+    if (closed(col)) return;
     // General edits, undo and account writes use the normal document path.
     // Never discard a queued edit merely because a grade arrived after it.
     if (grade && !S.oldMirror && deltaCount < 128 && mirror && baseline === col.d && S.mode === "local" && !S.timer && S.idle == null) {
@@ -406,6 +484,7 @@
     if (col === S.col) cancelSave();
     var dirty = col.dirty;
     if (!dirty.meta && !Object.keys(dirty.notes).length && !dirty.revlog && !dirty.sources) return;
+    if (closed(col)) return;
     var compact = mirror && Object.keys(patches).length && (dirty.revlog || Object.keys(dirty.notes).length);
     // compaction drops the delta records, the meta ones too: meta must be written with it
     if (compact) { Object.assign(dirty.notes, patches); dirty.meta = true; }
@@ -435,7 +514,7 @@
       // meta written whole supersedes the per-grade meta records
       if (local.meta && !replace) local = Object.assign({ "delta-meta-tutorLog": null, "delta-meta-dayCounts": null }, local);
       persist(local, replace, compact);
-    } else S.localOk = lsIndex() || full ? lsWrite(out, full) : lsWrite(docs(col), true);
+    } else { S.localOk = lsIndex() || full ? lsWrite(out, full) : lsWrite(docs(col), true); leaveMark(); }
     if (S.mode !== "db" || !S.db) { S.onStatus(); return; }
     Object.keys(out).forEach(function (k) {
       if (out[k] === null || (k.indexOf("n-") === 0 && !out[k].notes.length)) write(k, null);
@@ -443,7 +522,7 @@
     });
   }
   // Save straight away if the page is closing with a save still waiting.
-  function flushPending() { if ((S.timer || S.idle != null) && S.col) flush(S.col); }
+  function flushPending() { if ((S.timer || S.idle != null) && S.col) flush(S.col); commitOpen(); }
   G.addEventListener && G.addEventListener("pagehide", flushPending);
   G.document && G.document.addEventListener("visibilitychange", function () { if (G.document.visibilityState === "hidden") flushPending(); });
   function saveAll(col) {
@@ -569,6 +648,6 @@
     return st.persisted().then(function (yes) { return yes || st.persist(); }).catch(function () { return null; });
   }
 
-  G.OSRStore = { backup: backup, keepBackups: keepBackups, backups: backups, readBackup: readBackup, protect: protect, daily: daily, folder: folder, toFolder: toFolder, S: S, load: load, retry: retry, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
+  G.OSRStore = { backup: backup, keepBackups: keepBackups, backups: backups, readBackup: readBackup, protect: protect, daily: daily, folder: folder, toFolder: toFolder, S: S, load: load, retry: retry, outdated: outdated, reread: reread, allow: allow, legacy: legacy, save: save, flush: flush, saveAll: saveAll, lsGet: lsGet, pending: pending, month: month,
     saveNote: saveNote, upgrade: upgrade, remove: remove, image: image, setImage: setImage, assemble: assemble, docs: docs, packRev: packRev, unpackRev: unpackRev };
 })(window);

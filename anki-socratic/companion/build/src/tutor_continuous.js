@@ -525,8 +525,7 @@
     if (sendBtn) sendBtn.disabled = !!(tt.cur && tt.cur.busy);
 
     var ta = $("textarea", el);
-    var autoRate = !!app.settings().tutorAutoRate;
-    if (ta) ta.placeholder = (tt.cur && tt.cur.done && !autoRate) ? "Ask a follow-up, or pick a rating above\u2026" : "Your answer\u2026";
+    if (ta) ta.placeholder = (tt.cur && tt.cur.done && !autoRates(tt)) ? "Ask a follow-up, or pick a rating above\u2026" : "Your answer\u2026";
     var dunnoBtn = $('[data-x="dunno"]', el);
     if (dunnoBtn) dunnoBtn.hidden = !!(tt.cur && tt.cur.done);
 
@@ -759,6 +758,12 @@
     }
   }
 
+  // Automatic rating is on and still going to rate this card. Closing the tutor or
+  // asking something more calls it off, and then the grade is the student's to press.
+  function autoRates(tt) {
+    return !!app.settings().tutorAutoRate && !!(tt.autoTimer || tt.pendingAutoEase || (tt.cur && tt.cur.busy));
+  }
+
   function renderRateBar() {
     var el = getOverlay();
     var tt = ensureSession();
@@ -766,8 +771,8 @@
     var bar = $('[data-x="ratebar"]', el);
     if (!bar) return;
 
-    // When AI auto-rate is enabled, hide the manual rating bar completely — AI rates & moves on seamlessly!
-    if (!tt.cur || !tt.cur.done || app.settings().tutorAutoRate) {
+    // Automatic rating moves on by itself, so its buttons would only flash past.
+    if (!tt.cur || !tt.cur.done || autoRates(tt)) {
       bar.hidden = true;
       bar.innerHTML = "";
       return;
@@ -1160,7 +1165,9 @@
         startCardInThread(app.review.card, false);
       }
       renderThread(true);
-      if (tt.cur && !tt.cur.turns.length && !tt.cur.busy) {
+      // Nothing said yet, or closed while the tutor was still answering: ask (again).
+      var said = tt.cur ? tt.cur.turns : [];
+      if (tt.cur && !tt.cur.busy && !tt.cur.err && !tt.cur.rated && (!said.length || said[said.length - 1].who === "s")) {
         askTutor();
       } else {
         focusInput();
@@ -1168,7 +1175,7 @@
     } else {
       clearAutoTimer(tt);
       abortInFlight(tt);
-      if (tt.cur && tt.cur.busy) tt.cur.busy = false;
+      if (tt.cur && tt.cur.busy) { tt.cur.busy = false; tt.reqSeq++; } // a late reply isn't added twice
       if (voiceCtl) voiceCtl.quiet();
       tt.keepOpen = false;
       tt.drawerOpen = false;
@@ -1266,7 +1273,7 @@
     if (/^[1-4]$/.test(k)) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      if (tt.cur && tt.cur.done && !tt.cur.busy && !tt.cur.rated && !app.settings().tutorAutoRate && !tt.drawerOpen && !tt.queueOpen) {
+      if (tt.cur && tt.cur.done && !tt.cur.busy && !tt.cur.rated && !autoRates(tt) && !tt.drawerOpen && !tt.queueOpen) {
         var ease = Number(k);
         if (app.settings().passFail) ease = ease === 1 ? 1 : 3;
         rateFromContinuousTutor(ease);
