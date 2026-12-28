@@ -1194,6 +1194,9 @@ html:has(body.card), body.card { overscroll-behavior: none; }
   .ba-cg { padding: 28px 18px 48px; }
 }
 
+.osr-noai { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--rf-line); }
+.osr-noai p { margin: 0; flex: 1; font-size: 13px; color: var(--rf-ink-dim); }
+.osr-noai .osr-btn { flex: none; min-height: 44px; }
 /* Menus look the same in every browser: Safari and the Mac app drew the system's own grey ones. */
 .osr-page select, .osr-field select, .osr-dialog select, .osr-easy select {
   appearance: none; -webkit-appearance: none; padding-right: 32px;

@@ -21,10 +21,16 @@ final class StudyUITests: XCTestCase {
         add(a)
     }
 
-    /// The first element of the page whose name starts with `label`.
+    /// The first element of the page called `label`, or else whose name starts with it.
     func named(_ label: String, _ type: XCUIElement.ElementType = .button) -> XCUIElement {
-        app.webViews.firstMatch.descendants(matching: type)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        let all = app.webViews.firstMatch.descendants(matching: type)
+        let exact = all.matching(NSPredicate(format: "label == %@", label))
+        for e in exact.allElementsBoundByIndex where onScreen(e) { return e }
+        return exact.count > 0 ? exact.firstMatch : all.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    }
+
+    func onScreen(_ e: XCUIElement) -> Bool {
+        app.windows.firstMatch.frame.contains(CGPoint(x: e.frame.midX, y: e.frame.midY))
     }
 
     func appears(_ e: XCUIElement, _ what: String, _ seconds: TimeInterval = 20) {
@@ -35,10 +41,13 @@ final class StudyUITests: XCTestCase {
     }
 
     func tap(_ label: String, _ seconds: TimeInterval = 20) {
-        let e = named(label)
-        appears(e, label, seconds)
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(CGPoint(x: e.frame.midX, y: e.frame.midY)), "\(label) is off the screen at \(e.frame)")
-        e.tap()
+        // asked for again each time: the page may still be drawing
+        let end = Date().addingTimeInterval(seconds)
+        while !(named(label).exists && onScreen(named(label))) {
+            if Date() > end { shot("no-" + label); XCTFail("\(label) isn't on the screen: \(named(label).debugDescription.prefix(300))"); return }
+            usleep(400_000)
+        }
+        named(label).tap()
     }
 
     func open() {
@@ -135,14 +144,26 @@ final class StudyUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testDarkMode() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
+    /// Run by the workflow with the simulator in dark mode.
+    func testDarkMode() throws {
+        guard ProcessInfo.processInfo.environment["DARK"] == "1" else { throw XCTSkip("needs a device in dark mode") }
         open()
         sleep(1)
         shot("dark-home")
+        XCTAssertLessThan(brightness(), 0.35, "the app follows the device into dark mode")
         tap("Start 20 min")
         tap("Show answer")
         shot("dark-answer")
+        XCTAssertLessThan(brightness(), 0.35)
+    }
+
+    /// The average brightness of the screen, 0 to 1.
+    func brightness() -> Double {
+        var px = [UInt8](repeating: 0, count: 4)
+        let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.interpolationQuality = .high
+        c.draw(XCUIScreen.main.screenshot().image.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Double(Int(px[0]) + Int(px[1]) + Int(px[2])) / 765
     }
 }
