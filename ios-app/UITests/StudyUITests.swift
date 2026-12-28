@@ -68,6 +68,11 @@ final class StudyUITests: XCTestCase {
         shot("home")
 
         tap("Start 20 min")
+        // a busy simulator can drop the first tap after the app starts
+        if !named("Show answer").waitForExistence(timeout: 10) && named("Start 20 min").exists {
+            print("NOTE: the first tap on Start 20 min did nothing")
+            tap("Start 20 min")
+        }
         appears(named("Show answer"), "Show answer")
         shot("question")
         tap("Show answer")
@@ -113,9 +118,9 @@ final class StudyUITests: XCTestCase {
         // an iPhone keyboard has Done above it; an iPad's has none, and leaves the Add button in view
         for done in [app.keyboards.buttons["Done"].firstMatch, app.toolbars.buttons["Done"].firstMatch] where done.exists { done.tap(); break }
         sleep(1)
-        // the form's own Add button is the wide one; the tab bar has another
+        // the form's own Add button ends furthest to the right; the sidebar or tab bar has another
         let adds = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add'")).allElementsBoundByIndex
-        let save = adds.filter { onScreen($0) && ($0.label == "Add" || $0.label.hasPrefix("Add Ctrl") || $0.label.hasPrefix("Add \u{2318}")) }.max { $0.frame.width < $1.frame.width }
+        let save = adds.filter { onScreen($0) && ($0.label == "Add" || $0.label.hasPrefix("Add Ctrl") || $0.label.hasPrefix("Add \u{2318}")) }.max { $0.frame.maxX < $1.frame.maxX }
         XCTAssertNotNil(save, "the form's Add button")
         save?.tap()
         sleep(2)

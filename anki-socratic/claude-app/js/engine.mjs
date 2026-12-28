@@ -7,7 +7,6 @@ import "./cardx.js";
 import "./pages.js";
 import "./store.js";
 import "./inbox.js";
-import "./apkg.js";
 import "./sync.js";
 export const core = window.OSRCore;
 export const pages = window.OSRPages;

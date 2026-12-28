@@ -113,7 +113,7 @@
     if (chunks > 2 * Math.ceil(bytes / CHUNK_BYTES) + 2) S.oldMirror = true;
     var data = assemble(map);
     if (overlay.length) {
-      /** @type {any} */ var notes = {}; /** @type {any} */ var cards = /** @type {Record<string, any>} */ ({});
+      /** @type {any} */ var notes = {}; /** @type {any} */ var cards = /** @type {Record<string, any>} */ ({}); /** @type {any} */ var have = {}, /** @type {any} */ hadCard = {};
       overlay.sort(function (a, b) { return (a.rev ? a.rev.id : Infinity) - (b.rev ? b.rev.id : Infinity); }).forEach(function (g) {
         if (g.change) {
           if (g.change === "note") { deltaCount++; notes[g.note.id] = g.note; patches[g.note.k || 0] = 1; }
@@ -127,6 +127,11 @@
         data.revlog.push(g.rev);
         patches[g.note.k || 0] = months[month(g.rev.id)] = 1;
       });
+      // a card added and answered before its own save was done
+      data.notes.forEach(function (/** @type {any} */ n) { have[n.id] = 1; });
+      Object.keys(notes).forEach(function (id) { if (!have[id]) data.notes.push(notes[id]); });
+      data.cards.forEach(function (/** @type {any} */ c) { hadCard[c.id] = 1; });
+      Object.keys(cards).forEach(function (id) { if (!hadCard[id] && notes[cards[id].nid]) data.cards.push(cards[id]); });
       data.notes = data.notes.map(function (/** @type {any} */ n) { return notes[n.id] || n; });
       data.cards = data.cards.map(function (/** @type {any} */ c) { return cards[c.id] || c; });
       data.revlog.sort(function (/** @type {any} */ a, /** @type {any} */ b) { return a.id - b.id; });
@@ -138,7 +143,7 @@
     return (mirror ? Promise.resolve(mirror) : openMirror()).then(function (db) {
       if (!db) return lsGet();
       mirror = db;
-      return new Promise(function (resolve, reject) {
+      return replay(db).then(function () { return new Promise(function (resolve, reject) {
         var tx = db.transaction("docs"), st = tx.objectStore("docs");
         var keys = st.getAllKeys(), values = st.getAll();
         tx.onabort = function () { reject(tx.error); };
@@ -146,13 +151,14 @@
           try {
             var data = decode(keys.result, values.result), at = keys.result.indexOf("mark");
             inDb = at < 0 ? undefined : values.result[at];
+            base = inDb;
             if (inDb) seen = JSON.parse(inDb);
             if (!data) return resolve(lsGet());
             baseline = data;
             resolve({ d: data });
           } catch (e) { reject(e); }
         };
-      });
+      }); });
     });
   }
   /** Was the mark in the database left by this window, or there when it read the collection?
@@ -179,13 +185,52 @@
   // so the storage process finishes them even though the page is gone.
   /** @type {Set<any>} */ var open = new Set();
   function commitOpen() { open.forEach(function (tx) { try { tx.commit(); } catch (e) {} }); }
-  function persist(out, full, compact) {
-    /** @type {any} */ var tx;
+  // A slow page that is closed right after an answer can lose a database save
+  // still on its way. So an answer or a card edit is also noted in localStorage,
+  // which keeps it at once, until the database has it. The next start puts in
+  // what never arrived (replay), unless another window has saved since.
+  var NOTED = "osr-noted:", /** @type {any[]} */ noted = [], /** @type {string|undefined} */ base;
+  function keepNoted() {
+    try {
+      if (noted.length) localStorage.setItem(NOTED + TAB, JSON.stringify({ base: base, saves: noted }));
+      else localStorage.removeItem(NOTED + TAB);
+    } catch (e) {}
+  }
+  /** @param {any} db @returns {Promise<any>} */
+  function replay(db) {
+    /** @type {string[]} */ var keys = [];
+    try { keys = Object.keys(localStorage).filter(function (k) { return k.indexOf(NOTED) === 0; }); } catch (e) {}
+    if (!keys.length) return Promise.resolve();
+    return new Promise(function (resolve) {
+      var tx = db.transaction("docs", "readwrite"), st = tx.objectStore("docs"), last = st.get("mark");
+      last.onsuccess = function () {
+        var by = last.result;
+        keys.forEach(function (key) {
+          try {
+            /** @type {any} */ var j = JSON.parse(localStorage.getItem(key) || ""), own = '"' + key.slice(NOTED.length) + ".";
+            var had = by && by.indexOf(own) === 0 ? parseInt(by.slice(own.length), 10) : by === j.base ? 0 : Infinity;
+            j.saves.forEach(function (/** @type {any} */ s) {
+              if (s.n <= had) return;
+              Object.keys(s.out).forEach(function (k) { st.put(JSON.stringify(s.out[k]), k); });
+              st.put(by = own + s.n + '"', "mark");
+            });
+          } catch (e) {}
+        });
+      };
+      tx.oncomplete = function () { try { keys.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} resolve(null); };
+      tx.onabort = function () { resolve(null); };
+    });
+  }
+  /** @param {any=} full @param {any=} compact @param {boolean=} small */ function persist(out, full, compact, small) {
+    /** @type {any} */ var tx, n = 0;
     var done = false, late = false;
     writes++;
     function status(/** @type {boolean} */ ok) {
       if (done) return;
       done = true; writes--; open.delete(tx);
+      if (ok) base = '"' + TAB + "." + n + '"';
+      // what reached the database, or came after another window's save, is settled
+      if ((ok || late) && noted.length) { noted = noted.filter(function (s) { return s.n > n; }); keepNoted(); }
       if (late) { S.stale = true; cancelSave(); if (S.onOutdated) S.onOutdated(); return; }
       if (!ok) { baseline = null; T("Browser save failed"); }
       if (S.localOk !== ok) { S.localOk = ok; S.onStatus(); }
@@ -208,7 +253,8 @@
       });
       tx.oncomplete = function () { status(true); };
       tx.onabort = function () { status(false); };
-      st.put(JSON.stringify(leaveMark()), "mark");
+      st.put(JSON.stringify(leaveMark()), "mark"); n = marks;
+      if (small) { noted.push({ n: n, out: out }); keepNoted(); }
       open.add(tx);
       if (G.document && G.document.visibilityState === "hidden") commitOpen();
     } catch (e) {
@@ -222,7 +268,7 @@
 
   // Split a collection into documents.
   /** @param {any=} only */ function docs(/** @type {OSRCol} */ col, only) {
-    var d = col.d, out = {};
+    var d = col.d, out = /** @type {Record<string, any>} */ ({});
     if (!only || only.meta) {
       out.meta = { v: 1, crt: d.crt, conf: d.conf, decks: d.decks, dconf: d.dconf, models: d.models, tasks: d.tasks,
         sync: d.sync, dayCounts: d.dayCounts, settings: d.settings || {}, tutorLog: d.tutorLog || [], exams: d.exams || null, readings: d.readings || [], mistakeNotes: d.mistakeNotes || {}, sources: (d.sources || []).map(function (s) { return { id: s.id, did: s.did, name: s.name, len: (s.text || "").length }; }) };
@@ -450,7 +496,7 @@
     var out = /** @type {Record<string, any>} */ ({});
     out["delta-note-" + note.id] = { change: "note", note: note };
     patches[note.k || 0] = 1; deltaCount++;
-    persist(out, false, false);
+    persist(out, false, false, true);
     delete col.dirty.notes[note.k || 0];
     col.dirty.meta = false; // editNote only takes this path when nothing else was waiting
     return true;
@@ -458,8 +504,11 @@
   /** @param {any=} now @param {any=} grade */ function save(/** @type {OSRCol} */ col, now, grade) {
     if (closed(col)) return;
     // General edits, undo and account writes use the normal document path.
-    // Never discard a queued edit merely because a grade arrived after it.
-    if (grade && !S.oldMirror && deltaCount < 128 && mirror && baseline === col.d && S.mode === "local" && !S.timer && S.idle == null) {
+    // A grade is written at once even while such a save waits: on a slow device
+    // that save may be too big to finish if the page is closed first. The grade
+    // stays in the waiting save too, which then replaces its small records.
+    var waiting = !!S.timer || S.idle != null;
+    if (grade && !S.oldMirror && deltaCount < 128 && mirror && baseline === col.d && S.mode === "local") {
       var card = col.card[grade.cid], note = col.note[card.nid], out = /** @type {Record<string, any>} */ ({});
       out["delta-review-" + grade.id] = { change: "review", rev: grade };
       out["delta-note-" + note.id] = { change: "note", note: note };
@@ -469,9 +518,8 @@
       // what a grade changes in meta (the tutor's log of this answer, day counts) rides
       // along as one record per key, replaced each grade, so it isn't lost on reload
       ["tutorLog", "dayCounts"].forEach(function (k) { if (col.d[k] != null) out["delta-meta-" + k] = { change: "meta", key: k, value: col.d[k] }; });
-      persist(out, false, false);
-      col.dirty = { notes: {}, meta: false, revlog: false };
-      return;
+      persist(out, false, false, true);
+      if (!waiting) { col.dirty = { notes: {}, meta: false, revlog: false }; return; }
     }
     cancelSave(); S.col = col;
     S.timer = setTimeout(function () {

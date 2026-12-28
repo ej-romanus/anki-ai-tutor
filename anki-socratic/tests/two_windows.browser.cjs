@@ -106,6 +106,64 @@ const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.htm
     assert.deepEqual((await look(alone)).notes, ["one", "side", "side two", "two", "two late"]);
     await context.close();
 
+    // Closed while the database is still saving: an answer, and the new card it was for, come back
+    const slow = await newContext(), closing = await open(slow);
+    await closing.evaluate(() => {
+      const col = new OSR.K.Col();
+      col.d.settings = { autoSync: false };
+      const deck = col.deckId("Shared", true);
+      for (let i = 0; i < 4; i++) col.addNote("basic", ["card " + i, "answer " + i], deck, []);
+      OSR.restore(col.d);
+    });
+    await saved(closing);
+    // from here no save finishes, however long the page stays open
+    const stall = page => page.evaluate(() => {
+      const start = IDBDatabase.prototype.transaction;
+      IDBTransaction.prototype.commit = () => {};
+      IDBDatabase.prototype.transaction = function (names, mode) {
+        const tx = start.apply(this, arguments);
+        if (mode === "readwrite") (function hold() { tx.objectStore("docs").get("none").onsuccess = hold; })();
+        return tx;
+      };
+    });
+    const noted = page => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("osr-noted:")).length);
+    assert.equal(await noted(closing), 0, "nothing is kept once the database has it");
+    await stall(closing);
+    const question = async page => {
+      await page.evaluate(() => OSR.study(OSR.col.deckId("Shared")));
+      await page.getByRole("button", { name: /^Show answer/ }).click();
+    };
+    await question(closing);
+    await closing.evaluate(() => {
+      OSRStore.save(OSR.col); // another save is waiting: the answer doesn't wait with it
+      OSR.answer(3);
+    });
+    assert.equal(await noted(closing), 1);
+    await closing.close();
+    const back = await open(slow);
+    assert.equal((await look(back)).reviews, 1);
+    assert.equal(await back.evaluate(() => OSR.col.d.cards.filter(c => c.reps).length), 1, "the card's new schedule came back too");
+    assert.equal(await noted(back), 0);
+    // and it is in the database now, once
+    await back.reload();
+    await back.waitForFunction(() => window.OSR?.mounts && OSR.col);
+    assert.equal((await look(back)).reviews, 1);
+
+    // If another window has saved since, its work stands
+    const other = await open(slow);
+    await stall(back);
+    await question(back);
+    await back.evaluate(() => OSR.answer(3));
+    const kept = await back.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith("osr-noted:")));
+    await back.close();
+    await add(other, "side");
+    await other.waitForFunction(() => !OSRStore.pending() && !OSRStore.outdated() && !document.body.inert);
+    await other.evaluate(([k, v]) => localStorage.setItem(k, v), kept);
+    const after = await open(slow);
+    assert.deepEqual(await look(after), { reviews: 1, notes: ["side"] });
+    assert.equal(await noted(after), 0);
+    await slow.close();
+
     // The Claude account refuses a save twice: it is sent again, and the warning goes
     const account = await newContext();
     await account.addInitScript(() => {
