@@ -515,7 +515,11 @@ test("30 Official Themes, .onigiri JSON & ZIP import/export, Gallery, Profile De
   st.language = "English (Default)";
 });
 
-test("Ankimon Squirtle sprite guard, legacy repair, full battle/catch/evolve/party/shop/save & Bento packs", async () => {
+test("Ankimon Squirtle sprite guard, legacy repair, full battle/catch/evolve/party/shop/save & Bento packs", async (t) => {
+  // Battles and catches are throws of the dice. Fixed dice, or an unlucky dozen fails the run.
+  const dice = Math.random; let roll = 7;
+  Math.random = () => (roll = (roll * 16807) % 2147483647) / 2147483647;
+  t.after(() => { Math.random = dice; });
   const win = createWindowHarness();
   loadScriptInto(win, "oni/onigiri_core.js");
   loadScriptInto(win, "oni/addons.js");
