@@ -136,6 +136,7 @@ const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.htm
         const box = e => e.getBoundingClientRect(), back = box(document.querySelector("#osr-tutor .osr-tt-back"));
         return Math.min(...[...document.querySelectorAll("#osr-tutor .osr-tt-top-right > *")].map(box).filter(b => b.width && b.top < back.bottom && b.bottom > back.top).map(b => b.left - back.right));
       });
+      if (process.env.SHOTS) console.log(width, gap);
       assert.ok(gap >= 0, "the way back is covered at " + width + ": " + gap);
     }
     // Without speak mode the rating is still the student's

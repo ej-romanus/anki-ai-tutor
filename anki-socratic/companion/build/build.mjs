@@ -393,7 +393,8 @@ const continuousTutorCss = `
   .osr-tt-top-right:has(.osr-tt-fb-btn:not([hidden])) .osr-tt-prog{display:none}
   .osr-tutor:has(.osr-talk:not([hidden])) .osr-tt-voice{display:none}
 }
-@media (max-width:374px){.osr-tt-top .osr-tt-fb-btn,.osr-tt-top .osr-tt-q-btn{padding:5px 7px;gap:4px}}
+@media (max-width:400px){.osr-tt-top .osr-tt-fb-btn,.osr-tt-top .osr-tt-q-btn{padding:5px 7px;gap:4px}}
+@media (max-width:374px){.osr-tt-top .osr-tt-q-btn>[class*=dot]{display:none}}
 @keyframes osr-tutor-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes osr-msg-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes osr-fb-in{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
