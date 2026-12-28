@@ -166,6 +166,10 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-btn.icon { min-width: 36px; padding-left: 8px; padding-right: 8px; }
 .osr-seg.small button { padding: 5px 12px; font-size: 12.5px; }
 .osr-tab-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* the search gives way before a button drops to a line of its own */
+.osr-tab-tools:has(> .osr-search) { flex: 1 1 320px; justify-content: flex-end; flex-wrap: nowrap; }
+.osr-tab-tools > .osr-search ~ * { flex: none !important; }
+.osr-tab-tools > .osr-search { flex: 1 1 100px; width: auto; min-width: 0; max-width: 560px; text-overflow: ellipsis; }
 .osr-help td { vertical-align: top; padding: 6px 8px; font-size: 13px; }
 .osr-help code button { font: 12.5px ui-monospace, Menlo, Consolas, monospace; text-align: left; }
 .osr-prev { min-height: 200px; max-height: 60vh; overflow: auto; padding: 16px; border: 1px solid var(--rf-line); border-radius: 12px; background: var(--rf-paper); margin: 10px 0; }
@@ -182,6 +186,8 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 @container (max-width: 900px) { .osr-cards:not(.osr-cards-mobile) tr > :nth-child(n+7):not(:last-child) { display: none; } }
 @container (max-width: 800px) { .osr-cards:not(.osr-cards-mobile) tr > :nth-child(n+6):not(:last-child) { display: none; } }
 @container (max-width: 700px) { .osr-cards:not(.osr-cards-mobile) tr > :nth-child(n+5):not(:last-child) { display: none; } .osr-cards:not(.osr-cards-mobile) { min-width: 0; } }
+/* a question column set wider than the room left would push the due dates off the edge */
+@container (max-width: 560px) { .osr-cards:not(.osr-cards-mobile) th:nth-child(2) { width: auto !important; } }
 .osr-editor { background: var(--rf-panel); border: 1px solid var(--rf-line); border-radius: var(--rf-radius, 14px); padding: 16px; overflow: auto; max-height: calc(100dvh - 170px); box-sizing: border-box; }
 .osr-ed-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .osr-ed-head .osr-link { margin-left: auto; font-size: 13px; }

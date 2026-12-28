@@ -90,7 +90,7 @@
   :root .osr-today-s { gap: 3px 8px; }
   :root .osr-tab-head { margin-bottom: 10px; }
   :root .osr-tab-head h1 { font-size: 22px; }
-  :root .osr-browse .osr-tablewrap { height: max(245px,calc(100dvh - 290px)); }
+  :root .osr-browse .osr-tablewrap { height: max(245px,calc(100dvh - 262px)); }
   :root .osr-bulk { gap: 6px; }
   :root .osr-tab-tools .osr-search { width: 100%; min-width: 0; }
 }

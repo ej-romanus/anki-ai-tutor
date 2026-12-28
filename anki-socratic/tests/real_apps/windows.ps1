@@ -75,6 +75,9 @@ try {
   Shot "1-home"
   Press "Start 20 min" -starts
   Press "Show answer" -starts
+  $room = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  $good = (Find "Button" { param($n) $n.StartsWith("Good") }).Current.BoundingRectangle
+  if ($good.Bottom -gt $room.Bottom) { Fail "the rating buttons are under the taskbar" }
   Shot "2-answer"
   Press "Good" -starts
   if (-not (Find "Button" { param($n) $n.StartsWith("Show answer") })) { Fail "no next card" }
