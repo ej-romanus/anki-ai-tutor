@@ -124,6 +124,10 @@ jobs:
           ditto -x -k Socrates-Mac.zip "$RUNNER_TEMP/unpacked"
           swiftc anki-socratic/tests/real_apps/mac.swift -o "$RUNNER_TEMP/use-app"
           "$RUNNER_TEMP/use-app" "$RUNNER_TEMP/unpacked/Socrates.app" "$RUNNER_TEMP/shots"
+      - name: TEMP pictures in the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/shots" && for f in *.png; do sips -s format jpeg -s formatOptions 45 -Z 900 "$f" --out "/tmp/$f.jpg" >/dev/null; echo "PIC $f"; base64 -b 4000 -i "/tmp/$f.jpg" | sed 's/^/B64 /'; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -305,6 +309,12 @@ jobs:
           $env:NODE_PATH = "$env:RUNNER_TEMP/pw/node_modules"
           node anki-socratic/tests/real_apps/windows.cjs "$env:RUNNER_TEMP/unpacked" "$env:RUNNER_TEMP/shots"
           exit $LASTEXITCODE
+      - name: TEMP pictures in the log
+        if: always()
+        shell: bash
+        run: |
+          python -m pip install -q pillow
+          cd "$RUNNER_TEMP/shots" && for f in *.png; do echo "PIC $f"; python -c "import sys,io,base64;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((900,900));b=io.BytesIO();i.save(b,'JPEG',quality=45);t=base64.b64encode(b.getvalue()).decode();[print('B64',t[k:k+4000]) for k in range(0,len(t),4000)]" "$f"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

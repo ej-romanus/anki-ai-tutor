@@ -46,6 +46,9 @@ final class StudyUITests: XCTestCase {
         // The notification question is iOS's own window, over the app.
         let allow = springboard.buttons["Allow"]
         if allow.waitForExistence(timeout: 15) { allow.tap() }
+        // The one-minute tour, on the first start only.
+        let skip = named("Skip")
+        if skip.waitForExistence(timeout: 30) { shot("tour"); skip.tap() }
         appears(named("Start 20 min"), "Home", 60)
     }
 

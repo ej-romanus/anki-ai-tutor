@@ -13,6 +13,16 @@ const PORT = 9333;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 fs.mkdirSync(out, { recursive: true });
 
+/** What the desktop shows, for when the app's page can't be reached. */
+async function look() {
+  const ps = script => { try { return execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }); } catch (e) { return String(e.message).slice(0, 400); } };
+  console.log("bridge:", await fetch("http://127.0.0.1:18765/").then(r => r.status, e => e.message));
+  console.log("debugging port:", await fetch(`http://127.0.0.1:${PORT}/json`).then(r => r.text(), e => e.message));
+  console.log(ps("Get-Process | Where-Object MainWindowTitle | Format-Table Id,ProcessName,MainWindowTitle | Out-String -Width 200"));
+  console.log(ps("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Select-Object -First 1 -ExpandProperty CommandLine"));
+  ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(out, "desktop.png")}')`);
+}
+
 async function open() {
   const app = spawn(path.join(dir, "Socrates.exe"), [], {
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: "ignore",
@@ -20,7 +30,7 @@ async function open() {
   const t0 = Date.now();
   for (;;) {
     if (app.exitCode !== null) throw new Error("The app closed by itself (" + app.exitCode + ")");
-    if (Date.now() - t0 > 90000) throw new Error("The app's page never opened");
+    if (Date.now() - t0 > 60000) { await look(); throw new Error("The app's page never opened"); }
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null);
     const page = browser && browser.contexts()[0].pages().find(p => p.url().startsWith("http://127.0.0.1:18765"));
     if (page) {
@@ -47,6 +57,8 @@ async function close({ app, browser }) {
   page.on("pageerror", e => errors.push(e.message));
   const shot = name => page.screenshot({ path: path.join(out, name + ".png") });
   const button = name => page.getByRole("button", { name }).first();
+  await shot("0-tour");
+  await button("Skip").click(); // the one-minute tour, on the first start only
   await shot("1-home");
   await button("Start 20 min").click();
   await button("Show answer").click();

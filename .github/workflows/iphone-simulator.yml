@@ -62,6 +62,10 @@ jobs:
             xcrun xcresulttool export attachments --path "$tag.xcresult" --output-path "shots/$tag" || true
           done
           exit $fail
+      - name: TEMP pictures in the log
+        if: always()
+        run: |
+          cd ios-app/shots && for d in *; do [ -f "$d/manifest.json" ] && echo "MAN $(tr -d '\n' < "$d/manifest.json")"; for f in "$d"/*.png; do sips -s format jpeg -s formatOptions 45 -Z 1000 "$f" --out /tmp/p.jpg >/dev/null; echo "PIC $f"; base64 -b 4000 -i /tmp/p.jpg | sed 's/^/B64 /'; done; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

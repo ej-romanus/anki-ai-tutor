@@ -90,6 +90,8 @@ func quit() {
 
 print("accessibility allowed:", AXIsProcessTrusted())
 print("opened in", open(), "s")
+shot("0-tour")
+press("Skip")   // the one-minute tour, on the first start only
 shot("1-home")
 press("Start 20 min")
 press("Show answer")
