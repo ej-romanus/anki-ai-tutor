@@ -211,7 +211,7 @@
         // a field: "front:text" matches the whole field; front:re:…, front:nc:…
         var fg = globRe(sk[0], true), sub = splitKey(v), mode = sub[0] && /^(re|nc)$/i.test(sub[0]) ? sub[0].toLowerCase() : null, fv = mode ? sub[1] : v;
         /** @type {any} */ var test;
-        if (mode === "re") { /** @type {RegExp} */ var frx; try { frx = new RegExp(unesc(fv), "i"); } catch (e2) { throw new Error("That regular expression has a mistake: " + e2.message); } test = function (s, rawv) { return frx.test(s) || frx.test(rawv); }; }
+        if (mode === "re") { /** @type {RegExp} */ /** @type {RegExp} */ var frx; try { frx = new RegExp(unesc(fv), "i"); } catch (e2) { throw new Error("That regular expression has a mistake: " + e2.message); } test = function (s, rawv) { return frx.test(s) || frx.test(rawv); }; }
         else if (mode === "nc") { var fgn = globRe(noComb(fv), true); test = function (s) { return fgn.test(noComb(s)); }; }
         else { var fgv = globRe(fv, true); test = function (s, rawv) { return fgv.test(s) || fgv.test(rawv); }; }
         return function (c, /** @type {OSRNote} */ note) {
@@ -740,7 +740,7 @@
         mem = F.next(mem, q.r[k], dt);
       }
     }
-    var out = { loss: N ? L / N : 0, n: N };
+    var out = /** @type {Record<string, any>} */ ({ loss: N ? L / N : 0, n: N });
     if (bins) {
       var se = 0, tot = 0;
       Object.keys(bins).forEach(function (k) { var e = bins[k]; se += e[0] * Math.pow(e[1] / e[0] - e[2] / e[0], 2); tot += e[0]; });

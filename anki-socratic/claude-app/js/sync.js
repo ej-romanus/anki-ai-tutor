@@ -27,7 +27,7 @@
       secsQ: cf.secsQ || 0, secsA: cf.secsA || 0, questionAction: inv(QACT)[cf.questionAction] || 0, answerAction: inv(AACT)[cf.answerAction] || 0,
       waitAudio: cf.waitAudio !== false, easyDays: cf.easyDays || [1, 1, 1, 1, 1, 1, 1] };
   }
-  function modelOut(/** @type {string} */ key, m) {
+  function modelOut(/** @type {string} */ key, /** @type {OSRNotetype} */ m) {
     return { key: key, anki: m.anki || null, name: m.name, cloze: !!m.cloze, css: m.css || "", sortf: m.sortf || 0,
       fields: m.fields.map(function (f, i) { return { name: f, ord: m.fieldOrds ? m.fieldOrds[i] : (m.anki ? i : null) }; }),
       tmpls: m.tmpls.map(function (t, i) { return { name: t.name, q: t.q, a: t.a, ord: m.tmplOrds ? m.tmplOrds[i] : (m.anki ? i : null) }; }) };
@@ -40,7 +40,7 @@
       this.state = "off";
       this.note = "";
       this.busy = false;
-      this.pendCache = null;
+      /** @type {any} */ this.pendCache = null;
       this.meta = null;
       this.removed = "";
     }
@@ -82,10 +82,10 @@
 
     // Everything the app changed since it last talked to Anki.
     changes() {
-      var col = this.app.col, d = col.d, today = K.today();
-      function presetRef(id) { var cf = d.dconf.find(function (x) { return x.id === id; }); return cf && cf.anki ? cf.anki : id; }
+      var col = /** @type {OSRCol} */ (this.app.col), d = col.d, today = K.today();
+      function presetRef(/** @type {string | number} */ id) { var cf = d.dconf.find(function (x) { return x.id === id; }); return cf && cf.anki ? cf.anki : id; }
       var decks = d.decks.filter(function (x) { return x.dirty && !x.dyn && !x.example && !(x.id === 1 && !x.anki && x.name === "Default" && !x.confDirty); })
-        .map(function (x) { var o = { id: x.id, anki: x.anki || null, name: x.name }; if (x.confDirty) o.conf = presetRef(x.conf); if (x.descDirty) o.desc = x.desc || ""; return o; });
+        .map(function (x) { var o = /** @type {Record<string, any>} */ ({ id: x.id, anki: x.anki || null, name: x.name }); if (x.confDirty) o.conf = presetRef(x.conf); if (x.descDirty) o.desc = x.desc || ""; return o; });
       function deckRef(/** @type {OSRDid} */ did) { var dk = col.deck[did]; if (dk && dk.dyn) return 1; return dk && dk.anki ? dk.anki : did; }
       var presets = d.dconf.filter(function (/** @type {OSRPreset} */ cf) { return cf.dirtyLocal; }).map(presetOut);
       var models = Object.keys(d.models).filter(function (k) {
@@ -96,8 +96,8 @@
       }).map(function (k) { return modelOut(k, d.models[k]); });
       var localRev = /** @type {Record<string, any>} */ ({});
       d.revlog.forEach(function (r) { if (r.local) (localRev[r.cid] = localRev[r.cid] || []).push({ id: r.id, ease: r.ease, ivl: r.ivl, lastIvl: r.lastIvl, time: r.time, type: r.type }); });
-      function state(c) {
-        var cf = col.cconf(c), st = { type: c.type, queue: c.queue, ivl: c.ivl || 0, reps: c.reps || 0, lapses: c.lapses || 0 };
+      function state(/** @type {OSRCard} */ c) {
+        var cf = col.cconf(c), st = /** @type {Record<string, any>} */ ({ type: c.type, queue: c.queue, ivl: c.ivl || 0, reps: c.reps || 0, lapses: c.lapses || 0 });
         if (c.queue === 1 || ((c.queue < 0) && (c.type === 1 || c.type === 3) && c.due > 1e9)) st.dueSecs = c.due;
         else if (c.queue === 2 || c.queue === 3 || (c.queue < 0 && c.type === 2)) st.dueDays = c.due - today;
         var steps = c.type === 3 ? cf.relearnSteps : cf.learnSteps;
@@ -108,7 +108,7 @@
       /** @type {any[]} */ var notesNew = [], /** @type {any[]} */ notesEdit = [], /** @type {any[]} */ cards = [];
       d.notes.forEach(function (n) {
         if (n.example && !n.anki) return; // the example deck stays in the app; it never goes to Anki
-        var m = d.models[n.mid] || {};
+        var m = d.models[n.mid] || /** @type {any} */ ({});
         var cs = col.cardsOf[n.id] || [];
         if (!n.anki) {
           notesNew.push({ id: n.id, guid: K.guid(n), kind: m.anki ? null : (K.NOTETYPES[n.mid] ? n.mid : null), modelKey: m.anki || K.NOTETYPES[n.mid] ? null : n.mid, ankiMid: m.anki || null, did: deckRef(cs[0] ? (cs[0].odid || cs[0].did) : 1), f: n.f, tags: n.tags,
@@ -116,7 +116,7 @@
         } else if (n.fdirty) notesEdit.push({ anki: n.anki, f: n.f.slice(), tags: n.tags.slice(), mod: n.mod, base: n.baseEdit });
         cs.forEach(function (c) {
           if (!c.dirty && !localRev[c.id]) return;
-          var e = { id: c.id, anki: c.anki || null, flags: c.flags || 0, did: deckRef(c.odid || c.did) };
+          var e = /** @type {Record<string, any>} */ ({ id: c.id, anki: c.anki || null, flags: c.flags || 0, did: deckRef(c.odid || c.did) });
           e.flagEdited = !!c.flagEdited; e.queueEdited = !!c.queueEdited;
           if (!c.anki) { e.new = true; if (n.anki) { e.nid = n.anki; e.ord = c.ord; } }
           if (localRev[c.id]) e.reviews = localRev[c.id];
@@ -131,7 +131,7 @@
         });
       });
       var retype = (d.sync.retype || []).map(function (r) {
-        var to = d.models[r.to] || {}, from = d.models[r.from] || {};
+        var to = d.models[r.to] || /** @type {any} */ ({}), from = d.models[r.from] || /** @type {any} */ ({});
         return { fromAnki: r.fromAnki || from.anki || null, to: r.to, toAnki: to.anki || null, toKind: K.NOTETYPES[r.to] ? r.to : null, fields: r.fields, tmpls: r.tmpls, notes: r.notes };
       });
       return { presets: presets, models: models, decks: decks, retype: retype, notesNew: notesNew, notesEdit: notesEdit, cards: cards,
@@ -141,7 +141,7 @@
     }
     // counted again only once the collection has changed (col.touch) or a sync has run
     pendingCount() {
-      var col = this.app.col, pc = this.pendCache;
+      var col = /** @type {OSRCol} */ (this.app.col), pc = this.pendCache;
       if (pc && pc.col === col && pc.gen === col.gen && !this.busy) return pc.n;
       var n = this.countPending();
       this.pendCache = this.busy ? null : { col: col, gen: col.gen, n: n };
@@ -262,7 +262,7 @@
       });
     }
     applyPush(b, out) {
-      var col = this.app.col, d = col.d;
+      var col = /** @type {OSRCol} */ (this.app.col), d = col.d;
       (b.presets || []).forEach(function (p) {
         var cf = d.dconf.find(function (x) { return x.id === p.id; }); if (!cf) return;
         var aid = (out.presets || {})[String(p.id)]; delete cf.dirtyLocal;
@@ -366,9 +366,9 @@
         meta.configs.forEach(function (c) {
           var id = "a" + c.id, ex = d.dconf.find(function (x) { return x.id === id; });
           if (ex && ex.dirtyLocal) return; // the app's edits go to Anki on the next push
-          var v = { id: id, anki: c.id, name: c.name, newPerDay: c.newPerDay, revPerDay: c.revPerDay, learnSteps: c.learnSteps,
+          var v = /** @type {Record<string, any>} */ ({ id: id, anki: c.id, name: c.name, newPerDay: c.newPerDay, revPerDay: c.revPerDay, learnSteps: c.learnSteps,
             relearnSteps: c.relearnSteps, retention: c.retention, maxIvl: c.maxIvl, leechFails: c.leechFails, leechAction: c.leechAction,
-            buryNew: c.buryNew, buryRev: c.buryRev, newOrder: "due", w: c.w };
+            buryNew: c.buryNew, buryRev: c.buryRev, newOrder: "due", w: c.w });
           if (c.newGather != null) {
             Object.assign(v, { newGather: GATHER[c.newGather] || "deck", newSort: NSORT[c.newSort] || "template", reviewSort: RSORT[c.reviewSort] || "day",
               newMix: MIX[c.newMix] || "mix", interdayMix: MIX[c.interdayMix] || "mix", buryInterday: !!c.buryInterday,
@@ -423,7 +423,7 @@
       var deckByAnki = /** @type {Record<string, any>} */ ({}); d.decks.forEach(function (/** @type {OSRDeck} */ dk) { if (dk.anki) deckByAnki[dk.anki] = dk.id; });
       var fill = d.conf.fillChunk || 0, inFill = d.notes.filter(function (n) { return (n.k || 0) === fill; }).length;
       /** @param {any=} after */ function page(offset, after) {
-        var args = { decks: decks, since: since, offset: offset, limit: 400 };
+        var args = /** @type {Record<string, any>} */ ({ decks: decks, since: since, offset: offset, limit: 400 });
         if (after) args.after = after;
         return self.call("pull_notes", args).then(function (r) {
           r.notes.forEach(function (an) {
@@ -518,7 +518,7 @@
       if (this.busy) return Promise.resolve(null);
       if (this.state !== "on") return this.connect().then(function (/** @type {boolean} */ ok) { return ok ? self.run(opts) : Promise.reject({ message: self.note }); });
       this.busy = true; this.app.changed();
-      var report = {}, col = this.app.col;
+      var report = /** @type {Record<string, any>} */ ({}), col = this.app.col;
       // The example deck stays in the app; it never goes to Anki.
       col.d.notes.filter(function (n) { return n.example; }).forEach(function (n) { col.deleteNote(n.id, true); report.droppedExample = true; });
       col.d.decks.filter(function (x) { return x.example; }).forEach(function (x) {

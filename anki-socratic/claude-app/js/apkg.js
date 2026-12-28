@@ -277,12 +277,12 @@
       var m = d.models[n.mid] || K.NOTETYPES.basic, src = m.anki ? m : (ankiTwin(m) || m);
       var id = src.anki || stableId("osr-nt:" + n.mid + ":" + m.name, 1500000000000);
       midOf[n.mid] = id;
-      var nt = { id: id, name: src.name, type: src.cloze ? 1 : 0, mod: nowS, usn: -1, sortf: src.sortf || 0, did: 1,
+      var nt = /** @type {Record<string, any>} */ ({ id: id, name: src.name, type: src.cloze ? 1 : 0, mod: nowS, usn: -1, sortf: src.sortf || 0, did: 1,
         tmpls: src.tmpls.map(function (t, i) { return { name: t.name, ord: src.tmplOrds ? src.tmplOrds[i] : i, qfmt: t.q, afmt: t.a, bqfmt: "", bafmt: "", did: null, bfont: "", bsize: 0 }; }),
         flds: src.fields.map(function (f, i) { return { name: f, ord: src.fieldOrds ? src.fieldOrds[i] : i, sticky: false, rtl: false, font: "Arial", size: 20, media: [] }; }),
         css: src.css || ".card {\n    font-family: arial;\n    font-size: 20px;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n",
         latexPre: "\\documentclass[12pt]{article}\n\\special{papersize=3in,5in}\n\\usepackage[utf8]{inputenc}\n\\usepackage{amssymb,amsmath}\n\\pagestyle{empty}\n\\setlength{\\parindent}{0in}\n\\begin{document}\n",
-        latexPost: "\\end{document}", latexsvg: false, req: src.tmpls.map(function (_, i) { return [i, "any", [0]]; }), tags: [], vers: [] };
+        latexPost: "\\end{document}", latexsvg: false, req: src.tmpls.map(function (_, i) { return [i, "any", [0]]; }), tags: [], vers: [] });
       if (src.io || m.io) nt.originalStockKind = 6;
       models[id] = nt;
     });

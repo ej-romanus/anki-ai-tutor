@@ -143,7 +143,7 @@
     var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(accent || "") || [0, "6c", "8c", "ff"];
     var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
     return [0.22, 0.45, 0.72, 1].map(function (q) {
-      function h(a, /** @type {number} */ z) { var v = Math.floor(a + (z - a) * q); return (v < 16 ? "0" : "") + v.toString(16); }
+      function h(/** @type {number} */ a, /** @type {number} */ z) { var v = Math.floor(a + (z - a) * q); return (v < 16 ? "0" : "") + v.toString(16); }
       return "#" + h(bg[0], r) + h(bg[1], g) + h(bg[2], b);
     });
   }

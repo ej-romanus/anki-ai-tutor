@@ -97,7 +97,7 @@
   // The browser copy's records (their keys and stored values) as a collection, or null.
   /** @param {any[]} keys @param {any[]} values @returns {any} */
   function decode(keys, values) {
-    /** @type {any} */ var map = {}; /** @type {any[]} */ /** @type {any[]} */ var overlay = [];
+    /** @type {any} */ var map = {}; /** @type {any[]} */ /** @type {any[]} */ /** @type {any[]} */ var overlay = [];
     keys.forEach(function (key, i) {
       // Documents are stored as JSON text: reading text and parsing it
       // is several times faster than structured-clone reads, above
@@ -218,7 +218,7 @@
   }
   function month(id) { var d = new Date(id); return d.getFullYear() * 100 + d.getMonth() + 1; }
   function packRev(r) { return [r.id, r.cid, r.ease, r.ivl, r.lastIvl || 0, r.time || 0, r.type || 0, r.local ? 1 : 0, r.notFirst ? 1 : 0].concat(r.confidence ? [r.confidence] : []); }
-  function unpackRev(a) { var r = { id: a[0], cid: a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] }; if (a[7]) r.local = 1; if (a[8]) r.notFirst = 1; if (a[9]) r.confidence = a[9]; return r; }
+  function unpackRev(a) { var r = /** @type {Record<string, any>} */ ({ id: a[0], cid: a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] }); if (a[7]) r.local = 1; if (a[8]) r.notFirst = 1; if (a[9]) r.confidence = a[9]; return r; }
 
   // Split a collection into documents.
   /** @param {any=} only */ function docs(/** @type {OSRCol} */ col, only) {

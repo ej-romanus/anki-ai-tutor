@@ -7,10 +7,10 @@
   var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, closeModal = H.closeModal, ask = H.ask, menu = H.menu, save = H.save, TABS = H.TABS;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
   H.TITLES.notetypes = "Note types";
   function err(e) { T.toast(e && e.message ? e.message : String(e), "error"); }
-  /** @param {any=} attrs */ function sel(name, opts, cur, attrs) {
+  /** @param {any=} attrs */ function sel(/** @type {string} */ name, opts, cur, attrs) {
     return '<select data-k="' + name + '"' + (attrs || "") + ">" + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>";
   }
 
@@ -363,7 +363,7 @@
     $("main.osr-tab h1").textContent = "Options: " + dk.name.split("::").pop();
     var steps = function (/** @type {number[]} */ a) { return (a || []).map(function (m) { return m >= 1440 && m % 1440 === 0 ? m / 1440 + "d" : m >= 60 && m % 60 === 0 ? m / 60 + "h" : m < 1 ? Math.round(m * 60) + "s" : m + "m"; }).join(" "); };
     /** @param {any=} step */ function num(/** @type {string} */ k, /** @type {string} */ l, v, /** @type {number} */ mn, /** @type {number} */ mx, step) { return '<label class="osr-field"><span>' + l + '</span><input type="number" min="' + mn + '" max="' + mx + '"' + (step ? ' step="' + step + '"' : "") + ' value="' + v + '" data-k="' + k + '"></label>'; }
-    function txt(/** @type {string} */ k, /** @type {string} */ l, v) { return '<label class="osr-field"><span>' + l + '</span><input type="text" value="' + esc(v) + '" data-k="' + k + '"></label>'; }
+    function txt(/** @type {string} */ k, /** @type {string} */ l, /** @type {string} */ v) { return '<label class="osr-field"><span>' + l + '</span><input type="text" value="' + esc(v) + '" data-k="' + k + '"></label>'; }
     function chk(/** @type {string} */ k, /** @type {string} */ l, v) { return '<label class="osr-check"><input type="checkbox" data-k="' + k + '"' + (v ? " checked" : "") + "> " + l + "</label>"; }
     function pick(/** @type {string} */ k, /** @type {string} */ l, /** @type {string[][]} */ list, v) { return '<label class="osr-field"><span>' + l + "</span>" + sel(k, list, v) + "</label>"; }
     var R = Math.round(cf.retention * 100);

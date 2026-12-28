@@ -405,7 +405,7 @@
   }
   S.button = button;
   function quiz(doc,cards,/** @type {boolean} */ test) {
-    const col = O.col, el = modal(doc,test ? "Test out" : "Final drill");
+    const col = /** @type {OSRCol} */ (O.col), el = modal(doc,test ? "Test out" : "Final drill");
     let i = 0, promoted = 0;
     function next() {
       const c = cards[i++];
@@ -480,7 +480,7 @@
     });
   };
   function doctor(doc,cards,refresh) {
-    const col = O.col, el = modal(doc,"Card doctor");
+    const col = /** @type {OSRCol} */ (O.col), el = modal(doc,"Card doctor");
     let i = 0;
     function show() {
       const c = cards[i], f = S.fields(col,c), card = col.renderCard(c);
@@ -494,7 +494,7 @@
         const result = doc.createElement("div"); el.appendChild(result);
         result.textContent = "Checking clarity and interference…";
         try {
-          const data = {question:K.stripHtml(f.note.f[f.q]),answer:K.stripHtml(f.note.f[f.a])};
+          const data = /** @type {Record<string, any>} */ ({question:K.stripHtml(f.note.f[f.q]),answer:K.stripHtml(f.note.f[f.a])});
           const linked = f.note.evidence;
           if (linked) data.passage = linked.passage;
           const factCheck = linked ? " Check the answer against the passage. In reason, state whether it is supported, contradicted or not established, and why. Only propose supported facts." : "";

@@ -9,8 +9,8 @@ interface OSRDeck {
   id: number;
   /** full name, with "::" between levels */
   name: string;
-  /** preset id */
-  conf: number;
+  /** preset id ("a…" once it is matched with one in Anki) */
+  conf: number | string;
   /** a filtered deck: its search and order */
   dyn?: any;
   dirty?: number;
@@ -19,7 +19,7 @@ interface OSRDeck {
 
 /** Deck options preset. Missing values are filled from DEFAULT_CONF in core.js. */
 interface OSRPreset {
-  id: number; name: string;
+  id: number | string; name: string;
   newPerDay: number; revPerDay: number;
   /** minutes */
   learnSteps: number[]; relearnSteps: number[];
@@ -183,7 +183,7 @@ interface OSRCol {
   // ---- colx.js
   compileTerm(raw: string): any;
   search(q: string): any;
-  allTags(): string[];
+  allTags(): { tag: string; n: number }[];
   setTags(note: OSRNote, tags: string[]): void;
   renameTag(from: string, to: string): any;
   removeTag(tag: string): any;
@@ -218,7 +218,7 @@ interface OSRCol {
   createDyn(name: string, opts?: any): any;
   rebuildDyn(did: OSRDid): any;
   trainingSet(dids: any): any;
-  recomputeMemory(confId: number, reschedule?: any): any;
+  recomputeMemory(confId: number | string, reschedule?: any): any;
   replayCards(ids: any): any;
   postpone(did: OSRDid, n: number): any;
   advance(did: OSRDid, n: number): any;

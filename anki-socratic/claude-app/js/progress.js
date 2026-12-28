@@ -9,7 +9,7 @@
   var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._ || !T._.charts) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._, CH = H.charts, TABS = H.TABS;
   var $ = H.$, $$ = H.$$, plural = H.plural;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
   var DAY = 864e5, WINDOW = 30;
   var pv = { view: "progress", path: "", all: false };
   var details = TABS.stats;

@@ -105,7 +105,7 @@
   }
 
   // ---- Make with AI
-  function genPrompt(material, /** @type {number} */ n, deckName, existing, style, /** @type {boolean} */ topic) {
+  function genPrompt(material, /** @type {number} */ n, /** @type {string} */ deckName, /** @type {string[]} */ existing, style, /** @type {boolean} */ topic) {
     return "You write spaced-repetition flashcards for a student, to be reviewed with a Socratic tutor.\n" +
       O.studyLab.rules + "\n" +
       "Write " + n + " cards from the material below. Rules:\n" +
@@ -123,7 +123,7 @@
       '\n\nReply with JSON only: {"cards":[{"front":"...","answer":"...","passage":"...","elaboration":"...","command":"Explain","spec":"...","steps":["..."],"tags":["..."]}]}';
   }
   // A Socratic Card's fields in its note type's order, by name.
-  function socraticFields(c, by) { return c.d.models.socratic.fields.map(function (n) { return by[n] || ""; }); }
+  function socraticFields(/** @type {OSRCol} */ c, by) { return c.d.models.socratic.fields.map(function (n) { return by[n] || ""; }); }
   function addClaude(body) {
     var c = col(), srcs = O.sourcesFor(addState.did);
     body.innerHTML = '<div class="osr-card-panel"><div class="osr-row"><label class="osr-field"><span>Deck</span><select data-x="did">' + deckOptions(addState.did) + "</select></label>" +
@@ -209,12 +209,12 @@
       var name = $('[data-x="name"]', body).value.trim() || "Notes", text = $('[data-x="text"]', body).value.trim();
       if (!text) { T.toast("Add some text first."); return; }
       var s = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), did: addState.did, name: name.slice(0, 120), text: text.slice(0, 400000) };
-      c.d.sources.push(s); c.dirty.sources = c.dirty.sources || {}; c.dirty.sources[s.id] = 1; c.touch(); save();
+      (c.d.sources = c.d.sources || []).push(s); c.dirty.sources = c.dirty.sources || {}; c.dirty.sources[s.id] = 1; c.touch(); save();
       T.toast("Source added."); addSources(body);
     };
     $$("[data-del]", body).forEach(function (b) {
       b.onclick = function () {
-        c.d.sources = c.d.sources.filter(function (s) { return s.id !== b.dataset.del; });
+        c.d.sources = (c.d.sources || []).filter(function (s) { return s.id !== b.dataset.del; });
         c.dirty.sources = c.dirty.sources || {}; c.dirty.sources[b.dataset.del] = "delete"; c.touch(); save(); addSources(body);
       };
     });

@@ -7,7 +7,7 @@
   var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._, Pg = W.OSRPages;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, ask = H.ask, save = H.save, TABS = H.TABS;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
   H.TITLES.profile = "Profile";
   H.TITLES.appearance = "Appearance";
 

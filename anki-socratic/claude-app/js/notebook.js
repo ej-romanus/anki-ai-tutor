@@ -22,7 +22,7 @@
   }
 
   function gather() {
-    var C = O.col, dids = nb.did && C.deck[nb.did] ? C.subtreeIds(+nb.did) : null;
+    var C = /** @type {OSRCol} */ (O.col), dids = nb.did && C.deck[nb.did] ? C.subtreeIds(+nb.did) : null;
     var all = O.mistakes({ days: nb.days, dids: dids }), q = nb.q.trim().toLowerCase();
     var list = all.filter(function (m) {
       var mine = O.mistakeNote(m.cid);
@@ -89,12 +89,12 @@
     $$("[data-f]", body).forEach(function (f) {
       var key = f.dataset.f;
       var apply = function () { nb[key] = key === "days" ? +f.value : f.value; T.mistakeNotebook(body); var again = $('[data-f="' + key + '"]', body); if (again && key === "q") { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } };
-      if (key === "q") { /** @type {number} */ var tm; f.oninput = function () { clearTimeout(tm); tm = setTimeout(apply, 250); }; }
+      if (key === "q") { /** @type {number} */ /** @type {number} */ var tm; f.oninput = function () { clearTimeout(tm); tm = setTimeout(apply, 250); }; }
       else f.onchange = apply;
     });
     $$("[data-drill]", body).forEach(function (b) {
       b.onclick = function () {
-        var opts = { days: nb.days, dids: nb.did && C.deck[nb.did] ? C.subtreeIds(+nb.did) : null };
+        var opts = /** @type {Record<string, any>} */ ({ days: nb.days, dids: nb.did && C.deck[nb.did] ? C.subtreeIds(+nb.did) : null });
         if (b.dataset.drill === "confident") opts.confidentOnly = true;
         O.mistakesSession(nb.did ? +nb.did : null, opts);
       };

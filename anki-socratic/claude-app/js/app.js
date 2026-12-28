@@ -74,7 +74,7 @@ function createApplication(G) {
   ];
   var SAMPLE_NOTES = SAMPLE.reduce(function (n, g) { return n + g[2].length; }, 0);
   function sampleCol() {
-    var col = new K.Col(), /** @type {number|null} */ first = null;
+    var col = /** @type {OSRCol} */ (new K.Col()), /** @type {number|null} */ first = null;
     SAMPLE.forEach(function (g) {
       var did = col.deckId(g[0], true);
       if (!first) first = did;
@@ -86,7 +86,7 @@ function createApplication(G) {
     return col;
   }
   function migrate(old) {
-    var col = new K.Col(), map = /** @type {Record<string, any>} */ ({});
+    var col = /** @type {OSRCol} */ (new K.Col()), map = /** @type {Record<string, any>} */ ({});
     (old.decks || []).forEach(function (/** @type {OSRDeck} */ dk) { map[dk.id] = col.deckId(dk.name || "Deck", true); });
     var t = K.today();
     (old.cards || []).forEach(function (/** @type {OSRCard} */ c) {
@@ -107,7 +107,7 @@ function createApplication(G) {
   // What this browser has saved, as a collection with nothing left to save.
   /** @param {any} data */
   function opened(data) {
-    var col = new K.Col(data, true);
+    var col = /** @type {OSRCol} */ (new K.Col(data, true));
     col.dirty = { notes: {}, meta: false, revlog: false };
     return col;
   }
@@ -355,7 +355,7 @@ function createApplication(G) {
     }).catch(function (e) { toastSoon("Couldn't bring in the AnkiWeb sync: " + ((e && e.message) || e)); });
   }
   app.editNote = function (/** @type {OSRNote} */ note, fields, /** @type {string[]} */ tags) {
-    var C = this.col, before = C.d.cards.length;
+    var C = /** @type {OSRCol} */ (this.col), before = C.d.cards.length;
     var clean = !C.dirty.meta && !Object.keys(C.dirty.notes).length && !C.d.sample;
     C.updateNote(note, fields, tags); note.fdirty = 1;
     if (!clean || C.d.cards.length !== before || !Store.saveNote(C, note)) this.save(true);
@@ -771,7 +771,7 @@ function createApplication(G) {
 
   // ------------------------------------------------------------ cmd-K
   app.cmdkSearch = function (seq, /** @type {string} */ q, w) {
-    var col = app.col, ql = q.toLowerCase().trim(), sections = [];
+    var col = /** @type {OSRCol} */ (app.col), ql = q.toLowerCase().trim(), sections = [];
     var acts = [["decks", "Decks", "Go to your deck list", "home"], ["add", "Add cards", "Write a note or make cards with AI", "add"], ["browse", "Browse", "Search and edit cards", "browse"],
       ["stats", "Statistics", "Reviews, forecast and retention", "stats"], ["mistakes", "Review mistakes", "Re-quiz the cards you got wrong lately", "flag"], ["exam", "Exam practice", "A timed practice paper from your cards", "card"], ["reading", "Incremental reading", "Read sources a passage at a time and make cards", "card"], ["sync", "Sync with Anki", "Send reviews, get Anki's changes", "sync"], ["settings", "Settings", "Model, studying, Anki link", "settings"], ["profile", "Profile", "Your name, photo, level and milestones", "user"], ["appearance", "Appearance", "Colours, wallpaper and fonts", "palette"],
       ["import", "Import", "Text, CSV or a backup", "import"], ["undo", "Undo", "Undo the last answer", "undo"],
@@ -835,7 +835,7 @@ function createApplication(G) {
     app.go("review", { name: title, counts: app.col.counts(did) });
   };
   function customNext(r) {
-    var col = app.col, now = K.nowS(), list = r.custom.map(function (id) { return col.card[id]; }).filter(Boolean);
+    var col = /** @type {OSRCol} */ (app.col), now = K.nowS(), list = r.custom.map(function (id) { return col.card[id]; }).filter(Boolean);
     var lrn = list.filter(function (/** @type {OSRCard} */ c) { return c.queue === 1 && c.due <= now + 1200 && r.seen[c.id]; }).sort(function (a, b) { return a.due - b.due; })[0];
     if (lrn) return lrn;
     return list.filter(function (/** @type {OSRCard} */ c) { return !r.seen[c.id] && c.queue >= 0; })[0] || null;
@@ -866,7 +866,7 @@ function createApplication(G) {
   // the grade, including burial, relearning, filtered and custom sessions.
   /** @type {any} */ var prepared;
   function prepareCard(r) {
-    var col = app.col, did = r ? r.did : col.d.conf.curDeck;
+    var col = /** @type {OSRCol} */ (app.col), did = r ? r.did : col.d.conf.curDeck;
     if (!col.deck[did] || (app.review || null) !== r) return;
     var card = r && r.custom ? customNext(r) : col.queue(did).list.find(function (c) {
       return !r || c !== r.card;
@@ -1324,7 +1324,7 @@ function createApplication(G) {
   // ------------------------------------------------------------ Claude
   /** @type {any} */ var sampleP = null;
   app.modelOpts = function (tier) {
-    var s = app.settings(), m = s.model || "auto", o = { cache: false };
+    var s = app.settings(), m = s.model || "auto", o = /** @type {Record<string, any>} */ ({ cache: false });
     if (m === "auto") o.modelTier = tier || "default";
     else if (m.indexOf("tier:") === 0) o.modelTier = m.slice(5);
     else { o.model = m; o.modelTier = tier || "default"; if (s.effort && s.effort !== "default") o.effort = s.effort; }

@@ -10,7 +10,7 @@
   var K = O.K, esc = K.esc, D = W.document, H = T._;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, closeModal = H.closeModal, save = H.save, TABS = H.TABS;
   H.TITLES.exam = "Exam practice";
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
 
   var LENGTHS = { short: { q: 6, marks: 20, label: "Short" }, standard: { q: 10, marks: 35, label: "Standard" }, long: { q: 15, marks: 55, label: "Long" } };
   // A common written-exam pace: 135 minutes for 100 marks, 81 seconds a mark.
@@ -58,7 +58,7 @@
     });
     return { cards: cards, excluded: { hidden: 0, hiddenDeck: 0, filtered: 0, siblingCards: 0 }, totalInScope: cards.length };
   }
-  function pool(/** @type {OSRDid} */ dids, includeSubdecks) { return poolInfo(dids, includeSubdecks).cards; }
+  function pool(/** @type {OSRDid} */ dids, /** @type {boolean} */ includeSubdecks) { return poolInfo(dids, includeSubdecks).cards; }
   function cardEvidence(/** @type {OSRCard} */ c) {
     var C = col(), S = O.studyLab;
     if (S && S.cardEvidence) return S.cardEvidence(C, c);
@@ -113,8 +113,8 @@
   function tidyQ(x, /** @type {OSRCard[]} */ cards) {
     if (!x || typeof x !== "object" || !String(x.q || "").trim()) return null;
     var type = x.type === "mcq" ? "mcq" : x.type === "extended" ? "extended" : "short";
-    var q = { topic: cut(String(x.topic || "").replace(/\s+/g, " ").trim(), 60) || "General", type: type, command: cut(String(x.command || ""), 20),
-      context: cut(String(x.context || "").trim(), 1500), q: cut(String(x.q).trim(), 800), cards: [] };
+    var q = /** @type {Record<string, any>} */ ({ topic: cut(String(x.topic || "").replace(/\s+/g, " ").trim(), 60) || "General", type: type, command: cut(String(x.command || ""), 20),
+      context: cut(String(x.context || "").trim(), 1500), q: cut(String(x.q).trim(), 800), cards: [] });
     (Array.isArray(x.cards) ? x.cards : []).forEach(function (l) { var m = /(\d+)/.exec(String(l)), c = m && cards[+m[1] - 1]; if (c && q.cards.indexOf(c.c.id) < 0) q.cards.push(c.c.id); });
     if (type === "mcq") {
       var opts = Array.isArray(x.options) ? x.options.map(function (o) { return cut(String(o || "").replace(/^\s*[A-D][).:]\s+/, "").trim(), 300); }).filter(Boolean) : [];

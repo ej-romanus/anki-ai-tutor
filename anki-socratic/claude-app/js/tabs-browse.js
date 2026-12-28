@@ -95,12 +95,12 @@
   }
   function noteOf(/** @type {OSRCard} */ c) { return col().note[c.nid]; }
   function sortFieldText(n) { var m = col().d.models[n.mid] || { sortf: 0 }; return K.stripHtml(n.f[m.sortf || 0] || "").replace(/\s+/g, " ").trim(); }
-  /** @param {any=} cs */ function cellText(k, c, n, C, cs) {
-    var m = C.d.models[n.mid] || { name: "?", tmpls: [] };
+  /** @param {any=} cs */ function cellText(k, c, /** @type {OSRNote} */ n, /** @type {OSRCol} */ C, cs) {
+    var m = C.d.models[n.mid] || /** @type {any} */ ({ name: "?", tmpls: [] });
     switch (k) {
       case "sfld": return sortFieldText(n);
       case "question": case "answer": return C.listText(c)[k];
-      case "deck": var dk = C.deck[c.did] || {}; return (dk.name || "").split("::").pop() + (c.odid ? " (" + ((C.deck[c.odid] || {}).name || "").split("::").pop() + ")" : "");
+      case "deck": var dk = C.deck[c.did] || /** @type {any} */ ({}); return (dk.name || "").split("::").pop() + (c.odid ? " (" + ((C.deck[c.odid] || {}).name || "").split("::").pop() + ")" : "");
       case "due": return dueText(c);
       case "ivl": return ivlText(c);
       case "dif": return c.d ? Math.round((c.d - 1) / 9 * 100) + "%" : "—";
@@ -186,7 +186,7 @@
       $('[data-x="bulk"]', body).inert = true;
       O.jobs.rows(C, args).then(ready, fail);
     } else {
-      try { ready(C.browseRows.apply(C, args)); } catch (e) { fail(e); }
+      try { ready(C.browseRows.apply(C, /** @type {any} */ (args))); } catch (e) { fail(e); }
     }
     function drawResults(res) {
     function isMobileBrowse() {
@@ -457,10 +457,10 @@
   T.preview = preview;
   function editor(/** @type {HTMLElement} */ body) {
     if (T.flushEditor) T.flushEditor();
-    var ed = $('[data-x="ed"]', body), C = col(), c = br.active && C.card[br.active];
+    var ed = $('[data-x="ed"]', body), C = col(), c = br.active ? C.card[br.active] : undefined;
     ed.parentNode.classList.toggle("editing", !!c);
     if (!c) { ed.innerHTML = '<p class="dim osr-pad"><span class="osr-touch-only">Tap a card to edit it.</span><span class="osr-kbd-hint">Choose a card to edit it. Double-click to preview.</span></p>'; return; }
-    var n = C.note[c.nid], m = C.d.models[n.mid];
+    var shown = c, n = C.note[c.nid], m = C.d.models[n.mid];
     ed.innerHTML = '<div class="osr-ed-head"><b>' + esc(m.name) + '</b><span class="dim small">' + esc((C.deck[c.did] || {}).name) + '</span><button type="button" class="osr-link" data-x="pvw">Preview</button><button type="button" class="osr-link" data-x="info">Card info</button><button type="button" class="osr-link" data-x="done" aria-label="Close editor">Done</button></div>' +
       (m.io && T.ioEditor ? '<div class="osr-actions left"><button type="button" class="osr-btn" data-x="io">Edit occlusions…</button></div>' : "") +
       editorToolbar() + '<div data-x="fields">' + fieldsHtml(m, n.f) + "</div>" +
@@ -472,7 +472,7 @@
       if (row) { row.classList.remove("active"); row.focus({ preventScroll: true }); }
     };
     wireEditor(ed); tagBox($('[data-x="tags"]', ed)); dupeWatch(ed, function () { return n.mid; }, n.id);
-    function pv() { var h = C.renderCard(c), box = $('[data-x="pv"]', ed); box.innerHTML = '<div class="card">' + h.a + "</div>"; O.media(box, { side: "a", focus: false }); }
+    function pv() { var h = C.renderCard(shown), box = $('[data-x="pv"]', ed); box.innerHTML = '<div class="card">' + h.a + "</div>"; O.media(box, { side: "a", focus: false }); }
     pv();
     // Snapshot at input time, while the editor still belongs to this note.
     // Flushing also happens before a different selection, sync or navigation.
@@ -485,15 +485,15 @@
         if (col() !== C || C.note[n.id] !== n) return;
         if (fields.join("\u001f") === n.f.join("\u001f") && tags.join(" ") === n.tags.join(" ")) return;
         O.editNote(n, fields, tags);
-        if (br.active === c.id && ed.isConnected) pv();
-        var td = $('tr[data-id="' + c.id + '"] td.q', body);
+        if (br.active === shown.id && ed.isConnected) pv();
+        var td = $('tr[data-id="' + shown.id + '"] td.q', body);
         if (td && td.firstChild && td.firstChild.nodeType === 3) td.firstChild.nodeValue = cellText(bcols()[0], c, n, C).slice(0, 160);
       };
       ed.saveTimer = setTimeout(T.flushEditor, 300);
     }
     ed.addEventListener("input", store, { signal: ed._edAbort.signal });
-    $('[data-x="info"]', ed).onclick = function () { cardInfo(c.id); };
-    $('[data-x="pvw"]', ed).onclick = function () { preview(c.id); };
+    $('[data-x="info"]', ed).onclick = function () { cardInfo(shown.id); };
+    $('[data-x="pvw"]', ed).onclick = function () { preview(shown.id); };
     var iob = $('[data-x="io"]', ed);
     if (iob) iob.onclick = function () {
       var img = /src=["']?([^"' >]+)/.exec(n.f[1] || "");

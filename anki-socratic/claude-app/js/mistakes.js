@@ -18,7 +18,7 @@
   // too, unless you asked for one by name (opts.dids inside it).
   app.mistakes = function (opts) {
     opts = opts || {};
-    var col = app.col, days = opts.days || 30, since = Date.now() - days * DAY, t = K.today(), dids = opts.dids || null;
+    var col = /** @type {OSRCol} */ (app.col), days = opts.days || 30, since = Date.now() - days * DAY, t = K.today(), dids = opts.dids || null;
     var hid = col.hiddenDeckIds ? col.hiddenDeckIds() : {}, by = /** @type {Record<string, any>} */ ({});
     function rec(/** @type {number} */ cid) { return by[cid] || (by[cid] = { cid: cid, n: 0, last: 0, gaps: [], tutorG: 0 }); }
     for (var i = col.d.revlog.length - 1; i >= 0; i--) {
@@ -62,7 +62,7 @@
   // the whole collection. Returns false when there's nothing to fix.
   app.mistakesSession = function (/** @type {OSRDid} */ did, opts) {
     opts = opts || {};
-    var col = app.col, dk = did && col.deck[did];
+    var col = /** @type {OSRCol} */ (app.col), dk = did && col.deck[did];
     var only = opts.cids ? {} : null;
     if (only) opts.cids.forEach(function (id) { only[id] = 1; });
     var list = app.mistakes({ days: opts.days, dids: opts.dids || (dk ? col.subtreeIds(did) : null) }).filter(function (m) {
@@ -107,7 +107,7 @@
     return out;
   }
   app.mistakeConcepts = function (list, max) {
-    var col = app.col, by = /** @type {Record<string, any>} */ ({});
+    var col = /** @type {OSRCol} */ (app.col), by = /** @type {Record<string, any>} */ ({});
     (list || app.mistakes({ days: 90 })).forEach(function (m) {
       var c = col.card[m.cid]; if (!c) return;
       var note = col.note[c.nid], mine = app.mistakeNote(m.cid);

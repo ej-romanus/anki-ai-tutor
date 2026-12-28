@@ -189,7 +189,7 @@
   }
 
   T.sandbox = function (/** @type {HTMLElement} */ body, tools, args) {
-    const C = O.col;
+    const C = /** @type {OSRCol} */ (O.col);
     const state = C._tutorSpace ||= Object.assign({
       phase: "setup",
       open: false,

@@ -146,7 +146,7 @@
       html += chartBox("Card intervals", rv.length ? "Median " + K.fmtIvl(median(rv.map(function (/** @type {OSRCard} */ c) { return c.ivl; })) * 86400) : "No review cards yet", hist(rv.map(function (/** @type {OSRCard} */ c) { return c.ivl; }), [1, 3, 7, 14, 21, 30, 60, 90, 180, 365, 730, 1e9], ["1d", "3d", "1w", "2w", "3w", "1mo", "2mo", "3mo", "6mo", "1y", "2y+"], "var(--rf-accent)"));
       var withS = cards.filter(function (/** @type {OSRCard} */ c) { return c.s && c.type !== 0 && c.queue !== -1; });
       html += chartBox("Stability", withS.length ? "How long until recall drops to 90% · median " + K.fmtIvl(median(withS.map(function (c) { return c.s; })) * 86400) : "Appears after your first reviews", hist(withS.map(function (c) { return c.s; }), [1, 3, 7, 14, 30, 60, 120, 365, 730, 1e9], ["1d", "3d", "1w", "2w", "1mo", "2mo", "4mo", "1y", "2y+"], "var(--rf-accent)"));
-      html += chartBox("Difficulty", withS.length ? "Average " + Math.round(avg(withS.map(function (c) { return (c.d - 1) / 9 * 100; }))) + "%" : "", hist(withS.map(function (c) { return (c.d - 1) / 9 * 100; }), [10, 20, 30, 40, 50, 60, 70, 80, 90, 101], ["0–10%", "10–20%", "20–30%", "30–40%", "40–50%", "50–60%", "60–70%", "70–80%", "80–90%", "90–100%"], "var(--rf-accent)"));
+      html += chartBox("Difficulty", withS.length ? "Average " + Math.round(avg(withS.map(function (c) { return ((c.d || 1) - 1) / 9 * 100; }))) + "%" : "", hist(withS.map(function (c) { return ((c.d || 1) - 1) / 9 * 100; }), [10, 20, 30, 40, 50, 60, 70, 80, 90, 101], ["0–10%", "10–20%", "20–30%", "30–40%", "40–50%", "50–60%", "60–70%", "70–80%", "80–90%", "90–100%"], "var(--rf-accent)"));
       var Rs = withS.map(function (c) { return C.retrievability(c); }).filter(function (x) { return x != null; });
       html += chartBox("Retrievability", Rs.length ? "Average chance you'd recall a card right now: " + Math.round(avg(Rs) * 100) + "%" : "", hist(Rs.map(function (/** @type {number} */ x) { return x * 100; }), [50, 60, 70, 80, 85, 90, 95, 101], ["<50%", "50–60%", "60–70%", "70–80%", "80–85%", "85–90%", "90–100%"], "var(--rf-accent)"));
       // cards added
@@ -174,7 +174,7 @@
   function tile(v, /** @type {string} */ l) { return '<div class="osr-tile"><b>' + (typeof v === "number" ? v.toLocaleString() : v) + "</b><span>" + l + "</span></div>"; }
   // Sessions, time, weekdays, retention trend, maturing, answer times,
   // workload ahead, learning new cards and the cards that keep slipping.
-  function moreStats(C, /** @type {OSRCard[]} */ cards, revs, t) {
+  function moreStats(/** @type {OSRCol} */ C, /** @type {OSRCard[]} */ cards, /** @type {OSRReview[]} */ revs, t) {
     var days = stx.days, html = "", i, inP = revs.filter(function (r) { return t - K.dayKey(r.id) < days; });
     var fmtMin = function (/** @type {number} */ ms) { var m = ms / 60000; return m < 1 ? "<1 min" : m < 90 ? Math.round(m) + " min" : (m / 60).toFixed(1) + " h"; };
     var labels = /** @type {Record<string, any>} */ ({}), dayLabel = function (/** @type {number} */ k) { return labels[k] || (labels[k] = new Date(Date.now() - k * 864e5).toLocaleDateString(undefined, { day: "numeric", month: "short" })); };
@@ -265,7 +265,7 @@
     return '<section class="osr-card-panel osr-chart"><div class="osr-chart-head"><h3>' + esc(title) + '</h3><span class="dim small">' + esc(sub || "") + '</span><button type="button" class="osr-link small" data-x="tbl">Table</button></div>' + (leg || "") + svg + "</section>";
   }
   // Bars: thin marks, 2px gaps, 4px rounded tops on the baseline, hover tooltips.
-  /** @param {any=} unit */ function bars(items, /** @type {string} */ color, axis, unit) {
+  /** @param {any=} unit */ function bars(items, /** @type {string} */ color, /** @type {string[]} */ axis, unit) {
     var Wd = 600, H = 150, n = items.length || 1, peak = unit === "%" ? 100 : Math.max.apply(null, items.map(function (x) { return x.v; }).concat([1]));
     var bw = Wd / n, gap = Math.min(2, bw * 0.3);
     var marks = items.map(function (x, /** @type {number} */ i) {

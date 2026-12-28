@@ -41,7 +41,7 @@ interface Window {
   /** pages.js: routes and per-page asset lists */
   OSRPages: OSRModule;
   /** tabs*.js: screen code (review, browse, add, stats, settings, ...) */
-  OSRTabs: OSRModule;
+  OSRTabs: OSRModule & { _: OSRModule & { O: OSRModule & { col: OSRCol }; col: () => OSRCol } };
   /** oni/: the Onigiri-derived theme layer */
   OSROnigiri: OSRModule;
   /** oni/icons.js provides SVG markup and platform-specific shortcut labels. */

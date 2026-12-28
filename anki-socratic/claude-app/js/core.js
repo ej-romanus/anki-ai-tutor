@@ -52,7 +52,7 @@
     function d0(g) { return w[4] - Math.exp(w[5] * (g - 1)) + 1; }
     var f = {
       w: w,
-      R: function (t, s) { return Math.pow(1 + factor * t / s, decay); },
+      R: function (/** @type {number} */ t, s) { return Math.pow(1 + factor * t / s, decay); },
       days: function (s, r) { return s / factor * (Math.pow(r, 1 / decay) - 1); },
       ivl: function (s, r, /** @type {number} */ max) {
         return Math.min(max || 36500, Math.max(1, Math.round(f.days(s, r))));
@@ -106,7 +106,7 @@
     return function () { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
   }
   // The days Anki may pick from for an interval, none below min.
-  function fuzzRange(/** @type {number} */ ivl, min, max) {
+  function fuzzRange(/** @type {number} */ ivl, /** @type {number} */ min, /** @type {number} */ max) {
     min = Math.min(Math.max(1, min || 1), max); ivl = Math.min(max, Math.max(min, ivl));
     var delta = 0, R = [[2.5, 7, 0.15], [7, 20, 0.1], [20, Infinity, 0.05]];
     if (ivl >= 2.5) { delta = 1; for (var i = 0; i < 3; i++) delta += R[i][2] * Math.max(Math.min(ivl, R[i][1]) - R[i][0], 0); }
@@ -352,7 +352,7 @@
     name = String(name).split("::").map(function (s) { return s.trim(); }).filter(Boolean).join("::") || "Default";
     var hit = this.deckByName[name.toLowerCase()];
     if (hit || !create) return hit ? hit.id : null;
-    var parts = name.split("::"), parentConf = 1;
+    var parts = name.split("::"), /** @type {number | string} */ parentConf = 1;
     for (var i = 1; i <= parts.length; i++) {
       var sub = parts.slice(0, i).join("::"), ex = this.deckByName[sub.toLowerCase()];
       if (ex) { parentConf = ex.conf; continue; }
@@ -534,7 +534,7 @@
     /** @typedef {{ kids: any[], ords?: number[], open?: string, hint?: string }} Cloze */
     var root = /** @type {Cloze} */ ({ kids: [] }), stack = [root], re = /\{\{c(\d+(?:,\d+)*)::|\}\}/g, x, last = 0;
     txt = String(txt);
-    function text(t) { if (t) stack[stack.length - 1].kids.push(t); }
+    function text(/** @type {string} */ t) { if (t) stack[stack.length - 1].kids.push(t); }
     while ((x = re.exec(txt))) {
       if (x[0] === "}}" && stack.length === 1) continue;
       text(txt.slice(last, x.index)); last = re.lastIndex;
@@ -585,7 +585,7 @@
   }
   /** @param {string} txt @param {number} ord @param {boolean} [question] */
   function clozeOnly(txt, ord, question) {
-    var n = ord + 1; /** @type {string[]} */ /** @type {any[]} */ var got = [];
+    var n = ord + 1; /** @type {string[]} */ /** @type {any[]} */ /** @type {any[]} */ var got = [];
     (function walk(/** @type {any[]} */ nodes) {
       nodes.forEach(function (x) {
         if (typeof x === "string") return;
@@ -596,7 +596,7 @@
   }
 
   // ---- typing the answer: Anki's comparison, character by character.
-  function normType(s, nc) {
+  function normType(s, /** @type {boolean} */ nc) {
     s = stripHtml(String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<\/(div|p)>/gi, " ")).replace(/\s+/g, " ").trim();
     if (s.normalize) s = s.normalize("NFC");
     if (nc && s.normalize) s = s.normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC");
@@ -627,7 +627,7 @@
   }
   var TYPE_INPUT = '<input type="text" id="typeans" class="osr-typeans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type the answer" placeholder="Type the answer">';
 
-  function render(m, tmpl, note, ord, ctx) {
+  function render(/** @type {OSRNotetype} */ m, /** @type {string} */ tmpl, note, /** @type {number} */ ord, ctx) {
     var fmap = {};
     m.fields.forEach(function (n, i) { fmap[n] = note.f[i] || ""; });
     // names and tags are text, not HTML (as {{text:}} gives them)
@@ -1237,7 +1237,7 @@
       function pick(/** @type {number} */ x, /** @type {number} */ min) { return self.pickIvl(Math.max(1, Math.round(x)), min, max, seed, cf); }
       return days(pick(raw(m), g === 4 ? self.pickIvl(raw(mem(3)), 1, max, seed, cf) + 1 : 1), m);
     }
-    function stepState(type, idx, m, delaySecs) {
+    function stepState(/** @type {number} */ type, /** @type {number} */ idx, m, /** @type {number} */ delaySecs) {
       var due = now + delaySecs, st = { type: type, ivl: c.ivl, left: idx, s: m.s, d: m.d, secs: delaySecs, queue: 1, due: due };
       if (delaySecs >= DAY) { st.queue = 3; st.due = dayKey(due * 1000); }
       return st;
@@ -1319,9 +1319,9 @@
       tagged = true;
     }
     var rid = C.now(); while (this._ridUsed(rid)) rid++;
-    var r = { id: rid, cid: c.id, ease: ease, ivl: st.queue === 2 ? st.ivl : -st.secs, lastIvl: lastIvl,
+    var r = /** @type {OSRReview} */ ({ id: rid, cid: c.id, ease: ease, ivl: st.queue === 2 ? st.ivl : -st.secs, lastIvl: lastIvl,
       time: Math.min((cf.maxAnswerSecs || 60) * 1000, Math.max(0, ms || 0)), type: rtype, s: c.s, d: c.d, local: 1,
-      after: { type: c.type, queue: c.queue, due: c.due, ivl: c.ivl, left: c.left, reps: c.reps, lapses: c.lapses, s: c.s, d: c.d, lastReview: now } };
+      after: { type: c.type, queue: c.queue, due: c.due, ivl: c.ivl, left: c.left, reps: c.reps, lapses: c.lapses, s: c.s, d: c.d, lastReview: now } });
     if (rtype === 0 && prevReviews) r.notFirst = 1;
     this.d.revlog.push(r); (this.revByCard[c.id] = this.revByCard[c.id] || []).push(r);
     // bury siblings for the rest of the day

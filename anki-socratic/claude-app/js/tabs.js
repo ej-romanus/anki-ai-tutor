@@ -15,10 +15,10 @@
   "use strict";
   var O = W.OSR; if (!O) return;
   var K = O.K, esc = K.esc, D = W.document;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
   /** @type {OSRModule} */
   var T = {};
-  W.OSRTabs = T;
+  W.OSRTabs = /** @type {any} */ (T);
   // Shared with the screen files and with tabsx.js, look.js and the rest;
   // filled in at the end of this file, and by each screen file as it loads.
   /** @type {OSRModule} */
@@ -294,7 +294,7 @@
     draw(main, page, args);
     return main;
   }
-  function draw(main, page, args) {
+  function draw(main, /** @type {string} */ page, args) {
     main.innerHTML = '<header class="osr-tab-head"><h1>' + esc(TITLES[page] || page) + '</h1><div class="osr-tab-tools"></div></header><div class="osr-tab-body"></div>';
     TABS[page]($(".osr-tab-body", main), args, $(".osr-tab-tools", main));
   }

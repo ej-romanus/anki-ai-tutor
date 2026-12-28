@@ -9,7 +9,7 @@
   if (!O || !T || !T._ || !O.studyLab) return;
   var K = O.K, S = O.studyLab, esc = K.esc, D = W.document, H = T._;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, closeModal = H.closeModal, save = H.save, TABS = H.TABS;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
 
   H.TITLES.reading = "Reading";
 
@@ -275,7 +275,7 @@
   }
 
   // ------------------------------------------------------------ Reading tab (Incremental reading)
-  var readState = { adding: false, archive: false, openId: null, drafts: {} };
+  var readState = /** @type {Record<string, any>} */ ({ adding: false, archive: false, openId: null, drafts: {} });
   TABS.reading = function (/** @type {HTMLElement} */ body, args, tools) {
     var C = col(), all = S.readings(C);
     tools.innerHTML = '<button type="button" class="osr-btn primary" data-x="toggleAdd">' + (readState.adding ? "Cancel" : "Add source") + '</button>' +
