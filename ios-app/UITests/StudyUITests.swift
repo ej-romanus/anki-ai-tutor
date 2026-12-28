@@ -110,7 +110,8 @@ final class StudyUITests: XCTestCase {
         back.tap()
         back.typeText("Paris")
         shot("add-back")
-        app.keyboards.buttons["Done"].exists ? app.keyboards.buttons["Done"].tap() : app.toolbars.buttons["Done"].firstMatch.tap()
+        // an iPhone keyboard has Done above it; an iPad's has none, and leaves the Add button in view
+        for done in [app.keyboards.buttons["Done"].firstMatch, app.toolbars.buttons["Done"].firstMatch] where done.exists { done.tap(); break }
         sleep(1)
         // the form's own Add button is the wide one; the tab bar has another
         let adds = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add'")).allElementsBoundByIndex
