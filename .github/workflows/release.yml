@@ -295,19 +295,13 @@ jobs:
           if (Test-Path $outZip) { Remove-Item -Force $outZip }
           Compress-Archive -Path "$pkg\*" -DestinationPath $outZip -CompressionLevel Optimal
           Get-Item $outZip | Format-List Name, Length
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       # The zip people download, unpacked and used: study, add a card, close, open it again.
       - name: Use the packaged app
         timeout-minutes: 8
         shell: pwsh
         run: |
           Expand-Archive Socrates-Windows.zip -DestinationPath "$env:RUNNER_TEMP/unpacked" -Force
-          npm install --no-save --no-audit --no-fund --prefix "$env:RUNNER_TEMP/pw" playwright-core@1.63.0 | Out-Null
-          Copy-Item -Recurse "$env:RUNNER_TEMP/pw/node_modules/playwright-core" "$env:RUNNER_TEMP/pw/node_modules/playwright"
-          $env:NODE_PATH = "$env:RUNNER_TEMP/pw/node_modules"
-          node anki-socratic/tests/real_apps/windows.cjs "$env:RUNNER_TEMP/unpacked" "$env:RUNNER_TEMP/shots"
+          powershell -NoProfile -ExecutionPolicy Bypass -File anki-socratic/tests/real_apps/windows.ps1 "$env:RUNNER_TEMP/unpacked" "$env:RUNNER_TEMP/shots"
           exit $LASTEXITCODE
       - name: TEMP pictures in the log
         if: always()
