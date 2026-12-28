@@ -227,7 +227,7 @@ server.listen(0, "127.0.0.1", async () => {
     for (const set of new Set(out.map(r => r.set))) {
       const rows = out.filter(r => r.set === set), sum = f => rows.reduce((a, r) => a + f(r), 0), mid = f => rows.map(f).sort((a, b) => a - b)[rows.length >> 1];
       const wer = sum(r => r.bad) / sum(r => r.of);
-      console.log("RESULT " + size + " " + set + ": " + rows.length + " recordings, " + (wer * 100).toFixed(1) + "% of words wrong, first words after " + mid(r => r.first) + " ms, over " + Math.round(mid(r => r.end)) + " ms after the last sound (1000 of them the pause)");
+      console.log("RESULT " + size + " " + set + ": " + rows.length + " recordings, " + (wer * 100).toFixed(1) + "% of words wrong, first words after " + mid(r => r.first) + " ms, over " + Math.round(mid(r => r.end)) + " ms after the recording ended");
       assert.ok(wer < 0.15, set + " got worse");
     }
   } catch (e) { console.error(e); process.exitCode = 1; }

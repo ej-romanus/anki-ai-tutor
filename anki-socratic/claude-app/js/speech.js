@@ -19,11 +19,11 @@
   // processor. any: writes other languages than English too.
   /** @typedef {{id:string, title:string, note:string, repo:string, revision:string, mb:number[], gpu:boolean, any?:boolean, dtype:any[]}} Model */
   /** @type {Model[]} */ var MODELS = [
-    { id: "small", title: "Small", note: "Moonshine. Quickest, on any device. English.", repo: "onnx-community/moonshine-base-ONNX", revision: "main", mb: [63, 63], gpu: false, dtype: ["q8", "q8"] },
-    { id: "medium", title: "Medium", note: "Parakeet. More accurate and still quick. English.", repo: "onnx-community/parakeet-ctc-0.6b-ONNX", revision: "main", mb: [644, 455], gpu: true, dtype: ["q4", "q4f16"] },
-    { id: "large", title: "Large", note: "Whisper Turbo. Any language. For a recent computer or iPad.", repo: "onnx-community/whisper-large-v3-turbo", revision: "main", mb: [759, 564], gpu: true, any: true,
+    { id: "small", title: "Small", note: "Moonshine. Quickest, on any device. English.", repo: "onnx-community/moonshine-base-ONNX", revision: "b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad", mb: [63, 63], gpu: false, dtype: ["q8", "q8"] },
+    { id: "medium", title: "Medium", note: "Parakeet. More accurate and still quick. English.", repo: "onnx-community/parakeet-ctc-0.6b-ONNX", revision: "7df2cab7aed886b8b7f80d68a8214007e4847601", mb: [644, 455], gpu: true, dtype: ["q4", "q4f16"] },
+    { id: "large", title: "Large", note: "Whisper Turbo. Any language. For a recent computer or iPad.", repo: "onnx-community/whisper-large-v3-turbo", revision: "20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0", mb: [759, 564], gpu: true, any: true,
       dtype: ["q4", "q4f16"].map(function (d) { return { encoder_model: d, decoder_model_merged: d }; }) },
-    { id: "xl", title: "Extra large", note: "Whisper Large v3. Most accurate and slowest: best for recordings on a computer.", repo: "onnx-community/whisper-large-v3-ONNX", revision: "main", mb: [1222, 980], gpu: true, any: true,
+    { id: "xl", title: "Extra large", note: "Whisper Large v3. Most accurate and slowest: best for recordings on a computer.", repo: "onnx-community/whisper-large-v3-ONNX", revision: "3b6257ad5e67aa523c7c07f4fea04d445eecc4a6", mb: [1222, 980], gpu: true, any: true,
       dtype: ["q4", "q4f16"].map(function (d) { return { encoder_model: d, decoder_model_merged: d }; }) }
   ];
   var TOOL = { name: "speech model", offline: "Couldn't download the speech model. The first time needs the internet." };

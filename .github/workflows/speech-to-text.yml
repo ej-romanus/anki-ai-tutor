@@ -8,7 +8,7 @@ name: Speech to text
 on:
   push:
     branches: ["main", "claude/**"]
-    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/claude-app/js/on_device.js", "anki-socratic/tests/transcribe.browser.cjs", "anki-socratic/claude-app/js/speech.js", "anki-socratic/claude-app/js/natural_voice.js", "anki-socratic/tests/speech.browser.cjs", "anki-socratic/tests/natural_voice.browser.cjs", "anki-socratic/tools/speech_samples.sh", "anki-socratic/tests/fixtures/spoken_biology.txt", "mac-app/LiveSpeech.swift", "mac-app/SpeechHarness.swift", ".github/workflows/speech-to-text.yml"]
+    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/claude-app/js/on_device.js", "anki-socratic/tests/transcribe.browser.cjs", "anki-socratic/claude-app/js/speech.js", "anki-socratic/claude-app/js/natural_voice.js", "anki-socratic/tests/speech.browser.cjs", "anki-socratic/tests/natural_voice.browser.cjs", "anki-socratic/tools/speech_samples.sh", "anki-socratic/tools/speech_accuracy.mjs", "anki-socratic/tests/fixtures/spoken_biology.txt", "mac-app/LiveSpeech.swift", "mac-app/SpeechHarness.swift", ".github/workflows/speech-to-text.yml"]
   schedule:  # also writes out a 50-minute lecture
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -85,6 +85,9 @@ jobs:
           - { os: ubuntu-latest, what: small-webkit }
           - { os: ubuntu-latest, what: voice }
           - { os: ubuntu-latest, what: voice-webkit }
+          - { os: ubuntu-latest, what: medium-accuracy }
+          - { os: ubuntu-latest, what: large-accuracy }
+          - { os: ubuntu-latest, what: xl-accuracy }
     defaults:
       run:
         working-directory: anki-socratic
@@ -132,6 +135,12 @@ jobs:
             voice*) OUT="$RUNNER_TEMP/voice" VOICES=Bryony,Hugh,Imogen,Maeve,Hadley,Miles node tests/natural_voice.browser.cjs "$html"
                     SIZE=large OUT="$RUNNER_TEMP/voice" node tests/natural_voice.browser.cjs "$html" ;;
             *) command -v say > /dev/null || READ="$PWD/tests/fixtures/spoken_biology.txt" OUT="$RUNNER_TEMP/samples" VOICES=Bryony,Hugh,Hadley,Miles,Imogen,Spencer node tests/natural_voice.browser.cjs "$html"
+               case "$WHAT" in *-accuracy)
+                 npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/tf" @huggingface/transformers@4.3.2
+                 mkdir "$RUNNER_TEMP/plain"; for f in "$RUNNER_TEMP"/samples/*.wav; do sox "$f" -r 16000 -c 1 -b 16 "$RUNNER_TEMP/plain/$(basename "$f")"; done
+                 cp "$RUNNER_TEMP"/samples/*.txt "$RUNNER_TEMP/plain"
+                 MODULES="$RUNNER_TEMP/tf" node tools/speech_accuracy.mjs "${WHAT%-accuracy}" "$RUNNER_TEMP/plain"; exit ;;
+               esac
                SIZE="${WHAT%-webkit}" SPEECH="$RUNNER_TEMP/samples" node tests/speech.browser.cjs "$html" ;;
           esac
       - if: startsWith(matrix.what, 'voice')

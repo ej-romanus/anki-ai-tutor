@@ -17,7 +17,7 @@
   var GLUE = [CDN + ".js", "eb82e51be84ef9771ccd64faf9eaf8f9546dfaab0cb21fceb2b4b85e3da2879f"];
   var QUICK = [CDN + "_bg.wasm", "dc707e6d8cb749a4361dbc5c793735c4e0d59aa5285bb779744dc0c22e241b48"];
   var PLAIN = [CDN + "_simd_bg.wasm", "aa9643e4980e3fa1315966caa3defaee90b02c1e1f2c235c10f44a393f1efd90"];  // Safari
-  var HUB = "https://huggingface.co/gradium/", REPO = HUB + "phonon-31m-en/resolve/main/", VOICES = HUB + "phonon-voices/resolve/main/voices/";
+  var HUB = "https://huggingface.co/gradium/", REPO = HUB + "phonon-31m-en/resolve/a924866d9e6e2ad91fc3c797d3ef28587f021026/", VOICES = HUB + "phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/";
   var MODELS = [
     { id: "small", title: "Natural voice", note: "Phonon. Starts quickest. English.", mb: 70, file: "model.q8.gguf", quant: "q8" },
     { id: "large", title: "Natural voice, full quality", note: "The same voices without compression. For a recent device.", mb: 109, file: "model.safetensors", quant: "f32" }
