@@ -17,6 +17,10 @@
   //      3 could apply), and the turn finishes with a grade for FSRS from what you covered,
   //      the hints you used and the depth you claimed.
   // State lives per card here, not in the chat: a new card (or a new chat) starts again.
+  // The language of the card being checked, and what is known about each (see "Cards in other languages")
+  /** @type {Record<string, Tongue>} */
+  var TONGUES = {};
+  var tongue = "en";
   /** @type {Record<string, number>} */
   var OFFLINE_STOP = {};
   ("a an the and or but if then than so of to in on at by for from with without into onto over under about above below " +
@@ -69,7 +73,101 @@
     var ab = p.split(" ").map(function (w) { return canon(w); }); OPPOSITE[ab[0]] = ab[1]; OPPOSITE[ab[1]] = ab[0];
   });
   /** @param {string} w */
-  function canon(w) { var st = offStem(w); return Object.prototype.hasOwnProperty.call(SAME, st) ? SAME[st] : st; }
+  function canon(w) {
+    if (tongue !== "en") { var L = TONGUES[tongue], e = ending(w); return Object.prototype.hasOwnProperty.call(L.same, e) ? L.same[e] : e; }
+    var st = offStem(w); return Object.prototype.hasOwnProperty.call(SAME, st) ? SAME[st] : st;
+  }
+  // ------------------------------------------------------------ Cards in other languages
+  // The rules above are English. For a card in one of the app's other languages: its own filler
+  // words, endings, opposites and ways of saying "not". Japanese, Chinese and Korean are cut into
+  // words by the browser. `tongue` is the language of the card being checked ("en" when unsure).
+  /** @typedef {{stop: Set<string>, ends: RegExp|null, not: RegExp, opp: Record<string, string>, same: Record<string, string>}} Tongue */
+  /** @param {string} w */
+  function fold(w) { return w.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC"); }
+  /** @param {string} id @param {string} stop @param {RegExp|null} ends @param {RegExp} not @param {string} opp @param {string} same */
+  function speak(id, stop, ends, not, opp, same) {
+    /** @type {Tongue} */
+    var L = TONGUES[id] = { stop: new Set(stop.split(" ").map(function (w) { return ends ? fold(w) : w; })), ends: ends, not: not, opp: {}, same: {} };
+    var was = tongue; tongue = id;
+    same.split(",").forEach(function (line) { var ws = line.split(" ").map(ending); ws.forEach(function (w) { L.same[w] = ws[0]; }); });
+    opp.split(",").forEach(function (p) { var ab = p.split(" ").map(canon); L.opp[ab[0]] = ab[1]; L.opp[ab[1]] = ab[0]; });
+    tongue = was;
+  }
+  /** The word without its ending. @param {string} w */
+  function ending(w) {
+    var L = TONGUES[tongue];
+    if (!L.ends) return w.toLowerCase().replace(/([\uac00-\ud7a3]{2,}?)(?:에서|에게|으로|부터|까지|입니다|합니다|됩니다|한다|된다|했다|하는|되는|하여|해요|돼요|이다|은|는|이|가|을|를|에|의|로|와|과|도|만)$/, "$1");
+    w = fold(w);
+    var cut = w.replace(L.ends, "");
+    return cut.length >= 4 ? cut : w.length > 4 ? w.replace(/(?:es|en|[aeosn])$/, "") : w;
+  }
+  speak("es", "el la los las lo un una unos unas y e o u de del al a en con por para sin sobre entre que quien cual cuales cuyo como cuando donde es son era eran fue ser esta estan estar ha han hay se su sus le les me te nos este esta esto ese esa eso estos estas mas menos muy pero porque pues si no ni ya tambien solo cada todo toda todos todas otro otra desde hasta durante segun hacia ante tras mediante mismo misma hace tiene tienen puede pueden",
+    /(?:amientos?|imientos?|aciones|acion|adoras?|adores|ador|mente|idades|idad|ando|iendo|ados?|adas?|idos?|idas?|aron|ieron|aban?|ian?|ar|er|ir|an|en|as|es|os|a|e|o|s)$/,
+    /(?<!\p{L})(?:no|nunca|sin|ni|tampoco|jamas|jamás)(?!\p{L})/iu,
+    "aumentar disminuir,abrir cerrar,activar inhibir,liberar absorber,positivo negativo,interno externo,ganar perder,antes despues,caliente frio,arteria vena,maximo minimo,izquierda derecha,fuerte debil,grande pequeno,corto largo,entrar salir,dilatacion contraccion,aerobico anaerobico,simpatico parasimpatico",
+    "aumentar aumento subir sube suben subida crecer crece elevar eleva incrementar incremento mayor,disminuir disminuye disminuyen disminucion bajar baja bajan reducir reduce reduccion descender desciende decrecer menor,inhibir bloquear impedir,activar estimular promover,liberar secretar segregar,absorber captar absorcion,romper descomponer degradar,producir produccion fabricar generar formar,necesitar requerir,mantener conservar,comenzar empezar iniciar,terminar acabar finalizar,na sodio,k potasio,ca calcio,cl cloro,fe hierro,o2 oxigeno,h2o agua");
+  speak("fr", "le la les un une des du de d l et ou a au aux en dans par pour avec sans sur sous entre que qui quoi dont ou comme quand est sont etait etaient fut etre a ont avoir se sa son ses leur leurs lui elle il ils elles on nous vous ce cet cette ces plus moins tres mais parce car si ne pas non ni aussi seulement chaque tout toute tous toutes autre autres depuis jusque pendant selon vers chez afin donc ainsi meme fait peut peuvent",
+    /(?:issements?|ements?|ations?|ateurs?|atrices?|euses?|ites?|ives?|ifs?|aient|ait|ant|ents?|ees?|es|er|ir|re|ez|e|s|x)$/,
+    /(?<!\p{L})(?:n['’]|(?:ne|pas|sans|jamais|aucune?)(?!\p{L}))/iu,
+    "augmenter diminuer,ouvrir fermer,activer inhiber,liberer absorber,positif negatif,interne externe,gagner perdre,avant apres,chaud froid,artere veine,maximum minimum,gauche droite,fort faible,grand petit,court long,entrer sortir,dilatation contraction,aerobie anaerobie,sympathique parasympathique",
+    "augmenter augmentation monter monte elever eleve accroitre croitre hausse,diminuer diminution baisser baisse reduire reduit reduction descendre descend chuter,inhiber bloquer empecher,activer stimuler favoriser,liberer secreter,absorber absorption capter,casser decomposer degrader,produire production fabriquer generer former,necessiter requerir,maintenir conserver,commencer debuter,finir terminer,na sodium,k potassium,ca calcium,cl chlore,fe fer,o2 oxygene,h2o eau");
+  speak("de", "der die das den dem des ein eine einen einem einer eines und oder von vom zu zum zur in im ins an am auf aus bei mit nach vor uber unter zwischen durch fur gegen ohne um dass was wer wie wo wann welche welcher welches ist sind war waren sein wird werden wurde wurden hat haben hatte sich sie er es wir ihr ihre ihren seine seinen dieser diese dieses mehr weniger sehr aber weil wenn nicht kein keine nur auch jede jeder jedes alle andere so als bis seit wahrend kann konnen muss man",
+    /(?:ungen|ung|heiten|heit|keiten|keit|lichen|liche|lich|ischen|ische|isch|enden|ende|end|sten|test|ten|te|en|em|er|es|st|e|n|s|t)$/,
+    /(?<!\p{L})(?:nicht|kein\p{L}*|ohne|nie|niemals|weder)(?!\p{L})/iu,
+    "erhohen senken,offnen schliessen,aktivieren hemmen,freisetzen aufnehmen,positiv negativ,innen aussen,gewinnen verlieren,vorher nachher,heiss kalt,arterie vene,maximum minimum,links rechts,stark schwach,gross klein,kurz lang,ausdehnung kontraktion,aerob anaerob,sympathisch parasympathisch",
+    "erhohen erhoht erhoht erhohen steigen steigt gestiegen zunehmen zunahme anstieg steigern steigert wachst wachsen,senken senkt sinken sinkt gesunken abnehmen abnahme verringern verringert reduzieren reduziert fallen fallt,hemmen hemmt blockieren verhindern unterdrucken,aktivieren stimulieren anregen fordern fordern,freisetzen freigesetzt abgeben ausschutten,aufnehmen aufnahme absorbieren aufgenommen,spalten abbauen zerlegen,herstellen erzeugen bilden produzieren gebildet,brauchen benotigen,erhalten bewahren,beginnen anfangen starten,enden aufhoren,na natrium,k kalium,ca calcium kalzium,cl chlor,fe eisen,o2 sauerstoff,h2o wasser");
+  speak("pt", "o a os as um uma uns umas e ou de do da dos das ao aos em no na nos nas com por pelo pela para sem sobre entre que quem qual quais cujo como quando onde ser sao era eram foi esta estao estar ha tem se seu sua seus suas lhe me te este esta isto esse essa isso estes estas mais menos muito mas porque pois nao nem ja tambem so cada todo toda todos todas outro outra desde ate durante segundo mesmo mesma faz pode podem",
+    /(?:amentos?|imentos?|acoes|acao|adoras?|adores|ador|mente|idades|idade|ando|endo|indo|ados?|adas?|idos?|idas?|aram|eram|iram|avam?|iam?|ar|er|ir|am|em|as|es|os|a|e|o|s)$/,
+    /(?<!\p{L})(?:n[ãa]o|nunca|sem|nem|tampouco|jamais)(?!\p{L})/iu,
+    "aumentar diminuir,abrir fechar,ativar inibir,liberar absorver,positivo negativo,interno externo,ganhar perder,antes depois,quente frio,arteria veia,maximo minimo,esquerda direita,forte fraco,grande pequeno,curto longo,entrar sair,dilatacao contracao,aerobico anaerobico,simpatico parassimpatico",
+    "aumentar aumento subir sobe sobem crescer cresce elevar eleva incrementar maior,diminuir diminui diminuem diminuicao baixar baixa reduzir reduz reducao cair cai descer desce menor,inibir bloquear impedir,ativar estimular promover,liberar secretar,absorver captar absorcao,quebrar decompor degradar,produzir producao fabricar gerar formar,precisar necessitar requerer,manter conservar,comecar iniciar,terminar acabar finalizar,na sodio,k potassio,ca calcio,cl cloro,fe ferro,o2 oxigenio,h2o agua");
+  speak("ja", "の は が を に へ と で も や か から まで より など する した して し される された れる いる ある なる なり なっ です ます た て い う こと もの ため それ これ その この よう という", null,
+    /ない|なく(?!な[るっり])|ません|ず(?:に)?(?![\p{L}])|無い|なし/u,
+    "増加 減少,上昇 低下,上昇 下降,吸収 放出,拡張 収縮,促進 抑制,活性 抑制,動脈 静脈,最大 最小,陽性 陰性,内側 外側,左 右,大きい 小さい,高い 低い,多い 少ない,速い 遅い", "増加 増える 増え 増やす 増大,減少 減る 減り 減らす 減っ,上昇 上がる 上がり 上げる 上げ 高まる 高める,低下 下がる 下がり 下げる 下げ 低める,抑制 阻害 抑える,放出 分泌,吸収 取り込む,必要 要る");
+  speak("zh", "的 了 是 在 和 与 及 或 把 被 对 从 到 向 于 以 之 其 它 他 她 它们 他们 这 那 这个 那个 一个 一种 种 个 会 能 可以 使 让 而 但 因为 所以 就 也 都 很 更 地 得 着 过 有 为 由 并", null,
+    /不|没有?|无法|未|并非/u,
+    "增加 减少,上升 下降,升高 降低,吸收 释放,扩张 收缩,促进 抑制,激活 抑制,动脉 静脉,最大 最小,阳性 阴性,内部 外部,左 右,大 小,高 低,多 少,快 慢,强 弱", "增加 增多 增大 提高,减少 减小 变少,上升 升高 上涨,下降 降低 下跌,抑制 阻止 阻断,释放 分泌,需要 必须");
+  speak("ko", "그 이 저 것 수 등 및 또는 그리고 하지만 때문 때문에 있다 있는 없다 하다 한다 되다 된다 더 매우 각 모든 에서 에게 으로", null,
+    /않|못|없|안 |아니/u,
+    "증가 감소,상승 하강,상승 저하,흡수 방출,이완 수축,촉진 억제,활성화 억제,동맥 정맥,최대 최소,양성 음성,내부 외부,왼쪽 오른쪽", "증가 늘어나 늘어난다 높아진다 높인다 높여요 높여 올라간다 올린다,감소 줄어들 줄어든다 낮아진다 낮춘다 낮춰요 낮춰 내려간다 내린다,억제 차단 저해,방출 분비,필요 필요하다");
+
+  /** Saying more, and saying less. @type {Record<string, [RegExp, RegExp]>} */
+  var LESS = {
+    es: [/(?<!\p{L})m[áa]s\s\p{L}+/iu, /(?<!\p{L})menos\s\p{L}+/iu], fr: [/(?<!\p{L})plus\s\p{L}+/iu, /(?<!\p{L})moins\s\p{L}+/iu],
+    de: [/(?<!\p{L})mehr(?!\p{L})/iu, /(?<!\p{L})weniger(?!\p{L})/iu], pt: [/(?<!\p{L})mais\s\p{L}+/iu, /(?<!\p{L})menos\s\p{L}+/iu]
+  };
+  /** Which language a card is in, from its script and small words.
+   * @param {string} text */
+  S.tongueOf = function (text) {
+    text = String(text || "");
+    if (/[\u3040-\u30ff]/.test(text)) return "ja";
+    if (/[\uac00-\ud7a3]/.test(text)) return "ko";
+    if (/[\u4e00-\u9fff]/.test(text)) return "zh";
+    var words = text.toLowerCase().match(/\p{L}+/gu) || [], best = "en", top = words.filter(function (w) { return OFFLINE_STOP[w]; }).length;
+    ["es", "fr", "de", "pt"].forEach(function (id) {
+      var marks = /** @type {Record<string, RegExp>} */ ({ es: /[ñ¿¡]|ción\b/i, fr: /[œè]|(?<!\p{L})(?:ça|être|même)(?!\p{L})|(?<!\p{L})[ldn]['’]/iu, de: /[ßäöü]/i, pt: /[ãõ]|ção|(?<!\p{L})(?:é|à|às)(?!\p{L})/iu })[id];
+      var n = words.filter(function (w) { return TONGUES[id].stop.has(fold(w)); }).length + (marks && marks.test(text) ? 1.5 : 0);
+      if (n > top) { top = n; best = id; }
+    });
+    return best;
+  };
+  /** Check in the language of this card from here on. @param {string} text */
+  S.speakAs = function (text) { tongue = S.tongueOf(text); return tongue; };
+
+  var cutters = /** @type {Record<string, any>} */ ({});
+  /** The words of a text, as written. @param {string} text @returns {string[]} */
+  function wordsOf(text) {
+    if (tongue === "ja" || tongue === "zh") {
+      var Cut = /** @type {any} */ (Intl).Segmenter;
+      if (Cut) {
+        cutters[tongue] = cutters[tongue] || new Cut(tongue, { granularity: "word" });
+        return Array.from(cutters[tongue].segment(text)).filter(function (/** @type {any} */ s) { return s.isWordLike; }).map(function (/** @type {any} */ s) { return s.segment; });
+      }
+      return text.match(/[\u4e00-\u9fff]{1,2}|[\u30a0-\u30ff]+|[a-z0-9]+/gi) || [];
+    }
+    var words = text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
+    return tongue === "fr" ? words.map(function (w) { return w.replace(/^(?:[ldjmnstc]|qu|jusqu|lorsqu|puisqu)['’](?=\p{L})/iu, ""); }) : words;
+  }
   // One slip of the finger inside a long word: "mitochondira", "photosynthsis". Never in the
   // first four or last three letters, where real words differ (hypo/hyper, sulfate/sulfite).
   /** @param {string} a @param {string} b */
@@ -86,6 +184,17 @@
   /** @param {string} text @returns {Record<string, number>} */
   function negated(text) {
     /** @type {Record<string, number>} */ var out = {};
+    if (tongue !== "en") {
+      var L = TONGUES[tongue];
+      String(text || "").split(/[.,;:!?。、，；：！？]/).forEach(function (part) {
+        var at = L.not.exec(part);
+        if (!at) return;
+        // the verb follows "not" in most of these; German, Japanese and Korean put it before
+        var after = L.ends && tongue !== "de" ? S.keyTerms(part.slice(at.index + at[0].length)).slice(0, 1) : S.keyTerms(part);
+        after.forEach(function (/** @type {any} */ t) { out[t.stem] = 1; });
+      });
+      return out;
+    }
     plain(text).toLowerCase().split(/[.,;:!?]|\b(?:but|because|so|and|as|which|while)\b/).forEach(function (part) {
       var m = /(?:\b(?:not|no|never|without|unless|cannot|neither|nor|except|exclud(?:es?|ed|ing)|(?:left|leaves?|leaving) out)\b|n['’]t\b)([\s\S]*)/.exec(part);
       if (m) {
@@ -125,11 +234,18 @@
     S.keyTerms(answer).forEach(function (/** @type {any} */ t) { card[t.stem] = 1; });
     S.keyTerms(said).forEach(function (/** @type {any} */ t) { spoke[t.stem] = t.word; });
     S.keyTerms(answer).forEach(function (/** @type {any} */ t) {
-      var opp = OPPOSITE[t.stem], same = !!noCard[t.stem];
+      var opp = (tongue === "en" ? OPPOSITE : TONGUES[tongue].opp)[t.stem], same = !!noCard[t.stem];
       // both ends on the card ("rises, then falls") or both said: order matters, and that is beyond a word check
       if (opp && spoke[opp] && !card[opp] && !spoke[t.stem] && !!noSaid[opp] === same) out.push({ word: t.word, stem: t.stem, said: spoke[opp] });
       else if (spoke[t.stem] && !!noSaid[t.stem] !== same) out.push({ word: t.word, stem: t.stem, said: (same ? "" : "not ") + spoke[t.stem] });
     });
+    var than = LESS[tongue]; // none for English: ways() has it
+    if (than && !out.length) {
+      // "less dense" for "denser": one says more where the other says less
+      /** @param {string} text */
+      var sign = function (text) { var up = than[0].test(text), down = than[1].test(text); return up === down ? 0 : up ? 1 : -1; };
+      if (sign(answer) * sign(said) < 0) { var w = than[sign(said) > 0 ? 0 : 1].exec(said); out.push({ word: S.keyTerms(answer)[0].word, stem: "", said: w ? w[0].trim() : said }); }
+    }
     var goes = ways(answer), went = ways(said), va = versus(answer), vb = versus(said);
     Object.keys(goes).forEach(function (k) {
       if (goes[k] && went[k] === -goes[k] && !noSaid[k] && !noCard[k] && !out.length) out.push({ word: k, stem: k, said: (went[k] > 0 ? "more " : "less ") + (spoke[k] || k) });
@@ -176,13 +292,14 @@
   S.keyTerms = function (/** @type {any} */ text, /** @type {any} */ all) {
     /** @type {Record<string, number>} */ var seen = {};
     /** @type {{word: string, stem: string}[]} */ var out = [];
-    var words = plain(text).match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
-    words.forEach(function (w) {
+    var other = tongue !== "en", L = TONGUES[tongue];
+    wordsOf(other ? String(text || "") : plain(text)).forEach(function (w) {
       var lw = w.toLowerCase().replace(/['’]s$/, "").replace(/^(\d+)(?:st|nd|rd|th)$/, "$1");
+      var filler = other ? L.stop.has(L.ends ? fold(lw) : lw) : OFFLINE_STOP[lw];
       // two letters or fewer is noise unless it is written like a symbol: Na, K, pH, CO2
-      var symbol = /\d/.test(lw) || (w !== lw && !OFFLINE_STOP[lw]);
-      if (!all && (OFFLINE_STOP[lw] || (lw.length < 3 && !symbol))) return;
-      var st = canon(symbol && SYMBOL[lw] || lw);
+      var symbol = /\d/.test(lw) || (w !== lw && !filler);
+      if (!all && (filler || (lw.length < 3 && !symbol && !(other && !L.ends && (lw.length > 1 || /[\u4e00-\u9fff]/.test(lw)))))) return;
+      var st = canon(!other && symbol && SYMBOL[lw] || lw);
       if (seen[st]) return;
       seen[st] = 1; out.push({ word: w, stem: st });
     });
@@ -200,7 +317,11 @@
   // said: the student's words, or the stems collected from earlier answers.
   S.keywordCheck = function (/** @type {any} */ answer, /** @type {any} */ said, /** @type {string} */ question) {
     var terms = S.answerTerms(answer, question), have = said && typeof said === "object" ? said : {};
-    if (have !== said) S.keyTerms(expand(said, answer)).forEach(function (/** @type {any} */ t) { have[t.stem] = 1; });
+    if (have !== said) {
+      S.keyTerms(tongue === "en" ? expand(said, answer) : said).forEach(function (/** @type {any} */ t) { have[t.stem] = 1; });
+      // the same word can be cut differently in another sentence
+      if (tongue !== "en" && !TONGUES[tongue].ends) terms.forEach(function (/** @type {any} */ t) { if (t.stem.length > 1 && String(said || "").indexOf(t.stem) >= 0) have[t.stem] = 1; });
+    }
     /** @type {any[]} */ var hit = [];
     /** @type {any[]} */ var miss = [];
     terms.forEach(function (/** @type {any} */ t) {
@@ -237,10 +358,13 @@
   function maskAnswer(/** @type {any} */ answer, /** @type {any} */ show, /** @type {any} */ terms) {
     /** @type {Record<string, number>} */ var isTerm = {};
     terms.forEach(function (/** @type {any} */ t) { isTerm[t.stem] = 1; });
-    return answer.replace(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu, function (/** @type {any} */ w) {
+    var out = "", at = 0;
+    wordsOf(answer).forEach(function (/** @type {string} */ w) {
+      var i = answer.indexOf(w, at); if (i < 0) return;
       var st = canon(w.toLowerCase().replace(/['’]s$/, ""));
-      return !isTerm[st] || show[st] ? w : maskWord(w);
+      out += answer.slice(at, i) + (!isTerm[st] || show[st] ? w : maskWord(w)); at = i + w.length;
     });
+    return out + answer.slice(at);
   }
   /** @type {any} */
   var offline = { cid: null };
@@ -251,10 +375,20 @@
     offline.turns = studentTurns;
     return offline;
   }
+  // The tutor's words in the app's language. {name} stands for what goes in.
+  /** @param {string} text @param {Record<string, any>=} put @returns {string} */
+  function T(text, put) {
+    var t = host.onigiriPhrase ? host.onigiriPhrase(text) : text;
+    return put ? t.replace(/\{(\w+)\}/g, function (/** @type {string} */ all, /** @type {string} */ k) { return put && put[k] != null ? String(put[k]) : all; }) : t;
+  }
+  /** Was one of these pressed, or typed in the app's language? @param {string} q @param {string[]} labels */
+  function pressed(q, labels) { return labels.map(function (l) { return T(l).toLowerCase(); }).indexOf(q.toLowerCase()) + 1; }
+  /** @param {string[]} labels */
+  function say(labels) { return labels.map(function (l) { return T(l); }); }
   var COMPARE = "Compare with the card";
   // What can be pressed instead of typed
   var DEPTHS = ["Recalled it", "Could explain why", "Could apply it"], SAME_POINT = ["Yes", "Partly", "No"];
-  var WANTS_HELP = /^(i don['’]t know|hint|help|clue|tell me|give me the answer|show)/i, DEEPER = /^go deeper/i;
+  var WANTS_HELP = /^(i don['’]t know|hint|help|clue|tell me|give me the answer|show|pista|no (?:lo )?s[eé](?!\p{L})|indice|je ne sais pas|hinweis|tipp|wei(?:ß|ss) (?:ich )?nicht|ich wei(?:ß|ss) (?:es )?nicht|dica|n[ãa]o sei|ヒント|わからない|分からない|提示|不知道|힌트|모르)/iu, DEEPER = /^go deeper/i;
   // A date, year or amount has to be the right one, however much else matches.
   function wrongNumber(/** @type {any[]} */ terms, /** @type {any[]} */ miss) {
     return terms.length <= 6 && miss.some(function (/** @type {any} */ t) { return /^\d+$/.test(t.word); });
@@ -274,7 +408,8 @@
    * @param {any} col @param {any} card @param {any} input @param {any} turns @returns {Promise<any>} */
   S.offlineReply = async function (col, card, input, turns) {
     var st = stateFor(card, turns), q = cleanText(input || ""), verdict = "";
-    if (S.meaning && S.meaning.on() && q && st.phase === "answer" && !WANTS_HELP.test(q) && !DEEPER.test(q)) {
+    // the model reads English only
+    if (S.speakAs(S.offlineQuestion(col, card) + " " + S.offlineAnswer(col, card)) === "en" && S.meaning && S.meaning.on() && q && st.phase === "answer" && !WANTS_HELP.test(q) && !DEEPER.test(q)) {
       var answer = S.offlineAnswer(col, card), question = S.offlineQuestion(col, card), terms = S.answerTerms(answer, question);
       var words = S.keywordCheck(answer, q, question);
       // one or two words, a date: right words are enough, and the model is poor at spelling and symbols
@@ -291,6 +426,7 @@
   // verdict: "same" or "clash" when the model has judged the answer (S.offlineReply)
   S.offlineTutor = function (/** @type {any} */ col, /** @type {any} */ card, /** @type {any} */ input, /** @type {any} */ turns, /** @type {string|undefined} */ verdict) {
     var answer = S.offlineAnswer(col, card), q = cleanText(input || ""), question = S.offlineQuestion(col, card);
+    S.speakAs(question + " " + answer);
     var st = stateFor(card, turns);
     var terms = S.answerTerms(answer, question), N = terms.length;
     // the tutor covers the card, so its first message has to ask the question
@@ -301,76 +437,76 @@
       var b = st.best || { hit: [], miss: terms };
       return reply(Object.assign({
         done: true, grade: grade, depth: depth || null, verdict: verdict,
-        gotRight: b.same ? ["Your answer means the same as the card."] : b.hit.length ? ["Key terms you used: " + b.hit.slice(0, 12).map(function (/** @type {any} */ t) { return t.word; }).join(", ")] : [],
-        wrong: b.miss.length ? ["Key terms you left out: " + b.miss.slice(0, 12).map(function (/** @type {any} */ t) { return t.word; }).join(", ")] : [],
-        improve: st.hints ? ["You needed " + st.hints + (st.hints === 1 ? " hint" : " hints") + ". Try it again from memory before your next review."] : [],
-        missed: b.miss.length ? "Left out: " + b.miss.slice(0, 6).map(function (/** @type {any} */ t) { return t.word; }).join(", ") : null,
-        summary: "Offline check: " + (b.same ? "same meaning as the card" : b.hit.length + " of " + N + " key terms") + (st.hints ? ", with hints" : "") + (depth ? ", self-rated depth " + depth : "") + "."
+        gotRight: b.same ? [T("Your answer means the same as the card.")] : b.hit.length ? [T("Key terms you used: {words}", { words: b.hit.slice(0, 12).map(function (/** @type {any} */ t) { return t.word; }).join(", ") })] : [],
+        wrong: b.miss.length ? [T("Key terms you left out: {words}", { words: b.miss.slice(0, 12).map(function (/** @type {any} */ t) { return t.word; }).join(", ") })] : [],
+        improve: st.hints ? [T("Hints used: {n}. Try it again from memory before your next review.", { n: st.hints })] : [],
+        missed: b.miss.length ? T("Left out: {words}", { words: b.miss.slice(0, 6).map(function (/** @type {any} */ t) { return t.word; }).join(", ") }) : null,
+        summary: (b.same ? T("Same meaning as the card.") : T("Key terms covered: {n} of {m}.", { n: b.hit.length, m: N })) + (st.hints ? " " + T("Hints used: {n}.", { n: st.hints }) : "")
       }, extra || {}));
     }
     if (!N) {
       // nothing to check against (a picture-only answer): rate it yourself
-      if (/^[1-4]\b/.test(q)) return finish(+q[0], null, null, { summary: "Offline: you rated this yourself." });
-      return reply({ message: ask + "Offline tutor: this answer has no words to check against. Say your answer aloud or in the box, reveal the card, then reply 1 (Again), 2 (Hard), 3 (Good) or 4 (Easy)." });
+      if (/^[1-4]\b/.test(q)) return finish(+q[0], null, null, { summary: T("You rated this yourself.") });
+      return reply({ message: ask + T("This answer has no words to check against. Say your answer aloud or in the box, reveal the card, then reply 1 (Again), 2 (Hard), 3 (Good) or 4 (Easy).") });
     }
-    if (st.phase === "done") return reply({ message: "This card is finished. Rate it below, or move on." });
+    if (st.phase === "done") return reply({ message: T("This card is finished. Rate it below, or move on.") });
     if (st.phase === "depth") {
-      var dm = /^\s*([123])\b/.exec(q) || (/recall/i.test(q) ? [0, "1"] : /explain/i.test(q) ? [0, "2"] : /apply/i.test(q) ? [0, "3"] : null);
-      if (!dm) return reply({ choices: DEPTHS, message: "Reply 1, 2 or 3: 1 = I recalled it, 2 = I could explain why it's true, 3 = I could apply it to a new case." });
+      var at = pressed(q, DEPTHS), dm = at ? [0, String(at)] : /^\s*([123])\b/.exec(q) || (/recall/i.test(q) ? [0, "1"] : /explain/i.test(q) ? [0, "2"] : /apply/i.test(q) ? [0, "3"] : null);
+      if (!dm) return reply({ choices: say(DEPTHS), message: T("How deep is it?") });
       var depth = +dm[1], ratio = st.best.ratio, grade;
       if (st.hints) grade = 1;
       else if (depth === 1 || ratio < 0.6 || st.slips) grade = 2;
       else if (depth === 3 && ratio >= 0.9 && !st.best.judged) grade = 4;
       else grade = 3;
       return finish(grade, depth, grade >= 3 ? "right" : grade === 2 ? "partly" : "wrong", {
-        message: grade === 1 ? "You got there with hints, so this one comes back soon. Read the answer once more and say it in your own words." :
-          grade === 2 ? "Close enough to pass, but not secure: it comes back sooner." :
-          "Good. Your answer " + (st.best.same ? "means the same as the card" : "covered the key terms") + (depth === 3 ? " and you say you could apply it." : ".")
+        message: grade === 1 ? T("You got there with hints, so this one comes back soon. Read the answer once more and say it in your own words.") :
+          grade === 2 ? T("Close enough to pass, but not secure: it comes back sooner.") :
+          st.best.same ? T("Good. Your answer means the same as the card.") : T("Good. Your answer covered the key terms.")
       });
     }
     if (st.phase === "judge") {
-      var said = /^(?:y|yes|yeah|yep|same)\b/i.test(q) ? 3 : /^(?:part|half|almost|nearly|some)/i.test(q) ? 2 : /^(?:n|no|nope|not)\b/i.test(q) ? 1 : 0;
-      if (!said) return reply({ choices: SAME_POINT, message: "Does your answer make the same point as the card? Reply yes, partly or no." });
-      if (said === 1) return finish(1, 1, "wrong", { message: "Then it comes back soon. Say the card's answer once in your own words before you move on." });
-      if (said === 2) return finish(st.hints ? 1 : 2, 1, "partly", { message: "Partly right, so it comes back sooner. Say the part you left out before you move on." });
+      var at2 = pressed(q, SAME_POINT), said = at2 ? 4 - at2 : /^(?:y|yes|yeah|yep|same)\b/i.test(q) ? 3 : /^(?:part|half|almost|nearly|some)/i.test(q) ? 2 : /^(?:n|no|nope|not)\b/i.test(q) ? 1 : 0;
+      if (!said) return reply({ choices: say(SAME_POINT), message: T("Does your answer make the same point as the card? Reply yes, partly or no.") });
+      if (said === 1) return finish(1, 1, "wrong", { message: T("Then it comes back soon. Say the card's answer once in your own words before you move on.") });
+      if (said === 2) return finish(st.hints ? 1 : 2, 1, "partly", { message: T("Partly right, so it comes back sooner. Say the part you left out before you move on.") });
       st.phase = "depth"; st.best = { hit: S.keywordCheck(answer, st.said, question).hit, miss: [], ratio: 1, same: true, judged: true };
-      return reply({ choices: DEPTHS, message: "Taken as right. How deep is it?" });
+      return reply({ choices: say(DEPTHS), message: T("Taken as right.") + " " + T("How deep is it?") });
     }
     // The card beside what was said, for the student to judge
     function compare(/** @type {string} */ lead) {
       st.phase = "judge"; st.best = st.best || S.keywordCheck(answer, st.said, question);
-      return reply({ choices: SAME_POINT, message: lead + "**The card:** " + answer.slice(0, 800) + "\n\n**You:** " + st.heard.slice(0, 800) + "\n\nDoes yours make the same point? Be strict: a missing step or a wrong direction is “partly” or “no”." });
+      return reply({ choices: say(SAME_POINT), message: lead + "**" + T("The card:") + "** " + answer.slice(0, 800) + "\n\n**" + T("You:") + "** " + st.heard.slice(0, 800) + "\n\n" + T("Does yours make the same point? Be strict: a missing step or a wrong direction is “partly” or “no”.") });
     }
     // enough of an answer to be right in other words
     function substantial() { return S.keyTerms(st.heard).length >= Math.min(3, N) && !/^(?:no idea|not sure|dunno|idk|pass|skip)\b/i.test(st.heard); }
-    if (/^compare\b/i.test(q)) {
+    if (/^compare\b/i.test(q) || pressed(q, [COMPARE])) {
       if (st.heard) return compare("");
-      return reply({ message: "Answer first, then compare it with the card." });
+      return reply({ message: T("Answer first, then compare it with the card.") });
     }
     if (!q) {
-      return reply({ message: ask + "Offline tutor (no AI connected). Answer in your own words and I'll check it against the key terms. Type “hint” for a clue (it counts as help)." });
+      return reply({ message: ask + T("Offline tutor (no AI connected). Answer in your own words and I'll check it against the key terms. Type “hint” for a clue (it counts as help).") });
     }
     if (DEEPER.test(q)) {
-      return reply({ message: "What changes if you reverse the premise? Give a concrete counterexample, then explain where the original answer still holds." });
+      return reply({ message: T("What changes if you reverse the premise? Give a concrete counterexample, then explain where the original answer still holds.") });
     }
     if (WANTS_HELP.test(q)) {
       st.hints++;
       /** @type {Record<string, number>} */ var shown = {};
       Object.keys(st.said).forEach(function (k) { shown[k] = 1; });
-      if (st.hints === 1) return reply({ assisted: true, message: "Hint 1 of 4: the answer has " + N + " key " + (N === 1 ? "term" : "terms") + ". They start with: " + terms.slice(0, 20).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join("  ") + (N > 20 ? " …" : "") });
-      if (st.hints === 2) return reply({ assisted: true, message: "Hint 2 of 4, the answer with its key terms masked:\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
+      if (st.hints === 1) return reply({ assisted: true, message: T("Hint 1 of 4. Key terms in the answer: {n}. First letters:", { n: N }) + " " + terms.slice(0, 20).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join("  ") + (N > 20 ? " …" : "") });
+      if (st.hints === 2) return reply({ assisted: true, message: T("Hint 2 of 4, the answer with its key terms masked:") + "\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
       if (st.hints === 3) {
         terms.forEach(function (/** @type {any} */ t, /** @type {any} */ i) { if (i % 2 === 0) shown[t.stem] = 1; });
-        return reply({ assisted: true, message: "Hint 3 of 4, half the key terms shown:\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
+        return reply({ assisted: true, message: T("Hint 3 of 4, half the key terms shown:") + "\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
       }
       st.phase = "depth"; st.best = st.best || { hit: [], miss: terms, ratio: 0 };
-      return reply({ assisted: true, choices: DEPTHS, message: "The answer:\n\n" + answer.slice(0, 800) + "\n\nSay it back in your own words, then rate your depth: 1 recalled, 2 could explain, 3 could apply." });
+      return reply({ assisted: true, choices: say(DEPTHS), message: T("The answer:") + "\n\n" + answer.slice(0, 800) + "\n\n" + T("Say it back in your own words, then say how deep it is.") });
     }
     // said the wrong way round: name it, and don't let the other words carry the answer
     if (verdict === "same") {
       st.tries++; st.phase = "depth";
       st.best = { hit: S.keywordCheck(answer, q, question).hit, miss: [], ratio: 1, same: true };
-      return reply({ choices: DEPTHS, message: "That means the same as the card. How deep is it?" });
+      return reply({ choices: say(DEPTHS), message: T("That means the same as the card.") + " " + T("How deep is it?") });
     }
     var wrong = S.contradictions(answer, q);
     // "because they are big", when the card calls something else small: a size on its own
@@ -380,14 +516,14 @@
     // the same thing put another way, so it is a question for the student, not a mistake.
     if (wrong.length && N > 1 && wrong.every(function (/** @type {any} */ w) { return /^not /.test(w.said); })) {
       st.tries++; st.heard = (st.heard + " " + q).trim();
-      if (st.tries >= 3) return compare("I can't tell from the words whether this agrees with the card, so judge it yourself.\n\n");
-      return reply({ choices: [COMPARE], message: "Check the direction: you say what is not so, and the card doesn't put it that way. If yours comes to the same thing, compare it with the card. If not, answer again." });
+      if (st.tries >= 3) return compare(T("I can't tell from the words whether this agrees with the card, so judge it yourself.") + "\n\n");
+      return reply({ choices: say([COMPARE]), message: T("Check the direction: you say what is not so, and the card doesn't put it that way. If yours comes to the same thing, compare it with the card. If not, answer again.") });
     }
     if (wrong.length) {
       st.tries++; st.slips = (st.slips || 0) + 1; st.heard = (st.heard + " " + q).trim();
       st.best = st.best || S.keywordCheck(answer, st.said, question);
-      if (st.tries >= 3) return finish(1, 1, "wrong", { message: "The card says the opposite of “" + wrong[0].said + "”. Reveal the answer and compare it with yours: it comes back soon." });
-      return reply({ verdict: "wrong", message: "Check the direction: you said “" + wrong[0].said + "”. The card says otherwise. Think it through and answer again.", choices: [COMPARE] });
+      if (st.tries >= 3) return finish(1, 1, "wrong", { message: T("The card says the opposite of “{words}”. Reveal the answer and compare it with yours: it comes back soon.", { words: wrong[0].said }) });
+      return reply({ verdict: "wrong", message: T("Check the direction: you said “{words}”. The card says otherwise. Think it through and answer again.", { words: wrong[0].said }), choices: say([COMPARE]) });
     }
     var chk = S.keywordCheck(answer, q, question);
     chk.hit.forEach(function (/** @type {any} */ t) { st.said[t.stem] = 1; });
@@ -397,13 +533,13 @@
     var clash = verdict === "clash", number = wrongNumber(terms, all.miss);
     if (all.ratio >= 0.6 && !clash && !number) {
       st.phase = "depth";
-      return reply({ choices: DEPTHS, message: "You covered " + all.hit.length + " of " + N + " key terms" + (all.miss.length ? " (not yet: " + all.miss.slice(0, 5).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ")" : "") + ". How deep is it?" });
+      return reply({ choices: say(DEPTHS), message: T("Key terms covered: {n} of {m}.", { n: all.hit.length, m: N }) + (all.miss.length ? " " + T("Not yet: {words}.", { words: all.miss.slice(0, 5).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") }) : "") + " " + T("How deep is it?") });
     }
-    if (st.tries >= 3 && !number && substantial()) return compare("I can't match this to the card by its words, so judge it yourself.\n\n");
-    if (st.tries >= 3) return finish(1, 1, "wrong", { message: "That's three tries with " + all.hit.length + " of " + N + " key terms. Reveal the answer and study the gap: it comes back soon." });
-    if (clash || number && all.ratio >= 0.6) return reply({ verdict: "wrong", message: number ? "Close, but check the number and answer again." : "That doesn't agree with the card. Check each part of what you said, and answer again." });
-    return reply({ choices: substantial() ? [COMPARE] : null, message: "So far " + all.hit.length + " of " + N + " key terms. Still missing " + all.miss.length + ", starting with: " + all.miss.slice(0, 4).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ". Try again with what's missing, or type “hint”." + (substantial() ? " If you already said it in other words, compare it with the card." : "") +
-      (st.tries === 1 && S.meaning && !S.meaning.on() ? "\n\nThis check looks for the card's own words. To have the meaning checked as well, turn on “Judge meaning too” in Settings › AI & tutor." : "") });
+    if (st.tries >= 3 && !number && substantial()) return compare(T("I can't match this to the card by its words, so judge it yourself.") + "\n\n");
+    if (st.tries >= 3) return finish(1, 1, "wrong", { message: T("Key terms covered: {n} of {m}.", { n: all.hit.length, m: N }) + " " + T("That was the third try. Reveal the answer and study the gap: it comes back soon.") });
+    if (clash || number && all.ratio >= 0.6) return reply({ verdict: "wrong", message: number ? T("Close, but check the number and answer again.") : T("That doesn't agree with the card. Check each part of what you said, and answer again.") });
+    return reply({ choices: substantial() ? say([COMPARE]) : null, message: T("Key terms covered: {n} of {m}.", { n: all.hit.length, m: N }) + " " + T("Still missing: {words}. Try again with what's missing, or type “hint”.", { words: all.miss.slice(0, 4).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") }) + (substantial() ? " " + T("If you already said it in other words, compare it with the card.") : "") +
+      (st.tries === 1 && tongue === "en" && S.meaning && !S.meaning.on() ? "\n\n" + T("This check looks for the card's own words. To have the meaning checked as well, turn on “Judge meaning too” in Settings › AI & tutor.") : "") });
   };
 
   // ------------------------------------------------------------ An AI tutor's first question
@@ -411,6 +547,7 @@
   // already has is no secret. A short answer is given away by any telling word of its own,
   // a longer one by two that stand together in it or by half of them.
   S.givenAway = function (/** @type {string} */ message, /** @type {string} */ answer, /** @type {string} */ question) {
+    S.speakAs(question + " " + answer);
     var secret = S.answerTerms(answer, question), order = S.keyTerms(answer);
     var known = S.keyTerms(question || "", true).map(function (/** @type {any} */ t) { return t.stem; });
     if (secret.every(function (/** @type {any} */ t) { return known.indexOf(t.stem) >= 0; })) return "";

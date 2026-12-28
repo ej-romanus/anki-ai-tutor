@@ -718,7 +718,7 @@
   // content (cards, deck and note text, the tutor chat, anything inside
   // [data-no-tr]) is never touched. English puts the original text back.
   var UI_ATTRS = ["placeholder", "title", "aria-label"];
-  var UI_SKIP = "script, style, textarea, [contenteditable], [data-no-tr], .card, #qa, .osr-preview, .osr-msg, .osr-tt-log, " +
+  var UI_SKIP = "script, style, textarea, [contenteditable], [data-no-tr], .card:not(body), #qa, .osr-preview, .osr-msg, .osr-tt-log, " +
     ".ad-list-name, .ba-rv-deck, .ba-rv-deck-leaf, td.q, .osr-cards td, .osr-editor .osr-fld, .osr-passage, .osr-sample";
   var uiCompiled = Object.create(null);
   function uiTable(code) {
@@ -777,7 +777,11 @@
     if (!start || (start.closest && start.closest(UI_SKIP))) return;
     if (root.nodeType === 3) { uiText(root, t); return; }
     var w = doc.createTreeWalker(root, 5 /* elements + text */, {
-      acceptNode: function (n) { return n.nodeType === 1 && n.matches(UI_SKIP) ? 2 /* reject subtree */ : 1; }
+      acceptNode: function (n) {
+        if (n.nodeType !== 1 || !n.matches(UI_SKIP)) return 1;
+        if (n.matches("textarea") && !(n.parentElement && n.parentElement.closest(UI_SKIP))) uiAttrs(n, t); // its placeholder is ours
+        return 2; // reject subtree
+      }
     });
     var n = root.nodeType === 1 ? root : w.nextNode();
     for (; n; n = w.nextNode()) {
@@ -785,6 +789,11 @@
       else if (n.nodeType === 1) uiAttrs(n, t);
     }
   }
+  // One of the app's own phrases, for text the walk above leaves alone (the tutor without AI)
+  G.onigiriPhrase = function (text) {
+    var d = translationsData, l = d && d.translations && d.translations[LANG_CODES[ensureStore().language]];
+    return l && l.__ui && l.__ui[text] || text;
+  };
   function translateUi(doc) {
     if (!doc || !doc.body) return;
     var t = uiTable(LANG_CODES[ensureStore().language] || "en");
@@ -800,7 +809,7 @@
       recs.forEach(function (r) {
         if (r.type === "childList") r.addedNodes.forEach(function (n) { if (n.nodeType === 1 || n.nodeType === 3) uiWalk(n, tt); });
         else if (r.type === "characterData") { if (uiWrote.get(r.target) !== r.target.nodeValue) uiWalk(r.target, tt); }
-        else if (r.type === "attributes") { var st = r.target.__osrTrOrig; if (!st || !st[r.attributeName] || st[r.attributeName].wrote !== r.target.getAttribute(r.attributeName)) { if (!r.target.closest(UI_SKIP)) uiAttrs(r.target, tt); } }
+        else if (r.type === "attributes") { var st = r.target.__osrTrOrig; if (!st || !st[r.attributeName] || st[r.attributeName].wrote !== r.target.getAttribute(r.attributeName)) { if (!(r.target.matches("textarea") ? r.target.parentElement || r.target : r.target).closest(UI_SKIP)) uiAttrs(r.target, tt); } }
       });
     });
     doc.__osrTrObs.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: UI_ATTRS });
