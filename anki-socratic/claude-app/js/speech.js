@@ -26,7 +26,7 @@
     { id: "small", title: "Small", note: "Moonshine. Quickest, on any device. English.", repo: "onnx-community/moonshine-base-ONNX", revision: "b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad", mb: [63, 63], gpu: false, dtype: ["q8", "q8"] },
     { id: "medium", title: "Medium", note: "Parakeet. Recommended: very accurate and quick. English and 24 other European languages.", repo: "Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx", revision: "1024c48eabd5238be40858ec784ddd2c67ab0a5a", mb: [402, 402], gpu: false, bare: true,
       langs: "bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk" },
-    { id: "large", title: "Large", note: "Whisper Turbo. Any language. For a recent computer or iPad.", repo: "onnx-community/whisper-large-v3-turbo", revision: "20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0", mb: [759, 564], gpu: true, any: true,
+    { id: "large", title: "Large", note: "Whisper Turbo. Any language. Slower than Medium: words can come several seconds late.", repo: "onnx-community/whisper-large-v3-turbo", revision: "20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0", mb: [759, 564], gpu: true, any: true,
       dtype: ["q4", "q4f16"].map(function (d) { return { encoder_model: d, decoder_model_merged: d }; }) },
     { id: "xl", title: "Extra large", note: "Whisper Large v3. Very accurate in any language, and the slowest: best for recordings on a computer.", repo: "onnx-community/whisper-large-v3-ONNX", revision: "3b6257ad5e67aa523c7c07f4fea04d445eecc4a6", mb: [1222, 980], gpu: true, any: true,
       dtype: ["q4", "q4f16"].map(function (d) { return { encoder_model: d, decoder_model_merged: d }; }) }

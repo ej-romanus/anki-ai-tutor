@@ -13,7 +13,7 @@
   function builtIn(kind) {
     var F = O.voice.fast;
     if (kind === "natural") return "The voices your device comes with. Nothing to install.";
-    return F.apple() ? "Apple’s speech recognition, on this device. Fast and accurate: the best choice here." : O.voice.hears() ? "Your browser’s own speech recognition. Nothing to install." : "This browser can’t listen by itself, so install one of these.";
+    return F.apple() ? "Apple’s speech recognition, on this device. Quickest, with nothing to add. Medium gets more words right." : O.voice.hears() ? "Your browser’s own speech recognition. Nothing to install." : "This browser can’t listen by itself, so install one of these.";
   }
   /** The models for listening (js/speech.js) or for the voice (js/natural_voice.js). @param {string} kind */
   function modelRows(kind) {
