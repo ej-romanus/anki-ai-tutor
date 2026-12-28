@@ -272,6 +272,13 @@
     unlock: function () { if (V.natural.ready()) { aloud(); sounds(); } },
     warm: function () { var m = chosen(); if (m && V.natural.ready()) load(m, noop).catch(function () { broken = true; }); },
     can: able,
+    /** Drops a model the browser has cleared away, so it isn't fetched again unasked. @returns {Promise<void>} */
+    check: function () {
+      if (!have().length) return Promise.resolve();
+      return (G.caches ? G.caches.open(BOX) : Promise.reject(new Error("none"))).then(function (c) {
+        return Promise.all(MODELS.map(function (m) { return c.match(REPO + m.file).then(function (x) { if (!x) mark(m.id, false); }); }));
+      }).then(noop, function () { if (!inside) keep(HAVE, null); });
+    },
     models: function () {
       return MODELS.map(function (m) { return { id: m.id, title: m.title, note: m.note, mb: m.mb, have: have().indexOf(m.id) >= 0, why: english() ? "" : "Speaks English only, and your language isn’t English." }; });
     },
@@ -297,4 +304,5 @@
       return G.caches && m ? G.caches.open(BOX).then(function (c) { return have().length ? c.delete(REPO + (m ? m.file : "")) : G.caches.delete(BOX); }).then(noop, noop) : Promise.resolve();
     }
   };
+  V.natural.check();
 })(window);

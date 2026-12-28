@@ -165,6 +165,13 @@ server.listen(0, "127.0.0.1", async () => {
     r = await say("What next?");
     assert.deepEqual([r.ok, r.device], [true, ["What next?"]]);
 
+    // cleared away by the browser: it isn't fetched again unasked
+    await page.evaluate(async () => { const c = await caches.open("osr-voice-model"); for (const k of await c.keys()) if (/gguf/.test(k.url)) await c.delete(k); });
+    asked.length = 0;
+    await page.evaluate(() => OSR.voice.natural.check());
+    assert.deepEqual([await page.evaluate(() => OSR.voice.natural.models()[0].have), asked], [false, []]);
+    await page.evaluate(FAKE => { const b = s => new TextEncoder().encode(s).buffer; OSR.studyLab.onDevice.pinned = async f => b(/\.js$/.test(f[0]) ? FAKE : ""); return OSR.voice.natural.install("small", () => {}); }, FAKE);
+
     // removed: the space is free again
     await page.evaluate(() => OSR.go("home", {})); await settings();
     await row("small").locator("button").click();
