@@ -20,7 +20,8 @@ for arch in arm64 x86_64; do
     -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications -lsqlite3
 done
 lipo -create build/Socrates-arm64 build/Socrates-x86_64 -output "$APP/Contents/MacOS/Socrates"
-lipo "$APP/Contents/MacOS/Socrates" -verify_arch arm64 x86_64
+# One at a time: newer Xcodes refuse two in one go.
+for arch in arm64 x86_64; do lipo "$APP/Contents/MacOS/Socrates" -verify_arch "$arch"; done
 [ -x "$APP/Contents/MacOS/Socrates" ] || { echo "Build failed"; exit 1; }
 # The bundle keeps the file name Socrates.app so the auto-updater of every
 # installed copy still finds it; Finder, the Dock and Spotlight show this name.
