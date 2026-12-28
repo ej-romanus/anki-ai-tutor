@@ -717,7 +717,7 @@
   // trimming; "{n}"-style placeholders match any text, e.g. "{n} cards". User
   // content (cards, deck and note text, the tutor chat, anything inside
   // [data-no-tr]) is never touched. English puts the original text back.
-  var UI_ATTRS = ["placeholder", "title", "aria-label"];
+  var UI_ATTRS = ["placeholder", "title", "aria-label", "data-word"]; // data-word: a label drawn by CSS
   var UI_SKIP = "script, style, textarea, [contenteditable], [data-no-tr], .card:not(body), #qa, .osr-preview, .osr-msg, .osr-tt-log, " +
     ".ad-list-name, .ba-rv-deck, .ba-rv-deck-leaf, td.q, .osr-cards td, .osr-editor .osr-fld, .osr-passage, .osr-sample";
   var uiCompiled = Object.create(null);

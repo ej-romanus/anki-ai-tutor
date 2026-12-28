@@ -434,6 +434,8 @@
     }
   }
 
+  // the interface translator leaves the conversation alone, so its own few words are translated here
+  function ours(text) { return host.onigiriPhrase ? host.onigiriPhrase(text) : text; }
   function renderThread(scrollToBottom) {
     var el = getOverlay();
     var tt = ensureSession();
@@ -457,7 +459,7 @@
       if (item.kind === "t") {
         node = doc.createElement("div");
         node.className = "osr-msg t";
-        node.innerHTML = '<div class="osr-who">Tutor</div><div class="osr-say">' + fmtMd(item.text) + '</div>';
+        node.innerHTML = '<div class="osr-who">' + ours("Tutor") + '</div><div class="osr-say">' + fmtMd(item.text) + '</div>';
         app.tutorImages.render(node, item.visual);
       } else if (item.kind === "s") {
         node = doc.createElement("div");
@@ -490,8 +492,8 @@
     if (tt.cur && tt.cur.busy) {
       var busy = doc.createElement("div");
       busy.className = "osr-msg t busy";
-      busy.setAttribute("aria-label", "The tutor is thinking");
-      busy.innerHTML = '<div class="osr-who">Tutor</div><div class="osr-dots"><i></i><i></i><i></i></div>';
+      busy.setAttribute("aria-label", ours("The tutor is thinking"));
+      busy.innerHTML = '<div class="osr-who">' + ours("Tutor") + '</div><div class="osr-dots"><i></i><i></i><i></i></div>';
       log.appendChild(busy);
       appended = true;
       var waiting = tt.cur, seq = tt.reqSeq;
@@ -500,7 +502,7 @@
         var note = doc.createElement("p");
         note.className = "dim small";
         note.setAttribute("role", "status");
-        note.innerHTML = '<span>Still thinking. A long answer can take a minute.</span> <button type="button" class="osr-link">Stop</button>';
+        note.innerHTML = '<span>' + ours("Still thinking. A long answer can take a minute.") + '</span> <button type="button" class="osr-link">' + ours("Stop") + '</button>';
         note.lastChild.onclick = function () {
           abortInFlight(tt);
           tt.reqSeq++;
@@ -520,7 +522,7 @@
       var retry = doc.createElement("button");
       retry.type = "button";
       retry.className = "osr-link";
-      retry.textContent = "Try again";
+      retry.textContent = ours("Try again");
       retry.onclick = function () { askTutor(); };
       errEl.appendChild(retry);
       log.appendChild(errEl);
@@ -532,7 +534,7 @@
       connect.type = "button";
       connect.className = "osr-link osr-tt-connect";
       connect.style.alignSelf = "flex-start";
-      connect.textContent = "Connect an AI";
+      connect.textContent = ours("Connect an AI");
       connect.onclick = connectAI;
       log.appendChild(connect);
     }

@@ -439,9 +439,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     background: color-mix(in oklab, var(--rf-key, var(--rf-ink-faint)) 11%, transparent);
     opacity: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
   }
-  .ba-rv-ease-key::before { font: 600 15px/1 var(--rf-sans); color: var(--rf-key); }
-  .ba-rv-ease-1::before { content: "Again"; } .ba-rv-ease-2::before { content: "Hard"; }
-  .ba-rv-ease-3::before { content: "Good"; } .ba-rv-ease-4::before { content: "Easy"; }
+  .ba-rv-ease-key::before { content: attr(data-word); white-space: nowrap; font: 600 15px/1 var(--rf-sans); color: var(--rf-key); }
   .ba-rv-ease-key .ba-rv-ease-int { font-size: 12px; }
   .ba-rv-ease { gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)); max-width: 640px; }
   .ba-rv-ease[hidden] + .osr-show {
@@ -1026,9 +1024,7 @@ body.ba-editing .osr-show { display: none; }
     min-width: calc(96px * var(--rf-chrome-scale, 1));
     padding: calc(12px * var(--rf-chrome-scale, 1)) calc(22px * var(--rf-chrome-scale, 1));
   }
-  body.osr-labels .ba-rv-ease-key::before { font: 600 calc(14px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--rf-key); }
-  body.osr-labels .ba-rv-ease-1::before { content: "Again"; } body.osr-labels .ba-rv-ease-2::before { content: "Hard"; }
-  body.osr-labels .ba-rv-ease-3::before { content: "Good"; } body.osr-labels .ba-rv-ease-4::before { content: "Easy"; }
+  body.osr-labels .ba-rv-ease-key::before { content: attr(data-word); white-space: nowrap; font: 600 calc(14px * var(--rf-chrome-scale, 1))/1 var(--rf-sans); color: var(--rf-key); }
   body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { font-size: calc(12.5px * var(--rf-chrome-scale, 1)); font-weight: 500; color: var(--rf-ink-dim, var(--rf-ink-faint)); }
   /* Tactile pills: a colour-tinted surface, the interval under the label and
      the 1-4 keycap beside it, like the Show answer [Space] pill. */
@@ -1046,6 +1042,11 @@ body.ba-editing .osr-show { display: none; }
     padding: 3px 5px; border-radius: 5px; background: var(--rf-row-hover);
   }
   body.osr-labels .ba-rv-ease-key .ba-rv-ease-int { grid-area: int; }
+  @media (max-width: 560px) { /* a narrow window: share the width, never past its edges */
+    .ba-rv-ease.ba-rv-ease { gap: 8px; padding-inline: 12px; }
+    body.osr-labels .ba-rv-ease-key { flex: 1 1 0; min-width: 0; padding-inline: 4px; column-gap: 0; justify-content: center; }
+    body.osr-labels .ba-rv-ease-key::after { display: none; }
+  }
   body.osr-labels .ba-rv-ease-key[data-default] { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--rf-key) 55%, transparent); }
   body.osr-labels .ba-rv-ease-key.ba-rv-ease-key:hover { background: color-mix(in oklab, var(--rf-key) 14%, transparent); }
   body.osr-labels .ba-rv-ease-key:active { transform: scale(.97); }

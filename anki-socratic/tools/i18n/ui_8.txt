@@ -98,3 +98,10 @@ Working offline|Sin conexión|Hors ligne|Offline|Trabalhando offline|オフラ�
 Backup restored.|Copia restaurada.|Sauvegarde restaurée.|Backup wiederhergestellt.|Backup restaurado.|バックアップを復元しました。|备份已恢复。|백업을 복원했습니다.
 No eligible cards in the selected decks or subdecks.|No hay tarjetas adecuadas en los mazos o submazos elegidos.|Aucune carte utilisable dans les paquets ou sous-paquets choisis.|Keine passenden Karten in den gewählten Stapeln oder Unterstapeln.|Nenhum cartão adequado nos baralhos ou sub-baralhos escolhidos.|選んだデッキとサブデッキに使えるカードがありません。|所选牌组或子牌组中没有可用卡片。|선택한 덱과 하위 덱에 사용할 수 있는 카드가 없습니다.
 Add 5 starter cards|Añadir 5 tarjetas de inicio|Ajouter 5 cartes de départ|5 Startkarten hinzufügen|Adicionar 5 cartões iniciais|入門カードを 5 枚追加|添加 5 张入门卡片|입문 카드 5장 추가
+new|nuevas|nouvelles|neu|novos|新規|新|신규
+learning|aprendiendo|en cours|im Lernen|aprendendo|学習中|学习中|학습 중
+due|repasos|à réviser|fällig|a rever|復習|到期|복습
+Tutor|Tutor|Tuteur|Tutor|Tutor|チューター|导师|튜터
+Try again|Reintentar|Réessayer|Erneut versuchen|Tentar de novo|再試行|重试|다시 시도
+The tutor is thinking|El tutor está pensando|Le tuteur réfléchit|Der Tutor denkt nach|O tutor está pensando|チューターが考えています|导师正在思考|튜터가 생각하고 있어요
+Enter sends · Shift+Enter new line · Scroll up for earlier cards|Enter envía · Mayús+Enter nueva línea · Desplázate arriba para ver tarjetas anteriores|Entrée envoie · Maj+Entrée nouvelle ligne · Faites défiler vers le haut pour les cartes précédentes|Eingabe sendet · Umschalt+Eingabe neue Zeile · Nach oben scrollen für frühere Karten|Enter envia · Shift+Enter nova linha · Role para cima para ver cartões anteriores|Enter で送信 · Shift+Enter で改行 · 上にスクロールすると前のカード|Enter 发送 · Shift+Enter 换行 · 向上滚动查看之前的卡片|Enter 보내기 · Shift+Enter 줄바꿈 · 위로 스크롤하면 이전 카드

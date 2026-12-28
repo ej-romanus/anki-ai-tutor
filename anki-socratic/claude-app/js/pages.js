@@ -387,7 +387,7 @@
       '<button class="ba-rv-icon-btn" type="button" data-do="more" title="More options (M)" aria-label="More options">' + ico("ellipsis") + "</button></div></header>";
   }
   var EASE = '<div class="ba-rv-ease" role="group" aria-label="Rate this card" hidden>' + [1, 2, 3, 4].map(function (e) {
-    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" data-do="ease' + e + '" data-ease="' + e + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
+    return '<button class="ba-rv-ease-key ba-rv-ease-' + e + '" type="button" data-do="ease' + e + '" data-ease="' + e + '" data-word="' + ["", "Again", "Hard", "Good", "Easy"][e] + '" aria-label="' + ["", "Again", "Hard", "Good", "Easy"][e] + '"><span class="ba-rv-ease-int" data-ease-slot="' + e + '"></span></button>';
   }).join("") + "</div>";
 
   // ------------------------------------------------------------ specs

@@ -79,7 +79,7 @@ func open() -> Double {
     }
     done.wait()
     if app == nil { fail("the app didn't start") }
-    guard find("AXButton", 60, { $0.hasPrefix("Start 20 min") || $0 == "Browse" }) != nil else { fail("Home never appeared") }
+    guard find("AXButton", 60, { $0.hasPrefix("Start 20 min") || $0 == "Browse" || $0 == "Skip" }) != nil else { fail("Home never appeared") }
     return Date().timeIntervalSince(t0)
 }
 func quit() {

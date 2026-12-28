@@ -64,6 +64,20 @@ for (const code of codes) {
     await page.evaluate(() => OSR.go("stats"));
     await page.waitForFunction(() => /統計|復習/.test(((OSR.win && OSR.win.document) || document).body.innerText), null, { timeout: 10000 });
 
+    // the study screen: translated, and in a narrow window its rating buttons stay inside it
+    await page.setViewportSize({ width: 375, height: 667 });
+    for (const [name, words] of [["Deutsch", ["Nochmal", "Schwer", "Gut", "Einfach"]], ["Français", ["À revoir", "Difficile", "Correct", "Facile"]]]) {
+      await setLang(name);
+      await page.evaluate(() => { const d = OSR.col.deckId("Narrow", true); OSR.col.addNote("basic", ["Front side", "Back side"], d, []); OSR.study(d); });
+      await page.waitForSelector(".osr-show", { state: "visible" });
+      await page.keyboard.press("Space");
+      await page.waitForFunction(w => (document.querySelector(".ba-rv-ease-1") || {}).dataset?.word === w, words[0]);
+      const row = await page.evaluate(() => [...document.querySelectorAll(".ba-rv-ease-key")].map(b => { const r = b.getBoundingClientRect(); return { word: b.dataset.word, drawn: getComputedStyle(b, "::before").content, inside: r.left >= 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth + 1 }; }));
+      assert.deepEqual(row.map(b => b.word), words);
+      assert.ok(row.every(b => b.inside && b.drawn === `"${b.word}"`), name + " rating buttons: " + JSON.stringify(row));
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     await setLang("English (Default)");
     await page.evaluate(() => OSR.go("home"));
     await page.waitForTimeout(800);
