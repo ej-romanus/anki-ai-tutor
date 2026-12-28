@@ -6,7 +6,8 @@
 // REAL=1 downloads the pinned runner and the model and writes out the recordings
 // in SPEECH (a folder of .wav files, each with a .txt beside it), played into the
 // microphone at their own speed (.github/workflows/speech-to-text.yml).
-// WEBKIT=1 runs in WebKit.
+// WEBKIT=1 runs in WebKit. GPU=1 stands software in for a graphics processor, to
+// check the words and not the speed; ONLY=<start of a name> takes fewer recordings.
 const { chromium, webkit } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -65,11 +66,13 @@ function wrong(want, got) {
 
 server.listen(0, "127.0.0.1", async () => {
   const real = !!process.env.REAL;
-  const browser = await (process.env.WEBKIT ? webkit : chromium).launch(process.env.WEBKIT ? {} : { channel: process.env.CHANNEL, args: ["--autoplay-policy=no-user-gesture-required"] });
+  const browser = await (process.env.WEBKIT ? webkit : chromium).launch(process.env.WEBKIT ? {} : { channel: process.env.CHANNEL, args: ["--autoplay-policy=no-user-gesture-required", ...(process.env.GPU ? ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"] : [])] });
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(real ? 300000 : 20000);
     page.on("pageerror", e => { if (/access control checks/.test(e.message)) return; console.error("page error:", e.message); process.exitCode = 1; });
+    page.on("console", m => { if (real && m.type() === "warning") console.log("page: " + m.text().slice(0, 300)); });
+    if (process.env.GPU) await page.addInitScript(() => Object.defineProperty(GPUAdapterInfo.prototype, "isFallbackAdapter", { get: () => false }));
     if (!real) await page.route(/^https:/, r => r.abort());
     let parts = 0;
     if (!real) await page.route(/^https:\/\/huggingface\.co\/Olicorne\//, r => {
@@ -251,7 +254,7 @@ server.listen(0, "127.0.0.1", async () => {
     await page.evaluate(size => OSR.voice.fast.install(size, () => {}), size);
     console.log(size + " ready in " + ((Date.now() - t0) / 1000).toFixed(1) + " s");
     const dir = process.env.SPEECH, out = [];
-    for (const name of fs.readdirSync(dir).filter(f => f.endsWith(".wav")).sort()) {
+    for (const name of fs.readdirSync(dir).filter(f => f.endsWith(".wav") && f.startsWith(process.env.ONLY || "")).sort()) {
       const b64 = fs.readFileSync(path.join(dir, name)).toString("base64"), want = fs.readFileSync(path.join(dir, name.replace(/wav$/, "txt")), "utf8").trim();
       const seconds = await page.evaluate(async b64 => {
         const c = __mic.ctx || (__mic.ctx = new AudioContext()), buf = await c.decodeAudioData(Uint8Array.from(atob(b64), x => x.charCodeAt(0)).buffer);

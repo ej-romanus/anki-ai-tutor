@@ -393,7 +393,7 @@
     can: able,
     models: function () {
       return MODELS.map(function (m) {
-        return { id: m.id, title: m.title, note: m.note, mb: m.mb[graphics > 0 ? 1 : 0], have: have().indexOf(m.id) >= 0,
+        return { id: m.id, title: m.title, note: m.bare && graphics < 0 ? "Parakeet. Very accurate, but on this device the words come a few seconds late. English and 24 other European languages." : m.note, mb: m.mb[graphics > 0 ? 1 : 0], have: have().indexOf(m.id) >= 0,
           why: m.gpu && graphics < 0 ? "Needs a newer browser or graphics processor." : speaks(m) ? "" : m.langs ? "Doesn’t write your language." : "Writes English only, and your language isn’t English." };
       });
     },

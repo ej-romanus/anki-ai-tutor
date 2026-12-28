@@ -82,7 +82,11 @@
     /** @type {string[]} */ var words = [];
     new TextDecoder().decode(await file("vocab.txt")).split("\n").forEach(function (l) { var k = l.lastIndexOf(" "); if (k > 0) words[+l.slice(k + 1)] = l.slice(0, k); });
     var mel = await open("nemo128.onnx"), next = await open("int8/decoder_joint-model.int8.onnx"), blank = words.length - 1, big = "w4a8/encoder-model.w4a8.onnx";
-    var listen = await open(big, m.gpu).catch(function (e) { if (m.gpu) return open(big); throw e; });  // it also runs without the graphics processor
+    var listen = await open(big, m.gpu).catch(function (e) {
+      if (!m.gpu) throw e;
+      console.warn("Parakeet runs without the graphics processor: " + e);
+      return open(big);
+    });
     /** @param {string} type @param {any} data @param {number[]} dims */
     function T(type, data, dims) { return new ort.Tensor(type, data, dims); }
     /** @param {Float32Array} l @param {number} a @param {number} b */

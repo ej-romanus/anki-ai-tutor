@@ -87,6 +87,7 @@ jobs:
           - { os: ubuntu-latest, what: voice-webkit }
           - { os: ubuntu-latest, what: medium }
           - { os: ubuntu-latest, what: medium-webkit }
+          - { os: ubuntu-latest, what: medium-gpu }
           - { os: ubuntu-latest, what: large-accuracy }
           - { os: ubuntu-latest, what: xl-accuracy }
     defaults:
@@ -142,7 +143,8 @@ jobs:
                  cp "$RUNNER_TEMP"/samples/*.txt "$RUNNER_TEMP/plain"
                  MODULES="$RUNNER_TEMP/tf" node tools/speech_accuracy.mjs "${WHAT%-accuracy}" "$RUNNER_TEMP/plain"; exit ;;
                esac
-               SIZE="${WHAT%-webkit}" SPEECH="$RUNNER_TEMP/samples" node tests/speech.browser.cjs "$html" ;;
+               case "$WHAT" in *-gpu) export GPU=1 ONLY=bio-1 ;; esac
+               SIZE="${WHAT%-*}" SPEECH="$RUNNER_TEMP/samples" node tests/speech.browser.cjs "$html" ;;
           esac
       - if: startsWith(matrix.what, 'voice')
         uses: actions/upload-artifact@v4
