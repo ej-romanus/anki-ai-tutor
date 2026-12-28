@@ -32,6 +32,29 @@ const FAKE = `
     };
   }`;
 
+// The runner alone, for Parakeet: a frame for every 80 ms with how loud it is,
+// and the piece for "word" at each new sound, which says to go on two frames.
+const RUNNER = `
+  export const env = { wasm: {} };
+  export class Tensor { constructor(type, data, dims) { Object.assign(this, { type, data, dims }); } }
+  const F = (d, dims) => new Tensor("float32", d, dims);
+  export const InferenceSession = { create: async (bytes, how) => ({ run: async x => {
+    const part = new TextDecoder().decode(bytes);
+    if (part === "mel") return { features: x.waveforms, features_lens: x.waveforms_lens };
+    if (part === "encoder") {
+      const n = Math.floor(Number(x.length.data[0]) / 1280), d = new Float32Array(n);
+      for (let t = 0; t < n; t++) for (let i = 0; i < 1280; i++) d[t] = Math.max(d[t], Math.abs(x.audio_signal.data[t * 1280 + i]));
+      return { outputs: F(d, [1, 1, n]), encoded_lengths: { data: [BigInt(n)] } };
+    }
+    const on = x.encoder_outputs.data[0] > 0.03, was = x.input_states_1.data[0], l = new Float32Array(4 + 5);
+    l[on && !was ? 1 : 3] = 1; l[4 + (on && !was ? 2 : on ? 1 : 0)] = 1;
+    // a blank leaves the state alone, so the end of a sound is a piece of its own
+    if (!on && was) { l.fill(0); l[2] = 1; l[4] = 1; }
+    const s = new Float32Array(1280); s[0] = on ? 1 : 0;
+    return { outputs: F(l, [1, 1, 1, 9]), output_states_1: F(s, [2, 1, 640]), output_states_2: F(s, [2, 1, 640]) };
+  } }) };`;
+const PARTS = { "vocab.txt": "<unk> 0\n\u2581word 1\n. 2\n<blk> 3\n", "nemo128.onnx": "mel", "int8/decoder_joint-model.int8.onnx": "decoder", "w4a8/encoder-model.w4a8.onnx": "encoder" };
+
 const words = s => s.toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter(Boolean);
 /** Words wrong: changed, missing or added. */
 function wrong(want, got) {
@@ -48,6 +71,11 @@ server.listen(0, "127.0.0.1", async () => {
     page.setDefaultTimeout(real ? 300000 : 20000);
     page.on("pageerror", e => { if (/access control checks/.test(e.message)) return; console.error("page error:", e.message); process.exitCode = 1; });
     if (!real) await page.route(/^https:/, r => r.abort());
+    let parts = 0;
+    if (!real) await page.route(/^https:\/\/huggingface\.co\/Olicorne\//, r => {
+      const name = Object.keys(PARTS).find(n => r.request().url().endsWith("/" + n)); parts++;
+      return name ? r.fulfill({ body: PARTS[name], headers: { "access-control-allow-origin": "*" } }) : r.abort();
+    });
     await page.addInitScript(() => {
       window.OSR_NO_AUTOSYNC = true;
       // a microphone that plays what the test gives it
@@ -90,10 +118,10 @@ server.listen(0, "127.0.0.1", async () => {
       // nothing installed: nothing downloads by itself, and the choice is offered
       const asked = [];
       page.on("request", q => { if (/huggingface|jsdelivr/.test(q.url())) asked.push(q.url()); });
-      await page.evaluate(FAKE => {
+      await page.evaluate(([FAKE, RUNNER]) => {
         const b = s => new TextEncoder().encode(s).buffer;
-        Object.assign(OSR.studyLab.onDevice, { files: async () => [b(FAKE), b(""), b("")] });
-      }, FAKE);
+        Object.assign(OSR.studyLab.onDevice, { files: async (gpu, tool, signal, bare) => [b(bare ? RUNNER : FAKE), b(""), b("")] });
+      }, [FAKE, RUNNER]);
       assert.deepEqual(await page.evaluate(() => [OSR.voice.fast.state(), OSR.voice.fast.pick(false)]), ["none", null]);
       await page.evaluate(() => OSR.go("settings", {}));
       await page.locator("[data-osw-page=ai_tutor]").first().click();
@@ -169,6 +197,18 @@ server.listen(0, "127.0.0.1", async () => {
       await page.evaluate(() => { OSR.settings().voiceLang = "fr-FR"; });
       assert.equal(await page.evaluate(() => OSR.voice.fast.state()), "none", "an English model isn't used for French");
       await page.evaluate(() => { OSR.settings().voiceLang = "en-GB"; });
+      // Parakeet, which the app runs itself: in French too, kept on the device, and for recordings
+      await page.evaluate(() => { OSR.settings().voiceLang = "fr-FR"; });
+      await row("medium").locator("button").click();
+      await page.waitForFunction(() => OSR.voice.fast.chosen() === "medium");
+      assert.equal(parts, 4, "each file is fetched once");
+      assert.deepEqual(await page.evaluate(() => [OSR.voice.fast.best("fr", false), OSR.voice.fast.best("ja", false)].map(m => m && m.bare)), [true, null]);
+      await page.evaluate(() => __sounds([[0.2, 0.6], [0.9, 1.3], [1.6, 2.0]]));
+      r = await turn({ pause: 1 });
+      assert.match(r.final, /^word\. word\. word\.?$/, JSON.stringify(r.log));  // the last sound can end just as it is cut
+      await page.evaluate(() => { OSR.settings().voiceLang = "en-GB"; });
+      await page.evaluate(() => OSR.voice.fast.remove("medium"));
+      await page.evaluate(() => { OSR.voice.fast.choose("small"); });
       await row("small").locator("button").click();
       await list.getByText("Removed.").waitFor();
       assert.deepEqual(await page.evaluate(async () => [OSR.voice.fast.chosen(), (await (await caches.open("transformers-cache")).keys()).length]), ["", 0], "removing frees the space");

@@ -9,21 +9,26 @@
      OSR.voice.fast.state() -> "none" | "get" | "ready"   what listens now
      .models() .install(id, onStatus) .remove(id) .choose(id)   for Settings
      .pick(another) -> engine | null    null: use the browser's this time
-     .best() -> the most accurate installed model, for recordings
+     .best(lang, gpu) -> the installed model to write out a recording with
      .warm()    loads it before it is needed */
 (function (G) {
   "use strict";
   var O = G.OSR, V = O && O.voice; if (!V || V.fast) return;
   var HAVE = "osr.speech", CHOICE = "osr.speechModel", TRYING = "osr.speechTrying", IDLE = 5 * 60000;
   // Smallest first. mb: without and with half-precision numbers on the graphics
-  // processor. any: writes other languages than English too.
-  /** @typedef {{id:string, title:string, note:string, repo:string, revision:string, mb:number[], gpu:boolean, any?:boolean, dtype:any[]}} Model */
+  // processor. gpu: needs one. any: writes any language; langs: these. bare: run by
+  // parakeet() in js/on_device.js, on the graphics processor where there is one.
+  // tools/speech_accuracy.mjs measured them, on twelve spoken biology answers and
+  // twelve people reading aloud, in words wrong: small 7.4% and 4.9%, medium 0.6%
+  // and 4.1%, large 2.3% and 4.9%, xl 0% and 8.1%.
+  /** @typedef {{id:string, title:string, note:string, repo:string, revision:string, mb:number[], gpu:boolean, any?:boolean, langs?:string, bare?:boolean, dtype?:any[]}} Model */
   /** @type {Model[]} */ var MODELS = [
     { id: "small", title: "Small", note: "Moonshine. Quickest, on any device. English.", repo: "onnx-community/moonshine-base-ONNX", revision: "b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad", mb: [63, 63], gpu: false, dtype: ["q8", "q8"] },
-    { id: "medium", title: "Medium", note: "Parakeet. More accurate and still quick. English.", repo: "onnx-community/parakeet-ctc-0.6b-ONNX", revision: "7df2cab7aed886b8b7f80d68a8214007e4847601", mb: [644, 455], gpu: true, dtype: ["q4", "q4f16"] },
+    { id: "medium", title: "Medium", note: "Parakeet. Recommended: very accurate and quick. English and 24 other European languages.", repo: "Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx", revision: "1024c48eabd5238be40858ec784ddd2c67ab0a5a", mb: [402, 402], gpu: false, bare: true,
+      langs: "bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk" },
     { id: "large", title: "Large", note: "Whisper Turbo. Any language. For a recent computer or iPad.", repo: "onnx-community/whisper-large-v3-turbo", revision: "20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0", mb: [759, 564], gpu: true, any: true,
       dtype: ["q4", "q4f16"].map(function (d) { return { encoder_model: d, decoder_model_merged: d }; }) },
-    { id: "xl", title: "Extra large", note: "Whisper Large v3. Most accurate and slowest: best for recordings on a computer.", repo: "onnx-community/whisper-large-v3-ONNX", revision: "3b6257ad5e67aa523c7c07f4fea04d445eecc4a6", mb: [1222, 980], gpu: true, any: true,
+    { id: "xl", title: "Extra large", note: "Whisper Large v3. Very accurate in any language, and the slowest: best for recordings on a computer.", repo: "onnx-community/whisper-large-v3-ONNX", revision: "3b6257ad5e67aa523c7c07f4fea04d445eecc4a6", mb: [1222, 980], gpu: true, any: true,
       dtype: ["q4", "q4f16"].map(function (d) { return { encoder_model: d, decoder_model_merged: d }; }) }
   ];
   var TOOL = { name: "speech model", offline: "Couldn't download the speech model. The first time needs the internet." };
@@ -48,7 +53,11 @@
   /** @param {string|null} id @returns {Model|undefined} */
   function model(id) { return MODELS.filter(function (m) { return m.id === id; })[0]; }
   /** @param {Model} m */
-  function speaks(m) { return !!m.any || /^en\b/i.test(V.lang()); }
+  function speaks(m) { return knows(m, V.lang().slice(0, 2).toLowerCase()); }
+  /** @param {Model} m @param {string} lang */
+  function knows(m, lang) { return !!m.any || (m.langs || "en").split(" ").indexOf(lang) >= 0; }
+  /** Whether it runs on the graphics processor here. @param {Model} m */
+  function onGpu(m) { return m.gpu || !!m.bare && graphics >= 0; }
 
   // ------------------------------------------------------------ Apple's, through the app
   /** @type {any} */ var host = /** @type {any} */ (G).webkit;
@@ -206,6 +215,8 @@
       if (m.lib) {
         try {
           how = { any: m.any, lang: m.lang };
+          if (m.bare) asr = await /** @type {any} */ (self).parakeet(m, function (/** @type {number} */ p) { W.postMessage({ load: p }); });
+          else {
           var tf = await import(url(m.lib, "text/javascript")), wasm = tf.env.backends.onnx.wasm;
           tf.env.useWasmCache = false; tf.env.allowLocalModels = false; /** @type {any} */ (self).keepModels(tf);
           wasm.wasmPaths = { mjs: url(m.mjs, "text/javascript"), wasm: url(m.wasm, "application/wasm") };
@@ -220,6 +231,7 @@
               if (b > 5e6) W.postMessage({ load: a / b });
             }
           });
+          }
           await write(new Float32Array(R));  // the first run is the slow one
           W.postMessage({ ready: 1 });
         } catch (err) { W.postMessage({ failed: String(err && /** @type {any} */ (err).message || err) }); }
@@ -279,10 +291,10 @@
     shut(); inside = m.id;
     // A model too big for a phone closes the page without a word. The note left
     // here says so when the page comes back.
-    if (m.gpu) keep(TRYING, m.id);
+    if (m.mb[0] > 200) keep(TRYING, m.id);
     var mine = looked.then(function () {
       if (m.gpu && graphics < 0) throw new Error("This device's graphics can't run that model.");
-      return O.studyLab.onDevice.files(m.gpu, TOOL, new AbortController().signal);
+      return O.studyLab.onDevice.files(onGpu(m), TOOL, new AbortController().signal, !!m.bare);
     }).then(function (/** @type {ArrayBuffer[]} */ b) {
       return new Promise(function (/** @type {(w:Worker)=>void} */ res, rej) {
         if (loading !== mine) { rej(new Error("Stopped.")); return; }
@@ -299,7 +311,7 @@
             else { if (d.kind === "state") n.close(); n.report(d.kind, d.text); }
           }
         };
-        w.postMessage({ lib: b[0], mjs: b[1], wasm: b[2], model: m.repo, revision: m.revision, gpu: m.gpu, any: m.any, dtype: m.dtype[graphics > 0 ? 1 : 0], lang: V.lang().slice(0, 2).toLowerCase() }, b);
+        w.postMessage({ lib: b[0], mjs: b[1], wasm: b[2], model: m.repo, revision: m.revision, gpu: onGpu(m), any: m.any, bare: m.bare, bytes: m.mb[0] * 1e6, dtype: m.dtype && m.dtype[graphics > 0 ? 1 : 0], lang: V.lang().slice(0, 2).toLowerCase() }, b);
       });
     });
     loading = mine;
@@ -382,7 +394,7 @@
     models: function () {
       return MODELS.map(function (m) {
         return { id: m.id, title: m.title, note: m.note, mb: m.mb[graphics > 0 ? 1 : 0], have: have().indexOf(m.id) >= 0,
-          why: m.gpu && graphics < 0 ? "Needs a newer browser or graphics processor." : !speaks(m) ? "Writes English only, and your language isn’t English." : "" };
+          why: m.gpu && graphics < 0 ? "Needs a newer browser or graphics processor." : speaks(m) ? "" : m.langs ? "Doesn’t write your language." : "Writes English only, and your language isn’t English." };
       });
     },
     /** The model in use, or "" for what's built in. */
@@ -405,10 +417,13 @@
         return c.keys().then(function (l) { return Promise.all(l.filter(function (r) { return m && r.url.indexOf(m.repo + "/") > 0; }).map(function (r) { return c.delete(r); })); });
       }).then(noop, noop) : Promise.resolve();
     },
-    /** The most accurate installed model, for a recording. @param {string} lang @returns {{repo:string, revision:string, dtype:any, any:boolean}|null} */
-    best: function (lang) {
-      var m = MODELS.filter(function (m) { return m.gpu && graphics >= 0 && have().indexOf(m.id) >= 0 && (m.any || lang === "en"); }).pop();
-      return m ? { repo: m.repo, revision: m.revision, dtype: m.dtype[graphics > 0 ? 1 : 0], any: !!m.any } : null;
+    /** The installed model to write out a recording with. Medium is as accurate as the biggest and
+     * far quicker. @param {string} lang @param {boolean} gpu
+     * @returns {{repo:string, revision:string, dtype:any, any:boolean, bare:boolean, bytes:number}|null} */
+    best: function (lang, gpu) {
+      var l = MODELS.filter(function (m) { return (m.bare || m.gpu && gpu && graphics >= 0) && have().indexOf(m.id) >= 0 && knows(m, lang); });
+      var m = l.filter(function (m) { return m.bare; })[0] || l.pop();
+      return m ? { repo: m.repo, revision: m.revision, dtype: m.dtype && m.dtype[graphics > 0 ? 1 : 0], any: !!m.any, bare: !!m.bare, bytes: m.mb[0] * 1e6 } : null;
     }
   };
   // The page was closed by the device while a big model was loading.

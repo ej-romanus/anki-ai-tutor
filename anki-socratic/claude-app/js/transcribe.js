@@ -78,6 +78,11 @@
       try {
         if (m.lib) {
           lang = m.lang; english = m.english;
+          if (m.bare) {
+            asr = await /** @type {any} */ (self).parakeet(m, function (/** @type {number} */ p) { W.postMessage({ load: p }); });
+            W.postMessage({ ready: 1 });
+            return;
+          }
           var tf = await import(url(m.lib, "text/javascript")), wasm = tf.env.backends.onnx.wasm;
           tf.env.useWasmCache = false; tf.env.allowLocalModels = false; /** @type {any} */ (self).keepModels(tf);
           wasm.wasmPaths = { mjs: url(m.mjs, "text/javascript"), wasm: url(m.wasm, "application/wasm") };
@@ -114,7 +119,8 @@
     /** One worker, ready to take pieces. @param {boolean} gpu @returns {Promise<(pcm:Float32Array)=>Promise<string>>} */
     function start(gpu) {
       say("Getting the speech model (first time only)…");
-      return S.onDevice.files(gpu, TOOL, stop.signal).then(function (/** @type {ArrayBuffer[]} */ b) {
+      var code = S.speechLanguage(), fast = O.voice && O.voice.fast, big = fast ? fast.best(code, gpu) : null;
+      return S.onDevice.files(gpu, TOOL, stop.signal, !!big && big.bare).then(function (/** @type {ArrayBuffer[]} */ b) {
         var w = worker = S.onDevice.worker(workerMain);
         /** @param {any} msg @param {Transferable[]} move @param {string} key @returns {Promise<any>} */
         function ask(msg, move, key) {
@@ -129,8 +135,7 @@
             w.postMessage(msg, move);
           });
         }
-        var code = S.speechLanguage(), fast = O.voice && O.voice.fast, big = gpu && fast ? fast.best(code) : null;
-        return ask({ lib: b[0], mjs: b[1], wasm: b[2], gpu: gpu, model: big ? big.repo : MODEL, revision: big && big.revision, dtype: big && big.dtype, english: !!big && !big.any, lang: code }, b, "ready").then(function () {
+        return ask({ lib: b[0], mjs: b[1], wasm: b[2], gpu: gpu, model: big ? big.repo : MODEL, revision: big && big.revision, dtype: big && big.dtype, bare: !!big && big.bare, bytes: big && big.bytes, english: !!big && !big.any, lang: code }, b, "ready").then(function () {
           return function (/** @type {Float32Array} */ pcm) { return ask({ pcm: pcm }, [pcm.buffer], "text"); };
         });
       });

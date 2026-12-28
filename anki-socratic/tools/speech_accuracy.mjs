@@ -3,7 +3,7 @@
 // models, versions and settings as js/speech.js, on the processor, so its times
 // say nothing about the app's.
 //   MODULES=<folder with @huggingface/transformers in its node_modules>
-//   node tools/speech_accuracy.mjs medium|large|xl <folder of .wav and .txt, 16 kHz>
+//   node tools/speech_accuracy.mjs large|xl <folder of .wav and .txt, 16 kHz>
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
