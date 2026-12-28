@@ -1946,7 +1946,7 @@ export function installSyncAdapters() {
               () => {
                 self.backend = "colpkg";
                 self.state = "off";
-                self.note = "Sync via Cloud VM Bridge AnkiWeb, an Anki .colpkg file, or AnkiConnect (localhost:8765).";
+                self.note = "Not connected to Anki yet. Sign in to AnkiWeb, or import a file from Anki.";
                 self.app.changed();
                 return false;
               }

@@ -108,11 +108,11 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-search { width: min(560px, 60vw); }
 
 /* ---------- editor */
-.osr-fmt { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; align-items: center; }
+.osr-fmt { display: flex; flex-wrap: wrap; gap: 2px clamp(0px, .2vw, 2px); margin-bottom: 8px; align-items: center; }
 .osr-fmt-sep { width: 1px; height: 18px; background: var(--rf-line-2); margin: 0 4px; }
 .osr-fmt-col { color: #d33c3c; font-weight: 700; border-bottom: 3px solid #d33c3c; line-height: 1; }
 .osr-fmt-hl { background: #fff3a3; color: #333; padding: 0 2px; border-radius: 2px; }
-.osr-fmt button { min-width: 32px; height: 28px; border: 1px solid transparent; background: none; border-radius: 7px; color: var(--rf-ink-dim); cursor: pointer; font: 13px var(--rf-sans); }
+.osr-fmt button { min-width: 30px; height: 28px; border: 1px solid transparent; background: none; border-radius: 7px; color: var(--rf-ink-dim); cursor: pointer; font: 13px var(--rf-sans); }
 @media (hover: hover) and (pointer: fine) {
 .osr-fmt button:hover { background: var(--rf-row-hover); border-color: var(--rf-line); color: var(--rf-ink); }
 }
@@ -167,6 +167,7 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-seg.small button { padding: 5px 12px; font-size: 12.5px; }
 .osr-tab-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* the search gives way before a button drops to a line of its own */
+.osr-sb-toolbar .osr-link.small { font-size: 13px; }
 .osr-tab-tools:has(> .osr-search) { flex: 1 1 320px; justify-content: flex-end; flex-wrap: nowrap; }
 .osr-tab-tools > .osr-search ~ * { flex: none !important; }
 .osr-tab-tools > .osr-search { flex: 1 1 100px; width: auto; min-width: 0; max-width: 560px; text-overflow: ellipsis; }
@@ -1149,7 +1150,7 @@ html:has(body.card), body.card { overscroll-behavior: none; }
   body.osr-tab-page:has(.osw-host) .osw-host {
     height: 100dvh !important;
     border-radius: 0;
-    background: var(--rf-bg, var(--rf-settings-outer)) !important;
+    background: var(--rf-settings-outer) !important;
   }
 }
 

@@ -1478,7 +1478,7 @@ function createApplication(G) {
       if (!opts.quiet) app.toast("You're offline. Your reviews are saved here and sync when you're back online.");
       return;
     }
-    if (app.sync.state === "off" && !opts.quiet) { app.toast(app.sync.note || "Set up your Anki connection in Settings."); if (w && w.__baSetSyncResult) w.__baSetSyncResult("error"); return; }
+    if (app.sync.state === "off" && !opts.quiet) { if (!document.querySelector('main.osr-tab [data-x="sync"]')) app.go("settings", { onigiriPage: "sync" }); app.toast(app.sync.note || "Set up your Anki connection in Settings."); if (w && w.__baSetSyncResult) w.__baSetSyncResult("error"); return; }
     if (w && w.__baSetSync) w.__baSetSync("active");
     app.sync.run({ ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!app.settings().ankiweb, quiet: !!opts.quiet, progress: function (/** @type {string} */ msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
       if (!rep) return;

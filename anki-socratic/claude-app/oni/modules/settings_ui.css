@@ -27,17 +27,17 @@
    so Things (Kome) Home / Browse / Stats / Reviewer CSS is never polluted. */
 
 .osw-host {
-  --rf-settings-outer: #f5f5f7;
+  --rf-settings-outer: var(--rf-paper);
   --rf-settings-panel: #ffffff;
-  --rf-settings-surface: #f7f7f9;
-  --rf-settings-surface-alt: #efeff4;
+  --rf-settings-surface: #f7f7f7;
+  --rf-settings-surface-alt: #efefef;
   --rf-settings-inset: rgba(0, 0, 0, 0.045);
   --rf-settings-inset-hover: rgba(0, 0, 0, 0.08);
-  --rf-settings-hairline: rgba(18, 48, 52, 0.09);
-  --rf-settings-hairline-soft: rgba(18, 48, 52, 0.05);
-  --rf-settings-fg: #1d1d1f;
-  --rf-settings-fg-muted: #5c5c64;
-  --rf-settings-fg-faint: #6a6a73;
+  --rf-settings-hairline: rgba(0, 0, 0, 0.09);
+  --rf-settings-hairline-soft: rgba(0, 0, 0, 0.05);
+  --rf-settings-fg: var(--rf-ink);
+  --rf-settings-fg-muted: #5c5c5c;
+  --rf-settings-fg-faint: #696969;
   --rf-settings-accent: var(--rf-accent, #2386d8);
   --rf-settings-accent-wash: color-mix(in srgb, var(--rf-settings-accent) 9%, transparent);
   --rf-settings-accent-wash-strong: color-mix(in srgb, var(--rf-settings-accent) 14%, transparent);
@@ -71,31 +71,31 @@
 }
 
 :root[data-rf-theme="dark"] .osw-host {
-  --rf-settings-outer: #151518;
-  --rf-settings-panel: #1e1e23;
-  --rf-settings-surface: #26262c;
-  --rf-settings-surface-alt: #2e2e36;
+  --rf-settings-outer: var(--rf-paper);
+  --rf-settings-panel: color-mix(in srgb, var(--rf-paper) 95%, var(--rf-ink));
+  --rf-settings-surface: var(--rf-panel);
+  --rf-settings-surface-alt: color-mix(in srgb, var(--rf-panel) 94%, var(--rf-ink));
   --rf-settings-inset: rgba(255, 255, 255, 0.06);
   --rf-settings-inset-hover: rgba(255, 255, 255, 0.11);
   --rf-settings-hairline: rgba(255, 255, 255, 0.09);
   --rf-settings-hairline-soft: rgba(255, 255, 255, 0.05);
-  --rf-settings-fg: #f2f2f7;
-  --rf-settings-fg-muted: #a8a8b2;
-  --rf-settings-fg-faint: #9a9aa4;
+  --rf-settings-fg: var(--rf-ink);
+  --rf-settings-fg-muted: #acacac;
+  --rf-settings-fg-faint: #a0a0a0;
   --rf-settings-shadow: rgba(0, 0, 0, 0.45);
 }
 @media(prefers-color-scheme:dark){:root:not([data-rf-theme="light"]) .osw-host {
-  --rf-settings-outer: #151518;
-  --rf-settings-panel: #1e1e23;
-  --rf-settings-surface: #26262c;
-  --rf-settings-surface-alt: #2e2e36;
+  --rf-settings-outer: var(--rf-paper);
+  --rf-settings-panel: color-mix(in srgb, var(--rf-paper) 95%, var(--rf-ink));
+  --rf-settings-surface: var(--rf-panel);
+  --rf-settings-surface-alt: color-mix(in srgb, var(--rf-panel) 94%, var(--rf-ink));
   --rf-settings-inset: rgba(255, 255, 255, 0.06);
   --rf-settings-inset-hover: rgba(255, 255, 255, 0.11);
   --rf-settings-hairline: rgba(255, 255, 255, 0.09);
   --rf-settings-hairline-soft: rgba(255, 255, 255, 0.05);
-  --rf-settings-fg: #f2f2f7;
-  --rf-settings-fg-muted: #a8a8b2;
-  --rf-settings-fg-faint: #9a9aa4;
+  --rf-settings-fg: var(--rf-ink);
+  --rf-settings-fg-muted: #acacac;
+  --rf-settings-fg-faint: #a0a0a0;
   --rf-settings-shadow: rgba(0, 0, 0, 0.45);
 }}
 
