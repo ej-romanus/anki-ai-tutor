@@ -163,7 +163,7 @@
     var slot = $(".osr-todaycard .osr-today-slot", home);
     var panel = el('<div class="osr-home-extra osr-plan-card' + (slot ? ' osr-plan-inline' : ' osr-card-panel') + '">' +
       '<details class="osr-plan-details"' + (wasOpen ? " open" : "") + '>' +
-        '<summary><span>Plan options &amp; full pool (' + plural(plan.totalAvailable, "card") + " · ~" + plan.totalMinutes + ' min)</span>' +
+        '<summary><span>Plan options and all cards (' + plural(plan.totalAvailable, "card") + " · ~" + plan.totalMinutes + ' min)</span>' +
         (overdueN > 1 ? '<span class="osr-pill warn">' + overdueN + ' overdue</span>' : '') + '</summary>' +
         '<div class="osr-plan-body">' +
           '<div class="osr-row"><label class="osr-field narrow"><span>I have (minutes)</span><input type="number" min="5" max="180" step="5" value="' + plan.minutes + '" data-x="mins"></label>' +
@@ -491,7 +491,7 @@
     if (!form || form.querySelector(".osr-cmrr-row")) return;
     var C = col(), did = (args && args.did) || C.d.conf.curDeck || 1;
     var pri = S.deckPriority(C, did);
-    var priSec = el('<section class="osr-card-panel"><h3>Deck priority</h3><div class="osr-row"><label class="osr-field"><span>Priority (1 is highest, used in Daily plan &amp; queue ordering)</span><select data-x="dpri">' +
+    var priSec = el('<section class="osr-card-panel"><h3>Deck priority</h3><div class="osr-row"><label class="osr-field"><span>Priority (1 is highest; sets the order of the daily plan and queue)</span><select data-x="dpri">' +
       [1, 2, 3, 4, 5].map(function (p) { return '<option value="' + p + '"' + (pri === p ? " selected" : "") + '>Priority ' + p + (p === 1 ? " (Highest)" : p === 3 ? " (Default)" : p === 5 ? " (Lowest)" : "") + '</option>'; }).join("") +
       '</select></label></div></section>');
     $('[data-x="dpri"]', priSec).onchange = function (e) { S.setDeckPriority(C, did, +e.target.value); save(); T.toast("Deck priority set to P" + e.target.value + "."); };
@@ -572,7 +572,7 @@
     var C = col(), st = O.settings();
     var hr = st.reminderHour != null ? +st.reminderHour : 17;
     var sec = el('<section class="osr-card-panel osr-extra-settings"><h3>Planning &amp; reminders</h3>' +
-      '<label class="osr-check"><input type="checkbox" data-es="monthly"' + (st.monthlyOptimize ? " checked" : "") + '> Monthly FSRS optimiser check on launch (suggests weights without applying automatically)</label>' +
+      '<label class="osr-check"><input type="checkbox" data-es="monthly"' + (st.monthlyOptimize ? " checked" : "") + '> Check once a month if your scheduling can be improved (it asks before changing anything)</label>' +
       '<div class="osr-actions left"><button type="button" class="osr-btn small" data-es="checkOpt">Run optimiser check now</button><span class="dim small" data-es="optMsg"></span></div>' +
       '<hr class="osr-sep">' +
       '<label class="osr-check"><input type="checkbox" data-es="rem"' + (st.reminders ? " checked" : "") + '> Study reminders when cards are due (Mac &amp; browser notifications)</label>' +
