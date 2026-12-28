@@ -88,6 +88,7 @@ final class StudyUITests: XCTestCase {
         box.typeText("it lets water through")
         sleep(1)
         shot("tutor-keyboard")
+        XCTAssertTrue(onScreen(named("Back to card")), "the tutor's top row stays in view while typing")
         XCTAssertLessThanOrEqual(box.frame.maxY, app.keyboards.firstMatch.frame.minY + 2, "the keyboard covers the answer box")
         tap("Send")
         sleep(2)
@@ -107,8 +108,13 @@ final class StudyUITests: XCTestCase {
         back.tap()
         back.typeText("Paris")
         shot("add-back")
-        let save = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add' AND NOT label IN {'Add', 'Add an image (you can paste or drop one too)'}")).firstMatch
-        if save.exists { save.tap() } else { app.webViews.buttons.matching(NSPredicate(format: "label == 'Add'")).allElementsBoundByIndex.last!.tap() }
+        app.keyboards.buttons["Done"].exists ? app.keyboards.buttons["Done"].tap() : app.toolbars.buttons["Done"].firstMatch.tap()
+        sleep(1)
+        // the form's own Add button is the wide one; the tab bar has another
+        let adds = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add'")).allElementsBoundByIndex
+        let save = adds.filter { onScreen($0) && ($0.label == "Add" || $0.label.hasPrefix("Add Ctrl") || $0.label.hasPrefix("Add \u{2318}")) }.max { $0.frame.width < $1.frame.width }
+        XCTAssertNotNil(save, "the form's Add button")
+        save?.tap()
         sleep(2)
         shot("added")
         XCUIDevice.shared.press(.home)

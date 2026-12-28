@@ -297,7 +297,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 /* ---------- reviewer: tutor panel */
 .osr-elab { font-size: .72em; color: var(--rf-ink-dim, #757575); margin-top: .8em; line-height: 1.45; }
 /* the tutor: a screen of its own over the card */
-.osr-tutor { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--rf-paper); color: var(--rf-ink); font: 15px/1.5 var(--rf-sans); text-align: left; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+.osr-tutor { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--rf-paper); color: var(--rf-ink); font: 15px/1.5 var(--rf-sans); text-align: left; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
 .osr-tutor[hidden] { display: none; }
 .osr-tt-top { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 10px 14px; }
 .osr-tt-back { justify-self: start; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--rf-line-2); background: var(--rf-panel); color: var(--rf-ink); border-radius: 999px; padding: 6px 14px 6px 10px; font: 500 13.5px var(--rf-sans); cursor: pointer; transition: background .15s, transform .15s; }
@@ -974,10 +974,13 @@ body.card .osr-modal { font: 16px/1.45 var(--rf-ui-font, "Poppins", -apple-syste
 /* iPad, and anything wider than a phone: the page beside the sidebar, and
    the sidebar itself (fixed at the top of the screen) */
 body.ba-with-side { padding-top: env(safe-area-inset-top, 0px); }
+/* scrolled text passes behind the clock, not through it */
+:root:not([data-rf-background="image"]) body.ba-with-side::after { content: ""; position: fixed; inset: 0 0 auto var(--rf-side-w, 264px); height: env(safe-area-inset-top, 0px); z-index: 59; background: var(--rf-paper); pointer-events: none; }
 body.ba-with-side .ba-side { padding-top: calc(24px + env(safe-area-inset-top, 0px)); }
 @media (max-width: 700px) {
   .ba-rv-head { padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important; }
   body.ba-with-side { padding-top: env(safe-area-inset-top, 0px); }
+  :root:not([data-rf-background="image"]) body.ba-with-side::after { left: 0; }
 }
 
 /* Phones: the tab bar's More button and its sheet (New deck, Import,
@@ -1396,10 +1399,15 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
   .osr-tutor-picture figcaption { gap: 0 10px; margin-top: 0; }
   .osr-tutor-picture .osr-io { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .osr-tutor .osr-tt-log { padding: 8px 12px; gap: 12px; }
-  .osr-tutor .osr-tt-top { padding-top: 6px; }
+  .osr-tutor .osr-tt-top { padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
   .osr-tutor .sr-confidence { padding-block: 2px; }
   .osr-keyboard .osr-tt-log { scroll-behavior: auto; }
   .osr-keyboard .osr-tt-hints { display: none; }
+}
+/* While the on-screen keyboard is up: no tab bar on top of it, and Save sits right above it. */
+@media (max-width: 700px) {
+  :root.osr-typing .ba-side .ba-side-actions-grid { visibility: hidden; }
+  :root.osr-typing body.ba-with-side .osr-actions.sticky { bottom: 0; }
 }
 
 .osr-selection {

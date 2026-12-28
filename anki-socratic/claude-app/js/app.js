@@ -37,11 +37,20 @@ function createApplication(G) {
   const router = createRouter(G, () => app.col ? app.page : null, page => app.go(page, {}));
   app.K = K; app.esc = esc; app.MODELS = MODELS;
 
-  // Keep the tutor visible above the phone keyboard.
+  // Keep the tutor visible above the phone keyboard. Some browsers shrink the page for the
+  // keyboard and some only cover it, so the height to compare with is the tallest one seen
+  // at this width while nothing was being typed.
+  /** @type {Record<number, number>} */
+  var tallest = {};
   function fitTutor() {
-    var viewport = G.visualViewport, panel = app.win && app.win.document.getElementById("osr-tutor");
-    if (!panel || !viewport) return;
-    var compact = viewport.scale === 1 && G.innerHeight - viewport.height > 90;
+    var viewport = G.visualViewport, doc = G.document, at = doc.activeElement;
+    if (!viewport) return;
+    var typing = !!(at && at.matches("textarea, input, [contenteditable='true']")) && G.matchMedia("(pointer: coarse)").matches;
+    var w = Math.round(G.innerWidth), full = tallest[w] = Math.max(typing && tallest[w] || 0, G.innerHeight);
+    var compact = viewport.scale === 1 && (typing ? full : G.innerHeight) - viewport.height > 90;
+    doc.documentElement.classList.toggle("osr-typing", compact);
+    var panel = app.win && app.win.document.getElementById("osr-tutor");
+    if (!panel) return;
     panel.style.top = compact ? viewport.offsetTop + "px" : "";
     panel.style.height = compact ? viewport.height + "px" : "";
     panel.classList.toggle("osr-keyboard", compact);
@@ -49,6 +58,9 @@ function createApplication(G) {
   if (G.visualViewport) {
     G.visualViewport.addEventListener("resize", fitTutor);
     G.visualViewport.addEventListener("scroll", fitTutor);
+    // the keyboard slides in and out for about a third of a second after the focus moves
+    ["focusin", "focusout"].forEach(function (k) { G.document.addEventListener(k, function () { setTimeout(fitTutor, 60); setTimeout(fitTutor, 450); }); });
+    setTimeout(fitTutor, 0);
   }
 
   // ------------------------------------------------------------ boot

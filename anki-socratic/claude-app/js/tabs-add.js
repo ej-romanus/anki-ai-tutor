@@ -102,7 +102,7 @@
     }
     $('[data-x="add"]', body).onclick = add;
     body.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); add(); } }, { signal: body._edAbort.signal });
-    setTimeout(function () { var f = $$(".osr-fld", body).filter(function (x) { return !x.closest("[hidden]"); })[0]; if (f && !io) f.focus(); }, 30);
+    setTimeout(function () { var f = $$(".osr-fld", body).filter(function (x) { return !x.closest("[hidden]"); })[0]; if (f && !io && !W.matchMedia("(pointer: coarse)").matches) f.focus(); }, 30);
   }
 
   // ---- Make with AI
