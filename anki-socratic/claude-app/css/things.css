@@ -20,7 +20,7 @@
   :root:not([data-rf-background="image"]) body.ba-with-side .ba-side-foot {
     position: static; margin: auto 0 0; padding: 10px 0 0;
   }
-  :root .ba-side { padding-top: 18px; scrollbar-width: thin; }
+  :root .ba-side { padding-top: 18px; scrollbar-width: none; }
   :root .ba-side :is(.ba-side-tasks-block,.ba-side-donut-block,.ba-side-progress-block) { margin-top: 14px; }
   :root .osr-sidebar-note { padding: 8px 8px 4px; }
 }

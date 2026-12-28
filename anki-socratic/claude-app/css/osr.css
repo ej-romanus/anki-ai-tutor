@@ -1194,10 +1194,20 @@ html:has(body.card), body.card { overscroll-behavior: none; }
   .ba-cg { padding: 28px 18px 48px; }
 }
 
+/* Menus look the same in every browser: Safari and the Mac app drew the system's own grey ones. */
+.osr-page select, .osr-field select, .osr-dialog select, .osr-easy select {
+  appearance: none; -webkit-appearance: none; padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 16px; }
+.osr-field select:is([multiple], [size]) { background-image: none; padding-right: 10px; }
+/* With a mouse plugged in, macOS and Windows keep scroll bars on screen; here it squeezed the labels. */
+.ba-side { scrollbar-width: none; }
+.ba-side-actions-grid .ba-side-item:is([data-cmd="create"], [data-cmd="import"]) { gap: 6px; white-space: nowrap; }
+
 /* --- Custom thin scrollbars in Safari / WebKit ------------------------ */
-.ba-side::-webkit-scrollbar, .osr-dialog::-webkit-scrollbar, .osr-tablewrap::-webkit-scrollbar, .osr-editor::-webkit-scrollbar, .osr-tt-log::-webkit-scrollbar { width: 8px; height: 8px; }
-.ba-side::-webkit-scrollbar-thumb, .osr-dialog::-webkit-scrollbar-thumb, .osr-tablewrap::-webkit-scrollbar-thumb, .osr-editor::-webkit-scrollbar-thumb, .osr-tt-log::-webkit-scrollbar-thumb { background: var(--rf-line-2, rgba(127,127,127,.3)); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
-.ba-side::-webkit-scrollbar-track, .osr-dialog::-webkit-scrollbar-track, .osr-tablewrap::-webkit-scrollbar-track, .osr-editor::-webkit-scrollbar-track, .osr-tt-log::-webkit-scrollbar-track { background: transparent; }
+.osr-dialog::-webkit-scrollbar, .osr-tablewrap::-webkit-scrollbar, .osr-editor::-webkit-scrollbar, .osr-tt-log::-webkit-scrollbar { width: 8px; height: 8px; }
+.osr-dialog::-webkit-scrollbar-thumb, .osr-tablewrap::-webkit-scrollbar-thumb, .osr-editor::-webkit-scrollbar-thumb, .osr-tt-log::-webkit-scrollbar-thumb { background: var(--rf-line-2, rgba(127,127,127,.3)); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+.osr-dialog::-webkit-scrollbar-track, .osr-tablewrap::-webkit-scrollbar-track, .osr-editor::-webkit-scrollbar-track, .osr-tt-log::-webkit-scrollbar-track { background: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   .osr-show:active, .osr-prof:active, .ba-side-cmdk:active, .osr-sheet-row:active, .ba-cmdk-item:active,

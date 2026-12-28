@@ -23,20 +23,22 @@ async function look() {
   ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(out, "desktop.png")}')`);
 }
 
+// GitHub's Windows machines run everything as administrator, where WebView2 ignores settings
+// from outside the app, so the app is started as an ordinary user, as people start it.
+const pid = () => { try { return +execFileSync("powershell", ["-NoProfile", "-Command", "(Get-Process Socrates -ErrorAction SilentlyContinue | Select-Object -First 1).Id"], { encoding: "utf8" }); } catch { return 0; } };
 async function open() {
-  const app = spawn(path.join(dir, "Socrates.exe"), [], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: "ignore",
-  });
+  execFileSync("reg", ["add", "HKCU\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments", "/v", "Socrates.exe", "/t", "REG_SZ", "/d", `--remote-debugging-port=${PORT}`, "/f"]);
+  spawn("runas", ["/trustlevel:0x20000", path.join(dir, "Socrates.exe")], { stdio: "inherit",
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } });
   const t0 = Date.now();
   for (;;) {
-    if (app.exitCode !== null) throw new Error("The app closed by itself (" + app.exitCode + ")");
     if (Date.now() - t0 > 60000) { await look(); throw new Error("The app's page never opened"); }
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null);
     const page = browser && browser.contexts()[0].pages().find(p => p.url().startsWith("http://127.0.0.1:18765"));
     if (page) {
       page.setDefaultTimeout(20000);
       await page.waitForFunction(() => window.OSR?.col && OSR.win?.OSRTabs, null, { timeout: 60000 });
-      return { app, browser, page, ms: Date.now() - t0 };
+      return { browser, page, ms: Date.now() - t0 };
     }
     if (browser) await browser.close();
     await sleep(500);
@@ -44,10 +46,10 @@ async function open() {
 }
 
 // Closes the window as its X button does, so the app saves and stops its bridge itself.
-async function close({ app, browser }) {
+async function close({ browser }) {
   await browser.close();
-  execFileSync("taskkill", ["/PID", String(app.pid)]);
-  for (let i = 0; app.exitCode === null; i++) { assert(i < 60, "The app didn't close"); await sleep(500); }
+  execFileSync("taskkill", ["/PID", String(pid())]);
+  for (let i = 0; pid(); i++) { assert(i < 30, "The app didn't close"); await sleep(500); }
 }
 
 (async () => {

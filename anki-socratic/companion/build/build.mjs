@@ -410,7 +410,7 @@ const donutFixCss = `
 .ba-side-donut-ring{flex:0 0 74px !important;width:74px !important;height:74px !important}
 .ba-side-donut-item{gap:6px !important}
 .ba-side-donut-l{overflow:visible !important;text-overflow:clip !important}
-.ba-side{scrollbar-width:thin;scrollbar-color:var(--rf-line-2, rgba(127,127,127,.3)) transparent}
+.ba-side{scrollbar-width:none}
 .ba-side-item:focus-visible{outline:2px solid var(--rf-accent, #0077c8) !important;outline-offset:-2px}
 @media (hover:none),(pointer:coarse){.ba-side-task-del{opacity:.72 !important}}
 @media (prefers-reduced-motion:reduce){.ba-side-donut-segment,.ba-side-progress-col i{transition:none !important}}
