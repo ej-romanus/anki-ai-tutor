@@ -16,7 +16,7 @@
   var SR = G.SpeechRecognition || G.webkitSpeechRecognition || null;
   var synth = G.speechSynthesis || null;
   /** @type {any} */ var V = {}; app.voice = V;
-  var st = { rec: null, fast: /** @type {{stop: () => void, cancel: () => void}|null} */ (null), sink: /** @type {any} */ (null), srBlocked: false, unlocked: false, sayToken: 0, speaking: false, q: /** @type {{text: string, done: ((ok: any) => void)|null}[]} */ ([]), made: /** @type {{stop: () => void}|null} */ (null) };
+  var st = { rec: /** @type {any} */ (null), fast: /** @type {{stop: () => void, cancel: () => void}|null} */ (null), sink: /** @type {any} */ (null), srBlocked: false, ending: false, open: "", slow: false, unlocked: false, sayToken: 0, speaking: false, q: /** @type {{text: string, done: ((ok: any) => void)|null}[]} */ ([]), made: /** @type {{stop: () => void}|null} */ (null) };
 
   function settings() { try { return app.settings() || {}; } catch (e) { return {}; } }
   function lang() { var s = settings(); return s.voiceLang || s.readLang || (G.navigator && G.navigator.language) || "en-GB"; }
@@ -133,76 +133,110 @@
   V.listen = function (/** @type {(kind: string, value: string) => void} */ sink, /** @type {boolean|undefined} */ auto) {
     V.stop(true); V.hush();
     st.sink = sink;
+    st.ending = false; st.open = "";
+    var last = "", /** @type {any} */ stuck = 0;
+    // Words that stop coming end the answer, even when the engine takes the noise in
+    // the room for talking. An installed model sees to that itself: its words can be slow.
+    /** @param {string} kind @param {string} v */
+    function tell(kind, v) {
+      if (kind === "partial" || kind === "final") {
+        st.open = kind === "partial" ? v : "";
+        var now = v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+        if (now && now !== last && !st.slow) {
+          last = now; clearTimeout(stuck);
+          stuck = setTimeout(function () { if (st.sink === sink && !st.ending) V.stop(); }, (V.pause() + 2) * 1000);
+        }
+      } else if (kind === "state" && v !== "listening") clearTimeout(stuck);
+      sink(kind, v);
+    }
+    st.slow = false;
     if (app.dict) {
       app.dictSink = function (/** @type {string} */ kind, v) {
         if (st.sink !== sink) return;
         if (kind === "state" && v !== "listening") { st.sink = null; app.dictSink = null; }
-        sink(kind, v);
+        tell(kind, v);
       };
-      sink("state", "listening");
+      tell("state", "listening");
       app.dict.start().catch(function (e) {
         if (st.sink !== sink) return;
         st.sink = null; app.dictSink = null;
         if (e && e.code === "not_granted") app.hasDictation = false;
-        sink("state", "idle"); sink("error", "The microphone isn't allowed here.");
+        tell("state", "idle"); tell("error", "The microphone isn't allowed here.");
       });
       return;
     }
     var fast = V.fast && V.fast.pick(!!SR && !st.srBlocked);
     if (fast) {
-      sink("state", "listening");
+      st.slow = fast.name === "own";
+      tell("state", "listening");
       st.fast = fast.start(function (/** @type {string} */ kind, /** @type {string} */ v) {
         if (st.sink !== sink) return;
         if (kind === "state") { st.sink = null; st.fast = null; }
-        sink(kind, v);
+        tell(kind, v);
       }, V.pause(), !!auto);
       return;
     }
-    if (!SR || st.srBlocked) { st.sink = null; sink("error", keyboardHint()); return; }
+    if (!SR || st.srBlocked) { st.sink = null; tell("error", keyboardHint()); return; }
     var r = new SR(), heard = "", /** @type {any} */ quiet = null, gotAny = false;
     st.rec = r;
     r.lang = lang(); r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
     // Stop after a pause, as a person would take it: the answer is finished.
     function pause() { clearTimeout(quiet); quiet = setTimeout(function () { if (st.rec === r) try { r.stop(); } catch (e) {} }, V.pause() * 1000); }
-    r.onstart = function () { if (st.sink === sink) sink("state", "listening"); pause(); };
+    r.onstart = function () { if (st.sink === sink) tell("state", "listening"); pause(); };
     r.onresult = function (e) {
       if (st.sink !== sink) return;
       var interim = "";
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var x = e.results[i], t = x[0] ? x[0].transcript : "";
-        if (x.isFinal) { heard += t; sink("final", t.trim()); } else interim += t;
+        if (x.isFinal) { heard += t; tell("final", t.trim()); } else interim += t;
       }
       gotAny = true;
-      if (interim) sink("partial", interim.trim());
+      if (interim) tell("partial", interim.trim());
       pause();
     };
     r.onerror = function (e) {
       var code = e && e.error;
       if (auto && !gotAny) return;
-      if (code === "service-not-allowed" || code === "not-allowed" && !gotAny && isStandaloneIOS()) { st.srBlocked = true; sink("error", keyboardHint()); }
-      else if (code === "not-allowed") sink("error", "The microphone isn't allowed for this page. Allow it in the browser's settings, or use the keyboard's microphone key.");
-      else if (code === "audio-capture") sink("error", "No microphone was found.");
-      else if (code === "network") sink("error", "Speech recognition needs a connection here. Use the keyboard's microphone key instead.");
-      else if (code === "language-not-supported") sink("error", "Speech recognition doesn't support " + r.lang + ". Change the voice language in Settings.");
+      if (code === "service-not-allowed" || code === "not-allowed" && !gotAny && isStandaloneIOS()) { st.srBlocked = true; tell("error", keyboardHint()); }
+      else if (code === "not-allowed") tell("error", "The microphone isn't allowed for this page. Allow it in the browser's settings, or use the keyboard's microphone key.");
+      else if (code === "audio-capture") tell("error", "No microphone was found.");
+      else if (code === "network") tell("error", "Speech recognition needs a connection here. Use the keyboard's microphone key instead.");
+      else if (code === "language-not-supported") tell("error", "Speech recognition doesn't support " + r.lang + ". Change the voice language in Settings.");
       // no-speech and aborted: just stop
     };
     r.onend = function () {
       clearTimeout(quiet);
       if (st.rec === r) st.rec = null;
-      if (st.sink === sink) { st.sink = null; sink("state", "idle"); }
+      if (st.sink === sink) { st.sink = null; tell("state", "idle"); }
     };
-    try { r.start(); } catch (e) { st.rec = null; st.sink = null; sink("state", "idle"); sink("error", keyboardHint()); }
+    try { r.start(); } catch (e) { st.rec = null; st.sink = null; tell("state", "idle"); tell("error", keyboardHint()); }
     void heard;
   };
-  // quiet: don't tell the sink (a new listen replaces it).
+  // quiet: don't tell the sink (a new listen replaces it). Otherwise the last words
+  // are still written down; if that takes too long, or it is stopped again, the words
+  // so far are the answer.
   V.stop = function (/** @type {boolean|undefined} */ quiet) {
     var sink = st.sink;
+    if (!quiet && sink) {
+      if (st.ending) { give(); return; }
+      st.ending = true;
+      setTimeout(function () { if (st.sink === sink && st.ending) give(); }, st.slow ? 12000 : 2500);
+    }
     if (quiet) st.sink = null;
     if (app.dict && app.dictSink) try { app.dict.stop().catch(function () {}); } catch (e) {}
     if (st.fast) { if (quiet) { st.fast.cancel(); st.fast = null; } else st.fast.stop(); }
     if (st.rec) try { st.rec.stop(); } catch (e) {}
-    if (quiet && sink) sink("state", "cancel");
+    if (quiet && sink) sink("state", "cancel"); else fire();
   };
+  /** Ends the answer now, with the words it has. */
+  function give() {
+    var sink = st.sink, open = st.open; if (!sink) return;
+    st.sink = null; st.ending = false; st.open = ""; app.dictSink = null;
+    if (st.fast) { st.fast.cancel(); st.fast = null; }
+    if (st.rec) { var r = st.rec; st.rec = null; try { r.abort(); } catch (e) {} }
+    if (open) sink("final", open);
+    sink("state", "idle");
+  }
   function isStandaloneIOS() {
     var n = G.navigator; if (!n) return false;
     return (n.standalone === true || (G.matchMedia && G.matchMedia("(display-mode: standalone)").matches)) && /iP(hone|ad|od)|Macintosh/.test(n.userAgent || "") && "ontouchend" in G.document;
@@ -308,8 +342,9 @@
       else if (m === "speaking") { V.hush(); if (!t.busy()) listen(); }
       paint();
     };
-    // Out of sight, the microphone goes off.
-    doc.addEventListener("visibilitychange", function () { if (doc.hidden && V.talking && t.panel.isConnected) hold("Paused. Tap to carry on."); });
+    // Out of sight, the microphone goes off. Not in the Mac app, where it only means that
+    // another window is on top, and the student may be reading it.
+    doc.addEventListener("visibilitychange", function () { if (doc.hidden && !(V.fast && V.fast.desk()) && V.talking && t.panel.isConnected) hold("Paused. Tap to carry on."); });
     return {
       paint: paint, listen: listen, hold: hold, end: end,
       heard: function (/** @type {string} */ kind, /** @type {string} */ v, /** @type {string} */ said) {
@@ -333,7 +368,7 @@
   V.attach = function (/** @type {any} */ ui) {
     var ta = ui.ta, spoken = false, base = "", said = "", shown = "", lastWords = false;
     function paint() {
-      if (ui.mic) { ui.mic.classList.toggle("rec", st.sink === sink); ui.mic.setAttribute("aria-pressed", st.sink === sink ? "true" : "false"); ui.mic.title = st.sink === sink ? "Stop listening" : "Speak your answer"; }
+      if (ui.mic) { var live = st.sink === sink && !st.ending; ui.mic.classList.toggle("rec", live); ui.mic.setAttribute("aria-pressed", live ? "true" : "false"); ui.mic.title = live ? "Stop listening" : "Speak your answer"; }
       if (talk) talk.paint();
       if (ui.speaker) {
         var on = V.on();
@@ -366,7 +401,7 @@
       base = ta.value ? ta.value.replace(/\s*$/, " ") : ""; said = ""; shown = "";
       V.listen(sink, !!auto); paint();
     }
-    var talk = ui.talk ? talkMode(ui, function () { start(true); }, function () { return st.sink === sink; }) : null;
+    var talk = ui.talk ? talkMode(ui, function () { start(true); }, function () { return st.sink === sink && !st.ending; }) : null;
     if (ui.mic) ui.mic.onclick = function (/** @type {Event} */ e) {
       if (e) e.preventDefault();
       if (st.sink === sink) { V.stop(); return; }

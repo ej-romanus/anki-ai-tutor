@@ -15,6 +15,9 @@
 // The iPad app compiles this same file (ios-app/project.yml).
 
 import AVFoundation
+#if os(macOS)
+import CoreAudio
+#endif
 import WebKit
 #if compiler(>=6.2)
 import Speech
@@ -143,7 +146,7 @@ struct VoiceMeter {
     private var floor = [Float](repeating: 0.001, count: 150)
     private var next = 0
     private var loud = 0
-    private var frames = 0
+    private(set) var frames = 0
     private var last = -1000
     private(set) var spoke = false
     /// Seconds since the last voice, or since the start.
@@ -174,6 +177,11 @@ final class SpeechTurn: @unchecked Sendable {
     private var meter = VoiceMeter()
     private var spare: [Float] = []
     private var results: Task<Void, Never>?
+    private var started: Task<Void, Error>?
+    // the last words, and when they last changed, in 20 ms steps of sound
+    private var words = "", fresh = -1
+    // what the meter's filter remembers
+    private var low: (Float, Float, Float, Float) = (0, 0, 0, 0)
     private let lock = NSLock()
     private var closed = false
     /// Called once, when the silence has lasted long enough.
@@ -190,21 +198,37 @@ final class SpeechTurn: @unchecked Sendable {
     }
 
     func begin() async throws {
+        guard let start = opening() else { return }  // stopped before it began
+        try await start.value
+    }
+
+    private func opening() -> Task<Void, Error>? {
+        lock.lock(); defer { lock.unlock() }
+        guard !closed else { return nil }
         let send = self.send, model = self.model
-        results = Task {
+        results = Task { [weak self] in
             var open = ""
             do {
                 try await model.read { text, done in
                     let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     open = done ? "" : words
                     if done && words.isEmpty { return }
+                    self?.wrote(words)
                     await send(done ? "final" : "partial", words)
                 }
             } catch {}
             // words that never became final are still the student's
             if !open.isEmpty { await send("final", open) }
         }
-        try await analyzer.start(inputSequence: input)
+        let analyzer = self.analyzer, input = self.input
+        started = Task { try await analyzer.start(inputSequence: input) }
+        return started
+    }
+
+    private func wrote(_ text: String) {
+        let now = text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+        lock.lock(); defer { lock.unlock() }
+        if !now.isEmpty, now != words { words = now; fresh = meter.frames }
     }
 
     /// Sound from the microphone, on its own thread.
@@ -226,13 +250,21 @@ final class SpeechTurn: @unchecked Sendable {
         guard problem == nil, out.frameLength > 0 else { return }
         sound.yield(AnalyzerInput(buffer: out))
         measure(out)
-        if meter.spoke ? meter.quiet >= pause : meter.quiet >= 10 { let quiet = onQuiet; onQuiet = nil; quiet?() }
+        // Or no new words for a while, though the room isn't quiet.
+        let still = fresh >= 0 && Double(meter.frames - fresh) * 0.02 >= pause + 1.2
+        if still || (meter.spoke ? meter.quiet >= pause : meter.quiet >= 10) { let quiet = onQuiet; onQuiet = nil; quiet?() }
     }
 
     private func measure(_ b: AVAudioPCMBuffer) {
         let n = Int(b.frameLength), step = b.stride
         if let p = b.floatChannelData?[0] { for i in 0..<n { spare.append(p[i * step]) } }
         else if let p = b.int16ChannelData?[0] { for i in 0..<n { spare.append(Float(p[i * step]) / 32768) } }
+        // Without the lowest sounds: a fan or traffic rises and falls enough to pass for talking.
+        let w = 2 * Float.pi * 180 / Float(format.sampleRate), c = cos(w), a = sin(w) / Float(2).squareRoot(), d = 1 + a
+        for i in spare.indices.suffix(n) {
+            let v = spare[i], y = (1 + c) / 2 / d * (v + low.1) - (1 + c) / d * low.0 + 2 * c / d * low.2 - (1 - a) / d * low.3
+            low = (v, low.0, y, low.2); spare[i] = y
+        }
         let frame = Int(format.sampleRate / 50)
         var at = 0
         while spare.count - at >= frame {
@@ -250,11 +282,23 @@ final class SpeechTurn: @unchecked Sendable {
         return true
     }
 
-    /// Writes down what is left, then says the turn is over.
+    /// Writes down what is left, then says the turn is over. Never waits long for either.
     func finish() async {
         guard close() else { return }
-        do { try await analyzer.finalizeAndFinishThroughEndOfInput() } catch { await analyzer.cancelAndFinishNow() }
-        await results?.value
+        if let started {
+            let analyzer = self.analyzer, results = self.results
+            let late = Task {
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+                await analyzer.cancelAndFinishNow()
+                results?.cancel()
+            }
+            do {
+                try await started.value
+                try await analyzer.finalizeAndFinishThroughEndOfInput()
+            } catch { await analyzer.cancelAndFinishNow() }
+            await results?.value
+            late.cancel()
+        }
         await send("state", "idle")
     }
 
@@ -265,16 +309,129 @@ final class SpeechTurn: @unchecked Sendable {
     }
 }
 
+#if os(macOS)
+/// A Mac's microphone. A capture session rather than AVAudioEngine, which ties the microphone
+/// to the speakers and loses its sound when headphones change between the two.
+///
+/// AirPods play badly while their microphone is on and take a second or two to change over,
+/// every time the tutor stops talking, so the Mac's own microphone is used instead of a
+/// Bluetooth one. If it gives nothing (the lid is closed), the chosen one is used after all.
+@available(macOS 26.0, *)
+final class MacMic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let queue = DispatchQueue(label: "osr.mic")  // everything below happens on it
+    private let session = AVCaptureSession()
+    private let heard: (AVAudioPCMBuffer) -> Void
+    private let failed: () -> Void
+    private var left: [AVCaptureDevice] = []
+    private var tries = 0, empty = 0.0, alive = false, over = false
+    private var watch: [NSObjectProtocol] = []
+
+    init(heard: @escaping (AVAudioPCMBuffer) -> Void, failed: @escaping () -> Void) { self.heard = heard; self.failed = failed }
+
+    /// The microphones to try, best first.
+    static func choices() -> [AVCaptureDevice] {
+        let all = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
+        func kind(_ d: AVCaptureDevice) -> UInt32 { UInt32(bitPattern: d.transportType) }
+        let own = all.first { kind($0) == kAudioDeviceTransportTypeBuiltIn }
+        guard let set = AVCaptureDevice.default(for: .audio) else { return own.map { [$0] } ?? all }
+        let wireless = [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(kind(set))
+        guard let own, own.uniqueID != set.uniqueID else { return [set] }
+        return wireless ? [own, set] : [set, own]
+    }
+
+    func start() async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            queue.async {
+                self.left = Self.choices()
+                for name in [AVCaptureSession.runtimeErrorNotification, AVCaptureDevice.wasDisconnectedNotification] {
+                    self.watch.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+                        guard let self else { return }
+                        self.queue.async {
+                            let ours = (self.session.inputs.first as? AVCaptureDeviceInput)?.device
+                            if note.object as? AVCaptureSession === self.session || (note.object as? AVCaptureDevice)?.uniqueID == ours?.uniqueID { self.next() }
+                        }
+                    })
+                }
+                if self.open() { done.resume() } else { self.shut(); done.resume(throwing: SpeechProblem("No microphone was found.")) }
+            }
+        }
+    }
+
+    func stop() { queue.async { self.shut() } }
+
+    private func shut() {
+        over = true
+        watch.forEach { NotificationCenter.default.removeObserver($0) }; watch = []
+        if session.isRunning { session.stopRunning() }
+    }
+
+    /// Opens the next microphone that will open.
+    private func open() -> Bool {
+        while !over, !left.isEmpty {
+            let device = left.removeFirst()
+            guard let input = try? AVCaptureDeviceInput(device: device) else { continue }
+            if session.isRunning { session.stopRunning() }
+            session.beginConfiguration()
+            session.inputs.forEach { session.removeInput($0) }
+            session.outputs.forEach { session.removeOutput($0) }
+            let output = AVCaptureAudioDataOutput()
+            // one form of sound, whichever microphone it is
+            output.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1,
+                                    AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false]
+            output.setSampleBufferDelegate(self, queue: queue)
+            let fits = session.canAddInput(input) && session.canAddOutput(output)
+            if fits { session.addInput(input); session.addOutput(output) }
+            session.commitConfiguration()
+            guard fits else { continue }
+            empty = 0; alive = false; tries += 1
+            let this = tries
+            session.startRunning()
+            queue.asyncAfter(deadline: .now() + 2) { if !self.over, this == self.tries, !self.alive { self.next() } }
+            return true
+        }
+        return false
+    }
+
+    /// This microphone gives nothing: on to the next. With none left, a silent one may still wake.
+    private func next() {
+        guard !over, !open(), !session.isRunning else { return }
+        shut(); failed()
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let n = CMSampleBufferGetNumSamples(sample)
+        guard !over, n > 0, let about = CMSampleBufferGetFormatDescription(sample),
+              let buffer = AVAudioPCMBuffer(pcmFormat: AVAudioFormat(cmAudioFormatDescription: about), frameCapacity: AVAudioFrameCount(n)) else { return }
+        buffer.frameLength = AVAudioFrameCount(n)
+        guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(n), into: buffer.mutableAudioBufferList) == noErr else { return }
+        if !alive, let p = buffer.floatChannelData?[0] {
+            // a real microphone always has some noise in it: nothing at all means it's off
+            if (0..<n).contains(where: { p[$0] != 0 }) { alive = true } else {
+                empty += Double(n) / buffer.format.sampleRate
+                if empty > 1, !left.isEmpty { next(); return }
+                if empty > 1 { alive = true }
+            }
+        }
+        heard(buffer)
+    }
+}
+#endif
+
 /// The microphone for one spoken answer.
 @available(macOS 26.0, iOS 26.0, *)
 @MainActor final class MicListener {
     let id: Int
     private let send: SpeechTurn.Send
-    private let engine = AVAudioEngine()
     private var turn: SpeechTurn?
-    private var watch: NSObjectProtocol?
     private var over = false
+    #if os(macOS)
+    private var mic: MacMic?
+    #else
+    private let engine = AVAudioEngine()
+    private var watch: NSObjectProtocol?
     private var running = false
+    private var changes = 0
+    #endif
 
     init(id: Int, send: @escaping SpeechTurn.Send) { self.id = id; self.send = send }
 
@@ -284,33 +441,71 @@ final class SpeechTurn: @unchecked Sendable {
         if over { return }
         self.turn = turn
         turn.onQuiet = { [weak self] in Task { @MainActor in self?.stop() } }
-        #if os(iOS)
+        #if os(macOS)
+        let mic = MacMic(heard: { turn.hear($0) }, failed: { [weak self] in Task { @MainActor in self?.stop() } })
+        self.mic = mic
+        try await mic.start()
+        #else
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try session.setActive(true)
-        #endif
-        let input = engine.inputNode, format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw SpeechProblem("No microphone was found.") }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in turn.hear(buffer) }
-        engine.prepare()
-        try engine.start()
-        running = true
-        // headphones plugged in or out: keep what was said so far
+        // The sound engine stops itself when the microphone changes: headphones plugged in or
+        // out, and AirPods as they go from playing to listening, which is just after it starts.
+        // Go on listening to whatever is there now.
         watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stop() }
+            MainActor.assumeIsolated { self?.changed() }
         }
+        do { try open(turn) } catch {
+            // it can be between the two for a moment
+            try await Task.sleep(nanoseconds: 400_000_000)
+            if over { return }
+            try open(turn)
+        }
+        #endif
+        if over { return }
         try await turn.begin()
     }
 
+    #if !os(macOS)
+    private func open(_ turn: SpeechTurn) throws {
+        let input = engine.inputNode
+        if running { input.removeTap(onBus: 0); engine.stop(); running = false }
+        let format = input.inputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw SpeechProblem("No microphone was found.") }
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in turn.hear(buffer) }
+        running = true
+        engine.prepare()
+        try engine.start()
+    }
+
+    private func changed() {
+        guard !over, let turn else { return }
+        changes += 1
+        let this = changes
+        Task { @MainActor in
+            // several changes come together: act on the last
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !self.over, this == self.changes else { return }
+            do { try self.open(turn) } catch {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !self.over, this == self.changes else { return }
+                do { try self.open(turn) } catch { self.stop() }  // keep what was said so far
+            }
+        }
+    }
+    #endif
+
     private func close() {
         over = true
+        #if os(macOS)
+        mic?.stop(); mic = nil
+        #else
         if let watch { NotificationCenter.default.removeObserver(watch) }
         watch = nil
         guard running else { return }
         running = false
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
     }
