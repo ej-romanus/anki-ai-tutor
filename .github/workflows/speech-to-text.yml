@@ -8,7 +8,7 @@ name: Speech to text
 on:
   push:
     branches: ["main", "claude/**"]
-    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/claude-app/js/on_device.js", "anki-socratic/tests/transcribe.browser.cjs", "anki-socratic/claude-app/js/speech.js", "anki-socratic/claude-app/js/natural_voice.js", "anki-socratic/tests/speech.browser.cjs", "anki-socratic/tests/natural_voice.browser.cjs", "anki-socratic/tools/speech_samples.sh", "anki-socratic/tools/speech_accuracy.mjs", "anki-socratic/tests/fixtures/spoken_biology.txt", "mac-app/LiveSpeech.swift", "mac-app/SpeechHarness.swift", ".github/workflows/speech-to-text.yml"]
+    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/claude-app/js/on_device.js", "anki-socratic/tests/transcribe.browser.cjs", "anki-socratic/claude-app/js/speech.js", "anki-socratic/claude-app/js/natural_voice.js", "anki-socratic/tests/speech.browser.cjs", "anki-socratic/tests/natural_voice.browser.cjs", "anki-socratic/tools/speech_samples.sh", "anki-socratic/tools/speech_accuracy.mjs", "anki-socratic/tools/speech_measure.sh", "anki-socratic/tests/fixtures/spoken_biology.txt", "mac-app/LiveSpeech.swift", "mac-app/SpeechHarness.swift", ".github/workflows/speech-to-text.yml"]
   schedule:  # also writes out a 50-minute lecture
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -70,26 +70,26 @@ jobs:
           PY
           SPEECH="$RUNNER_TEMP/lecture.wav" node tests/transcribe.browser.cjs "$PWD/companion/dist/Socratic Review.html"
 
-  # Times and mistakes are in the lines that start with RESULT.
-  # Linux does what needs no Apple software and no graphics processor.
+  # Times and mistakes are in the lines that start with RESULT. Linux does what
+  # needs no Apple software and no graphics processor. Everything for a Mac is one
+  # job, the most useful first, because GitHub has few of them.
   spoken-answers:
+    name: spoken-answers (${{ matrix.what }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26]
-        what: [apple, small-webkit, medium, large, xl, voice-webkit]
         include:
+          - { os: macos-26, what: apple medium large small-webkit voice-webkit xl }
           - { os: ubuntu-latest, what: small }
           - { os: ubuntu-latest, what: small-webkit }
-          - { os: ubuntu-latest, what: voice }
-          - { os: ubuntu-latest, what: voice-webkit }
           - { os: ubuntu-latest, what: medium }
           - { os: ubuntu-latest, what: medium-webkit }
           - { os: ubuntu-latest, what: medium-gpu }
           - { os: ubuntu-latest, what: large-accuracy }
           - { os: ubuntu-latest, what: xl-accuracy }
+          - { os: ubuntu-latest, what: voice voice-webkit }
     defaults:
       run:
         working-directory: anki-socratic
@@ -98,63 +98,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: |
-          for repo in onnx-community/moonshine-base-ONNX onnx-community/parakeet-ctc-0.6b-ONNX onnx-community/whisper-large-v3-turbo onnx-community/whisper-large-v3-ONNX gradium/phonon-31m-en gradium/phonon-voices; do
-            echo "$repo $(curl -fsSL "https://huggingface.co/api/models/$repo" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
-          done
       - if: "!startsWith(matrix.what, 'voice')"
         id: samples
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/samples
+          path: ${{ runner.temp }}/people
           key: spoken-${{ runner.os }}-${{ hashFiles('anki-socratic/tools/speech_samples.sh', 'anki-socratic/tests/fixtures/spoken_biology.txt') }}
       - if: "!startsWith(matrix.what, 'voice')"
-        run: command -v afconvert > /dev/null || { sudo apt-get update -q; sudo apt-get install -yq sox; }
-      - if: "!startsWith(matrix.what, 'voice') && steps.samples.outputs.cache-hit != 'true'"
-        run: bash tools/speech_samples.sh "$RUNNER_TEMP/samples"
-      - if: matrix.what == 'apple'
-        working-directory: mac-app
         run: |
-          swift --version
-          swiftc -O -parse-as-library LiveSpeech.swift SpeechHarness.swift -o "$RUNNER_TEMP/harness"
-          "$RUNNER_TEMP/harness" en-GB "$RUNNER_TEMP"/samples/*.wav > "$RUNNER_TEMP/apple.jsonl"
-          python3 ../anki-socratic/tools/speech_score.py "$RUNNER_TEMP/samples" < "$RUNNER_TEMP/apple.jsonl"
-      - if: matrix.what != 'apple'
-        run: npm ci --no-audit --no-fund
+          command -v afconvert > /dev/null || { sudo apt-get update -q; sudo apt-get install -yq sox; }
+          [ -d "$RUNNER_TEMP/people" ] || bash tools/speech_samples.sh "$RUNNER_TEMP/people"
+          cp -r "$RUNNER_TEMP/people" "$RUNNER_TEMP/samples"
+          # try again next time, rather than keep a set without them
+          ls "$RUNNER_TEMP"/people/human-* > /dev/null 2>&1 || rm -r "$RUNNER_TEMP/people"
+      - run: npm ci --no-audit --no-fund
         working-directory: anki-socratic/companion/build
-      - if: matrix.what != 'apple'
-        run: |
+      - run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps ${{ endsWith(matrix.what, 'webkit') && 'webkit' || 'chromium' }}
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium ${{ contains(matrix.what, 'webkit') && 'webkit' || '' }}
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           stage="$RUNNER_TEMP/osr-app"
           NODE_PATH=companion/build/node_modules node tools/build_app.mjs claude-app "$stage"
           (cd "$stage" && zip -qr "$RUNNER_TEMP/osr-app.zip" .)
           NODE_PATH=companion/build/node_modules OSR_SRC_ZIP="$RUNNER_TEMP/osr-app.zip" node companion/build/build.mjs
-      - if: matrix.what != 'apple'
-        env:
-          REAL: "1"
-          CHANNEL: chromium
-          WEBKIT: ${{ endsWith(matrix.what, 'webkit') && '1' || '' }}
-          WHAT: ${{ matrix.what }}
-        run: |
-          html="$PWD/companion/dist/Socratic Review.html"
-          case "$WHAT" in
-            voice*) OUT="$RUNNER_TEMP/voice" VOICES=Bryony,Hugh,Imogen,Maeve,Hadley,Miles node tests/natural_voice.browser.cjs "$html"
-                    SIZE=large OUT="$RUNNER_TEMP/voice" node tests/natural_voice.browser.cjs "$html" ;;
-            *) command -v say > /dev/null || READ="$PWD/tests/fixtures/spoken_biology.txt" OUT="$RUNNER_TEMP/samples" VOICES=Bryony,Hugh,Hadley,Miles,Imogen,Spencer node tests/natural_voice.browser.cjs "$html"
-               case "$WHAT" in *-accuracy)
-                 npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/tf" @huggingface/transformers@4.3.2
-                 mkdir "$RUNNER_TEMP/plain"; for f in "$RUNNER_TEMP"/samples/*.wav; do sox "$f" -r 16000 -c 1 -b 16 "$RUNNER_TEMP/plain/$(basename "$f")"; done
-                 cp "$RUNNER_TEMP"/samples/*.txt "$RUNNER_TEMP/plain"
-                 MODULES="$RUNNER_TEMP/tf" node tools/speech_accuracy.mjs "${WHAT%-accuracy}" "$RUNNER_TEMP/plain"; exit ;;
-               esac
-               case "$WHAT" in *-gpu) export GPU=1 ONLY=bio-1 ;; esac
-               SIZE="${WHAT%-*}" SPEECH="$RUNNER_TEMP/samples" node tests/speech.browser.cjs "$html" ;;
-          esac
-      - if: startsWith(matrix.what, 'voice')
+      - run: bash tools/speech_measure.sh "$PWD/companion/dist/Socratic Review.html" "$RUNNER_TEMP" ${{ matrix.what }}
+      - if: always() && contains(matrix.what, 'voice')
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.what }}-${{ matrix.os }}
+          name: voice-${{ matrix.os }}
           path: ${{ runner.temp }}/voice
           retention-days: 14

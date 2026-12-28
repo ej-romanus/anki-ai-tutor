@@ -16,8 +16,11 @@ while IFS= read -r line; do
   echo "$line" > "$out/bio-$n.txt"; n=$((n + 1))
 done < "$here/../tests/fixtures/spoken_biology.txt"
 fi
-curl -fsSL --retry 5 --retry-all-errors -o "$tmp/people.tar.gz" https://www.openslr.org/resources/31/dev-clean-2.tar.gz
-tar xzf "$tmp/people.tar.gz" -C "$tmp"
+got=""
+for site in www.openslr.org openslr.trmal.net openslr.elda.org; do
+  curl -fsSL --retry 2 --retry-all-errors --max-time 240 -o "$tmp/people.tar.gz" "https://$site/resources/31/dev-clean-2.tar.gz" && tar xzf "$tmp/people.tar.gz" -C "$tmp" && got=1 && break
+done
+if [ -z "$got" ]; then echo "::warning::No recordings of people: LibriSpeech couldn't be downloaded"; rm -r "$tmp"; exit 0; fi
 n=10
 # the first middling sentence of twelve different speakers
 for f in $(find "$tmp/LibriSpeech/dev-clean-2" -name '*.trans.txt' | sort); do

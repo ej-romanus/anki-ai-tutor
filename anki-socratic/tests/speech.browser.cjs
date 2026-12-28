@@ -7,7 +7,7 @@
 // in SPEECH (a folder of .wav files, each with a .txt beside it), played into the
 // microphone at their own speed (.github/workflows/speech-to-text.yml).
 // WEBKIT=1 runs in WebKit. GPU=1 stands software in for a graphics processor, to
-// check the words and not the speed; ONLY=<start of a name> takes fewer recordings.
+// check the words and not the speed; ONLY=<pattern> takes fewer recordings.
 const { chromium, webkit } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -254,7 +254,7 @@ server.listen(0, "127.0.0.1", async () => {
     await page.evaluate(size => OSR.voice.fast.install(size, () => {}), size);
     console.log(size + " ready in " + ((Date.now() - t0) / 1000).toFixed(1) + " s");
     const dir = process.env.SPEECH, out = [];
-    for (const name of fs.readdirSync(dir).filter(f => f.endsWith(".wav") && f.startsWith(process.env.ONLY || "")).sort()) {
+    for (const name of fs.readdirSync(dir).filter(f => f.endsWith(".wav") && new RegExp("^" + (process.env.ONLY || "")).test(f)).sort()) {
       const b64 = fs.readFileSync(path.join(dir, name)).toString("base64"), want = fs.readFileSync(path.join(dir, name.replace(/wav$/, "txt")), "utf8").trim();
       const seconds = await page.evaluate(async b64 => {
         const c = __mic.ctx || (__mic.ctx = new AudioContext()), buf = await c.decodeAudioData(Uint8Array.from(atob(b64), x => x.charCodeAt(0)).buffer);
