@@ -150,11 +150,18 @@ const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.htm
     assert.equal((await look(back)).reviews, 1);
 
     // An answer that was undone stays undone
-    await stall(back);
     await question(back);
-    await back.evaluate(() => { OSR.answer(3); OSR.undo(); });
+    await back.evaluate(() => OSR.answer(3));
+    await saved(back);
+    await back.waitForFunction(() => !Object.keys(localStorage).some(k => k.startsWith("osr-noted:")));
+    await stall(back);
+    await back.evaluate(() => { OSR.undo(); OSR.showAnswer(); OSR.answer(3); OSR.undo(); });
     await back.close();
     const undone = await open(slow);
+    assert.equal((await look(undone)).reviews, 1);
+    assert.equal(await undone.evaluate(() => OSR.col.d.cards.filter(c => c.reps).length), 1);
+    await undone.reload();
+    await undone.waitForFunction(() => window.OSR?.mounts && OSR.col);
     assert.equal((await look(undone)).reviews, 1);
 
     // If another window has saved since, its work stands

@@ -113,12 +113,13 @@
     if (chunks > 2 * Math.ceil(bytes / CHUNK_BYTES) + 2) S.oldMirror = true;
     var data = assemble(map);
     if (overlay.length) {
-      /** @type {any} */ var notes = {}; /** @type {any} */ var cards = /** @type {Record<string, any>} */ ({}); /** @type {any} */ var have = {}, /** @type {any} */ hadCard = {};
+      /** @type {any} */ var notes = {}; /** @type {any} */ var cards = /** @type {Record<string, any>} */ ({}); /** @type {any} */ var have = {}, /** @type {any} */ hadCard = {}, /** @type {any} */ undone = {};
       overlay.sort(function (a, b) { return (a.rev ? a.rev.id : Infinity) - (b.rev ? b.rev.id : Infinity); }).forEach(function (g) {
         if (g.change) {
           if (g.change === "note") { deltaCount++; notes[g.note.id] = g.note; patches[g.note.k || 0] = 1; }
           if (g.change === "card") cards[g.card.id] = g.card;
           if (g.change === "review") { data.revlog.push(g.rev); months[month(g.rev.id)] = 1; deltaCount++; }
+          if (g.change === "undo") { undone[g.id] = 1; months[month(g.id)] = 1; deltaCount++; }
           if (g.change === "meta" && /^(tutorLog|dayCounts)$/.test(g.key)) { data[g.key] = g.value; }
           return;
         }
@@ -134,6 +135,7 @@
       Object.keys(cards).forEach(function (id) { if (!hadCard[id] && notes[cards[id].nid]) data.cards.push(cards[id]); });
       data.notes = data.notes.map(function (/** @type {any} */ n) { return notes[n.id] || n; });
       data.cards = data.cards.map(function (/** @type {any} */ c) { return cards[c.id] || c; });
+      data.revlog = data.revlog.filter(function (/** @type {any} */ x) { return !undone[x.id]; });
       data.revlog.sort(function (/** @type {any} */ a, /** @type {any} */ b) { return a.id - b.id; });
     }
     return data;
@@ -196,13 +198,6 @@
       else localStorage.removeItem(NOTED + TAB);
     } catch (e) {}
   }
-  // An answer that was undone must not come back.
-  function forgetUndone(/** @type {OSRCol} */ col) {
-    if (!noted.length) return;
-    /** @type {any} */ var ids = {}; col.d.revlog.slice(-200).forEach(function (r) { ids["delta-review-" + r.id] = 1; });
-    noted = noted.filter(function (s) { return Object.keys(s.out).every(function (k) { return k.indexOf("delta-review-") || ids[k]; }); });
-    keepNoted();
-  }
   /** @param {any} db @returns {Promise<any>} */
   function replay(db) {
     /** @type {string[]} */ var keys = [];
@@ -218,7 +213,7 @@
             var had = by && by.indexOf(own) === 0 ? parseInt(by.slice(own.length), 10) : by === j.base ? 0 : Infinity;
             j.saves.forEach(function (/** @type {any} */ s) {
               if (s.n <= had) return;
-              Object.keys(s.out).forEach(function (k) { st.put(JSON.stringify(s.out[k]), k); });
+              Object.keys(s.out).forEach(function (k) { if (s.out[k]) st.put(JSON.stringify(s.out[k]), k); else st.delete(k); });
               st.put(by = own + s.n + '"', "mark");
             });
           } catch (e) {}
@@ -508,27 +503,28 @@
     col.dirty.meta = false; // editNote only takes this path when nothing else was waiting
     return true;
   }
-  /** @param {any=} now @param {any=} grade */ function save(/** @type {OSRCol} */ col, now, grade) {
+  // grade: the review an answer made. undone: { cid, rid } of an answer taken back.
+  /** @param {any=} now @param {any=} grade @param {any=} undone */ function save(/** @type {OSRCol} */ col, now, grade, undone) {
     if (closed(col)) return;
     // General edits, undo and account writes use the normal document path.
     // A grade is written at once even while such a save waits: on a slow device
     // that save may be too big to finish if the page is closed first. The grade
     // stays in the waiting save too, which then replaces its small records.
     var waiting = !!S.timer || S.idle != null;
-    if (grade && !S.oldMirror && deltaCount < 128 && mirror && baseline === col.d && S.mode === "local") {
-      var card = col.card[grade.cid], note = col.note[card.nid], out = /** @type {Record<string, any>} */ ({});
-      out["delta-review-" + grade.id] = { change: "review", rev: grade };
+    if ((undone || (grade && deltaCount < 128)) && !S.oldMirror && mirror && baseline === col.d && S.mode === "local") {
+      var card = col.card[(grade || undone).cid], note = col.note[card.nid], out = /** @type {Record<string, any>} */ ({});
+      if (grade) { out["delta-review-" + grade.id] = { change: "review", rev: grade }; out["delta-undo-" + grade.id] = null; }
+      else { out["delta-review-" + undone.rid] = null; out["delta-undo-" + undone.rid] = { change: "undo", id: undone.rid }; }
       out["delta-note-" + note.id] = { change: "note", note: note };
       col.cardsOf[note.id].forEach(function (c) { out["delta-card-" + c.id] = { change: "card", card: c }; });
       deltaCount++;
-      patches[note.k || 0] = months[month(grade.id)] = 1;
+      patches[note.k || 0] = months[month(grade ? grade.id : undone.rid)] = 1;
       // what a grade changes in meta (the tutor's log of this answer, day counts) rides
       // along as one record per key, replaced each grade, so it isn't lost on reload
       ["tutorLog", "dayCounts"].forEach(function (k) { if (col.d[k] != null) out["delta-meta-" + k] = { change: "meta", key: k, value: col.d[k] }; });
       persist(out, false, false, true);
       if (!waiting) { col.dirty = { notes: {}, meta: false, revlog: false }; return; }
     }
-    if (!grade) forgetUndone(col);
     cancelSave(); S.col = col;
     S.timer = setTimeout(function () {
       S.timer = null;
@@ -541,7 +537,6 @@
     var dirty = col.dirty;
     if (!dirty.meta && !Object.keys(dirty.notes).length && !dirty.revlog && !dirty.sources) return;
     if (closed(col)) return;
-    forgetUndone(col);
     var compact = mirror && Object.keys(patches).length && (dirty.revlog || Object.keys(dirty.notes).length);
     // compaction drops the delta records, the meta ones too: meta must be written with it
     if (compact) { Object.assign(dirty.notes, patches); dirty.meta = true; }

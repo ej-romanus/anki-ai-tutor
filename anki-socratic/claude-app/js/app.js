@@ -374,10 +374,10 @@ function createApplication(G) {
     C.updateNote(note, fields, tags); note.fdirty = 1;
     if (!clean || C.d.cards.length !== before || !Store.saveNote(C, note)) this.save(true);
   };
-  app.save = function (now, grade) {
+  app.save = function (now, grade, /** @type {{cid: any, rid: any}|null=} */ undone) {
     if (app.col.d.sample && (app.col.d.notes.length !== SAMPLE_NOTES || app.col.d.revlog.length)) delete app.col.d.sample;
     if (app.col.d.sample) return;
-    Store.save(app.col, now, grade);
+    Store.save(app.col, now, grade, undone);
     if (app.studyLab && app.studyLab.reminders) app.studyLab.reminders.notifyNative(app.col);
   };
   app.storageNote = function () {
@@ -1096,7 +1096,7 @@ function createApplication(G) {
     if (G.OSROnigiri && G.OSROnigiri.onUndo && u.kind !== "hide") {
       try { G.OSROnigiri.onUndo(); } catch (e) {}
     }
-    app.save(); app.toast(u.kind === "hide" ? (u.before.length === 1 ? "Card is back." : u.before.length + " cards are back.") : "Undid the last answer.");
+    app.save(false, null, u.rid ? { cid: c.id, rid: u.rid } : null); app.toast(u.kind === "hide" ? (u.before.length === 1 ? "Card is back." : u.before.length + " cards are back.") : "Undid the last answer.");
     // the card comes straight back, not wherever the queue would put it
     if (app.review && app.review.drill) app.review.drill = app.review.drill.filter(function (x) { return x.id !== u.rid; });
     if (app.review) { app.review.front = c.id; app.review.state = "question"; app.showQuestion(); } else if (u.kind !== "hide") app.study(c.did);
