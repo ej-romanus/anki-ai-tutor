@@ -288,10 +288,11 @@
   /** @type {Worker|null} */ var worker = null;
   /** @type {Promise<Worker>|null} */ var loading = null;
   /** The model in the worker. */ var inside = "";
+  /** Whether it can listen yet. */ var hot = false;
   /** @type {{id:number, report:Report, close:()=>void}|null} */ var now = null;
   var idle = 0;
   /** @type {(t:string)=>void} */ var told = noop;
-  function shut() { clearTimeout(idle); if (worker) worker.terminate(); worker = null; loading = null; inside = ""; }
+  function shut() { clearTimeout(idle); if (worker) worker.terminate(); worker = null; loading = null; inside = ""; hot = false; }
   function rest() { clearTimeout(idle); idle = G.setTimeout(function () { if (!now) shut(); }, IDLE); }  // it holds memory a phone would like back
   /** @param {string} m */
   function plainly(m) { return /fetch|network|load failed/i.test(m) ? TOOL.offline : /memory|alloc|device.*lost/i.test(m) ? "This device ran out of memory for that speech model. A smaller one will work." : "The speech model failed: " + m.slice(0, 160); }
@@ -314,7 +315,7 @@
         w.onmessage = function (/** @type {any} */ e) {
           var d = e.data;
           if (d.load != null) told(Math.round(d.load * 100) + "%");
-          else if (d.ready) { mark(m.id, true); rest(); res(w); }
+          else if (d.ready) { mark(m.id, true); hot = true; rest(); res(w); }
           else if (d.failed) rej(new Error(plainly(d.failed)));
           else if (now && d.turn === now.id) {
             var n = now;
@@ -396,7 +397,10 @@
     /** another: the browser can listen meanwhile, so Apple's own download doesn't hold up this answer.
      * @param {boolean} another */
     pick: function (another) {
-      var e = best(); if (!e || e.state() === "ready" || !another) return e;
+      var e = best();
+      // a big model takes a while to load, and Apple's can listen until it is there
+      if (e === own && !hot && apple.state() === "ready") { own.warm(); return apple; }
+      if (!e || e.state() === "ready" || !another) return e;
       fetchIt(e);
       return null;
     },
@@ -415,7 +419,12 @@
     /** The model in use, or "" for what's built in. */
     chosen: function () { var m = chosen(); return m ? m.id : ""; },
     /** The choice belongs to the device. @param {string} id */
-    choose: function (id) { own.off = false; keep(CHOICE, id || null); if (!now) { shut(); V.fast.warm(); } },
+    choose: function (id) {
+      // one that was just installed is loaded already
+      var keeps = inside === id && !own.off;
+      own.off = false; keep(CHOICE, id || null);
+      if (!now) { if (!keeps) shut(); V.fast.warm(); }
+    },
     /** @param {string} id @param {(t:string)=>void} say @returns {Promise<void>} */
     install: function (id, say) {
       var m = model(id); if (!m || !able()) return Promise.reject(new Error("This browser can't run speech models."));

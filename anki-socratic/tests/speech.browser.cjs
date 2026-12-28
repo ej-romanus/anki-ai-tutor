@@ -123,7 +123,8 @@ server.listen(0, "127.0.0.1", async () => {
       page.on("request", q => { if (/huggingface|jsdelivr/.test(q.url())) asked.push(q.url()); });
       await page.evaluate(([FAKE, RUNNER]) => {
         const b = s => new TextEncoder().encode(s).buffer;
-        Object.assign(OSR.studyLab.onDevice, { files: async (gpu, tool, signal, bare) => [b(bare ? RUNNER : FAKE), b(""), b("")] });
+        window.__loads = 0;
+        Object.assign(OSR.studyLab.onDevice, { files: async (gpu, tool, signal, bare) => { window.__loads++; return [b(bare ? RUNNER : FAKE), b(""), b("")]; } });
       }, [FAKE, RUNNER]);
       assert.deepEqual(await page.evaluate(() => [OSR.voice.fast.state(), OSR.voice.fast.pick(false)]), ["none", null]);
       await page.evaluate(() => OSR.go("settings", {}));
@@ -138,6 +139,8 @@ server.listen(0, "127.0.0.1", async () => {
       await list.getByText("Installed.").waitFor();
       assert.ok(await row("small").locator("input").isChecked(), "an installed model is used");
       assert.equal(await page.evaluate(() => OSR.voice.fast.state()), "ready");
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => __loads), 1, "a model that was just installed isn't loaded a second time");
       await page.evaluate(() => OSR.go("home", {}));
       await page.waitForFunction(() => OSR.mounts && !document.querySelector("[data-models]"));
 
@@ -280,6 +283,20 @@ server.listen(0, "127.0.0.1", async () => {
       await app.evaluate(() => { window.__hang = false; delete OSR.settings().voicePause; });
       const refused = await app.evaluate(() => new Promise(res => { window.__refuse = true; const log = []; OSR.voice.listen((k, v) => { log.push(k); if (v === "idle") res(log); }); }));
       assert.deepEqual(refused, ["state", "error", "state"]);
+
+      // An installed model takes a while to load. Apple's listens until it is there.
+      await app.evaluate(FAKE => {
+        window.__refuse = false; window.__loads = 0;
+        const b = s => new TextEncoder().encode(s).buffer;
+        Object.assign(OSR.studyLab.onDevice, { files: () => new Promise(res => { window.__loads++; window.__arrive = () => res([b(FAKE), b(""), b("")]); }) });
+        localStorage.setItem("osr.speech", "small"); localStorage.setItem("osr.speechModel", "small");
+      }, FAKE);
+      const picks = () => app.evaluate(() => OSR.voice.fast.pick(false).name);
+      assert.deepEqual([await app.evaluate(() => OSR.voice.fast.chosen()), await picks()], ["small", "apple"]);
+      assert.equal(await app.evaluate(() => __loads), 1, "it is being loaded meanwhile");
+      await app.evaluate(() => __arrive());
+      await app.waitForFunction(() => OSR.voice.fast.pick(false).name === "own");
+      assert.equal(await app.evaluate(() => __loads), 1);
       console.log("speech: words while talking, ends by itself, Stop, long answers, sent answers, refusals, installing and removing, and the apps' own recognition");
       return;
     }
@@ -307,7 +324,7 @@ server.listen(0, "127.0.0.1", async () => {
     for (const set of new Set(out.map(r => r.set))) {
       const rows = out.filter(r => r.set === set), sum = f => rows.reduce((a, r) => a + f(r), 0), mid = f => rows.map(f).sort((a, b) => a - b)[rows.length >> 1];
       const wer = sum(r => r.bad) / sum(r => r.of);
-      console.log("RESULT " + size + " " + set + ": " + rows.length + " recordings, " + (wer * 100).toFixed(1) + "% of words wrong, first words after " + mid(r => r.first) + " ms, over " + Math.round(mid(r => r.end)) + " ms after the recording ended");
+      console.log("RESULT " + size + " " + set + ": " + rows.length + " recordings, " + (wer * 100).toFixed(1) + "% of words wrong, first words after " + mid(r => r.first) + " ms, over " + Math.round(mid(r => r.end)) + " ms after the recording ended, slowest first words " + Math.max(...rows.map(r => r.first)) + " ms");
       assert.ok(wer < 0.15, set + " got worse");
     }
   } catch (e) { console.error(e); process.exitCode = 1; }
