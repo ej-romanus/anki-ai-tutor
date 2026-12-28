@@ -5,6 +5,8 @@
 // voice when it can't start. A stand-in model hums.
 // REAL=1 downloads the pinned code, the model and the voices, measures how soon
 // and how fast it speaks, and saves what it said in OUT (a folder).
+// READ=<file> instead says each of its lines, in several voices, for
+// tests/speech.browser.cjs to listen to.
 // WEBKIT=1 runs in WebKit.
 const { chromium, webkit } = require("playwright");
 const assert = require("node:assert/strict");
@@ -83,6 +85,15 @@ server.listen(0, "127.0.0.1", async () => {
       console.log(size + " installed in " + ((Date.now() - t0) / 1000).toFixed(1) + " s");
       if (out) fs.mkdirSync(out, { recursive: true });
       const names = (process.env.VOICES || "").split(",").filter(Boolean);
+      if (process.env.READ) {
+        for (const [i, text] of fs.readFileSync(process.env.READ, "utf8").trim().split("\n").entries()) {
+          await page.evaluate(n => { OSR.settings().tutorVoice = "phonon:" + n; }, names[i % names.length]);
+          const r = await say(text, { pcm: true });
+          assert.deepEqual([r.ok, r.device], [true, []], text);
+          wav(path.join(out, "bio-" + (10 + i) + ".wav"), r.pcm); fs.writeFileSync(path.join(out, "bio-" + (10 + i) + ".txt"), text + "\n");
+        }
+        return;
+      }
       const rows = [];
       for (const [i, text] of [TEXTS[0], ...TEXTS].entries()) {  // the first is the warm-up
         const r = await say(text, { pcm: true });

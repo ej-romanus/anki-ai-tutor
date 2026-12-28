@@ -8,7 +8,7 @@ name: Speech to text
 on:
   push:
     branches: ["main", "claude/**"]
-    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/claude-app/js/on_device.js", "anki-socratic/tests/transcribe.browser.cjs", "anki-socratic/claude-app/js/speech.js", "anki-socratic/claude-app/js/natural_voice.js", "anki-socratic/tests/speech.browser.cjs", "anki-socratic/tests/natural_voice.browser.cjs", "anki-socratic/tools/speech_samples.sh", "mac-app/LiveSpeech.swift", "mac-app/SpeechHarness.swift", ".github/workflows/speech-to-text.yml"]
+    paths: ["anki-socratic/claude-app/js/transcribe.js", "anki-socratic/claude-app/js/on_device.js", "anki-socratic/tests/transcribe.browser.cjs", "anki-socratic/claude-app/js/speech.js", "anki-socratic/claude-app/js/natural_voice.js", "anki-socratic/tests/speech.browser.cjs", "anki-socratic/tests/natural_voice.browser.cjs", "anki-socratic/tools/speech_samples.sh", "anki-socratic/tests/fixtures/spoken_biology.txt", "mac-app/LiveSpeech.swift", "mac-app/SpeechHarness.swift", ".github/workflows/speech-to-text.yml"]
   schedule:  # also writes out a 50-minute lecture
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -71,13 +71,20 @@ jobs:
           SPEECH="$RUNNER_TEMP/lecture.wav" node tests/transcribe.browser.cjs "$PWD/companion/dist/Socratic Review.html"
 
   # Times and mistakes are in the lines that start with RESULT.
+  # Linux does what needs no Apple software and no graphics processor.
   spoken-answers:
-    runs-on: macos-26
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        what: [apple, small, small-webkit, medium, large, xl, voice, voice-webkit]
+        os: [macos-26]
+        what: [apple, small-webkit, medium, large, xl, voice-webkit]
+        include:
+          - { os: ubuntu-latest, what: small }
+          - { os: ubuntu-latest, what: small-webkit }
+          - { os: ubuntu-latest, what: voice }
+          - { os: ubuntu-latest, what: voice-webkit }
     defaults:
       run:
         working-directory: anki-socratic
@@ -91,7 +98,9 @@ jobs:
             echo "$repo $(curl -fsSL "https://huggingface.co/api/models/$repo" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
           done
       - if: "!startsWith(matrix.what, 'voice')"
-        run: bash tools/speech_samples.sh "$RUNNER_TEMP/samples"
+        run: |
+          command -v afconvert > /dev/null || { sudo apt-get update -q; sudo apt-get install -yq sox; }
+          bash tools/speech_samples.sh "$RUNNER_TEMP/samples"
       - if: matrix.what == 'apple'
         working-directory: mac-app
         run: |
@@ -105,7 +114,7 @@ jobs:
       - if: matrix.what != 'apple'
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install ${{ endsWith(matrix.what, 'webkit') && 'webkit' || 'chromium' }}
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps ${{ endsWith(matrix.what, 'webkit') && 'webkit' || 'chromium' }}
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           stage="$RUNNER_TEMP/osr-app"
           NODE_PATH=companion/build/node_modules node tools/build_app.mjs claude-app "$stage"
@@ -122,11 +131,12 @@ jobs:
           case "$WHAT" in
             voice*) OUT="$RUNNER_TEMP/voice" VOICES=Bryony,Hugh,Imogen,Maeve,Hadley,Miles node tests/natural_voice.browser.cjs "$html"
                     SIZE=large OUT="$RUNNER_TEMP/voice" node tests/natural_voice.browser.cjs "$html" ;;
-            *) SIZE="${WHAT%-webkit}" SPEECH="$RUNNER_TEMP/samples" node tests/speech.browser.cjs "$html" ;;
+            *) command -v say > /dev/null || READ="$PWD/tests/fixtures/spoken_biology.txt" OUT="$RUNNER_TEMP/samples" VOICES=Bryony,Hugh,Hadley,Miles,Imogen,Spencer node tests/natural_voice.browser.cjs "$html"
+               SIZE="${WHAT%-webkit}" SPEECH="$RUNNER_TEMP/samples" node tests/speech.browser.cjs "$html" ;;
           esac
       - if: startsWith(matrix.what, 'voice')
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.what }}
+          name: ${{ matrix.what }}-${{ matrix.os }}
           path: ${{ runner.temp }}/voice
           retention-days: 14
