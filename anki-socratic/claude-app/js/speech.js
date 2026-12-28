@@ -207,7 +207,7 @@
         try {
           how = { any: m.any, lang: m.lang };
           var tf = await import(url(m.lib, "text/javascript")), wasm = tf.env.backends.onnx.wasm;
-          tf.env.useWasmCache = false; tf.env.allowLocalModels = false;
+          tf.env.useWasmCache = false; tf.env.allowLocalModels = false; /** @type {any} */ (self).keepModels(tf);
           wasm.wasmPaths = { mjs: url(m.mjs, "text/javascript"), wasm: url(m.wasm, "application/wasm") };
           if (!W.crossOriginIsolated) wasm.numThreads = 1;
           /** @type {Record<string, number[]>} */ var got = {};
@@ -286,9 +286,9 @@
     }).then(function (/** @type {ArrayBuffer[]} */ b) {
       return new Promise(function (/** @type {(w:Worker)=>void} */ res, rej) {
         if (loading !== mine) { rej(new Error("Stopped.")); return; }
-        var w = worker = new Worker(URL.createObjectURL(new Blob(["(" + workerMain + ")()"], { type: "text/javascript" })), { type: "module" });
+        var w = worker = O.studyLab.onDevice.worker(workerMain);
         w.onerror = function () { rej(new Error("The speech model couldn't start in this browser.")); };
-        w.onmessage = function (e) {
+        w.onmessage = function (/** @type {any} */ e) {
           var d = e.data;
           if (d.load != null) told(Math.round(d.load * 100) + "%");
           else if (d.ready) { mark(m.id, true); rest(); res(w); }

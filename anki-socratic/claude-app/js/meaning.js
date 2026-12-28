@@ -37,7 +37,7 @@
       try {
         if (m.lib) {
           var tf = await import(url(m.lib, "text/javascript")), wasm = tf.env.backends.onnx.wasm;
-          tf.env.useWasmCache = false; tf.env.allowLocalModels = false;
+          tf.env.useWasmCache = false; tf.env.allowLocalModels = false; /** @type {any} */ (self).keepModels(tf);
           wasm.wasmPaths = { mjs: url(m.mjs, "text/javascript"), wasm: url(m.wasm, "application/wasm") };
           if (!W.crossOriginIsolated) wasm.numThreads = 1;
           var opt = { revision: m.revision, device: "wasm", dtype: "q8", progress_callback: function (/** @type {any} */ p) {
@@ -73,9 +73,9 @@
   function start() {
     say("Getting the answer checker (first time only)…");
     return S.onDevice.files(false, TOOL, new AbortController().signal).then(function (/** @type {ArrayBuffer[]} */ b) {
-      var w = worker = new Worker(URL.createObjectURL(new Blob(["(" + workerMain + ")()"], { type: "text/javascript" })), { type: "module" });
+      var w = worker = S.onDevice.worker(workerMain);
       w.onerror = function () { var open = asked; close(); Object.keys(open).forEach(function (k) { open[+k].rej(new Error("The answer checker couldn't start in this browser.")); }); };
-      w.onmessage = function (e) {
+      w.onmessage = function (/** @type {any} */ e) {
         var d = e.data, a = asked[d.id];
         if (d.load != null) return say("Getting the answer checker (first time only)… " + Math.round(d.load * 100) + "%");
         if (!a) return;

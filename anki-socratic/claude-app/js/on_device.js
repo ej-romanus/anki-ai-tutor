@@ -2,7 +2,9 @@
    It is code, so its files are pinned by version and SHA-256 and checked every
    time. They are kept, so a model works offline after its first use.
      OSR.studyLab.onDevice.files(gpu, tool, signal) -> Promise<[lib, mjs, wasm]>
-     .pinned([url, sha256], tool, signal) -> Promise<ArrayBuffer>   any other file, the same way */
+     .pinned([url, sha256], tool, signal) -> Promise<ArrayBuffer>   any other file, the same way
+     .worker(main) -> Worker   runs main in a worker, where keepModels(tf) makes what
+                               transformers.js downloads stay on the device */
 (function (G) {
   "use strict";
   var S = G.OSR.studyLab;
@@ -33,7 +35,31 @@
     if (box) await box.put(f[0], new Response(buf.slice(0))).catch(function () {});
     return buf;
   }
+  // In the worker, as text. Safari forgets what a worker keeps for itself once
+  // the worker ends, and a model would download again every time, so the page
+  // keeps the files instead.
+  function keepModels(/** @type {any} */ tf) {
+    tf.env.useCustomCache = true;
+    tf.env.customCache = {
+      match: function (/** @type {string} */ url) { return self.caches ? caches.open("transformers-cache").then(function (c) { return c.match(url); }).catch(function () { return undefined; }) : Promise.resolve(undefined); },
+      put: async function (/** @type {string} */ url, /** @type {Response} */ response) {
+        var headers = Array.from(response.headers), body = await response.blob(), line = new MessageChannel();
+        await new Promise(function (done) { line.port1.onmessage = done; self.postMessage({ keep: url, body: body, headers: headers }, { transfer: [line.port2] }); });
+      }
+    };
+  }
+  /** @param {() => void} main @returns {Worker} */
+  function worker(main) {
+    var w = new Worker(URL.createObjectURL(new Blob(["self.keepModels = " + keepModels + ";\n(" + main + ")()"], { type: "text/javascript" })), { type: "module" });
+    w.addEventListener("message", async function (e) {
+      if (!e.data || !e.data.keep) return;
+      try { await (await G.caches.open("transformers-cache")).put(e.data.keep, new Response(e.data.body, { headers: e.data.headers })); } catch (_) {}  // no room: it is fetched again next time
+      e.ports[0].postMessage(1);
+    });
+    return w;
+  }
   S.onDevice = {
+    worker: worker,
     pinned: pinned,
     files: function (/** @type {boolean} */ gpu, /** @type {{name:string, offline:string}} */ tool, /** @type {AbortSignal} */ signal) {
       return Promise.all((gpu ? GPU : CPU).map(function (f) { return pinned(f, tool, signal); }));

@@ -79,7 +79,7 @@
         if (m.lib) {
           lang = m.lang; english = m.english;
           var tf = await import(url(m.lib, "text/javascript")), wasm = tf.env.backends.onnx.wasm;
-          tf.env.useWasmCache = false; tf.env.allowLocalModels = false;
+          tf.env.useWasmCache = false; tf.env.allowLocalModels = false; /** @type {any} */ (self).keepModels(tf);
           wasm.wasmPaths = { mjs: url(m.mjs, "text/javascript"), wasm: url(m.wasm, "application/wasm") };
           if (!W.crossOriginIsolated) wasm.numThreads = 1;
           /** @type {Record<string, number[]>} */ var got = {};
@@ -115,13 +115,13 @@
     function start(gpu) {
       say("Getting the speech model (first time only)…");
       return S.onDevice.files(gpu, TOOL, stop.signal).then(function (/** @type {ArrayBuffer[]} */ b) {
-        var w = worker = new Worker(URL.createObjectURL(new Blob(["(" + workerMain + ")()"], { type: "text/javascript" })), { type: "module" });
+        var w = worker = S.onDevice.worker(workerMain);
         /** @param {any} msg @param {Transferable[]} move @param {string} key @returns {Promise<any>} */
         function ask(msg, move, key) {
           return new Promise(function (res, rej) {
             stop.signal.addEventListener("abort", function () { rej(stopped()); }, { once: true });
             w.onerror = function () { rej(new Error("The speech tool couldn't start in this browser.")); };
-            w.onmessage = function (e) {
+            w.onmessage = function (/** @type {any} */ e) {
               if (e.data.error) rej(new Error(/fetch|network|load failed/i.test(e.data.error) ? NO_NET : "The speech tool failed: " + e.data.error.slice(0, 160)));
               else if (e.data.load != null) say("Getting the speech model (first time only)… " + Math.round(e.data.load * 100) + "%");
               else if (key in e.data) res(e.data[key]);

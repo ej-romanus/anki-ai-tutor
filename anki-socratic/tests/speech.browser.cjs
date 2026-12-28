@@ -20,9 +20,8 @@ const server = http.createServer((q, r) => { r.setHeader("Content-Type", "text/h
 const FAKE = `
   export const env = { backends: { onnx: { wasm: {} } } };
   export async function pipeline(task, model, opts) {
-    const c = await caches.open("transformers-cache");
     for (const n of [1, 2]) { opts.progress_callback({ status: "progress", file: "m", loaded: n * 5e6, total: 1e7 }); await new Promise(r => setTimeout(r, 60)); }
-    await c.put("https://huggingface.co/" + model + "/resolve/" + opts.revision + "/onnx/m.onnx", new Response("x"));
+    await env.customCache.put("https://huggingface.co/" + model + "/resolve/" + opts.revision + "/onnx/m.onnx", new Response("x"));
     return async function (x) {
       let n = 0, on = false, quiet = 0, peak = 0;
       for (let i = 0; i < x.length; i++) {
@@ -92,7 +91,7 @@ server.listen(0, "127.0.0.1", async () => {
       page.on("request", q => { if (/huggingface|jsdelivr/.test(q.url())) asked.push(q.url()); });
       await page.evaluate(FAKE => {
         const b = s => new TextEncoder().encode(s).buffer;
-        OSR.studyLab.onDevice = { files: async () => [b(FAKE), b(""), b("")], pinned: async () => b("") };
+        Object.assign(OSR.studyLab.onDevice, { files: async () => [b(FAKE), b(""), b("")] });
       }, FAKE);
       assert.deepEqual(await page.evaluate(() => [OSR.voice.fast.state(), OSR.voice.fast.pick(false)]), ["none", null]);
       await page.evaluate(() => OSR.go("settings", {}));
