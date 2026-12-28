@@ -104,6 +104,13 @@ function createApplication(G) {
     col.reindex();
     return col;
   }
+  // What this browser has saved, as a collection with nothing left to save.
+  /** @param {any} data */
+  function opened(data) {
+    var col = new K.Col(data, true);
+    col.dirty = { notes: {}, meta: false, revlog: false };
+    return col;
+  }
   function setCol(col) {
     positions = Object.create(null);
     app.col = col;
@@ -170,7 +177,7 @@ function createApplication(G) {
     var shown = false, late = false, loaded = null;
     Store.load(function (local) {
       if (local && local.d) {
-        T("browser copy found"); setCol(new K.Col(local.d, true)); shown = true; app.go("home");
+        T("browser copy found"); setCol(opened(local.d)); shown = true; app.go("home");
         // Rewrite an older browser copy in the faster format once, when idle.
         Store.upgrade(app.col);
         const owner = app.col, work = owner.indexWork;
@@ -275,10 +282,11 @@ function createApplication(G) {
     document.body.inert = true;
     old.retired = true; // it saves nothing more, even while the new copy is being read
     Store.reread().then(function (/** @type {any} */ data) {
-      if (!data) { old.retired = false; return; }
+      var missed = Store.S.missed; Store.S.missed = false;
+      if (!data) { old.retired = false; if (missed) app.save(); return; }
       leavePanel(); // keeps what's typed on the Add page
       app.review = null;
-      setCol(new K.Col(data, true));
+      setCol(opened(data));
       if (page !== "review") app.go(page, args);
       else {
         var nx = rev && !rev.custom && app.col.deck[rev.did] && app.col.nextCard(rev.did);
@@ -288,7 +296,10 @@ function createApplication(G) {
         } else app.go("home");
       }
       toastSoon("Updated with your changes from another window.", was);
-    }).catch(function () { G.location.reload(); }).finally(function () { rereading = false; document.body.inert = false; });
+    }).catch(function () { G.location.reload(); }).finally(function () {
+      rereading = false; document.body.inert = false;
+      catchUp(); // it may have saved again meanwhile
+    });
   }
   Store.S.onOutdated = catchUp;
   ["focus", "pointerdown", "keydown"].forEach(function (type) { G.addEventListener(type, catchUp, true); });

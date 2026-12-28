@@ -63,7 +63,7 @@ const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.htm
 
     // Back in the first, mid-review: it stays in the review with the new state
     await first.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await first.waitForFunction(() => OSR.col.d.revlog.length === 6 && OSR.page === "review" && OSR.review?.card);
+    await first.waitForFunction(() => OSR.col.d.revlog.length === 6 && OSR.col.d.notes.some(n => n.f[0] === "two") && OSR.page === "review" && OSR.review?.card);
     assert.deepEqual((await look(first)).notes, ["two"]);
 
     // A window left behind can't write at all, even when nothing told it to look
@@ -91,7 +91,19 @@ const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.htm
     // Alone, a window never re-reads its own saves
     await add(fresh, "side");
     await saved(fresh);
-    assert.equal(await fresh.evaluate(() => OSRStore.outdated()), false);
+    assert.equal(await fresh.evaluate(async () => {
+      const mine = OSR.col;
+      window.dispatchEvent(new Event("focus"));
+      await new Promise(r => setTimeout(r, 500));
+      return OSR.col === mine && !mine.retired && !document.body.inert;
+    }), true);
+    // Not even when localStorage says someone else saved and the database says not
+    await fresh.evaluate(() => { localStorage.setItem("osr-saved-by", "ghost.1"); window.mine = OSR.col; });
+    await add(fresh, "side two");
+    await fresh.waitForFunction(() => !OSRStore.pending() && !OSRStore.outdated() && !document.body.inert);
+    assert.equal(await fresh.evaluate(() => OSR.col === mine), true);
+    const alone = await open(context);
+    assert.deepEqual((await look(alone)).notes, ["one", "side", "side two", "two", "two late"]);
     await context.close();
 
     // The Claude account refuses a save twice: it is sent again, and the warning goes

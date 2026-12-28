@@ -68,8 +68,9 @@
   function outdated() { var m = mark(); return S.mode !== "pending" && (!!S.stale || (m !== seen && m !== wasThere)); }
   /** @param {any} col */
   function closed(col) {
+    if (!col.retired && !outdated()) return false;
+    S.missed = true; // a save to make after all, if no other window has saved
     if (col.retired) return true;
-    if (!outdated()) return false;
     cancelSave();
     if (S.onOutdated) S.onOutdated();
     return true;
@@ -154,9 +155,22 @@
       });
     });
   }
-  // The collection as another window left it, or null.
+  /** Was the mark in the database left by this window, or there when it read the collection?
+   * @param {string|undefined} by */
+  function known(by) { return !by || by === inDb || by.indexOf('"' + TAB + ".") === 0; }
+  // The collection as another window left it, or null when none has saved.
+  // The database decides; localStorage only hints, and in Safari can be behind.
   /** @returns {Promise<any>} */
   function reread() {
+    if (!mirror || S.stale) return readAgain();
+    return new Promise(function (resolve, reject) {
+      var last = mirror.transaction("docs").objectStore("docs").get("mark");
+      last.onerror = function () { reject(last.error); };
+      last.onsuccess = function () { if (known(last.result)) { seen = wasThere = mark(); resolve(null); } else resolve(readAgain()); };
+    });
+  }
+  /** @returns {Promise<any>} */
+  function readAgain() {
     cancelSave(); S.col = null; lsKeys = null;
     patches = {}; months = {}; deltaCount = 0;
     return browserCopy().then(function (/** @type {any} */ local) { return local && local.d; });
@@ -181,8 +195,7 @@
       var st = tx.objectStore("docs");
       var last = st.get("mark");
       last.onsuccess = function () {
-        var by = last.result;
-        if (!by || by === inDb || by.indexOf('"' + TAB + ".") === 0) return;
+        if (known(last.result)) return;
         late = true; // another window saved after this one read: undo this save
         try { tx.abort(); } catch (e) { late = false; }
       };
