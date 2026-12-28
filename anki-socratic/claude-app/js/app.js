@@ -273,10 +273,10 @@ function createApplication(G) {
     rereading = true;
     var old = app.col, page = app.page, args = app.args, rev = app.review, was = app.mounts;
     document.body.inert = true;
+    old.retired = true; // it saves nothing more, even while the new copy is being read
     Store.reread().then(function (/** @type {any} */ data) {
-      if (!data) return;
+      if (!data) { old.retired = false; return; }
       leavePanel(); // keeps what's typed on the Add page
-      old.retired = true;
       app.review = null;
       setCol(new K.Col(data, true));
       if (page !== "review") app.go(page, args);

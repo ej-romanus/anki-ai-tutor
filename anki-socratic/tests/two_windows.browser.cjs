@@ -74,6 +74,20 @@ const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.htm
     const fresh = await open(context);
     assert.deepEqual(await look(fresh), { reviews: 6, notes: ["one", "two"] });
     assert.equal(await fresh.evaluate(() => new Set(OSR.col.d.revlog.map(r => r.id)).size), 6);
+    // Safari tells other windows about localStorage late: the database itself refuses
+    await fresh.evaluate(() => {
+      const get = Storage.prototype.getItem, was = localStorage.getItem("osr-saved-by");
+      Storage.prototype.getItem = function (k) { return k === "osr-saved-by" ? was : get.call(this, k); };
+      window.hear = () => { Storage.prototype.getItem = get; };
+    });
+    await add(first, "two late");
+    await saved(first);
+    await fresh.evaluate(() => { OSR.col.touch(); OSRStore.saveAll(OSR.col); });
+    await fresh.waitForFunction(() => OSR.col.d.notes.some(n => n.f[0] === "two late"));
+    await fresh.evaluate(() => hear());
+    const last = await open(context);
+    assert.deepEqual(await look(last), { reviews: 6, notes: ["one", "two", "two late"] });
+    await last.close();
     // Alone, a window never re-reads its own saves
     await add(fresh, "side");
     await saved(fresh);

@@ -58,10 +58,14 @@
   // saves nothing (that would undo the other window's work) until it has read
   // the collection again. app.js does that through onOutdated.
   var MARK = "osr-saved-by", TAB = Math.random().toString(36).slice(2), marks = 0;
+  // Safari passes localStorage between windows a moment late, so the mark is
+  // also a record in the database, checked inside each save (persist).
   /** @type {string|null} */ var seen = null;
+  /** @type {string|null} */ var wasThere = null;
+  /** @type {string|undefined} */ var inDb;
   function mark() { try { return localStorage.getItem(MARK); } catch (e) { return seen; } }
-  function leaveMark() { try { localStorage.setItem(MARK, TAB + "." + (++marks)); seen = mark(); } catch (e) {} }
-  function outdated() { return S.mode !== "pending" && mark() !== seen; }
+  function leaveMark() { try { localStorage.setItem(MARK, TAB + "." + (++marks)); seen = wasThere = mark(); } catch (e) {} return TAB + "." + marks; }
+  function outdated() { var m = mark(); return S.mode !== "pending" && (!!S.stale || (m !== seen && m !== wasThere)); }
   /** @param {any} col */
   function closed(col) {
     if (col.retired) return true;
@@ -129,7 +133,7 @@
     return data;
   }
   function browserCopy() {
-    seen = mark();
+    seen = wasThere = mark(); S.stale = false;
     return (mirror ? Promise.resolve(mirror) : openMirror()).then(function (db) {
       if (!db) return lsGet();
       mirror = db;
@@ -139,7 +143,9 @@
         tx.onabort = function () { reject(tx.error); };
         tx.oncomplete = function () {
           try {
-            var data = decode(keys.result, values.result);
+            var data = decode(keys.result, values.result), at = keys.result.indexOf("mark");
+            inDb = at < 0 ? undefined : values.result[at];
+            if (inDb) seen = JSON.parse(inDb);
             if (!data) return resolve(lsGet());
             baseline = data;
             resolve({ d: data });
@@ -155,18 +161,31 @@
     patches = {}; months = {}; deltaCount = 0;
     return browserCopy().then(function (/** @type {any} */ local) { return local && local.d; });
   }
+  // Saves on their way. When the page is being left they are committed at once,
+  // so the storage process finishes them even though the page is gone.
+  /** @type {Set<any>} */ var open = new Set();
+  function commitOpen() { open.forEach(function (tx) { try { tx.commit(); } catch (e) {} }); }
   function persist(out, full, compact) {
-    var tx, done = false;
+    /** @type {any} */ var tx;
+    var done = false, late = false;
     writes++;
     function status(ok) {
       if (done) return;
-      done = true; writes--;
+      done = true; writes--; open.delete(tx);
+      if (late) { S.stale = true; cancelSave(); if (S.onOutdated) S.onOutdated(); return; }
       if (!ok) { baseline = null; T("Browser save failed"); }
       if (S.localOk !== ok) { S.localOk = ok; S.onStatus(); }
     }
     try {
       tx = mirror.transaction("docs", "readwrite");
       var st = tx.objectStore("docs");
+      var last = st.get("mark");
+      last.onsuccess = function () {
+        var by = last.result;
+        if (!by || by === inDb || by.indexOf('"' + TAB + ".") === 0) return;
+        late = true; // another window saved after this one read: undo this save
+        try { tx.abort(); } catch (e) { late = false; }
+      };
       if (full) st.clear();
       else if (compact) ["grade-", "delta-"].forEach(function (key) { st.delete(G.IDBKeyRange.bound(key, key + "\uffff")); });
       Object.keys(out).forEach(function (key) {
@@ -176,10 +195,9 @@
       });
       tx.oncomplete = function () { status(true); };
       tx.onabort = function () { status(false); };
-      // Let the storage process commit even if navigation immediately
-      // tears down the page, without waiting for another event-loop turn.
-      if (tx.commit) tx.commit();
-      leaveMark();
+      st.put(JSON.stringify(leaveMark()), "mark");
+      open.add(tx);
+      if (G.document && G.document.visibilityState === "hidden") commitOpen();
     } catch (e) {
       if (tx) tx.abort();
       status(false);
@@ -491,7 +509,7 @@
     });
   }
   // Save straight away if the page is closing with a save still waiting.
-  function flushPending() { if ((S.timer || S.idle != null) && S.col) flush(S.col); }
+  function flushPending() { if ((S.timer || S.idle != null) && S.col) flush(S.col); commitOpen(); }
   G.addEventListener && G.addEventListener("pagehide", flushPending);
   G.document && G.document.addEventListener("visibilitychange", function () { if (G.document.visibilityState === "hidden") flushPending(); });
   function saveAll(col) {
