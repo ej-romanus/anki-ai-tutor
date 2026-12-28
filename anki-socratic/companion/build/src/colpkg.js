@@ -1769,6 +1769,16 @@ export async function pushChangesToColpkg(handle, col, changes, mediaDataFn) {
 }
 
 // ---- Pull data from .colpkg into Socratic Review Col instance ----
+// Notes here that Anki no longer has, leaving out those with unsent work.
+function notesGone(data, col) {
+  const inFile = Object.create(null);
+  data.noteIds.forEach((id) => { inFile[id] = 1; });
+  return col.d.notes.filter((n) => {
+    if (!n.anki || inFile[n.anki] || n.dirty || n.fdirty) return false;
+    return !(col.cardsOf[n.id] || []).some((c) => c.dirty);
+  });
+}
+
 export function pullDataIntoCol(data, col) {
   const OSRCore = globalThis.OSRCore;
   const enums = globalThis.OSRSyncEnums || {
@@ -1961,13 +1971,7 @@ export function pullDataIntoCol(data, col) {
   }
 
   // Delete notes removed in Anki
-  const inFile = Object.create(null);
-  data.noteIds.forEach((id) => { inFile[id] = 1; });
-  const toDrop = S.notes.filter((n) => {
-    if (!n.anki || inFile[n.anki] || n.dirty || n.fdirty) return false;
-    const cs = col.cardsOf[n.id] || [];
-    return !cs.some((c) => c.dirty);
-  });
+  const toDrop = notesGone(data, col);
   toDrop.forEach((n) => col.deleteNote(n.id, true));
   S.sync.deletedNotes = (S.sync.deletedNotes || []).filter((id) => !toDrop.some((n) => n.anki === id));
 
@@ -2068,6 +2072,7 @@ export async function syncColpkgFile(app, fileBytes, opts = {}) {
       }
     }
 
+    if (syncObj.beforeRemoving) await syncObj.beforeRemoving(notesGone(pulledData, col));
     progress("Building updated .colpkg file…");
     const outBytes = await saveColpkg(handle);
 
@@ -2519,6 +2524,7 @@ export const OSRColpkg = {
   read: readColpkgData,
   push: pushChangesToColpkg,
   pullInto: pullDataIntoCol,
+  gone: notesGone,
   syncFile: syncColpkgFile,
   importPackage: importAnkiPackage,
   readAnkimonDb,

@@ -264,6 +264,55 @@ function createApplication(G) {
     });
   };
   G.addEventListener("online", function () { if (app.accountUnread()) app.retryAccount(true); });
+  // Another tab or window has saved since this one read the collection: open
+  // what it saved before anything can be done here.
+  /** @type {boolean} */ var rereading = false;
+  function catchUp() {
+    if (rereading || !app.col || !Store.outdated()) return;
+    if (app.sync && app.sync.busy) { G.location.reload(); return; } // half a sync can't move to another copy
+    rereading = true;
+    var old = app.col, page = app.page, args = app.args, rev = app.review, was = app.mounts;
+    document.body.inert = true;
+    Store.reread().then(function (/** @type {any} */ data) {
+      if (!data) return;
+      leavePanel(); // keeps what's typed on the Add page
+      old.retired = true;
+      app.review = null;
+      setCol(new K.Col(data, true));
+      if (page !== "review") app.go(page, args);
+      else {
+        var nx = rev && !rev.custom && app.col.deck[rev.did] && app.col.nextCard(rev.did);
+        if (nx && nx.card) {
+          app.review = { did: rev.did, total: 0, card: null, state: "question", shownAt: 0, tutor: null };
+          app.go("review", { name: app.col.deck[rev.did].name, counts: nx.counts });
+        } else app.go("home");
+      }
+      toastSoon("Updated with your changes from another window.", was);
+    }).catch(function () { G.location.reload(); }).finally(function () { rereading = false; document.body.inert = false; });
+  }
+  Store.S.onOutdated = catchUp;
+  ["focus", "pointerdown", "keydown"].forEach(function (type) { G.addEventListener(type, catchUp, true); });
+  G.addEventListener("storage", function () { if (!document.hidden && document.hasFocus()) catchUp(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) catchUp(); });
+  // An app left open past the start of a new day (4 am unless changed): bring back the
+  // cards hidden until tomorrow, show today's numbers, and do what a fresh start would.
+  /** @type {number|null} */ var openDay = null;
+  function newDay() {
+    if (!app.col || !app.ready || document.hidden || K.today() === openDay) return;
+    var first = openDay === null;
+    openDay = K.today();
+    if (first) return;
+    app.col.unburyOld(); app.col.touchView();
+    if (app.page === "home" || app.page === "stats") app.go(app.page, app.args);
+    idle(function () { Store.daily(app.col); });
+    if (app.page !== "review" && app.sync && app.sync.state === "on" && !app.sync.busy && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) app.runSync({ quiet: true });
+  }
+  setInterval(newDay, 30000);
+  G.addEventListener("osr-ready", newDay);
+  G.addEventListener("focus", newDay);
+  document.addEventListener("visibilitychange", newDay);
+  // Side by side, a window isn't hidden when you turn to the other one: save what's waiting.
+  G.addEventListener("blur", function () { if (app.col && !app.col.d.sample) Store.flush(app.col); });
   // A toast lives in the page, so wait for the page that's opening.
   // Pass app.mounts to wait for the screen after the one showing now.
   function toastSoon(msg, after) {
@@ -1423,6 +1472,7 @@ function createApplication(G) {
     app.sync.run({ ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!app.settings().ankiweb, quiet: !!opts.quiet, progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
       if (!rep) return;
       var p = rep.push || {}, parts = [];
+      if (app.sync.removed) { parts.push(app.sync.removed); app.sync.removed = ""; }
       if (rep.droppedExample) parts.push("the example deck was removed now that your Anki decks are here");
       if (p.reviews) parts.push(p.reviews.toLocaleString() + " review" + (p.reviews === 1 ? "" : "s") + " sent to Anki");
       if (p.conflicts && p.conflicts.length) parts.push(p.conflicts.length + " card" + (p.conflicts.length === 1 ? "" : "s") + " kept Anki's schedule (reviewed there too)");
