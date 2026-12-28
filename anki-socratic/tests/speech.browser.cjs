@@ -51,7 +51,8 @@ server.listen(0, "127.0.0.1", async () => {
     await page.addInitScript(() => {
       window.OSR_NO_AUTOSYNC = true;
       // a microphone that plays what the test gives it
-      const media = { open: 0 };
+      // the tracks themselves say whether the microphone is still on
+      const media = { tracks: [], get open() { return this.tracks.filter(t => t.readyState === "live").length; } };
       window.__mic = media;
       // held on to, because WebKit can drop and remake navigator.mediaDevices, and the change with it
       const md = media.devices = navigator.mediaDevices || {};
@@ -59,9 +60,7 @@ server.listen(0, "127.0.0.1", async () => {
       md.getUserMedia = async () => {
         if (media.refuse) throw new DOMException("no", "NotAllowedError");
         const c = media.ctx || (media.ctx = new AudioContext()); await c.resume();
-        const out = c.createMediaStreamDestination(); media.out = out; media.open++;
-        const t = out.stream.getTracks()[0], stop = t.stop.bind(t);
-        t.stop = () => { media.open--; stop(); };
+        const out = c.createMediaStreamDestination(); media.out = out; media.tracks.push(...out.stream.getTracks());
         if (media.onOpen) media.onOpen(c, out);
         return out.stream;
       };
