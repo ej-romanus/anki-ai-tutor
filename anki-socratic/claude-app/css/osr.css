@@ -1339,9 +1339,6 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 .osr-rep-table th, .osr-rep-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border, rgba(127,127,127,.18)); }
 .osr-concept-list { max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .osr-concept-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,.08); }
-.osr-welcome-dots { display: flex; gap: 6px; margin-bottom: 10px; }
-.osr-welcome-dots span { width: 22px; height: 4px; border-radius: 99px; background: rgba(127,127,127,.28); }
-.osr-welcome-dots span.on { background: var(--rf-accent, #0077c8); }
 .osr-spread-list { margin: 8px 0 12px; padding-left: 18px; font-size: 13px; }
 .osr-home-tasks { display: none; }
 .osr-home-tasks form { display: flex; align-items: center; gap: 8px; }

@@ -29,45 +29,6 @@
     }).join("");
   }
 
-  // ------------------------------------------------------------ Welcome guide (4 steps + 5 starter cards)
-  function showWelcomeGuide() {
-    var step = 0;
-    var steps = [
-      { title: "Study with FSRS-6", body: "Neurogenesis schedules every card with FSRS-6 spaced repetition. Rate each card honestly (Again, Hard, Good, Easy), use Daily plan when short on time, or set an Exam date to peak on exam day." },
-      { title: "Think with the Socratic Tutor", body: "Press T during any review to talk through an answer. Ask for a hint or click Go deeper to test your understanding from a new angle. Offline hints work even without AI configured." },
-      { title: "Read, scan and practise exams", body: "Use Reading to work through long articles paragraph by paragraph, import lecture captions (.srt/.vtt) or scan textbook photos, and sit timed practice papers in Exam." },
-      { title: "Start your library", body: "Import an Anki deck, sync with Anki, or add five starter Socratic cards right now to try the reviewer and tutor." }
-    ];
-    var d = modal('<div class="osr-welcome"></div>');
-    function draw() {
-      var st = steps[step], box = $(".osr-welcome", d);
-      box.innerHTML =
-        '<div class="osr-welcome-dots">' + steps.map(function (_, i) { return '<span class="' + (i === step ? "on" : "") + '"></span>'; }).join("") + "</div>" +
-        '<p class="dim small">Step ' + (step + 1) + " of " + steps.length + "</p>" +
-        "<h2>" + esc(st.title) + "</h2><p>" + esc(st.body) + "</p>" +
-        '<div class="osr-actions">' +
-          (step > 0 ? '<button type="button" class="osr-btn" data-x="prev">Back</button>' : '<button type="button" class="osr-btn" data-x="skip">Skip</button>') +
-          (step === steps.length - 1
-            ? '<button type="button" class="osr-btn" data-x="starters">Add 5 starter cards</button><button type="button" class="osr-btn primary" data-x="done">Start studying</button>'
-            : '<button type="button" class="osr-btn primary" data-x="next">Next</button>') +
-        "</div>";
-      var prev = $('[data-x="prev"]', box), next = $('[data-x="next"]', box), skip = $('[data-x="skip"]', box), done = $('[data-x="done"]', box), stBtn = $('[data-x="starters"]', box);
-      function markSeen() { O.settings().welcomeSeen = true; col().touch(); save(); }
-      if (prev) prev.onclick = function () { step--; draw(); };
-      if (next) next.onclick = function () { step++; draw(); };
-      if (skip) skip.onclick = function () { markSeen(); closeModal(); };
-      if (done) done.onclick = function () { markSeen(); closeModal(); };
-      if (stBtn) stBtn.onclick = function () {
-        var res = S.addStarterCards(col());
-        markSeen(); save(); closeModal();
-        T.toast(res.added ? "Added " + plural(res.added, "starter card") + "." : "Starter cards are already in your library.");
-        O.go("home", {});
-      };
-    }
-    draw();
-  }
-  T.showWelcomeGuide = showWelcomeGuide;
-
   // ------------------------------------------------------------ Concept review modal
   function showConceptPicker(/** @type {number} */ initialDid) {
     var C = col();
@@ -566,7 +527,7 @@
     drawReport();
   }
 
-  // ------------------------------------------------------------ Settings: Monthly optimiser, Study reminders, Welcome guide
+  // ------------------------------------------------------------ Settings: Monthly optimiser, Study reminders, quick tour
   function enhanceSettings(/** @type {HTMLElement} */ body) {
     if (body.querySelector(".osr-extra-settings")) return;
     var C = col(), st = O.settings();
@@ -616,7 +577,7 @@
     };
     $('[data-es="remHr"]', sec).onchange = function (e) { st.reminderHour = +e.target.value; C.touch(); save(); if (S.reminders) S.reminders.notifyNative(C); };
     $('[data-es="testRem"]', sec).onclick = function () { if (S.reminders) S.reminders.fireNow(C, true); };
-    $('[data-es="welcome"]', sec).onclick = function () { var On = (host && host.OSROnigiri) || W.OSROnigiri; if (On && On.openTour) On.openTour(); else showWelcomeGuide(); };
+    $('[data-es="welcome"]', sec).onclick = function () { var On = (host && host.OSROnigiri) || W.OSROnigiri; if (On && On.openTour) On.openTour(); };
     $('[data-es="starters"]', sec).onclick = function () {
       var res = S.addStarterCards(C); save();
       T.toast(res.added ? "Added " + plural(res.added, "starter card") + "." : "Starter cards are already in your library.");
