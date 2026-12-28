@@ -6,15 +6,16 @@
    Pure logic: no DOM, no storage. */
 (function installTools(G) {
   "use strict";
-  var K = G.OSRCore, P = K.Col.prototype, stripHtml = K.stripHtml, esc = K.esc;
+  /** @type {OSRCol} */ var P = /** @type {any} */ (G).OSRCore.Col.prototype;
+  var K = /** @type {any} */ (G).OSRCore, stripHtml = K.stripHtml, esc = K.esc;
   K.installTools = installTools;
   var DAY = 86400;
-  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function clone(/** @type {OSRNotetype} */ x) { return JSON.parse(JSON.stringify(x)); }
 
   // ================================================================ search
   // Anki's search syntax: implicit AND, "or", parentheses, "-" to negate,
   // quotes, * and _ wildcards, backslash escapes, and its keys.
-  function lex(q) {
+  function lex(/** @type {string} */ q) {
     var toks = [], i = 0, n = q.length;
     while (i < n) {
       var ch = q[i];
@@ -62,7 +63,7 @@
     return e;
   }
   // A search value as a regular expression: * any text, _ one character.
-  function globRe(v, whole, flags) {
+  /** @param {any=} flags */ function globRe(v, /** @type {boolean} */ whole, flags) {
     var out = "";
     for (var i = 0; i < v.length; i++) {
       var ch = v[i];
@@ -86,11 +87,11 @@
 
   P.compileTerm = function (raw) {
     var self = this, t = K.today(), now = K.nowS(), sk = splitKey(raw), key = sk[0] == null ? "" : unesc(sk[0]).toLowerCase(), v = sk[1];
-    function fieldsText(note) { return self.indexNote(note).plain; }
+    function fieldsText(/** @type {OSRNote} */ note) { return self.indexNote(note).plain; }
     // "tag:re:…" and "re:…": a regular expression, keeping its backslashes
     function regex(/** @type {string} */ v) { try { return new RegExp(v.replace(/\\([":])/g, "$1").replace(/^\(\?i\)/, ""), "i"); } catch (e) { throw new Error("That regular expression has a mistake: " + (e instanceof Error ? e.message : e)); } }
-    function cmpOp(op, a, b) { return { "<": a < b, ">": a > b, "<=": a <= b, ">=": a >= b, "=": a === b, ":": a === b, "!=": a !== b }[op]; }
-    function nameGlob(dkName, g) {
+    function cmpOp(/** @type {string} */ op, /** @type {number} */ a, /** @type {number} */ b) { return { "<": a < b, ">": a > b, "<=": a <= b, ">=": a >= b, "=": a === b, ":": a === b, "!=": a !== b }[op]; }
+    function nameGlob(/** @type {string} */ dkName, /** @type {RegExp} */ g) {
       if (g.test(dkName)) return true;
       var parts = dkName.split("::");
       for (var i = 1; i < parts.length; i++) if (g.test(parts.slice(0, i).join("::"))) return true;
@@ -105,11 +106,11 @@
     }
     switch (key) {
       case "deck":
-        if (unesc(v).toLowerCase() === "filtered") return function (c) { return !!c.odid; };
+        if (unesc(v).toLowerCase() === "filtered") return function (/** @type {OSRCard} */ c) { return !!c.odid; };
         if (v === "*") return function () { return true; };
         var dname = unesc(v) === "current" ? ((self.deck[self.d.conf.curDeck] || {}).name || "") : null;
         var gd = dname != null ? globRe(dname.replace(/[*_\\]/g, "\\$&"), true) : globRe(v, true);
-        return function (c) {
+        return function (/** @type {OSRCard} */ c) {
           var a = self.deck[c.did], b = c.odid && self.deck[c.odid];
           return (a && nameGlob(a.name, gd)) || !!(b && nameGlob(b.name, gd));
         };
@@ -117,44 +118,44 @@
         var gp = globRe(v, true);
         return function (c) { return gp.test(self.cconf(c).name || ""); };
       case "tag":
-        if (unesc(v).toLowerCase() === "none") return function (c, note) { return !note.tags.length; };
+        if (unesc(v).toLowerCase() === "none") return function (c, /** @type {OSRNote} */ note) { return !note.tags.length; };
         if (/^re:/i.test(v)) { var tr = regex(v.slice(3)); return function (/** @type {any} */ c, /** @type {any} */ note) { return note.tags.some(function (/** @type {string} */ tg) { return tr.test(tg); }); }; }
         var gt = globRe(v, true);
-        return function (c, note) { return note.tags.some(function (tg) { return nameGlob(tg, gt); }); };
+        return function (c, /** @type {OSRNote} */ note) { return note.tags.some(function (tg) { return nameGlob(tg, gt); }); };
       case "is":
         var w = unesc(v).toLowerCase();
         var IS = {
           "new": function (c) { return c.type === 0; },
-          learn: function (c) { return c.type === 1 || c.type === 3 || c.queue === 1 || c.queue === 3; },
+          learn: function (/** @type {OSRCard} */ c) { return c.type === 1 || c.type === 3 || c.queue === 1 || c.queue === 3; },
           review: function (c) { return c.type === 2 || c.type === 3; },
-          due: function (c) { return ((c.queue === 2 || c.queue === 3) && c.due <= t) || (c.queue === 1 && c.due <= now + 1200); },
-          suspended: function (c) { return c.queue === -1; },
-          buried: function (c) { return c.queue === -2 || c.queue === -3; },
-          "buried-sibling": function (c) { return c.queue === -3; },
-          "buried-manually": function (c) { return c.queue === -2; },
-          flagged: function (c) { return !!c.flags; },
-          marked: function (c, note) { return note.tags.some(function (x) { return x.toLowerCase() === "marked"; }); },
-          leech: function (c, note) { return note.tags.some(function (x) { return x.toLowerCase() === "leech"; }); },
+          due: function (/** @type {OSRCard} */ c) { return ((c.queue === 2 || c.queue === 3) && c.due <= t) || (c.queue === 1 && c.due <= now + 1200); },
+          suspended: function (/** @type {OSRCard} */ c) { return c.queue === -1; },
+          buried: function (/** @type {OSRCard} */ c) { return c.queue === -2 || c.queue === -3; },
+          "buried-sibling": function (/** @type {OSRCard} */ c) { return c.queue === -3; },
+          "buried-manually": function (/** @type {OSRCard} */ c) { return c.queue === -2; },
+          flagged: function (/** @type {OSRCard} */ c) { return !!c.flags; },
+          marked: function (c, /** @type {OSRNote} */ note) { return note.tags.some(function (x) { return x.toLowerCase() === "marked"; }); },
+          leech: function (c, /** @type {OSRNote} */ note) { return note.tags.some(function (x) { return x.toLowerCase() === "leech"; }); },
           local: function (c) { return !c.anki; },
-          unsynced: function (c, note) { return !!c.dirty || !!note.dirty || !!note.fdirty; }
+          unsynced: function (c, /** @type {OSRNote} */ note) { return !!c.dirty || !!note.dirty || !!note.fdirty; }
         };
         if (!IS[w]) throw new Error("“is:" + w + "” isn't something Anki can search for.");
         return IS[w];
       case "flag":
         var fl = +unesc(v); if (!(fl >= 0 && fl <= 7)) throw new Error("Flags are numbered 0 to 7.");
-        return function (c) { return (c.flags || 0) === fl; };
+        return function (/** @type {OSRCard} */ c) { return (c.flags || 0) === fl; };
       case "note":
         var gn = globRe(v, true);
-        return function (c, note) { var m = self.d.models[note.mid]; return !!m && gn.test(m.name); };
+        return function (c, /** @type {OSRNote} */ note) { var m = self.d.models[note.mid]; return !!m && gn.test(m.name); };
       case "card":
-        if (/^\d+$/.test(v)) { var cn = +v - 1; return function (c) { return c.ord === cn; }; }
+        if (/^\d+$/.test(v)) { var cn = +v - 1; return function (/** @type {OSRCard} */ c) { return c.ord === cn; }; }
         var gc = globRe(v, true);
-        return function (c, note) { var m = self.d.models[note.mid]; return !!m && gc.test((m.tmpls[c.ord] || {}).name || ""); };
+        return function (/** @type {OSRCard} */ c, /** @type {OSRNote} */ note) { var m = self.d.models[note.mid]; return !!m && gc.test((m.tmpls[c.ord] || {}).name || ""); };
       case "mid":
-        return function (c, note) { var m = self.d.models[note.mid]; return String(note.mid) === unesc(v) || (!!m && String(m.anki) === unesc(v)); };
+        return function (c, /** @type {OSRNote} */ note) { var m = self.d.models[note.mid]; return String(note.mid) === unesc(v) || (!!m && String(m.anki) === unesc(v)); };
       case "nid":
         var ns = /** @type {Record<string, any>} */ ({}); numList(v).forEach(function (x) { ns[x] = 1; });
-        return function (c, note) { return !!(ns[note.id] || (note.anki && ns[note.anki])); };
+        return function (c, /** @type {OSRNote} */ note) { return !!(ns[note.id] || (note.anki && ns[note.anki])); };
       case "cid":
         var cs = /** @type {Record<string, any>} */ ({}); numList(v).forEach(function (x) { cs[x] = 1; });
         return function (c) { return !!(cs[c.id] || (c.anki && cs[c.anki])); };
@@ -173,12 +174,12 @@
         return function (c) { return K.dayKey(K.idMs(c.id)) > t - ad; };
       case "edited":
         var ed = Math.max(1, +unesc(v) || 1);
-        return function (c, note) { return K.dayKey((note.mod || 0) * 1000) > t - ed; };
+        return function (c, /** @type {OSRNote} */ note) { return K.dayKey((note.mod || 0) * 1000) > t - ed; };
       case "prop":
         var pm = /^(ivl|due|reps|lapses|ease|pos|s|d|r)(<=|>=|!=|=|:|<|>)(-?[\d.]+)$/.exec(unesc(v).toLowerCase());
         if (!pm) throw new Error("“prop:" + v + "” isn't a property search, e.g. prop:ivl>=10.");
         var x = +pm[3];
-        return function (c) {
+        return function (/** @type {OSRCard} */ c) {
           var val;
           switch (pm[1]) {
             case "due": if (c.queue < 1) return false;
@@ -195,25 +196,25 @@
         };
       case "dupe":
         var dp = splitKeyComma(v), dmid = dp[0], dtext = normDupe(unesc(dp[1]));
-        return function (c, note) { var m = self.d.models[note.mid]; return (String(note.mid) === dmid || (m && String(m.anki) === dmid)) && normDupe(note.f[0]) === dtext; };
+        return function (c, /** @type {OSRNote} */ note) { var m = self.d.models[note.mid]; return (String(note.mid) === dmid || (m && String(m.anki) === dmid)) && normDupe(note.f[0]) === dtext; };
       case "re":
         // a regex keeps its backslashes (re:\d{3}); only the search's own quoting is undone
         var rx = regex(v);
-        return function (c, note) { return note.f.some(function (f) { return rx.test(stripHtml(f)) || rx.test(f); }); };
+        return function (c, /** @type {OSRNote} */ note) { return note.f.some(function (f) { return rx.test(stripHtml(f)) || rx.test(f); }); };
       case "nc":
         var gnc = globRe(noComb(v), false);
-        return function (c, note) { return gnc.test(noComb(fieldsText(note))); };
+        return function (c, /** @type {OSRNote} */ note) { return gnc.test(noComb(fieldsText(note))); };
       case "w":
         var core = globRe(v, false).source, gw = new RegExp("(^|[^\\p{L}\\p{N}_])" + core + "($|[^\\p{L}\\p{N}_])", "iu");
-        return function (c, note) { return gw.test(fieldsText(note)); };
+        return function (c, /** @type {OSRNote} */ note) { return gw.test(fieldsText(note)); };
       default:
         // a field: "front:text" matches the whole field; front:re:…, front:nc:…
         var fg = globRe(sk[0], true), sub = splitKey(v), mode = sub[0] && /^(re|nc)$/i.test(sub[0]) ? sub[0].toLowerCase() : null, fv = mode ? sub[1] : v;
-        var test;
-        if (mode === "re") { var frx; try { frx = new RegExp(unesc(fv), "i"); } catch (e2) { throw new Error("That regular expression has a mistake: " + e2.message); } test = function (s, rawv) { return frx.test(s) || frx.test(rawv); }; }
+        /** @type {any} */ var test;
+        if (mode === "re") { /** @type {RegExp} */ /** @type {RegExp} */ var frx; try { frx = new RegExp(unesc(fv), "i"); } catch (e2) { throw new Error("That regular expression has a mistake: " + e2.message); } test = function (s, rawv) { return frx.test(s) || frx.test(rawv); }; }
         else if (mode === "nc") { var fgn = globRe(noComb(fv), true); test = function (s) { return fgn.test(noComb(s)); }; }
         else { var fgv = globRe(fv, true); test = function (s, rawv) { return fgv.test(s) || fgv.test(rawv); }; }
-        return function (c, note) {
+        return function (c, /** @type {OSRNote} */ note) {
           var m = self.d.models[note.mid]; if (!m) return false;
           for (var i = 0; i < m.fields.length; i++) if (fg.test(m.fields[i]) && test(stripHtml(note.f[i] || "").trim(), note.f[i] || "")) return true;
           return false;
@@ -239,15 +240,15 @@
       var index = this._facets;
       if (!index || index.gen !== this.gen) {
         index = this._facets = { gen: this.gen, lists: new Map() };
-        this.d.cards.forEach(function (c) {
+        this.d.cards.forEach(function (/** @type {OSRCard} */ c) {
           var n = self.note[c.nid]; if (!n) return;
           var terms = new Set(["flag:" + (c.flags || 0)]);
-          function path(prefix, name) {
+          function path(/** @type {string} */ prefix, /** @type {string} */ name) {
             var p = name.toLowerCase().split("::");
             while (p.length) { terms.add(prefix + p.join("::")); p.pop(); }
           }
-          [c.did, c.odid].forEach(function (did) { if (self.deck[did]) path("deck:", self.deck[did].name); });
-          n.tags.forEach(function (tag) { if (!/^none(::|$)/i.test(tag)) path("tag:", tag); });
+          [c.did, c.odid].forEach(function (did) { if (did && self.deck[did]) path("deck:", self.deck[did].name); });
+          n.tags.forEach(function (/** @type {string} */ tag) { if (!/^none(::|$)/i.test(tag)) path("tag:", tag); });
           if (!n.tags.length) terms.add("tag:none");
           if (c.type === 0) terms.add("is:new");
           if (c.type === 1 || c.type === 3 || c.queue === 1 || c.queue === 3) terms.add("is:learn");
@@ -263,7 +264,7 @@
       return (index.lists.get(tree.v.toLowerCase()) || []).slice();
     }
     var fn = build(tree);
-    return this.d.cards.filter(function (c) { var n = self.note[c.nid]; return !!n && fn(c, n); });
+    return this.d.cards.filter(function (/** @type {OSRCard} */ c) { var n = self.note[c.nid]; return !!n && fn(c, n); });
   };
   // ================================================================ tags
   var tagsOrder = new Intl.Collator(undefined, { sensitivity: "base" });
@@ -277,7 +278,7 @@
   };
   P.setTags = function (note, tags) {
     this.beforeEdit(note);
-    var seen = /** @type {Record<string, any>} */ ({}), out = [];
+    var seen = /** @type {Record<string, any>} */ ({}), /** @type {string[]} */ out = [];
     tags.forEach(function (t) { t = String(t).trim().replace(/\s+/g, "_"); if (t && !seen[t.toLowerCase()]) { seen[t.toLowerCase()] = 1; out.push(t); } });
     note.tags = out; note.mod = K.nowS(); note.fdirty = 1; this.touch(note);
   };
@@ -310,7 +311,7 @@
   // fields, or "tags".
   P.findReplace = function (nids, find, repl, opts) {
     opts = opts || {};
-    var self = this, re, n = 0;
+    var self = this, /** @type {RegExp} */ re, n = 0;
     try { re = new RegExp(opts.regex ? find : find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g" + (opts.matchCase ? "" : "i")); }
     catch (e) { throw new Error("That regular expression has a mistake: " + e.message); }
     var rep = opts.regex ? repl : repl.replace(/\$/g, "$$$$");
@@ -393,16 +394,16 @@
   };
   P.browseRows = function (query, notes, sort, dir) {
     var C = this, result = C.search(query), seen = new Set();
-    if (notes) result = result.filter(function (c) {
+    if (notes) result = result.filter(function (/** @type {OSRCard} */ c) {
       if (seen.has(c.nid)) return false;
       seen.add(c.nid); return true;
     });
-    function key(c) {
+    function key(/** @type {OSRCard} */ c) {
       var n = C.note[c.nid], m = C.d.models[n.mid];
       switch (sort) {
         case "sfld": return stripHtml(n.f[m.sortf || 0] || "").replace(/\s+/g, " ").trim().toLowerCase();
-        case "question": case "answer": return C.listText(c)[sort].toLowerCase();
-        case "deck": return ((C.deck[c.did] || {}).name || "").split("::").pop().toLowerCase();
+        case "question": case "answer": return /** @type {any} */ (C.listText(c))[sort].toLowerCase();
+        case "deck": return (C.deck[c.did] ? C.deck[c.did].name : "").replace(/^.*::/, "").toLowerCase();
         case "ntype": return m.name.toLowerCase();
         case "tmpl": return (m.cloze ? "Cloze " + (c.ord + 1) : (m.tmpls[c.ord] || {}).name || "").toLowerCase();
         case "tags": return n.tags.join(" ").toLowerCase();
@@ -467,11 +468,11 @@
     if (K.NOTETYPES[key]) this.d.hiddenStock = (this.d.hiddenStock || []).concat([key]);
     this.reindex(); this.touch();
   };
-  function ensureOrds(m) {
+  function ensureOrds(/** @type {OSRNotetype} */ m) {
     if (!m.fieldOrds) m.fieldOrds = m.fields.map(function (_, i) { return m.anki ? i : null; });
     if (!m.tmplOrds) m.tmplOrds = m.tmpls.map(function (_, i) { return m.anki ? i : null; });
   }
-  function renameRefs(text, from, to) {
+  function renameRefs(/** @type {string} */ text, /** @type {string} */ from, /** @type {string} */ to) {
     var e = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return text.replace(new RegExp("(\\{\\{[#^/]?\\s*(?:[^}:]*:)*)" + e + "(\\s*\\}\\})", "g"), "$1" + to.replace(/\$/g, "$$$$") + "$2");
   }
@@ -596,7 +597,7 @@
   // Cards whose template now renders an empty front, or whose cloze number
   // is gone.
   P.emptyCards = function () {
-    var self = this, out = [];
+    var self = this, /** @type {number[]} */ out = [];
     this.d.notes.forEach(function (note) {
       if (!self.d.models[note.mid]) return;
       var valid = /** @type {Record<string, any>} */ ({}); self.ords(note).forEach(function (o) { valid[o] = 1; });
@@ -688,7 +689,7 @@
     var taken = /** @type {Record<string, any>} */ ({}), pos = 0, t = K.today();
     (dk.terms || []).forEach(function (term) {
       if (!term || !term.search && term.search !== "") return;
-      var list = self.search(term.search).filter(function (c) {
+      var list = self.search(term.search).filter(function (/** @type {OSRCard} */ c) {
         return !taken[c.id] && !c.odid && c.queue >= 0 && !K.isBuried(c, t) && !(self.deck[c.did] || {}).dyn;
       });
       var ord = DYN_ORDERS[term.order] || DYN_ORDERS.due;
@@ -710,7 +711,7 @@
       if (!r.ease || r.type === 4 || (r.type === 3 && r.ivl === 0)) return;
       (by[r.cid] = by[r.cid] || []).push(r);
     });
-    var seqs = [], items = 0;
+    /** @type {any[]} */ var seqs = [], items = 0;
     Object.keys(by).forEach(function (cid) {
       var c = self.card[cid] || self.d.cards.find(function (x) { return String(x.anki) === cid; });
       if (dids && (!c || !dids[c.odid || c.did])) return;
@@ -724,7 +725,7 @@
   };
   var LO = [0.001, 0.001, 0.001, 0.001, 1, 0.001, 0.001, 0.001, 0, 0, 0.001, 0.001, 0.001, 0.001, 0, 0, 1, 0, 0, 0, 0.1];
   var HI = [100, 100, 100, 100, 10, 4, 4, 0.75, 4.5, 0.8, 3.5, 5, 0.25, 0.9, 4, 1, 6, 2, 2, 0.8, 0.8];
-  function evaluate(w, seqs, collect) {
+  /** @param {any=} collect */ function evaluate(w, seqs, collect) {
     var F = K.fsrs(w), L = 0, N = 0, bins = collect ? {} : null;
     for (var s = 0; s < seqs.length; s++) {
       var q = seqs[s], mem = F.init(q.r[0]);
@@ -739,7 +740,7 @@
         mem = F.next(mem, q.r[k], dt);
       }
     }
-    var out = { loss: N ? L / N : 0, n: N };
+    var out = /** @type {Record<string, any>} */ ({ loss: N ? L / N : 0, n: N });
     if (bins) {
       var se = 0, tot = 0;
       Object.keys(bins).forEach(function (k) { var e = bins[k]; se += e[0] * Math.pow(e[1] / e[0] - e[2] / e[0], 2); tot += e[0]; });
@@ -754,7 +755,7 @@
   K.fsrsOptimize = function (seqs, w0, onProgress, isCancelled) {
     var w = K.params(w0), n = 0;
     seqs.forEach(function (q) { q.dt.forEach(function (x, i) { if (i && x > 0) n++; }); });
-    var u0 = w.map(function (x, i) { return (x - LO[i]) / (HI[i] - LO[i]); }), u = u0.slice();
+    var u0 = w.map(function (/** @type {number} */ x, i) { return (x - LO[i]) / (HI[i] - LO[i]); }), u = u0.slice();
     var lam = 2 / Math.max(1, n), steps = 120, lr = 0.02, b1 = 0.9, b2 = 0.999, m = u.map(function () { return 0; }), v = m.slice();
     function toW(uu) { return uu.map(function (x, i) { return LO[i] + Math.min(1, Math.max(0, x)) * (HI[i] - LO[i]); }); }
     var batchMax = 6000;
@@ -791,7 +792,7 @@
         }
         if (onProgress) onProgress(it / steps);
         if (it < steps) { setTimeout(step, 0); return; }
-        var wNew = toW(u).map(function (x) { return Math.round(x * 10000) / 10000; }), after = evaluate(wNew, seqs, true);
+        var wNew = toW(u).map(function (/** @type {number} */ x) { return Math.round(x * 10000) / 10000; }), after = evaluate(wNew, seqs, true);
         if (after.loss > before.loss) { wNew = w; after = before; }
         resolve({ w: wNew, before: before, after: after, items: n });
       }
@@ -802,17 +803,18 @@
   // with reschedule, review cards also get the interval those give.
   P.recomputeMemory = function (confId, reschedule) {
     var self = this, cf = this.d.dconf.find(function (x) { return x.id === confId; }); if (!cf) return 0;
-    var dids = /** @type {Record<string, any>} */ ({}); this.d.decks.forEach(function (dk) { if (!dk.dyn && dk.conf === confId) dids[dk.id] = 1; });
+    var target = cf.retention, longest = cf.maxIvl;
+    var dids = /** @type {Record<string, any>} */ ({}); this.d.decks.forEach(function (/** @type {OSRDeck} */ dk) { if (!dk.dyn && dk.conf === confId) dids[dk.id] = 1; });
     var set = this.trainingSet(dids), F = K.fsrs(cf.w), t = K.today(), n = 0;
     var seqOf = /** @type {Record<string, any>} */ ({}); set.seqs.forEach(function (q) { seqOf[q.cid] = q; });
-    this.d.cards.forEach(function (c) {
+    this.d.cards.forEach(function (/** @type {OSRCard} */ c) {
       if (!dids[c.odid || c.did] || c.type === 0) return;
       var q = seqOf[c.id] || (c.anki && seqOf[c.anki]); if (!q) return;
       var mem = F.init(q.r[0]);
       for (var k = 1; k < q.dt.length; k++) mem = F.next(mem, q.r[k], q.dt[k]);
       c.s = Math.round(mem.s * 10000) / 10000; c.d = Math.round(mem.d * 10000) / 10000; c.dirty = 1; c.manual = 1;
       if (reschedule && c.queue === 2 && c.lastReview) {
-        var last = K.dayKey(c.lastReview * 1000), iv = F.ivl(c.s, cf.retention, cf.maxIvl);
+        var last = K.dayKey(c.lastReview * 1000), iv = F.ivl(c.s, target, longest);
         c.ivl = iv; c.due = Math.max(t, last + iv);
       }
       self.touch(self.note[c.nid]); n++;
@@ -833,7 +835,7 @@
       if (!c || !c.type || (c.s && !l.some(function (r) { return r.local; }))) return;
       if (!(m = K.replayMemory(l, self.cconf(c).w)) || (c.s === m.s && c.d === m.d)) return;
       c.s = m.s; c.d = m.d;
-      if (!(c.lastReview > m.lastReview)) c.lastReview = m.lastReview;
+      if (!((c.lastReview || 0) > m.lastReview)) c.lastReview = m.lastReview;
       self.touch(self.note[c.nid]); n++;
     });
     if (n) this._dbd = null;
@@ -841,18 +843,18 @@
   };
 
   // ================================================================ FSRS Helper tools
-  function reviewCardsIn(self, did) {
+  function reviewCardsIn(self, /** @type {OSRDid} */ did) {
     var ids = did ? self.subtreeIds(did) : null;
-    return self.d.cards.filter(function (c) { return c.queue === 2 && (!ids || ids[c.odid || c.did]); });
+    return self.d.cards.filter(function (/** @type {OSRCard} */ c) { return c.queue === 2 && (!ids || ids[c.odid || c.did]); });
   }
   // Postpone: move the n due reviews that can best wait (highest recall
   // chance now) a little later, by about a tenth of their interval.
   P.postpone = function (did, n) {
     var self = this, t = K.today();
-    var due = reviewCardsIn(this, did).filter(function (c) { return c.due <= t; });
+    var due = reviewCardsIn(this, did).filter(function (/** @type {OSRCard} */ c) { return c.due <= t; });
     due.sort(function (a, b) { return (self.retrievability(b) || 0) - (self.retrievability(a) || 0); });
     var list = due.slice(0, n);
-    list.forEach(function (c) {
+    list.forEach(function (/** @type {OSRCard} */ c) {
       var cf = self.cconf(c), el = K.elapsedDays(c), delay = Math.max(1, Math.round(Math.max(c.ivl, el) * 0.075 + 0.5));
       c.due = t + delay; c.ivl = Math.min(cf.maxIvl || 36500, Math.max(c.ivl, el + delay)); c.dirty = 1; c.manual = 1; c.mod = K.nowS();
       self.touch(self.note[c.nid]);
@@ -864,10 +866,10 @@
   // (lowest recall chance first, as they're closest to their due date).
   P.advance = function (did, n) {
     var self = this, t = K.today();
-    var up = reviewCardsIn(this, did).filter(function (c) { return c.due > t; });
+    var up = reviewCardsIn(this, did).filter(function (/** @type {OSRCard} */ c) { return c.due > t; });
     up.sort(function (a, b) { return (self.retrievability(a) || 0) - (self.retrievability(b) || 0) || a.due - b.due; });
     var list = up.slice(0, n);
-    list.forEach(function (c) { c.due = t; c.dirty = 1; c.manual = 1; c.mod = K.nowS(); self.touch(self.note[c.nid]); });
+    list.forEach(function (/** @type {OSRCard} */ c) { c.due = t; c.dirty = 1; c.manual = 1; c.mod = K.nowS(); self.touch(self.note[c.nid]); });
     this._dbd = null;
     return list.length;
   };
@@ -875,12 +877,12 @@
   // within each card's fuzz range so they come up on different days.
   P.disperseSiblings = function (did) {
     var self = this, t = K.today(), moved = 0, byNote = /** @type {Record<string, any>} */ ({});
-    reviewCardsIn(this, did).forEach(function (c) { (byNote[c.nid] = byNote[c.nid] || []).push(c); });
+    reviewCardsIn(this, did).forEach(function (/** @type {OSRCard} */ c) { (byNote[c.nid] = byNote[c.nid] || []).push(c); });
     Object.keys(byNote).forEach(function (nid) {
       var cs = byNote[nid]; if (cs.length < 2) return;
       cs.sort(function (a, b) { return a.due - b.due; });
       var used = /** @type {Record<string, any>} */ ({});
-      cs.forEach(function (c) {
+      cs.forEach(function (/** @type {OSRCard} */ c) {
         if (!used[c.due] && !used[c.due - 1] && !used[c.due + 1]) { used[c.due] = 1; return; }
         var last = c.lastReview ? K.dayKey(c.lastReview * 1000) : c.due - c.ivl;
         var r = K.fuzzRange(c.ivl, 2, self.cconf(c).maxIvl || 36500), best = null;

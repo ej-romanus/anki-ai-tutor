@@ -9,7 +9,7 @@
   var $ = H.$, $$ = H.$$, plural = H.plural, fmtDate = H.fmtDate, deckOptions = H.deckOptions, save = H.save, TABS = H.TABS;
 
   // ------------------------------------------------------------ Import
-  function cacheImportedMedia(name, dataUrl) {
+  function cacheImportedMedia(/** @type {string} */ name, dataUrl) {
     var host = W;
     if (!host || !host.indexedDB) return Promise.resolve();
     return new Promise(function (resolve) {
@@ -29,7 +29,7 @@
       } catch (e) { resolve(undefined); }
     });
   }
-  function importAnkiFile(file, body, includeSchedule) {
+  function importAnkiFile(/** @type {File} */ file, /** @type {HTMLElement} */ body, /** @type {boolean} */ includeSchedule) {
     var host = W;
     var pkg = (host && host.OSRColpkg) || W.OSRColpkg;
     var out = $('[data-x="map"]', body);
@@ -42,7 +42,7 @@
     file.arrayBuffer().then(function (ab) {
       return pkg.importPackage(O, new Uint8Array(ab), {
         includeSchedule: includeSchedule,
-        progress: function (msg) { if (stEl) stEl.textContent = msg; },
+        progress: function (/** @type {string} */ msg) { if (stEl) stEl.textContent = msg; },
         cacheMedia: cacheImportedMedia,
       });
     }).then(function (res) {
@@ -53,13 +53,13 @@
       if (res.mediaImported) parts.push(plural(res.mediaImported, "media file"));
       T.toast(parts.join(" · ") + ".");
       O.go("home", {});
-    }).catch(function (err) {
+    }).catch(function (/** @type {Error} */ err) {
       var msg = (err && err.message) || String(err || "Import failed.");
       if (stEl) stEl.innerHTML = '<span style="color:var(--rf-danger,#c0392b);">Couldn’t import ' + esc(file.name) + ': ' + esc(msg) + '</span>';
       T.toast(msg, "error");
     });
   }
-  TABS.import = function (body) {
+  TABS.import = function (/** @type {HTMLElement} */ body) {
     var C = col();
     body.innerHTML = '<div class="osr-card-panel"><h3>From a file</h3><p class="dim">Import Anki decks or collections (<b>.apkg</b>, <b>.colpkg</b>), plain text / CSV / TSV (including Anki’s “Notes in plain text” export), or a backup / deck JSON from this app.</p>' +
       '<label class="osr-check" style="margin-bottom:10px;"><input type="checkbox" data-x="keepSched" checked> Keep scheduling and review history when importing .apkg / .colpkg</label>' +
@@ -89,12 +89,12 @@
           return;
         }
         if (f.size > 40e6) { T.toast("That text file is too big."); return; }
-        return f.text().then(function (txt) { if (/\.json$/i.test(f.name)) importJson(txt, body); else mapping(txt, body); });
+        return f.text().then(function (/** @type {string} */ txt) { if (/\.json$/i.test(f.name)) importJson(txt, body); else mapping(txt, body); });
       });
     }
     pickBtn.onclick = function () { fileInput.click(); };
     dropzone.onclick = function () { fileInput.click(); };
-    dropzone.ondragover = function (ev) { ev.preventDefault(); dropzone.style.borderColor = "var(--rf-accent, #0077c8)"; };
+    dropzone.ondragover = function (/** @type {Event} */ ev) { ev.preventDefault(); dropzone.style.borderColor = "var(--rf-accent, #0077c8)"; };
     dropzone.ondragleave = function () { dropzone.style.borderColor = "rgba(127,127,127,.4)"; };
     dropzone.ondrop = function (ev) {
       ev.preventDefault();
@@ -110,8 +110,8 @@
     $('[data-x="parse"]', body).onclick = function () { var v = $('[data-x="paste"]', body).value; if (v.trim()) mapping(v, body); };
     void C;
   };
-  function parseDelimited(text) {
-    var lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = /** @type {Record<string, any>} */ ({}), body = [];
+  function parseDelimited(/** @type {string} */ text) {
+    var lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = /** @type {Record<string, any>} */ ({}), /** @type {string[]} */ body = [];
     lines.forEach(function (l) { var m = /^#([a-z ]+):(.*)$/i.exec(l); if (m && !body.length) meta[m[1].trim().toLowerCase()] = m[2].trim(); else body.push(l); });
     var src = body.join("\n"), sep = { tab: "\t", semicolon: ";", comma: ",", pipe: "|", colon: ":", space: " " }[(meta.separator || "").toLowerCase()] || meta.separator;
     if (!sep) { var first = body.filter(function (x) { return x.trim(); }).slice(0, 5).join("\n"); sep = /\t/.test(first) ? "\t" : /;/.test(first) ? ";" : ","; }
@@ -127,14 +127,14 @@
     row.push(cell); if (row.some(function (x) { return x.trim(); })) rows.push(row);
     return { rows: rows, meta: meta, html: (meta.html || "").toLowerCase() === "true" };
   }
-  function mapping(text, body) {
+  function mapping(/** @type {string} */ text, /** @type {HTMLElement} */ body) {
     var C = col(), p = parseDelimited(text), rows = p.rows; if (!rows.length) { T.toast("Nothing to import."); return; }
     var ncol = Math.max.apply(null, rows.map(function (r) { return r.length; }));
     var tagCol = p.meta["tags column"] ? +p.meta["tags column"] - 1 : -1;
     var deckCol = p.meta["deck column"] ? +p.meta["deck column"] - 1 : -1;
     var ntCol = p.meta["notetype column"] ? +p.meta["notetype column"] - 1 : -1;
     var guidCol = p.meta["guid column"] ? +p.meta["guid column"] - 1 : -1;
-    var findModelByName = function (name) {
+    var findModelByName = function (/** @type {string} */ name) {
       if (!name) return null;
       var low = String(name).trim().toLowerCase();
       var keys = Object.keys(C.d.models);
@@ -178,16 +178,16 @@
         var map = $$("[data-col]", out).map(function (s) { return s.value; }), updated = 0, added = 0, skipped = 0;
         // Index each note only once per home deck, including filtered and sibling cards.
         var existing = new Map();
-        function remember(did, note) {
+        function remember(/** @type {OSRDid} */ did, /** @type {OSRNote} */ note) {
           var key = did + ":" + K.stripHtml(note.f[0]).trim().toLowerCase();
           if (!existing.has(key)) existing.set(key, note);
           else if (existing.get(key) !== note) existing.set(key, null);
         }
-        if (dupe !== "add") C.d.cards.forEach(function (c) {
+        if (dupe !== "add") C.d.cards.forEach(function (/** @type {OSRCard} */ c) {
           if (C.note[c.nid]) remember(c.odid || c.did, C.note[c.nid]);
         });
         rows.forEach(function (r) {
-          var rowDid = baseDid, rowMid = mid, tags = [];
+          var rowDid = baseDid, rowMid = mid, /** @type {any[]} */ tags = [];
           map.forEach(function (to, i) {
             var raw = r[i] == null ? "" : r[i];
             if (to === "deck" && raw.trim()) rowDid = C.deckId(raw.trim(), true);
@@ -221,7 +221,7 @@
             // Never guess between duplicate notes or cross note types.
             if (!note || dupe !== "merge" || note.mid !== rowMid) { skipped++; return; }
             var fields = note.f.map(function (v,i) { return i && f[i] && f[i].trim() ? f[i] : v; });
-            var tagSet = new Set(note.tags.map(function (t) { return t.toLowerCase(); }));
+            var tagSet = new Set(note.tags.map(function (/** @type {string} */ t) { return t.toLowerCase(); }));
             var merged = note.tags.slice();
             tags.forEach(function (t) {
               if (!tagSet.has(t.toLowerCase())) { merged.push(t); tagSet.add(t.toLowerCase()); }
@@ -240,7 +240,7 @@
     }
     draw();
   }
-  function importJson(txt, body) {
+  function importJson(/** @type {string} */ txt, /** @type {HTMLElement} */ body) {
     if (txt.length > 200000 && O.jobs) {
       O.jobs.task("parse", txt, function () { return JSON.parse(txt); }).then(importData, function () { T.toast("Invalid backup."); });
       return;
@@ -255,16 +255,16 @@
     }
     if (data && data.kind === "osr-deck") {
       var C = col(), dmap = /** @type {Record<string, any>} */ ({}), nmap = /** @type {Record<string, any>} */ ({}), cmap = /** @type {Record<string, any>} */ ({}), added = 0;
-      (data.decks || []).forEach(function (dk) { dmap[dk.id] = C.deckId(dk.name, true); });
+      (data.decks || []).forEach(function (/** @type {OSRDeck} */ dk) { dmap[dk.id] = C.deckId(dk.name, true); });
       for (var k in data.models || {}) if (!C.d.models[k]) C.d.models[k] = data.models[k];
       var exist = /** @type {Record<string, any>} */ ({}); C.d.notes.forEach(function (n) { if (n.guid) exist[n.guid] = 1; });
       (data.notes || []).forEach(function (n) {
         if (n.guid && exist[n.guid]) return;
-        var first = (data.cards || []).filter(function (c) { return c.nid === n.id; })[0];
+        var first = (data.cards || []).filter(function (/** @type {OSRCard} */ c) { return c.nid === n.id; })[0];
         var nn = C.addNote(C.d.models[n.mid] ? n.mid : "basic", n.f, first ? dmap[first.did] || C.d.conf.curDeck : C.d.conf.curDeck, n.tags);
         if (n.guid) nn.guid = n.guid; nmap[n.id] = nn; added++;
       });
-      (data.cards || []).forEach(function (c) {
+      (data.cards || []).forEach(function (/** @type {OSRCard} */ c) {
         var nn = nmap[c.nid]; if (!nn) return;
         var mine = (C.cardsOf[nn.id] || []).filter(function (x) { return x.ord === c.ord; })[0]; if (!mine) return;
         ["type", "queue", "due", "ivl", "left", "reps", "lapses", "flags", "s", "d", "lastReview"].forEach(function (f) { if (c[f] != null) mine[f] = c[f]; });

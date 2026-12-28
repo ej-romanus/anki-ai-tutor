@@ -22,7 +22,7 @@
     try { W.sessionStorage.setItem(draftKey, JSON.stringify(addState)); }
     catch (e) { if (!T.warnedDraft) T.toast("Draft kept only while this page stays open."); T.warnedDraft = true; }
   }
-  TABS.add = function (body, args, tools) {
+  TABS.add = function (/** @type {HTMLElement} */ body, args, tools) {
     var c = col(), s = O.settings();
     if (O.addCopy) {
       // Create Copy: the note's type, deck, fields and tags, ready to change
@@ -30,7 +30,8 @@
       addState.mid = cp.mid; addState.did = cp.did; addState.tags = cp.tags; addState.sticky[cp.mid] = cp.f.slice();
       args = Object.assign({}, args, { did: cp.did });
     }
-    addState.mid = addState.mid || s.lastMid || "socratic";
+    // a newcomer starts with two fields, not the ten of a Socratic Card
+    addState.mid = addState.mid || s.lastMid || (c.d.notes.length > 50 ? "socratic" : "basic");
     if (!c.d.models[addState.mid]) addState.mid = "socratic";
     addState.did = args.did || addState.did || c.d.conf.curDeck;
     if (!c.deck[addState.did]) addState.did = (c.d.decks[0] || {}).id;
@@ -50,12 +51,12 @@
       (io ? '<div data-x="io"></div>' : "") +
       editorToolbar() + '<div data-x="fields">' + fieldsHtml(m, addState.sticky[addState.mid], pins) + "</div>" +
       '<label class="osr-field"><span>Tags</span><input type="text" data-x="tags" value="' + esc(addState.tags) + '" placeholder="space-separated" autocomplete="off"></label>' +
-      '<div class="osr-actions"><span class="dim small" data-x="hint">' + (m.cloze && !io ? "Select text and press " + esc(H.keyLabel("Ctrl+Shift+C")) + " to hide it." : "") + '</span><span class="osr-dupe" data-x="dupe" role="status"></span><button type="button" class="osr-btn primary" data-x="add">Add <kbd>Ctrl+Enter</kbd></button></div></div>' +
+      '<div class="osr-actions"><span class="dim small" data-x="hint">' + (m.cloze && !io ? "Select text and press " + esc(H.keyLabel("Ctrl+Shift+C")) + " to hide it." : "") + '</span><span class="osr-dupe" data-x="dupe" role="status"></span><button type="button" class="osr-btn primary" data-x="add">Add <kbd>' + esc(H.keyLabel("Ctrl+Enter")) + '</kbd></button></div></div>' +
       '<section class="osr-card-panel"><h3>Added just now</h3><ul class="osr-recent" data-x="recent"><li class="dim">Nothing yet.</li></ul></section>';
     wireEditor(body);
     tagBox($('[data-x="tags"]', body));
     dupeWatch(body, function () { return addState.mid; });
-    var ioEd = null;
+    /** @type {any} */ var ioEd = null;
     if (io) {
       $$(".osr-fieldrow", body).forEach(function (r, i) { if (i < 2) r.hidden = true; });
       ioEd = T.ioEditor($('[data-x="io"]', body), addState.occlusion || {});
@@ -101,11 +102,11 @@
     }
     $('[data-x="add"]', body).onclick = add;
     body.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); add(); } }, { signal: body._edAbort.signal });
-    setTimeout(function () { var f = $$(".osr-fld", body).filter(function (x) { return !x.closest("[hidden]"); })[0]; if (f && !io) f.focus(); }, 30);
+    setTimeout(function () { var f = $$(".osr-fld", body).filter(function (x) { return !x.closest("[hidden]"); })[0]; if (f && !io && !W.matchMedia("(pointer: coarse)").matches) f.focus(); }, 30);
   }
 
   // ---- Make with AI
-  function genPrompt(material, n, deckName, existing, style, topic) {
+  function genPrompt(material, /** @type {number} */ n, /** @type {string} */ deckName, /** @type {string[]} */ existing, style, /** @type {boolean} */ topic) {
     return "You write spaced-repetition flashcards for a student, to be reviewed with a Socratic tutor.\n" +
       O.studyLab.rules + "\n" +
       "Write " + n + " cards from the material below. Rules:\n" +
@@ -123,7 +124,7 @@
       '\n\nReply with JSON only: {"cards":[{"front":"...","answer":"...","passage":"...","elaboration":"...","command":"Explain","spec":"...","steps":["..."],"tags":["..."]}]}';
   }
   // A Socratic Card's fields in its note type's order, by name.
-  function socraticFields(c, by) { return c.d.models.socratic.fields.map(function (n) { return by[n] || ""; }); }
+  function socraticFields(/** @type {OSRCol} */ c, by) { return c.d.models.socratic.fields.map(function (n) { return by[n] || ""; }); }
   function addClaude(body) {
     var c = col(), srcs = O.sourcesFor(addState.did);
     body.innerHTML = '<div class="osr-card-panel"><div class="osr-row"><label class="osr-field"><span>Deck</span><select data-x="did">' + deckOptions(addState.did) + "</select></label>" +
@@ -146,14 +147,14 @@
     from.onchange = function () { $('[data-x="textf"]', body).hidden = from.value !== "text" && from.value !== "topic"; };
     $('[data-x="did"]', body).onchange = function (e) { addState.did = +e.target.value; addClaude(body); };
     $('[data-x="go"]', body).onclick = function () {
-      var btn = this, n = Math.max(1, Math.min(40, +$('[data-x="n"]', body).value || 10)), material;
+      var btn = this, n = Math.max(1, Math.min(40, +$('[data-x="n"]', body).value || 10)), /** @type {any} */ material;
       var topic = from.value === "topic";
       if (topic || from.value === "text") material = $('[data-x="text"]', body).value.trim();
       else { var s = srcs.filter(function (x) { return x.id === from.value; })[0]; material = s ? s.text : ""; }
       if (!material) { T.toast(from.value === "text" ? "Paste something to make cards from." : "That source's text isn't loaded yet."); return; }
       var selectedSource = s, generatedDid = addState.did;
       material = material.slice(0,60000);
-      var ids = c.subtreeIds(addState.did), existing = [];
+      var ids = c.subtreeIds(addState.did), /** @type {string[]} */ existing = [];
       c.d.cards.forEach(function (x) { if (ids[x.did] && existing.length < 80 && x.ord === 0) existing.push("- " + K.stripHtml(c.note[x.nid].f[0]).slice(0, 120)); });
       btn.disabled = true; btn.textContent = "Writing cards…";
       var out = $('[data-x="out"]', body); out.innerHTML = '<p class="dim osr-pad">Preparing cards from your material. This can take half a minute.</p>';
@@ -182,7 +183,7 @@
           save(); T.toast(plural(k, "card") + " added to " + c.deck[addState.did].name + ".");
           out.innerHTML = "";
         };
-      }, function (e) { btn.disabled = false; btn.textContent = "Make cards"; out.innerHTML = '<p class="osr-pad err">' + esc(O.askError(e)) + "</p>"; });
+      }, function (/** @type {Event} */ e) { btn.disabled = false; btn.textContent = "Make cards"; out.innerHTML = '<p class="osr-pad err">' + esc(O.askError(e)) + "</p>"; });
     };
   }
   function addSources(body) {
@@ -200,21 +201,21 @@
       if (f.size > 3e6 && !talk) { T.toast("That file is too big; paste the part you need."); return; }
       // transcripts and page photos go through the same reader as Incremental reading
       var read = !/\.html?$/i.test(f.name) && O.studyLab && O.studyLab.importSourceFile ? O.studyLab.importSourceFile(f, stat) : O.readTextFile(f);
-      read.then(function (t) {
+      read.then(function (/** @type {string} */ t) {
         if (/\.html?$/i.test(f.name)) t = K.stripHtml(t.replace(/<(br|p|div|li|h\d)[^>]*>/gi, "\n$&"));
         $('[data-x="text"]', body).value = t; if (!$('[data-x="name"]', body).value) $('[data-x="name"]', body).value = f.name.replace(/\.[^.]+$/, ""); stat.textContent = "";
-      }, function (err) { stat.textContent = ""; T.toast(err.message, "error"); });
+      }, function (/** @type {Error} */ err) { stat.textContent = ""; T.toast(err.message, "error"); });
     };
     $('[data-x="add"]', body).onclick = function () {
       var name = $('[data-x="name"]', body).value.trim() || "Notes", text = $('[data-x="text"]', body).value.trim();
       if (!text) { T.toast("Add some text first."); return; }
       var s = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), did: addState.did, name: name.slice(0, 120), text: text.slice(0, 400000) };
-      c.d.sources.push(s); c.dirty.sources = c.dirty.sources || {}; c.dirty.sources[s.id] = 1; c.touch(); save();
+      (c.d.sources = c.d.sources || []).push(s); c.dirty.sources = c.dirty.sources || {}; c.dirty.sources[s.id] = 1; c.touch(); save();
       T.toast("Source added."); addSources(body);
     };
     $$("[data-del]", body).forEach(function (b) {
       b.onclick = function () {
-        c.d.sources = c.d.sources.filter(function (s) { return s.id !== b.dataset.del; });
+        c.d.sources = (c.d.sources || []).filter(function (s) { return s.id !== b.dataset.del; });
         c.dirty.sources = c.dirty.sources || {}; c.dirty.sources[b.dataset.del] = "delete"; c.touch(); save(); addSources(body);
       };
     });

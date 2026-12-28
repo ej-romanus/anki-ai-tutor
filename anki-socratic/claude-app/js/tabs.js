@@ -15,22 +15,22 @@
   "use strict";
   var O = W.OSR; if (!O) return;
   var K = O.K, esc = K.esc, D = W.document;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
   /** @type {OSRModule} */
   var T = {};
-  W.OSRTabs = T;
+  W.OSRTabs = /** @type {any} */ (T);
   // Shared with the screen files and with tabsx.js, look.js and the rest;
   // filled in at the end of this file, and by each screen file as it loads.
   /** @type {OSRModule} */
   var H = {}; T._ = H;
 
   // ------------------------------------------------------------ helpers
-  function $(sel, root) { return (root || D).querySelector(sel); }
-  function $$(sel, root) { return Array.prototype.slice.call((root || D).querySelectorAll(sel)); }
-  function el(html) { var t = D.createElement("template"); t.innerHTML = html.trim(); return /** @type {HTMLElement & {_opener?: Element, _off?: () => void}} */ (t.content.firstElementChild); }
-  function plural(n, w) { return n.toLocaleString() + " " + w + (n === 1 ? "" : "s"); }
-  function fmtDate(ms) { var d = new Date(ms); return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
-  function dueText(c) {
+  /** @param {any=} root */ function $(/** @type {string} */ sel, root) { return (root || D).querySelector(sel); }
+  /** @param {any=} root */ function $$(sel, root) { return Array.prototype.slice.call((root || D).querySelectorAll(sel)); }
+  function el(/** @type {string} */ html) { var t = D.createElement("template"); t.innerHTML = html.trim(); return /** @type {HTMLElement & {_opener?: Element, _off?: () => void}} */ (t.content.firstElementChild); }
+  function plural(n, /** @type {string} */ w) { return n.toLocaleString() + " " + w + (n === 1 ? "" : "s"); }
+  function fmtDate(/** @type {number} */ ms) { var d = new Date(ms); return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
+  function dueText(/** @type {OSRCard} */ c) {
     var t = K.today();
     if (c.queue === -1) return "Suspended";
     if (c.queue === -2 || c.queue === -3) return "Buried";
@@ -39,7 +39,7 @@
     var dd = c.due - t;
     return dd <= 0 ? (dd === 0 ? "Today" : plural(-dd, "day") + " overdue") : dd === 1 ? "Tomorrow" : fmtDate(Date.now() + dd * 864e5);
   }
-  function ivlText(c) { return c.type === 0 ? "—" : c.type === 2 ? K.fmtIvl(c.ivl * 86400) : "Learning"; }
+  function ivlText(/** @type {OSRCard} */ c) { return c.type === 0 ? "—" : c.type === 2 ? K.fmtIvl(c.ivl * 86400) : "Learning"; }
   function deckOptions(sel) {
     return col().decksSorted().map(function (d) {
       var depth = d.name.split("::").length - 1;
@@ -51,7 +51,7 @@
   var RM = W.matchMedia ? W.matchMedia("(prefers-reduced-motion: reduce)") : null;
   function reduced() { return !!(RM && RM.matches); }
   var EASE_OUT = "cubic-bezier(.2,.8,.2,1)", EASE_IN = "cubic-bezier(.4,0,1,1)";
-  function fx(node, frames, ms, ease) {
+  /** @param {any=} ease */ function fx(node, frames, /** @type {number} */ ms, ease) {
     if (!node || !node.animate) return Promise.resolve();
     if (reduced()) { frames = frames.map(function (f) { return { opacity: f.opacity == null ? 1 : f.opacity }; }); ms = Math.min(ms, 140); }
     try {
@@ -62,9 +62,9 @@
   }
   T.fx = fx;
 
-  var toastTimer;
+  /** @type {number} */ var toastTimer;
   // action: { label, fn } adds a button (Undo) to the toast
-  T.toast = function (msg, kind, action) {
+  T.toast = function (/** @type {string} */ msg, /** @type {string} */ kind, action) {
     var t = $("#osr-toast");
     if (!t) { t = el('<div id="osr-toast" class="osr-toast" role="status" aria-live="polite"></div>'); D.body.appendChild(t); }
     t.textContent = msg; t.dataset.kind = kind || ""; t.classList.add("on");
@@ -77,7 +77,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove("on", "has-act"); }, kind === "progress" ? 15000 : action ? 6000 : 4200);
   };
-  function modal(html, opts) {
+  /** @param {any=} opts */ function modal(/** @type {string} */ html, opts) {
     opts = opts || {};
     closeModal();
     var m = el('<div class="osr-modal" role="dialog" aria-modal="true"><div class="osr-dialog' + (opts.wide ? " wide" : "") + '">' + html + "</div></div>");
@@ -117,7 +117,7 @@
       if (!cap && dy > 4) { cap = true; d.style.transition = "none"; try { g.setPointerCapture(e.pointerId); } catch (x) {} }
       if (cap) d.style.transform = "translateY(" + dy + "px)";
     });
-    function end(e) {
+    function end(/** @type {Event} */ e) {
       if (!on) return; on = false;
       if (!cap) return;
       d.style.transition = "";
@@ -127,7 +127,7 @@
     g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
   }
   // Numbers count up from zero when a stats or results screen opens.
-  function countUp(root, sel) {
+  function countUp(/** @type {HTMLElement} */ root, sel) {
     if (reduced() || !root.isConnected || D.documentElement.classList.contains("osr-return")) return;
     $$(sel || ".osr-tile b", root).forEach(function (b) {
       var m = /^(\d[\d,]*)(\D.*)?$/.exec(b.textContent.trim()); if (!m) return;
@@ -146,12 +146,12 @@
       setTimeout(function () { m.remove(); }, reduced() ? 0 : 200);
     });
   }
-  T.confirm = function (title, body, ok, fn, danger) {
+  T.confirm = function (/** @type {string} */ title, /** @type {HTMLElement} */ body, /** @type {boolean} */ ok, /** @type {(...args: any[]) => any} */ fn, danger) {
     var d = modal("<h2>" + esc(title) + "</h2><p>" + esc(body) + '</p><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary' + (danger ? " danger" : "") + '" data-x="yes">' + esc(ok) + "</button></div>");
     /** @type {HTMLButtonElement} */ (d.querySelector('button[data-x="no"]')).onclick = closeModal;
     /** @type {HTMLButtonElement} */ (d.querySelector('button[data-x="yes"]')).onclick = function () { closeModal(); fn(); };
   };
-  function ask(title, label, value, ok, fn, type) {
+  /** @param {any=} type */ function ask(/** @type {string} */ title, /** @type {string} */ label, /** @type {string} */ value, /** @type {string} */ ok, fn, type) {
     var d = modal("<h2>" + esc(title) + '</h2><label class="osr-field"><span>' + esc(label) + '</span><input type="' + (type || "text") + '" value="' + esc(value == null ? "" : value) + '" autofocus></label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="yes">' + esc(ok) + "</button></div>");
     var inp = d.querySelector("input"); inp.select();
     function go() { var v = inp.value; closeModal(); fn(v); }
@@ -240,7 +240,7 @@
   // text to copy (paste it into a file named as shown, or into Import).
   // Save a file through the artifact's downloads capability; text that
   // can't be saved is offered to copy instead.
-  function saveFile(name, data, onDone) {
+  /** @param {any=} onDone */ function saveFile(/** @type {string} */ name, data, onDone) {
     var use = W.claudeUse ? W.claudeUse("downloads") : Promise.resolve(null);
     return use.then(function (dl) {
       if (!dl) {
@@ -261,8 +261,8 @@
       T.toast("This browser could not start the download.", "error"); if (onDone) onDone(false);
     });
   }
-  function download(name, text) { return saveFile(name, text); }
-  function copyText(name, text) {
+  function download(/** @type {string} */ name, /** @type {string} */ text) { return saveFile(name, text); }
+  function copyText(/** @type {string} */ name, /** @type {string} */ text) {
     var big = text.length > 40000;
     var d = modal("<h2>Copy “" + esc(name) + "”</h2><p>Files can’t be saved from here, so copy the text and paste it into a new file called <b>" + esc(name) + "</b>" + (/json$/.test(name) ? ", or into this app’s Import page" : "") + "." + (big ? " The preview shows the start only; Copy takes all " + Math.round(text.length / 1024) + " KB." : "") + '</p><textarea class="osr-copy" readonly rows="10"></textarea><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Close</button><button type="button" class="osr-btn primary" data-x="copy" autofocus>Copy</button></div>', { wide: true });
     var ta = $("textarea", d); ta.value = big ? text.slice(0, 40000) + "\n…" : text;
@@ -274,7 +274,7 @@
         try { ok = D.execCommand("copy"); } catch (e) {}
         t.remove(); return ok;
       }
-      var done = function (ok) { T.toast(ok ? "Copied " + name + "." : "Couldn’t copy. Select the text and copy it by hand.", ok ? "" : "error"); };
+      var done = function (/** @type {boolean} */ ok) { T.toast(ok ? "Copied " + name + "." : "Couldn’t copy. Select the text and copy it by hand.", ok ? "" : "error"); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallback()); });
       else done(fallback());
     };
@@ -288,21 +288,21 @@
   // Only the active main is attached. This preserves editors and scroll
   // positions without exposing duplicate IDs or hidden keyboard targets.
   var panels = Object.create(null), restoring = false;
-  function panel(page, args) {
+  function panel(/** @type {string} */ page, args) {
     var main = D.createElement("main");
     main.className = "osr-tab"; main.dataset.tab = page;
     draw(main, page, args);
     return main;
   }
-  function draw(main, page, args) {
+  function draw(main, /** @type {string} */ page, args) {
     main.innerHTML = '<header class="osr-tab-head"><h1>' + esc(TITLES[page] || page) + '</h1><div class="osr-tab-tools"></div></header><div class="osr-tab-body"></div>';
     TABS[page]($(".osr-tab-body", main), args, $(".osr-tab-tools", main));
   }
-  T.prepare = function (page) {
+  T.prepare = function (/** @type {string} */ page) {
     if ((page === "browse" || page === "stats" || page === "settings") && !panels[page] && T.page !== page)
       panels[page] = panel(page, {});
   };
-  T.switchPanel = function (page, args) {
+  T.switchPanel = function (/** @type {string} */ page, args) {
     var home = $("center.ba-home"), old = $("main.osr-tab");
     closeModal(); closeMenu();
     if (old) {
@@ -336,7 +336,7 @@
     if (input && !args.edit && !W.matchMedia("(pointer:coarse)").matches)
       W.requestAnimationFrame(function () { if (input.isConnected) input.focus({ preventScroll: true }); });
   };
-  T.mount = function (page, args) {
+  T.mount = function (/** @type {string} */ page, args) {
     if (page !== "review") homeExtras();
     T.page = page; T.args = args;
     if (page === "settings") {
@@ -383,7 +383,7 @@
 
   // ---- habit: streaks and the daily goal. A streak counts any day with a
   // review; the goal is separate, so a short day still keeps the streak.
-  function habit(C) {
+  function habit(/** @type {OSRCol} */ C) {
     var by = C.reviewsByDay(), t = K.today(), days = Object.keys(by).map(Number).filter(function (d) { return by[d] > 0; }).sort(function (a, b) { return a - b; });
     var cur = 0, p = by[t] > 0 ? t : t - 1; while (by[p] > 0) { cur++; p--; }
     var best = 0, run = 0; days.forEach(function (d, i) { run = i && days[i - 1] === d - 1 ? run + 1 : 1; if (run > best) best = run; });
@@ -391,7 +391,7 @@
     return { by: by, cur: cur, best: Math.max(best, cur), today: by[t] || 0, goal: goal, mins: Math.round(rt.ms / 60000), atRisk: !(by[t] > 0) && cur > 0 };
   }
   T.habit = function () { return habit(col()); };
-  function ring(pct, size) {
+  function ring(/** @type {number} */ pct, /** @type {number} */ size) {
     var r = 15.5, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
     return '<svg class="osr-ring" viewBox="0 0 36 36" width="' + size + '" height="' + size + '" aria-hidden="true"><circle cx="18" cy="18" r="' + r + '" class="bg"/><circle cx="18" cy="18" r="' + r + '" class="fg"' + (p > 0 ? "" : ' stroke-opacity="0"') + ' stroke-dasharray="' + (c * p).toFixed(2) + " " + c.toFixed(2) + '" transform="rotate(-90 18 18)"/></svg>';
   }
@@ -451,7 +451,7 @@
     try { W.localStorage.setItem("osr:last-home", JSON.stringify({ day: K.today(), cards: C.d.cards.length, reviews: h.today })); } catch (_) {}
     if (card._html === html) return;
     card._html = html;
-    card.onclick = function (e) {
+    card.onclick = function (/** @type {Event} */ e) {
       var btn = e.target instanceof W.Element && e.target.closest("button");
       if (!btn) return;
       if (btn.dataset.startPlan && S && S.dailyPlan) {
@@ -553,8 +553,8 @@
   // its own group with H.addKeys, and the ? sheet is drawn from this list.
   var NAV_KEYS = [["d", "decks", "Decks"], ["a", "add", "Add cards"], ["b", "browse", "Browse"], ["t", "stats", "Statistics"],
     ["y", "sync", "Sync"], [",", "settings", "Settings"], ["i", "import", "Import"]];
-  var KEY_GROUPS = [];
-  H.addKeys = function (title, rows, pages) {
+  /** @type {any[]} */ var KEY_GROUPS = [];
+  H.addKeys = function (/** @type {string} */ title, rows, pages) {
     KEY_GROUPS = KEY_GROUPS.filter(function (g) { return g.title !== title; });
     KEY_GROUPS.push({ title: title, rows: rows, pages: pages || null });
   };
@@ -629,7 +629,7 @@
       save(); after();
     });
   }
-  function cardInfo(cid) {
+  function cardInfo(/** @type {number} */ cid) {
     var c = cid ? col().card[cid] : rc(); if (!c) return;
     var n = col().note[c.nid], m = col().d.models[n.mid], R = col().retrievability(c);
     var revs = col().d.revlog.filter(function (r) { return r.cid === c.id; }).slice(-40).reverse();
@@ -654,7 +654,7 @@
   // device spells them: ⌘⇧D on a Mac, iPad or iPhone, Ctrl+Shift+D on
   // Windows and Linux. Works on any text holding one or more shortcuts.
   var MAC = W.OSRIcon ? W.OSRIcon.apple : /Mac|iPhone|iPad|iPod/.test(W.navigator.platform || W.navigator.userAgent || "");
-  function keyLabel(k) {
+  function keyLabel(/** @type {string} */ k) {
     k = String(k);
     return MAC ? k.replace(/Ctrl\+/g, "\u2318").replace(/Shift\+/g, "\u21E7").replace(/Alt\+/g, "\u2325").replace(/Backspace/g, "\u232B").replace(/\bDel(ete)?\b/g, "\u2326") : k;
   }
@@ -675,7 +675,7 @@
     return label + (O.lastModel && s.model === "auto" ? " · " + O.lastModel : "");
   }
   // ------------------------------------------------------------ congrats: custom study
-  T.customStudy = function (did) {
+  T.customStudy = function (/** @type {OSRDid} */ did) {
     did = did || col().d.conf.curDeck;
     var dk = col().deck[did]; if (!dk) return;
     var cf = col().confFor(did);
@@ -720,8 +720,8 @@
   };
 
   // ------------------------------------------------------------ export
-  function toCsv(rows) { return rows.map(function (r) { return r.map(function (v) { v = String(v == null ? "" : v); return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join("\t"); }).join("\n"); }
-  T.exportDeck = function (did) {
+  function toCsv(/** @type {string[][]} */ rows) { return rows.map(function (r) { return r.map(function (/** @type {string} */ v) { v = String(v == null ? "" : v); return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join("\t"); }).join("\n"); }
+  T.exportDeck = function (/** @type {OSRDid} */ did) {
     var c = col(), ids = did ? c.subtreeIds(did) : null, dk = did ? c.deck[did] : { name: "All decks" };
     var nids = /** @type {Record<string, any>} */ ({}); c.d.cards.forEach(function (x) { if (!ids || ids[x.odid || x.did]) nids[x.nid] = 1; });
     var notes = c.d.notes.filter(function (n) { return nids[n.id] && !n.example; });
@@ -752,7 +752,7 @@
         A.build(c, o, O.mediaData).then(function (r) {
           closeModal();
           var ext = whole ? ".colpkg" : ".apkg";
-          saveFile((whole ? "collection" : safe) + ext + (zipName ? ".zip" : ""), r.bytes, function (ok) {
+          saveFile((whole ? "collection" : safe) + ext + (zipName ? ".zip" : ""), r.bytes, function (/** @type {boolean} */ ok) {
             if (ok && r.missingMedia.length) T.toast(plural(r.missingMedia.length, "image") + " left out: " + (r.missingMedia.length > 1 ? "they are" : "it is") + " only in Anki’s media.");
           });
         }, function (e) { btn.disabled = false; btn.textContent = "Export"; T.toast("Couldn’t build the package: " + ((e && e.message) || e), "error"); });

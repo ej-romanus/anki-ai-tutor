@@ -27,7 +27,7 @@
 
   // ------------------------------------------------------------ speaking
   // Markdown and markup out, so the voice doesn't read asterisks aloud.
-  function plain(text) {
+  function plain(/** @type {string} */ text) {
     return String(text || "").replace(/<[^>]+>/g, " ").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^*\w])\*([^*\n]+)\*/g, "$1$2")
       .replace(/`([^`]+)`/g, "$1").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
       .replace(/\s+/g, " ").trim();
@@ -49,10 +49,10 @@
   }
   // A sentence at a time: Chrome stops long utterances after about 15
   // seconds, and stopping between sentences is quicker.
-  function sentences(t) { return (t.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [t]).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function sentences(/** @type {string} */ t) { return (t.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [t]).map(function (x) { return x.trim(); }).filter(Boolean); }
   // queue: after whatever is being read now (the tutor's last words on one
   // card, then its first on the next), rather than in its place.
-  V.say = function (text, queue) {
+  V.say = function (/** @type {string} */ text, /** @type {boolean} */ queue) {
     var t = plain(text);
     if (!queue) V.hush();
     if (!t || !V.canSpeak()) return Promise.resolve(false);
@@ -98,11 +98,11 @@
   // "listening"/"idle", "error" with a message for the student.
   // auto: started without a tap (hands-free), so a refusal is quiet: the
   // browser may want a tap first, which says nothing about later taps.
-  V.listen = function (sink, auto) {
+  V.listen = function (sink, /** @type {boolean} */ auto) {
     V.stop(true); V.hush();
     st.sink = sink;
     if (app.dict) {
-      app.dictSink = function (kind, v) {
+      app.dictSink = function (/** @type {string} */ kind, v) {
         if (st.sink !== sink) return;
         if (kind === "state" && v !== "listening") { st.sink = null; app.dictSink = null; }
         sink(kind, v);
@@ -117,7 +117,7 @@
       return;
     }
     if (!SR || st.srBlocked) { st.sink = null; sink("error", keyboardHint()); return; }
-    var r = new SR(), heard = "", quiet = null, gotAny = false;
+    var r = new SR(), heard = "", /** @type {any} */ quiet = null, gotAny = false;
     st.rec = r;
     r.lang = lang(); r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
     // Stop after a pause, as a person would take it: the answer is finished.
@@ -174,7 +174,7 @@
   // Wires the mic and speaker buttons and returns hooks for the tutor:
   // reply(text) when the tutor answers, done() when the card is finished,
   // spoken() whether the answer box holds dictated words.
-  var listeners = [];
+  /** @type {any[]} */ var listeners = [];
   function fire() {
     listeners = listeners.filter(function (l) { return l.ta.isConnected; });
     listeners.forEach(function (l) { try { l.fn(); } catch (e) {} });
@@ -205,7 +205,7 @@
         ui.speaker.title = on ? (st.speaking ? "Stop reading aloud" : "Voice on: the tutor reads its replies aloud") : "Voice off: turn on to hear the tutor";
       }
     }
-    function sink(kind, v) {
+    function sink(/** @type {string} */ kind, /** @type {string} */ v) {
       if (!ta.isConnected) { V.stop(true); return; }
       if (kind === "partial") { ta.value = base + said + v; spoken = true; }
       else if (kind === "final") { said += v + " "; ta.value = base + said; spoken = true; }
@@ -220,18 +220,18 @@
       }
       if (ui.resize) ui.resize();
     }
-    function start(auto) {
+    function start(/** @type {boolean} */ auto) {
       if (!auto) V.unlock();
       base = ta.value ? ta.value.replace(/\s*$/, " ") : ""; said = "";
       V.listen(sink, !!auto); paint();
     }
-    if (ui.mic) ui.mic.onclick = function (e) {
+    if (ui.mic) ui.mic.onclick = function (/** @type {Event} */ e) {
       if (e) e.preventDefault();
       if (st.sink === sink) { V.stop(); return; }
       if (!V.canListen()) { if (ui.toast) ui.toast(keyboardHint()); try { ta.focus(); } catch (x) {} return; }
       start(false);
     };
-    if (ui.speaker) ui.speaker.onclick = function (e) {
+    if (ui.speaker) ui.speaker.onclick = function (/** @type {Event} */ e) {
       if (e) e.preventDefault();
       var s = settings();
       if (s.voiceMode && st.speaking) { V.hush(); return; }
@@ -242,12 +242,12 @@
       fire();
     };
     // Typing over dictated words makes them typed.
-    ta.addEventListener("input", function (e) { if (e.isTrusted && !ta.value.trim()) spoken = false; });
+    ta.addEventListener("input", function (/** @type {Event} */ e) { if (e.isTrusted && !ta.value.trim()) spoken = false; });
     listeners = listeners.filter(function (l) { return l.ta.isConnected; }); listeners.push({ ta: ta, fn: paint });
     paint();
     return {
       spoken: function () { var s = spoken; spoken = false; return s; },
-      reply: function (text, finished) {
+      reply: function (/** @type {string} */ text, finished) {
         if (!V.on() || !ui.open()) return;
         lastWords = !!finished;
         V.say(text, true).then(function (ok) {

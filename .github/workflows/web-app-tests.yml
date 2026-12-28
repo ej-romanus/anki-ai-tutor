@@ -123,6 +123,8 @@ jobs:
           node tests/study.browser.cjs "$html"
           node tests/two_windows.browser.cjs "$html"
           node tests/tutor_flow.browser.cjs "$html"
+          node tests/tutor_offline.browser.cjs "$html"
+          node tests/phone_keyboard.browser.cjs "$html"
           node tests/overnight.browser.cjs "$html"
           node tests/transcribe.browser.cjs "$html"
           node tests/meaning.browser.cjs "$html"

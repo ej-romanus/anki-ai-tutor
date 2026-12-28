@@ -7,10 +7,10 @@
   var O = W.OSR, T = W.OSRTabs; if (!O || !T || !T._) return;
   var K = O.K, esc = K.esc, D = W.document, H = T._;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, closeModal = H.closeModal, ask = H.ask, menu = H.menu, save = H.save, TABS = H.TABS;
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
   H.TITLES.notetypes = "Note types";
   function err(e) { T.toast(e && e.message ? e.message : String(e), "error"); }
-  function sel(name, opts, cur, attrs) {
+  /** @param {any=} attrs */ function sel(/** @type {string} */ name, opts, cur, attrs) {
     return '<select data-k="' + name + '"' + (attrs || "") + ">" + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>";
   }
 
@@ -18,7 +18,7 @@
   // Draw boxes or ellipses over a picture; each shape (or group) becomes a
   // card. Writes Anki's own format: {{c1::image-occlusion:rect:left=…}}.
   var SHAPE_RE = /\{\{c(\d+)::image-occlusion:([a-z]+)((?::[a-z]+=[^:}]*)*)\}\}/g;
-  function parseOccl(text) {
+  function parseOccl(/** @type {string} */ text) {
     var out = [], m; SHAPE_RE.lastIndex = 0;
     while ((m = SHAPE_RE.exec(text || ""))) {
       var p = /** @type {Record<string, any>} */ ({}); m[3].split(":").filter(Boolean).forEach(function (kv) { var i = kv.indexOf("="); p[kv.slice(0, i)] = kv.slice(i + 1); });
@@ -44,7 +44,7 @@
       '<div class="osr-ioed-stage" data-x="stage" tabindex="0" aria-label="Image: drag to draw a box over each label"><p class="dim osr-pad">Choose, paste or drop an image, then drag over each label to hide it.</p></div>' +
       '<p class="dim small" data-x="info"></p></div>';
     var stage = $('[data-x="stage"]', box);
-    function load(name) {
+    function load(/** @type {string} */ name) {
       st.image = name;
       O.mediaUrl(name).then(function (u) { st.url = u; draw(); });
     }
@@ -103,7 +103,7 @@
     function pickFile(f) { if (!f || !/^image\//.test(f.type)) return; O.storeImage(f).then(function (r) { st.image = r.name; st.url = r.url; st.shapes = []; st.sel = /** @type {Record<string, any>} */ ({}); draw(); $('[data-x="pick"]', box).parentNode.lastChild.textContent = "Change image…"; }, err); }
     $('[data-x="pick"]', box).onchange = function (e) { pickFile(e.target.files[0]); e.target.value = ""; };
     stage.addEventListener("paste", function (e) { var f = (e.clipboardData.files || [])[0]; if (f) { e.preventDefault(); pickFile(f); } });
-    stage.addEventListener("dragover", function (e) { e.preventDefault(); });
+    stage.addEventListener("dragover", function (/** @type {Event} */ e) { e.preventDefault(); });
     stage.addEventListener("drop", function (e) { var f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); pickFile(f); } });
     stage.addEventListener("keydown", function (e) {
       if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); $('[data-x="del"]', box).click(); }
@@ -114,7 +114,7 @@
     stage.addEventListener("pointerdown", function (e) {
       var wrap = $(".osr-ioed-wrap", stage); if (!wrap || e.button > 0) return;
       var r = wrap.getBoundingClientRect(), x0 = (e.clientX - r.left) / r.width, y0 = (e.clientY - r.top) / r.height;
-      var sh = e.target.closest(".osr-ioed-shape"), drag = null;
+      var sh = e.target.closest(".osr-ioed-shape"), /** @type {any} */ drag = null;
       if (sh) {
         var i = +sh.dataset.i, s = st.shapes[i];
         if (e.shiftKey || e.metaKey || e.ctrlKey) { if (st.sel[i]) delete st.sel[i]; else st.sel[i] = 1; } else if (!st.sel[i]) { st.sel = /** @type {Record<string, any>} */ ({}); st.sel[i] = 1; }
@@ -154,20 +154,20 @@
   };
 
   // ============================================================ change note type
-  T.changeNotetype = function (nids, done) {
+  T.changeNotetype = function (/** @type {number[]} */ nids, /** @type {(...args: any[]) => any} */ done) {
     var C = col(), mids = /** @type {Record<string, any>} */ ({}); nids.forEach(function (n) { mids[C.note[n].mid] = 1; });
     var from = Object.keys(mids);
     if (from.length !== 1) { T.toast("Choose notes of one note type to change them."); return; }
     var om = C.d.models[from[0]], to = from[0];
     var d = modal('<h2>Change note type</h2><p class="dim small">' + plural(nids.length, "note") + " of type " + esc(om.name) + '.</p><label class="osr-field"><span>New type</span>' + sel("to", C.models().map(function (x) { return [x.key, x.m.name]; }), to) + '</label><div data-x="maps"></div><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Change</button></div>', { wide: true });
     function maps() {
-      var nm = C.d.models[to], oldF = [["-1", "(nothing)"]].concat(om.fields.map(function (f, i) { return [i, f]; }));
+      var nm = C.d.models[to], oldF = /** @type {(string|number)[][]} */ ([["-1", "(nothing)"]]).concat(om.fields.map(function (f, i) { return [i, f]; }));
       var h = '<h3>Fields</h3><table class="osr-table compact"><thead><tr><th>New field</th><th>Gets the content of</th></tr></thead><tbody>' + nm.fields.map(function (f, i) {
         var def = om.fields.indexOf(f); if (def < 0) def = i < om.fields.length ? i : -1;
         return "<tr><td>" + esc(f) + "</td><td>" + sel("f" + i, oldF, def) + "</td></tr>";
       }).join("") + "</tbody></table>";
       if (!nm.cloze && !om.cloze) {
-        var oldT = [["-1", "(nothing)"]].concat(om.tmpls.map(function (t, i) { return [i, t.name]; }));
+        var oldT = /** @type {(string|number)[][]} */ ([["-1", "(nothing)"]]).concat(om.tmpls.map(function (t, i) { return [i, t.name]; }));
         h += '<h3>Cards</h3><table class="osr-table compact"><thead><tr><th>New card</th><th>Takes over the history of</th></tr></thead><tbody>' + nm.tmpls.map(function (t, i) { return "<tr><td>" + esc(t.name) + "</td><td>" + sel("t" + i, oldT, i < om.tmpls.length ? i : -1) + "</td></tr>"; }).join("") + "</tbody></table><p class=\"dim small\">Cards whose template takes nothing over are deleted with their history.</p>";
       } else h += '<p class="dim small">' + (nm.cloze ? "Cards come from the cloze numbers in the new fields; cards keep their history where the number matches their position." : "Cloze cards keep their history for the first templates.") + "</p>";
       $('[data-x="maps"]', d).innerHTML = h;
@@ -186,7 +186,7 @@
   };
 
   // ============================================================ note type manager
-  TABS.notetypes = function (body, args, tools) {
+  TABS.notetypes = function (/** @type {HTMLElement} */ body, args, tools) {
     var C = col();
     if (args.key && args.view === "cards" && C.d.models[args.key]) return cardsEditor(body, args.key, args.idx || 0, tools);
     tools.innerHTML = '<button type="button" class="osr-btn primary" data-x="add">Add note type</button>';
@@ -211,7 +211,7 @@
       b.onclick = function () {
         var k = b.dataset.m, m = C.d.models[k];
         menu(b, [
-          { label: "Rename…", fn: function () { ask("Rename note type", "Name", m.name, "Rename", function (v) { if (v.trim()) { C.renameModel(k, C.d.models[k].name === v.trim() ? v.trim() : C.uniqueModelName(v.trim())); save(); again(); } }); } },
+          { label: "Rename…", fn: function () { ask("Rename note type", "Name", m.name, "Rename", function (/** @type {string} */ v) { if (v.trim()) { C.renameModel(k, C.d.models[k].name === v.trim() ? v.trim() : C.uniqueModelName(v.trim())); save(); again(); } }); } },
           { label: "Clone", fn: function () { C.addModel(k, m.name + " copy"); save(); again(); } },
           { label: "Browse its notes", fn: function () { O.go("browse", { q: '"note:' + m.name.replace(/"/g, '\\"') + '"' }); } }, "-",
           { label: "Delete…", danger: true, fn: function () {
@@ -240,11 +240,11 @@
         b.dataset.sure = 1; b.textContent = n ? "Delete from " + plural(n, "note") + "?" : "Sure?";
       }; });
     }
-    function inline(anchor, value, fn) {
+    function inline(anchor, /** @type {string} */ value, /** @type {(...args: any[]) => any} */ fn) {
       var li = anchor.closest("li"), b = $("b", li), inp = el('<input type="text" class="osr-inline" aria-label="Field name">'); inp.value = value;
       b.replaceWith(inp); inp.focus(); inp.select();
       var doneI = false;
-      function fin(ok) { if (doneI) return; doneI = true; if (ok && inp.value.trim() && inp.value.trim() !== value) fn(inp.value.trim()); else draw(); }
+      function fin(/** @type {boolean} */ ok) { if (doneI) return; doneI = true; if (ok && inp.value.trim() && inp.value.trim() !== value) fn(inp.value.trim()); else draw(); }
       inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); fin(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fin(false); } };
       inp.onblur = function () { fin(true); };
     }
@@ -256,7 +256,7 @@
     draw();
   }
   // The card template editor: front, back and styling, with a live preview.
-  function cardsEditor(body, key, idx, tools) {
+  function cardsEditor(/** @type {HTMLElement} */ body, key, idx, tools) {
     var C = col(), m = C.d.models[key];
     idx = Math.min(idx, m.tmpls.length - 1);
     $("main.osr-tab h1").textContent = "Cards: " + m.name;
@@ -269,7 +269,7 @@
       '<textarea class="osr-code" data-x="code" spellcheck="false" rows="12" aria-label="Template"></textarea>' +
       '<div class="osr-actions left"><span class="dim small">Insert field:</span>' + m.fields.map(function (f) { return '<button type="button" class="osr-chip" data-ins="' + esc(f) + '">' + esc(f) + "</button>"; }).join("") + '<button type="button" class="osr-chip" data-ins="FrontSide">FrontSide</button></div></div>' +
       '<div class="osr-card-panel"><div class="osr-row"><h3>Preview</h3><div class="osr-seg small"><button type="button" data-pv="q" class="on">Front</button><button type="button" data-pv="a">Back</button></div>' + (sample ? '<label class="osr-check small"><input type="checkbox" data-x="real" checked> Use a real note</label>' : "") + '</div><div class="osr-prev card" data-x="pv"></div><p class="err small" data-x="warn"></p></div>';
-    var side = "q", pvSide = "q", code = $('[data-x="code"]', body), t;
+    var side = "q", pvSide = "q", code = $('[data-x="code"]', body), /** @type {number} */ t;
     function load() { code.value = side === "css" ? m.css || "" : m.tmpls[idx][side] || ""; }
     function preview() {
       var note = sample && (!$('[data-x="real"]', body) || $('[data-x="real"]', body).checked) ? sample : fake;
@@ -294,7 +294,7 @@
     $('[data-x="opts"]', body).onclick = function () {
       /** @type {Array<string | {label: string, fn: Function, danger?: boolean}>} */
       var it = [
-        { label: "Rename card type…", fn: function () { ask("Rename card type", "Name", m.tmpls[idx].name, "Rename", function (v) { if (v.trim()) { C.setTemplate(key, idx, "name", v.trim()); save(); O.go("notetypes", { key: key, view: "cards", idx: idx }); } }); } }
+        { label: "Rename card type…", fn: function () { ask("Rename card type", "Name", m.tmpls[idx].name, "Rename", function (/** @type {string} */ v) { if (v.trim()) { C.setTemplate(key, idx, "name", v.trim()); save(); O.go("notetypes", { key: key, view: "cards", idx: idx }); } }); } }
       ];
       if (!m.cloze) it = it.concat([
         { label: "Add card type", fn: function () { try { C.addTemplate(key); var n = C.regenerate(key); save(); T.toast("Added." + (n ? " " + plural(n, "card") + " made." : "")); O.go("notetypes", { key: key, view: "cards", idx: m.tmpls.length - 1 }); } catch (e) { err(e); } } },
@@ -313,7 +313,7 @@
 
   // ============================================================ filtered decks
   var ORDER_LABELS = { oldestSeen: "Oldest seen first", random: "Random", ivlAsc: "Increasing intervals", ivlDesc: "Decreasing intervals", lapses: "Most lapses", added: "Order added", due: "Order due", addedDesc: "Latest added first", rAsc: "Retrievability ascending" };
-  T.filteredDialog = function (did, query) {
+  T.filteredDialog = function (/** @type {OSRDid} */ did, /** @type {string} */ query) {
     var C = col(), dk = did ? C.deck[did] : null, cur = C.deck[C.d.conf.curDeck];
     var terms = dk ? dk.terms : [{ search: query != null ? query : cur && !cur.dyn ? 'deck:"' + cur.name.replace(/"/g, '\\"') + '" is:due' : "is:due", limit: 100, order: "random" }];
     var t2 = terms[1];
@@ -340,9 +340,9 @@
       C.d.conf.curDeck = id; save(); O.study(id);
     };
   };
-  T.moveDeck = function (did) {
+  T.moveDeck = function (/** @type {OSRDid} */ did) {
     var C = col(), dk = C.deck[did]; if (!dk) return;
-    var opts = [["0", "(top level)"]].concat(C.decksSorted().filter(function (x) { return x.id !== did && x.name.toLowerCase().indexOf(dk.name.toLowerCase() + "::") !== 0 && !x.dyn; }).map(function (x) { return [x.id, x.name]; }));
+    var opts = /** @type {(string|number)[][]} */ ([["0", "(top level)"]]).concat(C.decksSorted().filter(function (x) { return x.id !== did && x.name.toLowerCase().indexOf(dk.name.toLowerCase() + "::") !== 0 && !x.dyn; }).map(function (x) { return [x.id, x.name]; }));
     var d = modal('<h2>Move “' + esc(dk.name.split("::").pop()) + '”</h2><label class="osr-field"><span>Put it inside</span>' + sel("to", opts, "0") + '</label><div class="osr-actions"><button type="button" class="osr-btn" data-x="no">Cancel</button><button type="button" class="osr-btn primary" data-x="go">Move</button></div>');
     $('[data-x="no"]', d).onclick = closeModal;
     $('[data-x="go"]', d).onclick = function () { try { C.reparent(did, +$('[data-k="to"]', d).value || null); save(); closeModal(); O.go("home", {}); } catch (e) { err(e); } };
@@ -356,16 +356,16 @@
   var QACT = [["answer", "Show answer"], ["reminder", "Show reminder"]];
   var AACT = [["bury", "Bury card"], ["again", "Answer Again"], ["good", "Answer Good"], ["hard", "Answer Hard"], ["reminder", "Show reminder"]];
   var DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  TABS.options = function (body, args) {
+  TABS.options = function (/** @type {HTMLElement} */ body, args) {
     var C = col(), did = args.did || C.d.conf.curDeck, dk = C.deck[did]; if (!dk) { body.innerHTML = ""; return; }
     if (dk.dyn) { T.filteredDialog(did); O.go("home", {}); return; }
     var cf = C.confFor(did), users = C.d.decks.filter(function (x) { return x.conf === cf.id; }).length;
     $("main.osr-tab h1").textContent = "Options: " + dk.name.split("::").pop();
-    var steps = function (a) { return (a || []).map(function (m) { return m >= 1440 && m % 1440 === 0 ? m / 1440 + "d" : m >= 60 && m % 60 === 0 ? m / 60 + "h" : m < 1 ? Math.round(m * 60) + "s" : m + "m"; }).join(" "); };
-    function num(k, l, v, mn, mx, step) { return '<label class="osr-field"><span>' + l + '</span><input type="number" min="' + mn + '" max="' + mx + '"' + (step ? ' step="' + step + '"' : "") + ' value="' + v + '" data-k="' + k + '"></label>'; }
-    function txt(k, l, v) { return '<label class="osr-field"><span>' + l + '</span><input type="text" value="' + esc(v) + '" data-k="' + k + '"></label>'; }
-    function chk(k, l, v) { return '<label class="osr-check"><input type="checkbox" data-k="' + k + '"' + (v ? " checked" : "") + "> " + l + "</label>"; }
-    function pick(k, l, list, v) { return '<label class="osr-field"><span>' + l + "</span>" + sel(k, list, v) + "</label>"; }
+    var steps = function (/** @type {number[]} */ a) { return (a || []).map(function (m) { return m >= 1440 && m % 1440 === 0 ? m / 1440 + "d" : m >= 60 && m % 60 === 0 ? m / 60 + "h" : m < 1 ? Math.round(m * 60) + "s" : m + "m"; }).join(" "); };
+    /** @param {any=} step */ function num(/** @type {string} */ k, /** @type {string} */ l, v, /** @type {number} */ mn, /** @type {number} */ mx, step) { return '<label class="osr-field"><span>' + l + '</span><input type="number" min="' + mn + '" max="' + mx + '"' + (step ? ' step="' + step + '"' : "") + ' value="' + v + '" data-k="' + k + '"></label>'; }
+    function txt(/** @type {string} */ k, /** @type {string} */ l, /** @type {string} */ v) { return '<label class="osr-field"><span>' + l + '</span><input type="text" value="' + esc(v) + '" data-k="' + k + '"></label>'; }
+    function chk(/** @type {string} */ k, /** @type {string} */ l, v) { return '<label class="osr-check"><input type="checkbox" data-k="' + k + '"' + (v ? " checked" : "") + "> " + l + "</label>"; }
+    function pick(/** @type {string} */ k, /** @type {string} */ l, /** @type {string[][]} */ list, v) { return '<label class="osr-field"><span>' + l + "</span>" + sel(k, list, v) + "</label>"; }
     var R = Math.round(cf.retention * 100);
     body.innerHTML = '<form class="osr-opts">' +
       '<section class="osr-card-panel"><div class="osr-row"><label class="osr-field"><span>Preset</span><select data-x="preset">' + C.d.dconf.map(function (p) { return '<option value="' + p.id + '"' + (p.id === cf.id ? " selected" : "") + ">" + esc(p.name) + " (" + C.d.decks.filter(function (x) { return x.conf === p.id; }).length + ")</option>"; }).join("") + '</select></label><button type="button" class="osr-btn" data-x="pmenu">Preset…</button></div>' +
@@ -401,9 +401,9 @@
     function again() { TABS.options(body, args); }
     $('[data-x="pmenu"]', form).onclick = function () {
       menu(this, [
-        { label: "Add preset", fn: function () { ask("New preset", "Name", "", "Add", function (v) { var p = JSON.parse(JSON.stringify(K.DEFAULT_CONF)); p.id = Date.now(); p.name = v.trim() || "Preset"; p.dirtyLocal = 1; C.d.dconf.push(p); dk.conf = p.id; dk.confDirty = 1; C.touch(); save(); again(); }); } },
-        { label: "Clone preset", fn: function () { ask("Clone preset", "Name", cf.name + " copy", "Clone", function (v) { var p = JSON.parse(JSON.stringify(cf)); p.id = Date.now(); p.name = v.trim() || cf.name + " copy"; p.dirtyLocal = 1; delete p.anki; C.d.dconf.push(p); dk.conf = p.id; dk.confDirty = 1; C.touch(); save(); again(); }); } },
-        { label: "Rename preset", fn: function () { ask("Rename preset", "Name", cf.name, "Rename", function (v) { if (v.trim()) { cf.name = v.trim(); cf.dirtyLocal = 1; C.touch(); save(); again(); } }); } },
+        { label: "Add preset", fn: function () { ask("New preset", "Name", "", "Add", function (/** @type {string} */ v) { var p = JSON.parse(JSON.stringify(K.DEFAULT_CONF)); p.id = Date.now(); p.name = v.trim() || "Preset"; p.dirtyLocal = 1; C.d.dconf.push(p); dk.conf = p.id; dk.confDirty = 1; C.touch(); save(); again(); }); } },
+        { label: "Clone preset", fn: function () { ask("Clone preset", "Name", cf.name + " copy", "Clone", function (/** @type {string} */ v) { var p = JSON.parse(JSON.stringify(cf)); p.id = Date.now(); p.name = v.trim() || cf.name + " copy"; p.dirtyLocal = 1; delete p.anki; C.d.dconf.push(p); dk.conf = p.id; dk.confDirty = 1; C.touch(); save(); again(); }); } },
+        { label: "Rename preset", fn: function () { ask("Rename preset", "Name", cf.name, "Rename", function (/** @type {string} */ v) { if (v.trim()) { cf.name = v.trim(); cf.dirtyLocal = 1; C.touch(); save(); again(); } }); } },
         { label: "Apply to all subdecks", fn: function () { var ids = C.subtreeIds(did); C.d.decks.forEach(function (x) { if (ids[x.id] && !x.dyn && x.conf !== cf.id) { x.conf = cf.id; x.confDirty = 1; } }); C.touch(); save(); T.toast("Applied to subdecks."); } },
         "-",
         { label: "Delete preset", danger: true, fn: function () {
@@ -431,26 +431,26 @@
         busy = false; btn.textContent = "Optimize";
         var better = r.after.loss < r.before.loss - 1e-5;
         fsrsOut.textContent = better ? "Log loss " + r.before.loss.toFixed(4) + " → " + r.after.loss.toFixed(4) + " (RMSE " + (r.before.rmse * 100).toFixed(2) + "% → " + (r.after.rmse * 100).toFixed(2) + "%) from " + plural(r.items, "review") + ". Save to keep them." : "The current parameters already fit your reviews best.";
-        if (better) $('[data-k="w"]', form).value = r.w.map(function (x) { return Math.round(x * 10000) / 10000; }).join(", ");
+        if (better) $('[data-k="w"]', form).value = r.w.map(function (/** @type {number} */ x) { return Math.round(x * 10000) / 10000; }).join(", ");
       }, function (e) { busy = false; btn.textContent = "Optimize"; fsrsOut.textContent = e && e.message === "cancelled" ? "Stopped." : "Couldn’t optimize: " + (e && e.message || e); });
     };
     $('[data-x="resched"]', form).onclick = function () {
       T.confirm("Reschedule cards?", "Recomputes every card’s memory state from its history with the parameters above, then gives review cards the interval for your desired retention. Save first if you changed anything.", "Reschedule", function () { var n = C.recomputeMemory(cf.id, true); save(); T.toast(plural(n, "card") + " rescheduled."); });
     };
     // Helper tools
-    function helper(title, label, def, fn) { ask(title, label, def, "Go", function (v) { var n = Math.max(1, parseInt(v, 10) || 0); var k = fn(n); save(); T.toast(plural(k, "card") + " moved."); }, "number"); }
+    function helper(/** @type {string} */ title, /** @type {string} */ label, /** @type {number} */ def, /** @type {(...args: any[]) => any} */ fn) { ask(title, label, def, "Go", function (v) { var n = Math.max(1, parseInt(v, 10) || 0); var k = fn(n); save(); T.toast(plural(k, "card") + " moved."); }, "number"); }
     var due = C.counts(did).review;
     $('[data-x="postpone"]', form).onclick = function () { helper("Postpone reviews", "How many due reviews to push back (" + due + " due today)", Math.max(1, Math.round(due / 2)), function (n) { return C.postpone(did, n); }); };
     $('[data-x="advance"]', form).onclick = function () { helper("Advance reviews", "How many upcoming reviews to bring forward to today", 20, function (n) { return C.advance(did, n); }); };
     $('[data-x="disperse"]', form).onclick = function () { var n = C.disperseSiblings(did); save(); T.toast(n ? plural(n, "sibling") + " moved apart." : "No siblings shared a day."); };
-    form.onsubmit = function (e) {
+    form.onsubmit = function (/** @type {Event} */ e) {
       e.preventDefault();
       function parseSteps(v) {
-        var out = [], bad = false;
+        /** @type {number[]} */ var out = [], bad = false;
         String(v).trim().split(/[\s,]+/).filter(Boolean).forEach(function (s) { var m = /^(\d+(?:\.\d+)?)(s|m|h|d)?$/.exec(s); if (!m) { bad = true; return; } out.push(Math.max(1 / 60, +m[1] * ({ s: 1 / 60, m: 1, h: 60, d: 1440 }[m[2] || "m"]))); });
         return bad ? null : out;
       }
-      function v(k) { return $('[data-k="' + k + '"]', form); }
+      function v(/** @type {string} */ k) { return $('[data-k="' + k + '"]', form); }
       var ls = parseSteps(v("learnSteps").value), rs = parseSteps(v("relearnSteps").value);
       if (!ls || !rs) { T.toast("Steps should look like “1m 10m 1d”."); return; }
       var w = v("w").value.trim(), wv = null;

@@ -10,7 +10,7 @@
   var K = O.K, esc = K.esc, D = W.document, H = T._;
   var $ = H.$, $$ = H.$$, el = H.el, plural = H.plural, modal = H.modal, closeModal = H.closeModal, save = H.save, TABS = H.TABS;
   H.TITLES.exam = "Exam practice";
-  var col = function () { return O.col; };
+  var col = function () { return /** @type {OSRCol} */ (O.col); };
 
   var LENGTHS = { short: { q: 6, marks: 20, label: "Short" }, standard: { q: 10, marks: 35, label: "Standard" }, long: { q: 15, marks: 55, label: "Long" } };
   // A common written-exam pace: 135 minutes for 100 marks, 81 seconds a mark.
@@ -28,13 +28,13 @@
   // older papers kept a spec reference in place of a topic
   function topicOf(q) { return q.topic || q.ref || "General"; }
   function titleOf(h) { return h.subject || (h.deckName ? String(h.deckName).split("::").pop() + " paper" : "Practice paper"); }
-  function fmtClock(s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
+  function fmtClock(/** @type {number} */ s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
   function fmtMins(s) { var m = Math.round(s / 60); return m < 1 ? "under a minute" : plural(m, "minute"); }
   function clean(s) { return K.stripHtml(String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<\/(div|p|li)>/gi, " ")).replace(/\[sound:[^\]]*\]/g, "").replace(/\s+/g, " ").trim(); }
-  function cut(s, n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function cut(s, /** @type {number} */ n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-  function live(body) { return body && body.isConnected && T.page === "exam"; }
+  function live(/** @type {HTMLElement} */ body) { return body && body.isConnected && T.page === "exam"; }
 
   // ------------------------------------------------------------ cards
   // Cards the exam may draw on: shared selection rule via O.studyLab.selectCards
@@ -50,7 +50,7 @@
       return S.selectCards(C, { did: did, includeSubdecks: includeSubdecks !== false, onePerNote: true, includeFiltered: false });
     }
     var sub = did ? (includeSubdecks !== false ? C.subtreeIds(did) : (function () { var o = /** @type {Record<string, any>} */ ({}); o[did] = 1; return o; })()) : null;
-    var hid = C.hiddenDeckIds(), seen = /** @type {Record<string, any>} */ ({}), cards = [];
+    var hid = C.hiddenDeckIds(), seen = /** @type {Record<string, any>} */ ({}), /** @type {OSRCard[]} */ cards = [];
     C.d.cards.forEach(function (c) {
       var d = c.odid || c.did;
       if (c.queue < 0 || hid[d] || c.odid || (sub && !sub[d]) || seen[c.nid]) return;
@@ -58,8 +58,8 @@
     });
     return { cards: cards, excluded: { hidden: 0, hiddenDeck: 0, filtered: 0, siblingCards: 0 }, totalInScope: cards.length };
   }
-  function pool(dids, includeSubdecks) { return poolInfo(dids, includeSubdecks).cards; }
-  function cardEvidence(c) {
+  function pool(/** @type {OSRDid} */ dids, /** @type {boolean} */ includeSubdecks) { return poolInfo(dids, includeSubdecks).cards; }
+  function cardEvidence(/** @type {OSRCard} */ c) {
     var C = col(), S = O.studyLab;
     if (S && S.cardEvidence) return S.cardEvidence(C, c);
     try {
@@ -68,14 +68,14 @@
       return { cid: c.id, nid: c.nid, q: q, a: a, spec: "", extraFields: [], passage: "", uninspected: [], hasMediaOnly: false, extract: { q: cut(q, 160), a: cut(a, 180) } };
     } catch (e) { return null; }
   }
-  function formatCardForPrompt(ev, label) {
+  function formatCardForPrompt(ev, /** @type {string} */ label) {
     var S = O.studyLab;
     if (S && S.formatCardEvidence) return S.formatCardEvidence(ev, { label: label });
     return (label ? label + ". " : "") + "[card:" + ev.cid + "] " + (ev.spec ? "[spec " + ev.spec + "] " : "") + "Q: " + ev.q + "\nA: " + ev.a;
   }
   // Studied cards first (that's what you know), shuffled, then new ones.
-  function pick(did, n, includeSubdecks) {
-    var all = pool(did, includeSubdecks), seen = shuffle(all.filter(function (c) { return c.reps > 0; })), fresh = shuffle(all.filter(function (c) { return !(c.reps > 0); }));
+  function pick(/** @type {OSRDid} */ did, /** @type {number} */ n, /** @type {boolean} */ includeSubdecks) {
+    var all = pool(did, includeSubdecks), seen = shuffle(all.filter(function (/** @type {OSRCard} */ c) { return c.reps > 0; })), fresh = shuffle(all.filter(function (/** @type {OSRCard} */ c) { return !(c.reps > 0); }));
     return seen.concat(fresh).slice(0, n);
   }
   function defaultDeck() {
@@ -86,7 +86,7 @@
   }
 
   // ------------------------------------------------------------ writing the paper
-  function genPrompt(style, cards, n, marks, mcqN, extended) {
+  function genPrompt(style, /** @type {OSRCard[]} */ cards, /** @type {number} */ n, /** @type {number} */ marks, /** @type {number} */ mcqN, /** @type {boolean} */ extended) {
     return [
       "You are an experienced examiner writing a practice exam paper" + (style ? " for " + style : "") + ".",
       "Write " + n + " exam questions that test the ideas in the student's flashcards below, " + (style ? "in the style, wording and difficulty of real " + style + " exams." : "in the style, wording and difficulty of real exams for this subject and level. Work out the subject and level from the cards.") + " Together they should be worth about " + marks + " marks.",
@@ -110,11 +110,11 @@
       cards.map(function (c, i) { return formatCardForPrompt(c.t, "c" + (i + 1)); }).join("\n\n")
     ].filter(function (l) { return l !== ""; }).join("\n");
   }
-  function tidyQ(x, cards) {
+  function tidyQ(x, /** @type {OSRCard[]} */ cards) {
     if (!x || typeof x !== "object" || !String(x.q || "").trim()) return null;
     var type = x.type === "mcq" ? "mcq" : x.type === "extended" ? "extended" : "short";
-    var q = { topic: cut(String(x.topic || "").replace(/\s+/g, " ").trim(), 60) || "General", type: type, command: cut(String(x.command || ""), 20),
-      context: cut(String(x.context || "").trim(), 1500), q: cut(String(x.q).trim(), 800), cards: [] };
+    var q = /** @type {Record<string, any>} */ ({ topic: cut(String(x.topic || "").replace(/\s+/g, " ").trim(), 60) || "General", type: type, command: cut(String(x.command || ""), 20),
+      context: cut(String(x.context || "").trim(), 1500), q: cut(String(x.q).trim(), 800), cards: [] });
     (Array.isArray(x.cards) ? x.cards : []).forEach(function (l) { var m = /(\d+)/.exec(String(l)), c = m && cards[+m[1] - 1]; if (c && q.cards.indexOf(c.c.id) < 0) q.cards.push(c.c.id); });
     if (type === "mcq") {
       var opts = Array.isArray(x.options) ? x.options.map(function (o) { return cut(String(o || "").replace(/^\s*[A-D][).:]\s+/, "").trim(), 300); }).filter(Boolean) : [];
@@ -133,7 +133,7 @@
     } else if (q.marks > q.scheme.length) q.marks = q.scheme.length;
     return q;
   }
-  function buildBatches(picked, targetBatches) {
+  function buildBatches(picked, /** @type {number} */ targetBatches) {
     var S = O.studyLab;
     var maxCards = Math.max(3, Math.ceil(picked.length / Math.max(1, targetBatches)));
     if (S && S.batchEvidence) return S.batchEvidence(picked, { maxBatchChars: 16000, maxCards: maxCards });
@@ -167,10 +167,10 @@
           done++; onStep(done, jobs.length);
           if (r && r.subject && !subject) subject = cut(String(r.subject).trim(), 60);
           return (r && Array.isArray(r.questions) ? r.questions : []).map(function (x) { return tidyQ(x, j.cards); }).filter(Boolean).slice(0, j.n + 1);
-        }, function (e) { done++; onStep(done, jobs.length); return { error: e }; });
+        }, function (/** @type {Event} */ e) { done++; onStep(done, jobs.length); return { error: e }; });
       };
     }), 3).then(function (res) {
-      var qs = [], err = null, seenQ = /** @type {Record<string, any>} */ ({}), ext = 0;
+      /** @type {any[]} */ var qs = [], /** @type {any} */ err = null, seenQ = /** @type {Record<string, any>} */ ({}), ext = 0;
       res.forEach(function (r) { if (r && r.error) err = err || r.error; else qs = qs.concat(r); });
       qs = qs.filter(function (q) { var k = q.q.toLowerCase().slice(0, 80); if (seenQ[k]) return false; seenQ[k] = 1; if (q.type === "extended" && ext++) return false; return true; });
       if (!qs.length) throw err || { message: "The tutor couldn't write questions from these cards" + (opt.style ? " for " + opt.style : "") + ". Try another deck" + (opt.style ? " or clear the exam name" : "") + "." };
@@ -181,7 +181,7 @@
       return { qs: qs, subject: opt.style || subject };
     });
   }
-  function limit(fns, k) {
+  function limit(fns, /** @type {number} */ k) {
     var out = new Array(fns.length), i = 0;
     function next() { if (i >= fns.length) return Promise.resolve(); var j = i++; return fns[j]().then(function (v) { out[j] = v; return next(); }); }
     var ps = []; for (var x = 0; x < Math.min(k, fns.length); x++) ps.push(next());
@@ -190,8 +190,8 @@
 
   // ------------------------------------------------------------ marking
   function markPrompt(q, answer, subject) {
-    var C = col(), uninspected = [];
-    var cards = (q.cards || []).map(function (id, idx) {
+    var C = col(), /** @type {any[]} */ uninspected = [];
+    var cards = (q.cards || []).map(function (id, /** @type {number} */ idx) {
       var c = C.card[id], ev = c && cardEvidence(c);
       if (!ev) return "";
       if (ev.uninspected && ev.uninspected.length) uninspected = uninspected.concat(ev.uninspected);
@@ -227,7 +227,7 @@
       // Point-marked questions: the mark can't be more than the points hit.
       if (!(q.levels && q.type === "extended") && Array.isArray(r && r.hit)) m = Math.min(m, hit.length);
       run.res[i] = { marks: m, hit: hit, feedback: cut(String((r && r.feedback) || ""), 600), model: cut(String((r && r.model) || ""), 1200), tip: r && r.tip ? cut(String(r.tip), 300) : "", insufficientEvidence: r && r.insufficientEvidence ? cut(String(r.insufficientEvidence), 300) : "" };
-    }, function (e) { run.res[i] = { error: O.askError(e) }; });
+    }, function (/** @type {Event} */ e) { run.res[i] = { error: O.askError(e) }; });
   }
   // Marks every answer still unmarked (or whose marking failed), three at a time.
   function markAll(run, onStep) {
@@ -267,11 +267,11 @@
   // ------------------------------------------------------------ the page
   D.addEventListener("keydown", function (e) { if (W.__osrExamKeys && T.page === "exam") W.__osrExamKeys(e); });
   if (W.osrDispose) W.osrDispose(function () { stopTick(); W.__osrExamKeys = null; });
-  var tick = null;
+  /** @type {number | null} */ var tick = null;
   T.stopClock = stopTick;
   function stopTick() { if (tick) { clearInterval(tick); tick = null; } }
 
-  TABS.exam = function (body, args, tools) {
+  TABS.exam = function (/** @type {HTMLElement} */ body, args, tools) {
     stopTick();
     var X = store(), run = X.run;
     body.classList.add("osr-exam");
@@ -287,14 +287,14 @@
   function again(args) { T.mount("exam", args || {}); }
 
   // ---- setup and past papers
-  function setup(body, tools, args) {
+  function setup(/** @type {HTMLElement} */ body, tools, args) {
     var X = store(), C = col(), s = O.settings(), pref = s.exam || {};
     var initDids = args.did != null ? (+args.did ? [+args.did] : [])
       : Array.isArray(pref.dids) ? pref.dids.map(Number).filter(function (id) { return C.deck[id] && !C.deck[id].dyn; })
       : (pref.did && C.deck[pref.did] ? [+pref.did] : (defaultDeck() ? [defaultDeck()] : []));
     var subDefault = pref.sub != null ? pref.sub !== false : (C.d.settings && C.d.settings.examIncludeSubdecks !== false);
     var opt = { did: initDids[0] || 0, dids: initDids, sub: subDefault, style: String(pref.style || ""), len: LENGTHS[pref.len] ? pref.len : "standard", pace: PACE[pref.pace] ? pref.pace : "exam", mcq: pref.mcq !== false };
-    function seg(key, map, lab) {
+    function seg(/** @type {string} */ key, map, /** @type {string} */ lab) {
       return '<div class="osr-field"><span>' + lab + '</span><div class="osr-seg osr-exam-seg" role="radiogroup" aria-label="' + lab + '" data-k="' + key + '">' + Object.keys(map).map(function (k) {
         return '<button type="button" role="radio" data-v="' + k + '" aria-checked="' + (opt[key] === k) + '" class="' + (opt[key] === k ? "on" : "") + '">' + esc(map[k].label || map[k].name) + "</button>";
       }).join("") + "</div></div>";
@@ -318,8 +318,8 @@
     wireTrends(body);
     var tickBox = $('[data-x="dtick"]', body);
     var go = $('[data-x="go"]', body), gen = $('[data-x="gen"]', body), eligBox = $('[data-x="elig"]', body);
-    var picker = null;
-    var poolGen, poolKey, info;
+    /** @type {any} */ var picker = null;
+    /** @type {number} */ var poolGen, /** @type {string} */ poolKey, /** @type {any} */ info;
     function sync() {
       opt.did = opt.dids[0] || 0;
       var key = opt.dids.join(",") + ":" + (opt.sub ? 1 : 0);
@@ -404,7 +404,7 @@
     var p = O.settings().profile || {}, b = String(p.bio || "").trim();
     return b ? "e.g. " + b : "e.g. A Level Chemistry, GCSE History, MCAT";
   }
-  function genHtml(i, n) {
+  function genHtml(/** @type {number} */ i, /** @type {number} */ n) {
     return '<div class="osr-exam-genbar"><i' + (i ? ' style="width:' + Math.round(i / n * 100) + '%"' : "") + '></i></div><p class="dim small">Writing your paper' + (n > 1 && i ? ": " + i + " of " + n + " parts done" : "") + ". This takes a minute or two.</p>";
   }
   function past(X) {
@@ -451,7 +451,7 @@
   }
   function spark(runs) {
     if (runs.length < 2) return '<span class="osr-exam-spark dim small">1 paper</span>';
-    var W = 64, Hh = 18, last = runs.slice(-8), pts = last.map(function (r, i, a) {
+    var W = 64, Hh = 18, last = runs.slice(-8), pts = last.map(function (r, /** @type {number} */ i, a) {
       var x = i * W / (a.length - 1), y = Hh - 2 - (r.max ? r.got / r.max : 0) * (Hh - 4);
       return x.toFixed(1) + "," + y.toFixed(1);
     });
@@ -473,7 +473,7 @@
           '<button type="button" class="osr-btn small" data-tmake="' + i + '">Make cards</button></span></div></div>';
       }).join("") + "</div></section>";
   }
-  function wireTrends(body) {
+  function wireTrends(/** @type {HTMLElement} */ body) {
     var rows = trendRows();
     $$("[data-tdrill]", body).forEach(function (b) {
       b.onclick = function () {
@@ -488,7 +488,7 @@
       };
     });
   }
-  function topicRows(rows) {
+  function topicRows(/** @type {any[][]} */ rows) {
     return '<div class="osr-exam-topics">' + rows.map(function (r) {
       var pct = r[2] ? r[1] / r[2] : 0;
       return '<div class="osr-exam-topic"><span class="osr-exam-tname">' + esc(r[0]) + '</span><span class="osr-exam-tbar" aria-hidden="true"><i style="width:' + Math.round(pct * 100) + '%" class="' + (pct >= 0.7 ? "ok" : pct >= 0.4 ? "mid" : "low") + '"></i></span><b>' + r[1] + "/" + r[2] + "</b></div>";
@@ -496,7 +496,7 @@
   }
 
   // ---- sitting the paper
-  function taking(body, tools, run) {
+  function taking(/** @type {HTMLElement} */ body, tools, run) {
     // the clock starts when the paper is first opened
     if (!run.started) { run.started = Date.now(); run.deadline = run.secs ? run.started + run.secs * 1000 : 0; commit(); }
     var total = run.qs.reduce(function (a, q) { return a + q.marks; }, 0);
@@ -508,7 +508,7 @@
         '<nav class="osr-exam-nav"><button type="button" class="osr-btn" data-x="prev">Previous</button><button type="button" class="osr-btn" data-x="flag" aria-pressed="false">Flag</button><button type="button" class="osr-btn primary" data-x="next">Next</button></nav>' +
       "</div>" +
       '<section class="osr-card-panel osr-exam-map"><div class="osr-exam-dots" role="list" data-x="dots"></div><div class="osr-actions"><span class="dim small" data-x="left"></span><button type="button" class="osr-btn" data-x="quit">Abandon</button><button type="button" class="osr-btn primary" data-x="finish">Finish and mark</button></div></section>';
-    var qBox = $('[data-x="q"]', body), dots = $('[data-x="dots"]', body), saveT = null;
+    var qBox = $('[data-x="q"]', body), dots = $('[data-x="dots"]', body), /** @type {any} */ saveT = null;
     function answered(i) { return String(run.ans[i] || "").trim() !== ""; }
     function show(i) {
       run.cur = Math.max(0, Math.min(run.qs.length - 1, i));
@@ -567,7 +567,7 @@
     $('[data-x="quit"]', body).onclick = function () {
       T.confirm("Abandon this paper?", "Your answers are thrown away and nothing is marked.", "Abandon paper", function () { stopTick(); store().run = null; commit(); again({}); }, true);
     };
-    function submit(timeUp) {
+    function submit(/** @type {boolean} */ timeUp) {
       stopTick();
       run.used = Math.max(0, Math.round((Date.now() - (run.started || run.at)) / 1000));
       if (run.secs) run.used = Math.min(run.secs, run.used);
@@ -609,8 +609,8 @@
   // is dropped, and short rows are padded so every row has the header's cells.
   var TABLE_DIV = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
   function ctxHtml(s) {
-    var lines = String(s).split(/\n/), out = [], rows = [];
-    function cells(l) { return l.replace(/^\s*\||\|\s*$/g, "").split("|").map(function (c) { return c.trim(); }); }
+    var lines = String(s).split(/\n/), /** @type {string[]} */ out = [], /** @type {any[]} */ rows = [];
+    function cells(/** @type {string} */ l) { return l.replace(/^\s*\||\|\s*$/g, "").split("|").map(function (c) { return c.trim(); }); }
     function flush() {
       if (!rows.length) return;
       if (rows.length < 2) { out.push("<p>" + esc(rows[0].raw.trim()) + "</p>"); rows = []; return; }
@@ -631,16 +631,16 @@
   }
 
   // ---- marking
-  function marking(body, tools, run) {
+  function marking(/** @type {HTMLElement} */ body, tools, run) {
     tools.innerHTML = "";
     var n = run.qs.length;
     body.innerHTML = '<section class="osr-card-panel osr-exam-marking"><h3>' + (run.timeUp ? "Time’s up. " : "") + 'Marking your paper</h3><p class="dim">Each answer is checked against its mark scheme.</p><div class="osr-exam-genbar"><i data-x="bar"></i></div><p class="dim small" data-x="m"></p><div class="osr-actions" data-x="act" hidden></div></section>';
-    function step(i, of) { var b = $('[data-x="bar"]', body), m = $('[data-x="m"]', body); if (!b) return; var done = n - of + i; b.style.width = Math.round(Math.max(0.06, done / n) * 100) + "%"; m.textContent = done + " of " + n + " marked"; }
+    function step(/** @type {number} */ i, of) { var b = $('[data-x="bar"]', body), m = $('[data-x="m"]', body); if (!b) return; var done = n - of + i; b.style.width = Math.round(Math.max(0.06, done / n) * 100) + "%"; m.textContent = done + " of " + n + " marked"; }
     step(0, run.qs.filter(function (q, i) { return !run.res || !run.res[i] || run.res[i].error; }).length);
     markAll(run, step).then(function () {
       if (live(body)) again({ result: run.id });
       else O.toast("Your practice paper is marked: " + run.got + " of " + run.max + " marks.");
-    }, function (e) {
+    }, function (/** @type {Event} */ e) {
       if (!live(body)) return;
       var a = $('[data-x="act"]', body); a.hidden = false;
       a.innerHTML = '<span class="osr-exam-err">' + esc(O.askError(e)) + '</span><button type="button" class="osr-btn primary">Try again</button>';
@@ -649,10 +649,10 @@
   }
 
   // ---- results
-  function results(body, tools, h) {
+  function results(/** @type {HTMLElement} */ body, tools, h) {
     var s = score(h), pct = s.max ? Math.round(s.got / s.max * 100) : 0;
     var failed = h.qs.filter(function (q, i) { return h.res[i] && h.res[i].error; }).length;
-    var lost = /** @type {Record<string, any>} */ ({}), missedQs = [];
+    var lost = /** @type {Record<string, any>} */ ({}), /** @type {any[]} */ missedQs = [];
     h.qs.forEach(function (q, i) { var r = h.res[i]; if (!r || r.error || r.marks < q.marks) { missedQs.push(JSON.parse(JSON.stringify(q))); q.cards.forEach(function (id) { if (col().card[id]) lost[id] = 1; }); } });
     var lostIds = Object.keys(lost).map(Number);
     var topics = Object.keys(s.topics).map(function (r) { return [r, s.topics[r][0], s.topics[r][1]]; });
@@ -693,7 +693,7 @@
       var X = store(); X.history = X.history.filter(function (x) { return x.id !== h.id; }); h.phase = "marking"; X.run = h; commit(); again({});
     };
     $$("[data-cid]", body).forEach(function (a) {
-      a.onclick = function (e) { e.preventDefault(); T.mount("browse", { edit: +a.dataset.cid }); };
+      a.onclick = function (/** @type {Event} */ e) { e.preventDefault(); T.mount("browse", { edit: +a.dataset.cid }); };
     });
   }
   function reviewQ(h, q, i) {

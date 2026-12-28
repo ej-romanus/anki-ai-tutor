@@ -1068,6 +1068,9 @@
     return new Promise(function (resolve) {
       var provider = opts.precheck || st.aiProvider || "chatgpt";
       var box = modal('<h2>Connect AI on this device</h2>' +
+        // first, as the rest is longer than a phone's screen
+        (opts.fromTutor ? '<div class="osr-noai"><p>The tutor asks the question, checks your answer for the key points and gives hints.</p>' +
+          '<button type="button" class="osr-btn" data-x="noAI">Start without AI</button></div>' : '') +
         '<div class="osr-actions left" style="display:flex;flex-wrap:wrap;gap:6px">' +
         ai.PROVIDERS.map(function (p) {
           return '<button class="osr-btn" type="button" data-ios-provider="' + p.id + '">' + esc(p.label) + '</button>';
@@ -1084,7 +1087,6 @@
         '<button type="button" class="osr-btn" data-ios-test>Test &amp; connect</button></div>' +
         '<p role="status" class="dim small" data-ios-feedback></p></details>' +
         '<div class="osr-actions" style="flex-wrap:wrap;gap:6px"><button type="button" class="osr-btn" data-ios-dismiss>Cancel</button>' +
-        (opts.fromTutor ? '<button type="button" class="osr-btn" data-x="noAI">Start without AI</button>' : '') +
         '<button type="button" class="osr-btn" data-ios-api>Use API keys</button></div>');
       if (opts.fromTutor) $('[data-x="noAI"]', box).onclick = function () { withoutAI(st, col); finish(true); };
       var abort = new AbortController(), closed = false;

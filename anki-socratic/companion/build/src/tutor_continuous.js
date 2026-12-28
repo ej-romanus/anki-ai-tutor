@@ -371,6 +371,10 @@
       return cur.guard;
     }
     app.tutorImages.actions(el, sendStudentInput);
+    $(".osr-tt-cont-log", el).addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-say]");
+      if (b) sendStudentInput(b.dataset.say);
+    });
     function sendStudentInput(request) {
       var tt = ensureSession();
       if (!tt || !tt.cur || tt.cur.busy || tt.cur.rated || !app.review || !app.review.card) return;
@@ -430,6 +434,8 @@
     }
   }
 
+  // the interface translator leaves the conversation alone, so its own few words are translated here
+  function ours(text) { return host.onigiriPhrase ? host.onigiriPhrase(text) : text; }
   function renderThread(scrollToBottom) {
     var el = getOverlay();
     var tt = ensureSession();
@@ -439,7 +445,7 @@
     if (!log) return;
 
     // Remove transient busy/error indicators
-    [].slice.call(log.querySelectorAll(".osr-msg.busy, .osr-msg.err, .osr-tt-connect")).forEach(function (n) { n.remove(); });
+    [].slice.call(log.querySelectorAll(".osr-msg.busy, .osr-msg.err, .osr-tt-connect, .osr-tt-choices")).forEach(function (n) { n.remove(); });
 
     if (tt.renderedCount > tt.thread.length) {
       log.innerHTML = "";
@@ -453,7 +459,7 @@
       if (item.kind === "t") {
         node = doc.createElement("div");
         node.className = "osr-msg t";
-        node.innerHTML = '<div class="osr-who">Tutor</div><div class="osr-say">' + fmtMd(item.text) + '</div>';
+        node.innerHTML = '<div class="osr-who">' + ours("Tutor") + '</div><div class="osr-say">' + fmtMd(item.text) + '</div>';
         app.tutorImages.render(node, item.visual);
       } else if (item.kind === "s") {
         node = doc.createElement("div");
@@ -467,11 +473,27 @@
     }
     tt.renderedCount = tt.thread.length;
 
+    // Answers that can be pressed as well as typed (the tutor without AI)
+    if (tt.cur && tt.cur.choices && !tt.cur.busy && !tt.cur.err && !tt.cur.rated) {
+      var row = doc.createElement("div");
+      row.className = "osr-tt-choices";
+      tt.cur.choices.forEach(function (c) {
+        var b = doc.createElement("button");
+        b.type = "button"; b.className = "osr-btn"; b.textContent = c; b.dataset.say = c;
+        row.appendChild(b);
+      });
+      log.appendChild(row);
+      appended = true;
+      // once the answer is given, how sure you were is settled
+      var sure = $(".sr-confidence", el);
+      if (sure && tt.cur.choices.length > 1) sure.remove();
+    }
+
     if (tt.cur && tt.cur.busy) {
       var busy = doc.createElement("div");
       busy.className = "osr-msg t busy";
-      busy.setAttribute("aria-label", "The tutor is thinking");
-      busy.innerHTML = '<div class="osr-who">Tutor</div><div class="osr-dots"><i></i><i></i><i></i></div>';
+      busy.setAttribute("aria-label", ours("The tutor is thinking"));
+      busy.innerHTML = '<div class="osr-who">' + ours("Tutor") + '</div><div class="osr-dots"><i></i><i></i><i></i></div>';
       log.appendChild(busy);
       appended = true;
       var waiting = tt.cur, seq = tt.reqSeq;
@@ -480,7 +502,7 @@
         var note = doc.createElement("p");
         note.className = "dim small";
         note.setAttribute("role", "status");
-        note.innerHTML = '<span>Still thinking. A long answer can take a minute.</span> <button type="button" class="osr-link">Stop</button>';
+        note.innerHTML = '<span>' + ours("Still thinking. A long answer can take a minute.") + '</span> <button type="button" class="osr-link">' + ours("Stop") + '</button>';
         note.lastChild.onclick = function () {
           abortInFlight(tt);
           tt.reqSeq++;
@@ -500,7 +522,7 @@
       var retry = doc.createElement("button");
       retry.type = "button";
       retry.className = "osr-link";
-      retry.textContent = "Try again";
+      retry.textContent = ours("Try again");
       retry.onclick = function () { askTutor(); };
       errEl.appendChild(retry);
       log.appendChild(errEl);
@@ -512,7 +534,7 @@
       connect.type = "button";
       connect.className = "osr-link osr-tt-connect";
       connect.style.alignSelf = "flex-start";
-      connect.textContent = "Connect an AI";
+      connect.textContent = ours("Connect an AI");
       connect.onclick = connectAI;
       log.appendChild(connect);
     }
@@ -975,6 +997,7 @@
         var visual = app.tutorImages.reply(card, cur.turns, res || {}, cur.guard);
         cur.turns.push({ who: "t", text: replyText, visual: visual });
         tt.thread.push({ kind: "t", text: replyText, visual: visual });
+        cur.choices = res && !res.done && res.choices || null;
         if (voiceCtl) voiceCtl.reply(replyText, !!(res && res.done));
 
         var firstDone = !!(res && res.done) && !cur.done;

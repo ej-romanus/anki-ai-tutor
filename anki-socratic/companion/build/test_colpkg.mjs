@@ -41,7 +41,7 @@ await esbuild.build({
   logLevel: "error",
 });
 
-// Load OSRCore, OSRApkg, OSRSync from the built app.bundle.js: everything up to
+// Load OSRCore and OSRSync from the built app.bundle.js: everything up to
 // the end of OSRSync's file, before the app's DOM boot code.
 const bundlePath = path.join(process.env.OSR_APP_DIR || path.join(HERE, "out", "app"), "js/app.bundle.js");
 if (!fs.existsSync(bundlePath)) throw new Error("No " + bundlePath + ": run build.mjs first, or set OSR_APP_DIR");
@@ -61,6 +61,8 @@ globalThis.document = { documentElement: { dataset: {}, classList: { add() {}, r
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 
 vm.runInThisContext(headSrc);
+// the package writer loads with the screens, not at start-up
+vm.runInThisContext(fs.readFileSync(path.join(HERE, "../../claude-app/js/apkg.js"), "utf8"));
 const { OSRColpkg } = await import(pathToFileURL(colpkgTestBundle).href);
 
 const sqliteWasm = fs.readFileSync(path.join(HERE, "node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm"));

@@ -72,3 +72,21 @@ targets:
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         CODE_SIGN_STYLE: Automatic
         ENABLE_BITCODE: NO
+  SocratesUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Socrates
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.socraticreview.ios.uitests
+        TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  Socrates:
+    build:
+      targets:
+        Socrates: all
+    test:
+      targets: [SocratesUITests]
