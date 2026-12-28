@@ -56,8 +56,10 @@ final class StudyUITests: XCTestCase {
         let allow = springboard.buttons["Allow"]
         if allow.waitForExistence(timeout: 15) { allow.tap() }
         // The one-minute tour, on the first start only.
-        let skip = named("Skip")
-        if skip.waitForExistence(timeout: 30) { shot("tour"); skip.tap() }
+        // Queries that wait, as a page still starting up can't answer one that lists every button.
+        appears(app.webViews.buttons.firstMatch, "the page", 60)
+        let skip = app.webViews.buttons["Skip"].firstMatch
+        if skip.waitForExistence(timeout: 15) { shot("tour"); skip.tap() }
         appears(named("Start 20 min"), "Home", 60)
     }
 

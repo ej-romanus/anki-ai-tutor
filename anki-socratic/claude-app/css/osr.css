@@ -168,6 +168,8 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-tab-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* the search gives way before a button drops to a line of its own */
 .osr-sb-toolbar .osr-link.small { font-size: 13px; }
+/* out of the row, but still there for screen readers to announce into */
+.osr-actions > span:empty { position: absolute; }
 .osr-tab-tools:has(> .osr-search) { flex: 1 1 320px; justify-content: flex-end; flex-wrap: nowrap; }
 .osr-tab-tools > .osr-search ~ * { flex: none !important; }
 .osr-tab-tools > .osr-search { flex: 1 1 100px; width: auto; min-width: 0; max-width: 560px; text-overflow: ellipsis; }
@@ -975,7 +977,7 @@ body.card .osr-modal { font: 16px/1.45 var(--rf-ui-font, "Poppins", -apple-syste
    the sidebar itself (fixed at the top of the screen) */
 body.ba-with-side { padding-top: env(safe-area-inset-top, 0px); }
 /* scrolled text passes behind the clock, not through it */
-:root:not([data-rf-background="image"]) body.ba-with-side::after { content: ""; position: fixed; inset: 0 0 auto var(--rf-side-w, 264px); height: env(safe-area-inset-top, 0px); z-index: 59; background: var(--rf-paper); pointer-events: none; }
+:root:not([data-rf-background="image"]) body.ba-with-side::after { content: ""; position: fixed; inset: var(--osr-pan, 0px) 0 auto var(--rf-side-w, 264px); height: env(safe-area-inset-top, 0px); z-index: 59; background: var(--rf-paper); pointer-events: none; }
 body.ba-with-side .ba-side { padding-top: calc(24px + env(safe-area-inset-top, 0px)); }
 @media (max-width: 700px) {
   .ba-rv-head { padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important; }

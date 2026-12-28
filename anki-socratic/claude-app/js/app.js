@@ -49,6 +49,8 @@ function createApplication(G) {
     var w = Math.round(G.innerWidth), full = tallest[w] = Math.max(typing && tallest[w] || 0, G.innerHeight);
     var compact = viewport.scale === 1 && (typing ? full : G.innerHeight) - viewport.height > 90;
     doc.documentElement.classList.toggle("osr-typing", compact);
+    // iPhone slides the page up behind the clock while typing: the strip there goes with it
+    doc.documentElement.style.setProperty("--osr-pan", compact ? viewport.offsetTop + "px" : "0px");
     var panel = app.win && app.win.document.getElementById("osr-tutor");
     if (!panel) return;
     panel.style.top = compact ? viewport.offsetTop + "px" : "";
