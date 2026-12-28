@@ -316,3 +316,22 @@ test('offline tutor: speaks the app\'s language, and understands its own buttons
     } finally { delete globalThis.onigiriPhrase; }
   }
 });
+
+test('the tutor without AI catches two things swapped round, and knows everyday wordings', () => {
+  const cards = JSON.parse(readFileSync(new URL('./fixtures/offline_answers_round3.json', import.meta.url), 'utf8'));
+  const slipped = []; let good = 0, passed = 0, bad = 0;
+  for (const [q, a, right, wrong] of cards) {
+    const { col, card } = oneCard(q, a), ok = said => /How deep/.test(talk(col, card, [said])[0].message);
+    for (const said of right) { good++; if (ok(said)) passed++; }
+    for (const said of wrong) { bad++; if (ok(said)) slipped.push(a + ' | ' + said); }
+  }
+  // Two in ten good answers still need "Compare with the card": words alone can't follow meaning.
+  assert.ok(passed >= good * 0.76, passed + ' of ' + good + ' good answers accepted');
+  assert.ok(slipped.length <= bad * 0.06, 'wrong answers accepted:\n' + slipped.join('\n'));
+  const says = (q, a, said) => { const { col, card } = oneCard(q, a); return talk(col, card, [said])[0].message; };
+  assert.doesNotMatch(says('Why are leaves green?', 'Chlorophyll reflects green light and absorbs red and blue', 'chlorophyll absorbs green light and reflects red and blue'), /How deep/);
+  assert.doesNotMatch(says('How many items fit in short-term memory?', 'About seven items for thirty seconds', 'about 30 items for 7 seconds'), /How deep/);
+  // an answer that begins with "helps" or "shows" is an answer, not a call for help
+  assert.doesNotMatch(says('What does the hippocampus do?', 'Forms new long-term memories', 'helps make new memories that last a long time'), /Hint 1/);
+  assert.match(says('What does the hippocampus do?', 'Forms new long-term memories', 'help'), /Hint 1/);
+});

@@ -31,9 +31,13 @@
    "one two etc ie eg e.g i.e out up down off again further once toward towards quickly slowly rapidly usually often always never mainly mostly largely far much many even").split(" ").forEach(function (w) { OFFLINE_STOP[w] = 1; });
   function offStem(/** @type {any} */ w) {
     w = w.toLowerCase();
-    if (w.length > 5) w = w.replace(/(abilit(?:y|ies)|able|ations?|ing|edly|ed|ies|es|ly|s)$/, function (/** @type {any} */ m) { return m === "ies" ? "y" : ""; }).replace(/(.{4})e$/, "$1");
+    if (w === "activation") return w; // "activation energy" activates nothing
+    if (w.length > 7) w = w.replace(/([^e])at(?:es?|ed|ing|ors?)$/, "$1").replace(/ments?$/, "");
+    if (w.length > 5) w = w.replace(/(abilit(?:y|ies)|able|ations?|ing|edly|ed|ies|es|ly|s)$/, function (/** @type {any} */ m) { return m === "ies" ? "y" : ""; }).replace(/([bdgmnprt])\1$/, "$1");
+    else if (w.length > 4) w = w.replace(/([^e])ed$|(?:([^s])s)$/, "$1$2");
     else if (w.length > 3) w = w.replace(/s$/, "");
-    return w;
+    // "price" and "prices", "move" and "moving" come down to the same letters
+    return w.length > 3 ? w.replace(/e$/, "") : w;
   }
   // Symbols and their names count as the same word ("K+" answers "potassium").
   /** @type {Record<string, string>} */
@@ -46,20 +50,34 @@
    "large big huge\nsmall little tiny\n" +
    "begin start starts initiate commence\nstop end cease halt terminate\n" +
    "inhibit block blocks blocked prevent suppress\nactivate stimulate trigger promote\n" +
-   "break split cleave breakdown broken\nmake produce create form forms synthesise synthesize generate made\n" +
-   "release secrete discharge\nabsorb uptake\nattach bind binds bound join\nsurround enclose\n" +
-   "need require\nuse uses utilise utilize\nkeep maintain retain\nshow demonstrate display\nhelp aid assist\n" +
+   "break split cleave breakdown broken\nmake produce create form forms synthesise synthesize generate made synthesis build built\n" +
+   "release secrete discharge\nabsorb uptake\nattach bind binds bound\nsurround enclose\n" +
+   "need require\nuse uses using used utilise utilize\nkeep maintain retain\nshow demonstrate display\nhelp aid assist\n" +
    "lose losing lost loss\n" +
    "gain gaining gained\nspend spent\nhold held\n" +
    "open opened\nclose closed shut\nstrong powerful\nweak feeble\nimportant key crucial vital essential\n" +
-   "change alter modify\nmove travel\nbuy bought purchase\ncountry nation\ncollide collision\nwar conflict\nking monarch\ndoctor physician\n" +
+   "change alter modify\nmove travel\nbuy bought purchase\ncountry nation\ncollide collision hit strike\nwar conflict\nking monarch\ndoctor physician\n" +
    "let allow permit enable\ngive provide supply offer\nget obtain receive acquire\nstay remain persist\nseparate divide\nconnect link\n" +
    "repair fix mend\nhalve half halves halved\nrebuild reconstruct rebuilt\nintend intention\npoor poverty\nillness disease sickness\nmedicine drug medication\nkill destroy\neat ingest consume\n" +
-   "send transmit\ncarry transport deliver\nsurplus excess\nshortage scarcity\ncost price\npay payment paid\nsell sale sold\nmiddle centre center\nedge border boundary\n" +
-   "answer response reply respond\nexact precise\nstage phase\nrotate spin\ntilt lean slant\n" +
+   "send transmit\ncarry transport deliver\nsurplus excess\nshortage scarcity\ncost price\npay payment paid wage wages salary\nsell sale sold\nmiddle centre center\nedge border boundary\n" +
+   "answer response reply respond responsive responsiveness\nexact precise\nstage phase\nrotate spin\ntilt lean slant\n" +
    "heart cardiac\nkidney renal\nliver hepatic\nlung pulmonary\n" +
    "adrenaline epinephrine\nnoradrenaline norepinephrine\nglucose dextrose\nerythrocyte rbc\nleukocyte leucocyte wbc\nthrombocyte platelet\n" +
-   "colour color\nhaemoglobin hemoglobin\noxidation oxidise oxidize oxidised oxidized\ndefeat beat\nshort shorter\nlong longer\nhypertension hypertensive").split("\n").forEach(function (line) {
+   "colour color\nhaemoglobin hemoglobin\noxidation oxidise oxidize oxidised oxidized\ndefeat beat\nshort shorter\nlong longer\nhypertension hypertensive\n" +
+   // everyday ways of putting things
+   "dense density denser\ndescendant offspring\ndifference different differ\nrelationship relation\npunish punishment\nsay said says tell told\nexpand expansion\nshrink contract contraction\nexpensive dear dearer\nrepresentation representative represent\n" +
+   "thin thinner\nwide wider\nnarrow narrower\nhot hotter\ncold colder cool cooler\nwarm warmer\nrich richer wealthy\nlimit restrict control\norganisation organization group association\norganise organised organized organize\nexpect expected expectation\nmean meant meaning\nafford affordable\nbuyer consumer customer purchaser\ngoods products product\nfat fatter thick thicker\n" +
+   "harmful dangerous damaging deleterious\nhelpful advantageous beneficial useful favourable favorable\n" +
+   "affect influence impact\ninherit inherited heritable hereditary\nultraviolet uv\nbarrier obstacle\n" +
+   "army armies troops soldiers military\njoin joined member membership\nusa us america american\nbritain british uk\n" +
+   "sugar sugars\nprotein polypeptide\nsubstance material chemical\nindividual organism\nparticle molecule\nimpulse signal\njump leap hop\npath route loop\n" +
+   "invasion invade invaded invader\ncollapse fail failing failed failure\nremove eliminate\nregenerate reform remake remade renew\n" +
+   "know knows knew known knowledge knowing aware\nthink thinks thought thoughts idea\nbelief believe believes\nsee sees saw seen\nchoose chose choice choosing pick chosen\n" +
+   "sacrifice forgo\nequal equals same identical\nseem appear\nbegan begun\nfight fought\nreabsorb reabsorption\npermeable permeability\n" +
+   "attractive appealing appeal attract\ndark night\naudience viewer spectator\nvary varied variable variation variety\nseller vendor\ncompany firm business\n" +
+   "worker employee labourer laborer\njob employment work\ncitizen people person\nchild children\nruler leader\ntax taxes taxation\nlaw legislation\nvote voted voting election\n" +
+   "revolt rebellion uprising rebel\nattack attacked assault\nland territory\ntrade commerce\nescape flee fled fleeing\nleave leaving left\nrain rainfall precipitation\n" +
+   "vibrate vibration oscillate oscillation\ndissolve soluble solubility\nevaporate evaporation vapour vapor\nheat thermal\nforce push pull\nmatch correspond").split("\n").forEach(function (line) {
     var ws = line.split(" "); ws.forEach(function (w) { SAME[offStem(w)] = offStem(ws[0]); });
   });
   // Opposites: saying one where the card says the other is wrong, not just missing.
@@ -69,8 +87,17 @@
    "hot cold,left right,before after,inside outside,positive negative,anterior posterior,proximal distal,medial lateral,superior inferior,dorsal ventral," +
    "afferent efferent,sympathetic parasympathetic,hypertonic hypotonic,anabolic catabolic,aerobic anaerobic,acidic alkaline,acid base," +
    "depolarise hyperpolarise,depolarize hyperpolarize,systole diastole,systolic diastolic,arteries veins,artery vein,agonist antagonist," +
-   "exothermic endothermic,double halve,shortage surplus,legal illegal,visible invisible,win lose,gain lose,early late,maximum minimum,import export,influx efflux,vasodilation vasoconstriction").split(",").forEach(function (p) {
+   "exothermic endothermic,double halve,shortage surplus,legal illegal,visible invisible,win lose,gain lose,early late,maximum minimum,import export,influx efflux,vasodilation vasoconstriction,expand shrink,thick thin,wide narrow,likely unlikely,full empty,add remove,same different,true false,wet dry,clean dirty,attract repel,accept reject,victory defeat,majority minority,toxic harmless,domestic foreign,public private,urban rural,easy difficult,safe dangerous,external internal,voluntary involuntary,conscious unconscious,reversible irreversible,saturated unsaturated").split(",").forEach(function (p) {
     var ab = p.split(" ").map(function (w) { return canon(w); }); OPPOSITE[ab[0]] = ab[1]; OPPOSITE[ab[1]] = ab[0];
+  });
+  // Said instead of the card's word, these are wrong too, though they are nobody's plain opposite.
+  /** @type {Record<string, string[]>} */
+  var AGAINST = {}; AGAINST[canon("make")] = ["destroy", "delete", "erase", "wipe"].map(canon); AGAINST[canon("limit")] = ["increase"].map(canon); AGAINST[canon("contract")] = ["relax"]; AGAINST[canon("relax")] = ["contract"].map(canon); AGAINST[canon("repair")] = ["destroy", "damage"].map(canon);
+  // One of a family where the card names another: protons for neutrons, meiosis for mitosis.
+  ("proton neutron electron,mitosis meiosis,dna rna,atrium ventricle,transcription translation,supply demand,summer winter,sensory motor,prokaryote eukaryote,monocot dicot," +
+   "plaintiff defendant,xylem phloem,anode cathode,latitude longitude,numerator denominator,genotype phenotype,homozygous heterozygous,dominant recessive,isotope isomer," +
+   "red green blue yellow,oestrogen testosterone progesterone,insulin glucagon,monday tuesday wednesday thursday friday saturday sunday").split(",").forEach(function (line) {
+    var ws = line.split(" ").map(canon); ws.forEach(function (w) { AGAINST[w] = (AGAINST[w] || []).concat(ws.filter(function (o) { return o !== w; })); });
   });
   /** @param {string} w */
   function canon(w) {
@@ -203,6 +230,9 @@
         ts.slice(0, ts[0] && OPPOSITE[ts[0].stem] ? 1 : 2).forEach(function (/** @type {any} */ t) { out[t.stem] = 1; });
       }
     });
+    // "energy to change state without changing temperature": said both ways, so it settles nothing
+    var times = plain(text).match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
+    Object.keys(out).forEach(function (k) { if (times.filter(function (w) { return canon(w) === k; }).length > 1) delete out[k]; });
     return out;
   }
   // "more ATP", "less permeable": which way each thing goes. A thing that goes both ways is left out.
@@ -215,6 +245,13 @@
       var k = canon(x[2]), up = /^(?:more|gre|hi|la|bi|in|ex)/i.test(x[1]) ? 1 : -1;
       if (!OFFLINE_STOP[x[2].toLowerCase()]) out[k] = out[k] && out[k] !== up ? 0 : up;
     }
+    // "buys less over time": the verb in front, when nothing is named after it
+    var y, AFTER = /([\p{L}]+)\s+(more|less|fewer)\b(?!\s+than\b)(?:\s+([\p{L}]+)|(?=\s*(?:[.,;!?]|$)))/giu;
+    while ((y = AFTER.exec(text))) {
+      if (OFFLINE_STOP[y[1].toLowerCase()] || y[3] && !OFFLINE_STOP[y[3].toLowerCase()]) continue;
+      var v = canon(y[1]), way = /^more/i.test(y[2]) ? 1 : -1;
+      out[v] = out[v] && out[v] !== way ? 0 : way;
+    }
     return out;
   }
   // "demand is greater than supply": what is compared with what, bigger or faster first
@@ -226,6 +263,65 @@
     if (!a || !b || a.stem === b.stem) return null;
     return /^(?:less|fewer|lower|smaller|slower|cooler|colder|weaker|lighter|shorter)$/i.test(m[2]) ? [b.stem, a.stem, m[0].trim()] : [a.stem, b.stem, m[0].trim()];
   }
+  // Two things swapped round: the card says "reflects green and absorbs red", the student "absorbs
+  // green and reflects red". Every word is right, so what counts is which end goes with what.
+  /** Each end of a scale: [the scale, which end]. @type {Record<string, [string, number]>} */
+  var ENDS = {};
+  Object.keys(OPPOSITE).forEach(function (w) { if (w === canon("same") || w === canon("different")) return; var o = OPPOSITE[w], up = w < o; ENDS[w] = [up ? w : o, up ? 1 : -1]; });
+  "east west,north south,dilute concentrated,reactant product,rich poor,old young,solid liquid,oxidise reduced".split(",").forEach(function (p) {
+    var ab = p.split(" ").map(canon); if (!ENDS[ab[0]] && !ENDS[ab[1]]) { ENDS[ab[0]] = [ab[0], 1]; ENDS[ab[1]] = [ab[0], -1]; }
+  });
+  ENDS[canon("reflect")] = ENDS[canon("release")]; ENDS[canon("bounce")] = ENDS[canon("release")]; ENDS[canon("soak")] = ENDS[canon("absorb")];
+  /** What each scale's ends go with, and the order they come in after "from" and around "than".
+   * @param {string} text */
+  function ends(text) {
+    /** @type {Record<string, Record<string, number>>} */ var goes = {};
+    /** @type {Record<string, number>} */ var from = {};
+    /** @type {Record<string, number>} */ var than = {};
+    /** @type {Record<string, boolean>} */ var both = {};
+    /** @type {[string, number]|null} */ var last = null;
+    /** @param {string} scale @param {string} word @param {number} end */
+    function put(scale, word, end) { var g = goes[scale] = goes[scale] || {}; g[word] = word in g && g[word] !== end ? 0 : end; }
+    // [\s\S]: the text with its joining words kept, so "and" can carry the last verb on
+    plain(text).split(/([.;:!?,]|\b(?:and|but|while|whereas|by|so|because|since|when|which|then|if)\b)/i).reduce(function (/** @type {string} */ join, part, i) {
+      if (i % 2) return part.trim().toLowerCase();
+      var words = S.keyTerms(part, true).map(function (/** @type {any} */ t) { return t.stem; }), at = words.filter(function (/** @type {string} */ w) { return ENDS[w]; });
+      if (/\b(?:not|no|never|cannot)\b|n['’]t\b/i.test(part)) { last = null; return join; }
+      var things = words.filter(function (/** @type {string} */ w) { return !ENDS[w] && !OFFLINE_STOP[w]; });
+      if (!at.length) { if (last && (join === "and" || join === ",") && things.length < 3) things.forEach(function (/** @type {string} */ w) { if (last) put(last[0], w, last[1]); }); else last = null; return join; }
+      at.forEach(function (/** @type {string} */ w) {
+        var e = ENDS[w], alone = at.every(function (/** @type {string} */ o) { return ENDS[o][0] !== e[0] || ENDS[o][1] === e[1]; });
+        if (alone) things.forEach(function (/** @type {string} */ t) { put(e[0], t, e[1]); });
+        else if (/\b(?:from|than)\b/i.test(part)) return; // read below, by their order
+        else { both[e[0]] = true; var next = words[words.indexOf(w) + 1]; if (next && !ENDS[next] && !OFFLINE_STOP[next]) put(e[0], next, e[1]); }
+      });
+      last = at.length === 1 ? ENDS[at[0]] : null;
+      var m = /\bfrom\b([\s\S]*?)\b(?:in)?to\b([\s\S]*)/i.exec(part), t = /([\s\S]*)\bthan\b([\s\S]*)/i.exec(part);
+      /** @param {string} half @returns {[string, number][]} */
+      function poles(half) { return S.keyTerms(half, true).filter(function (/** @type {any} */ k) { return ENDS[k.stem]; }).map(function (/** @type {any} */ k) { return ENDS[k.stem]; }); }
+      if (m) poles(m[1]).forEach(function (a) { if (m && poles(m[2]).some(function (b) { return b[0] === a[0] && b[1] !== a[1]; })) from[a[0]] = a[1]; });
+      if (t) poles(t[1]).forEach(function (a) { if (t && poles(t[2]).some(function (b) { return b[0] === a[0] && b[1] !== a[1]; })) than[a[0]] = /\b(?:less|fewer)\b/i.test(t[1]) ? -a[1] : a[1]; });
+      return join;
+    }, "");
+    return { goes: goes, from: from, than: than, both: both };
+  }
+  /** Whether the student has the card's two things the wrong way round. @param {string} answer @param {string} said */
+  function swapped(answer, said) {
+    if (tongue !== "en") return false;
+    var a = ends(answer), b = ends(said), n = counts(answer), c = counts(said);
+    // "stops blood clotting" for a card that says it helps it
+    var halts = /\b(?:stops?|prevents?|blocks?|inhibits?) ([\p{L}]+)(?: ([\p{L}]+))?/iu.exec(said), known = S.keyTerms(answer).map(function (/** @type {any} */ t) { return t.stem; });
+    if (halts && /\b(?:helps?|causes?|makes?|lets?|allows?)\b/i.test(answer) && !/\b(?:stop|prevent|block|inhibit|avoid|without|less|not?|never)/i.test(answer) && [halts[1], halts[2] || halts[1]].every(function (w) { return known.indexOf(canon(w)) >= 0; })) return true;
+    if (Object.keys(n).some(function (k) { return n[k] && c[k] && n[k] !== c[k]; })) return true;
+    /** @param {Record<string, number>} x @param {Record<string, number>} y */
+    function flips(x, y) { return Object.keys(x).some(function (k) { return x[k] * (y[k] || 0) < 0; }); }
+    if (flips(a.from, b.from) || flips(a.than, b.than)) return true;
+    return Object.keys(a.goes).some(function (scale) {
+      var x = a.goes[scale], y = b.goes[scale] || {}, up = 0, down = 0, off = 0, on = 0;
+      Object.keys(x).forEach(function (w) { if (x[w] > 0) up++; if (x[w] < 0) down++; if (x[w] * (y[w] || 0) < 0) off++; if (x[w] * (y[w] || 0) > 0) on++; });
+      return (up > 0 && down > 0 || a.both[scale]) && off > on;
+    });
+  }
   var SIZES = /^(?:big|larg|small|long|short|high|low|fast|slow|thick|thin|wide|narrow|strong|weak|hot|cold|great)(?:e?r|e?st|e)?$/i;
   // The terms where the student says the opposite of the card: [{ word, stem, said }]
   S.contradictions = function (/** @type {string} */ answer, /** @type {string} */ said) {
@@ -235,6 +331,7 @@
     S.keyTerms(said).forEach(function (/** @type {any} */ t) { spoke[t.stem] = t.word; });
     S.keyTerms(answer).forEach(function (/** @type {any} */ t) {
       var opp = (tongue === "en" ? OPPOSITE : TONGUES[tongue].opp)[t.stem], same = !!noCard[t.stem];
+      if (tongue === "en" && AGAINST[t.stem] && !spoke[t.stem]) opp = AGAINST[t.stem].filter(function (w) { return spoke[w] && !card[w]; })[0] || opp;
       // both ends on the card ("rises, then falls") or both said: order matters, and that is beyond a word check
       if (opp && spoke[opp] && !card[opp] && !spoke[t.stem] && !!noSaid[opp] === same) out.push({ word: t.word, stem: t.stem, said: spoke[opp] });
       else if (spoke[t.stem] && !!noSaid[t.stem] !== same) out.push({ word: t.word, stem: t.stem, said: (same ? "" : "not ") + spoke[t.stem] });
@@ -266,16 +363,47 @@
   };
   // Phrases that say one thing in several words, as the one word the check knows.
   var PHRASES = /** @type {[RegExp, string][]} */ ([
-    [/\b(?:(?:do|does|did|is|are|was|were)(?:n['’]?t| not) (?:be )?(?:chang(?:e|ed|ing)|affected|altered)|(?:stay|remain|keep)(?:s|ed)? (?:(?:exactly )?the same|constant)|(?:has |have )?no (?:change|effect)|unaffected|unaltered)\b/gi, "unchanged"],
+    [/\bno longer\b/gi, "not"],
+    [/\b(?:do|does|did)(?:n['’]?t| not) (?:vary|depend)\b/gi, "unchanged"],
+    [/\bmore slowly\b/gi, "slower"], [/\bmore (?:quickly|rapidly)\b/gi, "faster"],
+    [/\b(?:net|resultant|overall|total) ([\p{L}]+) (?:is|becomes|equals) (?:zero|0|nil)\b/giu, "no resultant $1"],
+    [/\bno (?:net|overall) (?=[\p{L}])/giu, "no resultant "],
+    [/\b(?:(?:do|does|did|is|are|was|were)(?:n['’]?t| not) (?:be )?(?:chang(?:e|ed|ing)|affected|altered)|(?:stay|remain|keep)(?:s|ed)? (?:(?:exactly )?the same|constant)|(?:has |have )?no (?:change|effect)|unaffected|unaltered|unchanged|(?:at |a )?constant(?= (?:temperature|pressure|volume|speed|velocity)))\b/gi, "unchanged"],
     [/\b(?:un|not )able to\b/gi, "cannot"],
     [/\b(?:lets?|letting|allows?)\b(?=[^.;,]{1,30}\bthrough\b)/gi, "permeable to"],
     [/\b(?:go|goes|going|went|gone|speed|speeds|sped)(?: it| them)? up\b/gi, "increases"],
     [/\b(?:go|goes|going|went|gone|slow|slows|slowed)(?: it| them)? down\b/gi, "decreases"],
     [/\b(?:give|gives|giving|given|gave)(?: it)? (?:out|off|up)\b/gi, "releases"],
-    [/\b(?:take|takes|taking|taken|took)(?: it)? (?:in|up)\b/gi, "absorbs"]
+    [/\b(?:take|takes|taking|taken|took)(?: it)? (?:in|up)\b/gi, "absorbs"],
+    [/\b(?:absorbs|tak(?:es?|en|ing)|pass(?:es|ed)?) back\b/gi, "reabsorbed"],
+    [/\b(?:made|ma(?:kes?|king)|form(?:s|ed|ing)?|produced?) again\b/gi, "regenerated"],
+    [/\bback ?flow(?:s|ing)?\b/gi, "flow back"],
+    [/\b(?:bring|brings|bringing|brought)(?: [\p{L}]+){0,3} down\b/giu, "$& decreases"], [/\b(?:push|pushes|bring|brings|brought)(?: [\p{L}]+){0,3} up\b/giu, "$& increases"],
+    [/\bspr(?:ing|ings|inging|ang) back\b/gi, "recoil"],
+    [/\b(?:the )?(?:US|U\.S\.(?:A\.)?|United States(?: of America)?)(?![\p{L}])/gu, "USA"],
+    [/\bCO2\b|\bCO₂/g, "carbon dioxide"], [/\bmore expensive\b/gi, "increases the price"], [/\bcheaper\b/gi, "decreases the price"], [/\b(?:doesn['’]?t|don['’]?t) have far\b/gi, "has a short distance"],
+    [/\barmed forces\b/gi, "army"],
+    [/\banions?\b/gi, "negative ions"], [/\bcations?\b/gi, "positive ions"],
+    [/\bcosine\b/gi, "cos"], [/\btangent of\b/gi, "tan"], [/\bsine of\b/gi, "sin"],
+    [/\b(?:exceeds?|outstrips?|outgrows?|outweighs?|(?:is|are) more than)\b/gi, "greater than"],
+    [/\b(?:slow|fast|quick)(?:er|ly)? (?:heart ?beat|pulse)\b/gi, "$& rate"], [/\bheart ?beats?(?= (?:slow|fast|quick|more|less))/gi, "heart rate"],
+    [/\bmax\b/gi, "maximum"], [/\bmin\b(?=\s+(?:value|speed|temperature))/gi, "minimum"]
   ]);
+  // "thirty seconds" and "30 seconds" are the same
+  /** @type {Record<string, string>} */
+  var NUMBERS = {}; "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ").forEach(function (w, i) { if (i > 2) NUMBERS[w] = String(i); });
+  "thirty forty fifty sixty seventy eighty ninety".split(" ").forEach(function (w, i) { NUMBERS[w] = String(30 + 10 * i); });
+  NUMBERS.hundred = "100"; NUMBERS.thousand = "1000";
   /** @param {string} text */
-  function plain(text) { return PHRASES.reduce(function (t, p) { return t.replace(p[0], p[1]); }, String(text || "")); }
+  function digits(text) { return text.replace(/(?<![\p{L}\d-])[a-z]{3,9}(?![\p{L}\d-])/giu, function (w) { return NUMBERS[w.toLowerCase()] || w; }); }
+  /** What each number counts: { item: "7", second: "30" }. @param {string} text */
+  function counts(text) {
+    /** @type {Record<string, string>} */ var out = {}, m, re = /(?<![\p{L}\d.,])(\d+(?:\.\d+)?) ([\p{L}]{3,})/gu;
+    text = plain(text); while ((m = re.exec(text))) if (!OFFLINE_STOP[m[2].toLowerCase()]) { var k = canon(m[2]); out[k] = k in out && out[k] !== m[1] ? "" : m[1]; }
+    return out;
+  }
+  /** @param {string} text */
+  function plain(text) { return PHRASES.reduce(function (t, p) { return t.replace(p[0], p[1]); }, digits(String(text || ""))); }
   // "CNS" for "central nervous system", either way round
   /** @param {string} text @param {string} other */
   function expand(text, other) {
@@ -308,11 +436,20 @@
   };
   // Which key terms a student's answer covers: { hit: [terms], miss: [terms], ratio }
   // Words the question already gives away don't count, unless nothing else is left.
+  // Verbs and nouns that carry a sentence but no fact. They don't count where the answer has enough else.
+  /** @type {Record<string, number>} */
+  var LIGHT = {};
+  "make let give get keep take show use go put cause become happen part thing something meet own next way order hold help each".split(" ").forEach(function (w) { LIGHT[canon(w)] = 1; });
   S.answerTerms = function (/** @type {string} */ answer, /** @type {string} */ question) {
     /** @type {any} */ var given = {}; var terms = S.keyTerms(answer);
     S.keyTerms(question || "").forEach(function (/** @type {any} */ t) { given[t.stem] = 1; });
     var own = terms.filter(function (/** @type {any} */ t) { return !given[t.stem]; });
-    return own.length ? own : terms;
+    if (!own.length) return terms;
+    // "In the stroma of the chloroplast": naming the stroma is the answer
+    var place = tongue === "en" && /^\s*(?:in|on|at)\s+(?:the\s+)?([\p{L}\s-]{3,30}?)\s+of\s+(?:the\s+|an?\s+)?[\p{L}\s-]{3,30}[.\s]*$/iu.exec(answer);
+    if (place) { var spot = S.keyTerms(place[1]).map(function (/** @type {any} */ t) { return t.stem; }), named = own.filter(function (/** @type {any} */ t) { return spot.indexOf(t.stem) >= 0; }); if (named.length) return named; }
+    var heavy = tongue === "en" ? own.filter(function (/** @type {any} */ t) { return !LIGHT[t.stem]; }) : own;
+    return heavy.length >= 3 ? heavy : own;
   };
   // said: the student's words, or the stems collected from earlier answers.
   S.keywordCheck = function (/** @type {any} */ answer, /** @type {any} */ said, /** @type {string} */ question) {
@@ -388,7 +525,7 @@
   var COMPARE = "Compare with the card";
   // What can be pressed instead of typed
   var DEPTHS = ["Recalled it", "Could explain why", "Could apply it"], SAME_POINT = ["Yes", "Partly", "No"];
-  var WANTS_HELP = /^(i don['’]t know|hint|help|clue|tell me|give me the answer|show|pista|no (?:lo )?s[eé](?!\p{L})|indice|je ne sais pas|hinweis|tipp|wei(?:ß|ss) (?:ich )?nicht|ich wei(?:ß|ss) (?:es )?nicht|dica|n[ãa]o sei|ヒント|わからない|分からない|提示|不知道|힌트|모르)/iu, DEEPER = /^go deeper/i;
+  var WANTS_HELP = /^(i don['’]t know|hint|help(?: me)?(?=[\s.!?]*$)|clue|tell me|give me the answer|show(?: me)?(?: the answer| it)?(?=[\s.!?]*$)|pista|no (?:lo )?s[eé](?!\p{L})|indice|je ne sais pas|hinweis|tipp|wei(?:ß|ss) (?:ich )?nicht|ich wei(?:ß|ss) (?:es )?nicht|dica|n[ãa]o sei|ヒント|わからない|分からない|提示|不知道|힌트|모르)/iu, DEEPER = /^go deeper/i;
   // A date, year or amount has to be the right one, however much else matches.
   function wrongNumber(/** @type {any[]} */ terms, /** @type {any[]} */ miss) {
     return terms.length <= 6 && miss.some(function (/** @type {any} */ t) { return /^\d+$/.test(t.word); });
@@ -525,6 +662,7 @@
       if (st.tries >= 3) return finish(1, 1, "wrong", { message: T("The card says the opposite of “{words}”. Reveal the answer and compare it with yours: it comes back soon.", { words: wrong[0].said }) });
       return reply({ verdict: "wrong", message: T("Check the direction: you said “{words}”. The card says otherwise. Think it through and answer again.", { words: wrong[0].said }), choices: say([COMPARE]) });
     }
+    if (verdict !== "same" && swapped(answer, q)) verdict = "clash";
     var chk = S.keywordCheck(answer, q, question);
     chk.hit.forEach(function (/** @type {any} */ t) { st.said[t.stem] = 1; });
     // what counts is everything said so far: a second try can add what the first left out
