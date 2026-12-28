@@ -139,6 +139,7 @@ jobs:
                  npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/tf" @huggingface/transformers@4.3.2
                  mkdir "$RUNNER_TEMP/plain"; for f in "$RUNNER_TEMP"/samples/*.wav; do sox "$f" -r 16000 -c 1 -b 16 "$RUNNER_TEMP/plain/$(basename "$f")"; done
                  cp "$RUNNER_TEMP"/samples/*.txt "$RUNNER_TEMP/plain"
+                 if [ "$WHAT" = medium-accuracy ]; then MODULES="$RUNNER_TEMP/tf" node tools/parakeet_try.mjs "$RUNNER_TEMP/plain"; fi
                  MODULES="$RUNNER_TEMP/tf" node tools/speech_accuracy.mjs "${WHAT%-accuracy}" "$RUNNER_TEMP/plain"; exit ;;
                esac
                SIZE="${WHAT%-webkit}" SPEECH="$RUNNER_TEMP/samples" node tests/speech.browser.cjs "$html" ;;
