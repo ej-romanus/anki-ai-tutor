@@ -19,7 +19,7 @@
     if (pane && !$("#osr-divider")) {
       var divider = el('<div id="osr-divider" role="separator" aria-label="Tutor width" aria-orientation="vertical" tabindex="0" aria-controls="osr-tutor" aria-valuemin="40" aria-valuemax="60"></div>');
       pane.before(divider);
-      function resize(value, persist) {
+      function resize(/** @type {number} */ value, /** @type {boolean} */ persist) {
         var size = Math.round(Math.max(40, Math.min(60, value || 50)));
         D.body.style.setProperty("--rf-tutor-width", size + "vw");
         divider.setAttribute("aria-valuenow", String(size));
@@ -107,7 +107,7 @@
     var bar = el('<div class="osr-selection" role="group" aria-label="Selected card text" hidden>' +
       '<button type="button" data-action="edit">Edit card</button><button type="button" data-action="ask">Ask a question</button></div>');
     D.body.appendChild(bar);
-    var current, timer;
+    /** @type {any} */ var current, /** @type {number} */ timer;
     function hide() {
       clearTimeout(timer);
       bar.hidden = true;
@@ -145,7 +145,7 @@
       }
     }, capture);
     if (W.osrDispose) W.osrDispose(function () { listeners.abort(); clearTimeout(timer); hide(); bar.remove(); });
-    bar.onmousedown = function (e) { e.preventDefault(); };
+    bar.onmousedown = function (/** @type {Event} */ e) { e.preventDefault(); };
     bar.onclick = function (e) {
       var pick = current, action = e.target.dataset.action;
       if (!pick || !action || pick.card !== rc()) return hide();
@@ -167,7 +167,7 @@
       before.setEnd(pick.range.startContainer, pick.range.startOffset);
       offset = before.toString().length;
     } else {
-      i = note.f.findIndex(function (html) {
+      i = note.f.findIndex(function (/** @type {string} */ html) {
         var t = D.createElement("template"); t.innerHTML = K.sanitize(html);
         offset = t.content.textContent.indexOf(text);
         return offset >= 0;
@@ -219,12 +219,12 @@
       '<textarea rows="2" placeholder="What does this mean?"></textarea></label><div class="osr-actions">' +
       '<button type="button" class="osr-btn">Close</button><button type="submit" class="osr-btn primary">Ask</button></div></form>');
     $(".osr-passage", d).textContent = pick.text;
-    var input = $("textarea", d), send = $(".primary", d), log = $(".osr-passage-chat", d), history = [];
+    var input = $("textarea", d), send = $(".primary", d), log = $(".osr-passage-chat", d), /** @type {any[]} */ history = [];
     $(".osr-actions button", d).onclick = closeModal;
     input.onkeydown = function (e) {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send.click(); }
     };
-    $("form", d).onsubmit = function (e) {
+    $("form", d).onsubmit = function (/** @type {Event} */ e) {
       e.preventDefault();
       var question = input.value.trim();
       if (!question || send.disabled || rc() !== card) return;
@@ -237,16 +237,16 @@
         $("p", row).textContent = reply.message;
         history.push({ question: question, answer: reply.message });
         input.value = ""; input.placeholder = "Ask a follow-up…";
-      }).catch(function (err) { $("p", row).textContent = O.askError(err); }).finally(function () {
+      }).catch(function (/** @type {Error} */ err) { $("p", row).textContent = O.askError(err); }).finally(function () {
         send.disabled = input.disabled = false;
         if (d.closest(".osr-modal")) { input.focus(); log.scrollTop = log.scrollHeight; }
       });
     };
   }
 
-  function next(msg) { save(); if (msg) T.toast(msg); O.review.state = "question"; O.showQuestion(); }
+  function next(/** @type {string} */ msg) { save(); if (msg) T.toast(msg); O.review.state = "question"; O.showQuestion(); }
   // Bury = hide until tomorrow, suspend = hide until unhidden; both undoable.
-  function hide(mode, note) { if (rc() && O.hideCard) O.hideCard(mode, note); }
+  function hide(/** @type {string} */ mode, /** @type {boolean} */ note) { if (rc() && O.hideCard) O.hideCard(mode, note); }
   function buryCard() { hide("today", false); }
   function buryNote() { hide("today", true); }
   function suspendCard() { hide("always", false); }
@@ -266,7 +266,7 @@
     ]);
     var m = $(".osr-menu:not(.closing)"); if (m) { m.classList.add("osr-hide-menu"); m.setAttribute("aria-label", "Hide card"); }
   };
-  function flagCard(n) {
+  function flagCard(/** @type {number} */ n) {
     var c = rc(); if (!c) return;
     col().flag([c.id], c.flags === n ? 0 : n); save();
     var f = $("#_flag"); if (f) { f.hidden = !c.flags; f.dataset.flag = c.flags; }
@@ -298,7 +298,7 @@
   }
   function deckOptionsHere() { var c = rc(); if (!c) return; O.go("options", { did: c.odid || c.did }); }
   function audioPause() { if (!O.audioToggle || !O.audioToggle()) T.toast("No sound is playing."); }
-  function audioSeek(s) { if (!O.audioSeek || !O.audioSeek(s)) T.toast("No sound is playing."); }
+  function audioSeek(/** @type {number} */ s) { if (!O.audioSeek || !O.audioSeek(s)) T.toast("No sound is playing."); }
   function recordVoice() {
     O.recordVoice().then(function (st) { if (st === "recording") T.toast("Recording… press Shift+V again to stop."); }, function (e) { T.toast(e.message, "error"); });
   }
@@ -309,7 +309,7 @@
   var ICON = { flag: "flag", star: "star", zap: "zap", sliders: "sliders-horizontal", info: "info", bury: "arrow-down-to-line",
     pause: "circle-pause", cal: "calendar", reset: "rotate-ccw", copy: "copy", trash: "trash", back: "chevrons-left",
     fwd: "chevrons-right", replay: "rotate-cw", pz: "pause", mic: "mic", vol: "volume-2" };
-  function ic(name) { return W.OSRIcon(ICON[name], { cls: "om-ic" }); }
+  function ic(/** @type {string} */ name) { return W.OSRIcon(ICON[name], { cls: "om-ic" }); }
   var FLAG_NAMES = ["", "Red", "Orange", "Green", "Blue", "Pink", "Turquoise", "Purple"];
   T.moreMenu = function () {
     var c = rc(); if (!c) return;
@@ -317,7 +317,7 @@
     closeMenu();
     var btn = $$(".ba-rv-icon-btn").pop() || D.body, n = col().note[c.nid];
     var marked = n.tags.indexOf("marked") >= 0, auto = D.body.classList.contains("osr-auto"), rec = O.recording && O.recording();
-    var kb = function (k) { return "<kbd>" + esc(keyLabel(k)) + "</kbd>"; };
+    var kb = function (/** @type {string} */ k) { return "<kbd>" + esc(keyLabel(k)) + "</kbd>"; };
     var customFlags = (W.OSROnigiri && W.OSROnigiri.getConfig && (W.OSROnigiri.getConfig().onigiri_reviewer_flag_icons || {})) || {};
     var flags = "";
     for (var i = 1; i <= 7; i++) {
@@ -385,7 +385,7 @@
       p.style.left = Math.max(8, Math.min(W.innerWidth - wd - 8, r.right - wd)) + "px";
     } else p.classList.add("om-sheet");
     setTimeout(function () { D.addEventListener("mousedown", outside, true); D.addEventListener("touchstart", outside, true); }, 0);
-    function outside(e) { if (!p.contains(e.target)) closeMenu(); }
+    function outside(/** @type {Event} */ e) { if (!p.contains(e.target)) closeMenu(); }
     p._off = function () { D.removeEventListener("mousedown", outside, true); D.removeEventListener("touchstart", outside, true); };
     var first = $(".om-flag.on", p) || $(".om-flag", p); if (first) first.focus();
   };
@@ -404,7 +404,7 @@
   var tutor = { open: false, turns: [], busy: false, cid: null, keep: false, view: "chat", shown: 0 };
   var GRADES = ["", "Again", "Hard", "Good", "Easy"];
   // The tutor may stress a word with *italics* or **bold**; nothing else is markup.
-  function rich(t) { return esc(t).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1<em>$2</em>"); }
+  function rich(/** @type {string} */ t) { return esc(t).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1<em>$2</em>"); }
   var GRADE_WHY = ["", "Not recalled this time; it comes back soon.", "Recalled with a lot of help.", "Recalled with a little prompting.", "Fast, complete and accurate."];
   var DEPTH = ["", ["Recall only", "You knew the fact but not yet why it holds."], ["Explained why", "You gave the reason in your own words."], ["Applied it", "You used it on a new case or defended it."]];
   T.toggleTutor = function (on) {
@@ -471,10 +471,10 @@
     var grow = function () { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; };
     ta.addEventListener("input", grow);
     ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
-    form.onsubmit = function (e) { e.preventDefault(); send(); };
+    form.onsubmit = function (/** @type {Event} */ e) { e.preventDefault(); send(); };
     function guard() { if (!tutor.guard && O.studyLab && O.studyLab.tutorGuard) tutor.guard = O.studyLab.tutorGuard.create(O.settings().tutorRules); return tutor.guard; }
     O.tutorImages.actions(p, send);
-    function send(request) {
+    /** @param {any=} request */ function send(request) {
       var v = request || ta.value.trim(); if (!v || tutor.busy || !rc()) return;
       if (!request) { ta.value = ""; grow(); }
       if (O.studyLab && O.studyLab.tutorGuard) {
@@ -496,7 +496,7 @@
     if (O.voice) tutor.vc = O.voice.attach({ root: p, ta: ta, mic: $('[data-x="mic"]', p), speaker: $('[data-x="voice"]', p), send: send, resize: grow, open: function () { return tutor.open && tutor.view === "chat"; }, toast: function (m) { T.toast(m); } });
   }
   // Show the chat or the result, sliding one out and the other in.
-  function setView(v, instant, dir) {
+  /** @param {any=} instant @param {any=} dir */ function setView(/** @type {string} */ v, instant, dir) {
     var p = $("#osr-tutor"); if (!p) return;
     var chat = $(".osr-tt-chat", p), res = $(".osr-tt-res", p);
     var from = tutor.view === "result" ? res : chat, to = v === "result" ? res : chat;
@@ -548,9 +548,9 @@
   }
   // What the card says, for the result screen: a Socratic Card's labelled
   // parts, or the back of any other card as text.
-  function answerParts(c) {
+  function answerParts(/** @type {OSRCard} */ c) {
     var note = col().note[c.nid], m = col().d.models[note.mid] || {}, fs = m.fields || [];
-    var fi = function (n) { var i = fs.indexOf(n); return i < 0 ? "" : K.stripHtml(note.f[i] || "").trim(); };
+    var fi = function (/** @type {string} */ n) { var i = fs.indexOf(n); return i < 0 ? "" : K.stripHtml(note.f[i] || "").trim(); };
     if (fi("Front") && fs.indexOf("Answer") >= 0) {
       var si = fs.indexOf("Steps"), pts = si < 0 ? [] : String(note.f[si] || "").split(/<br\s*\/?>|<\/div>|<\/p>|<\/li>|\n/i).map(function (x) { return K.stripHtml(x).replace(/^\s*(\d+[.)]|[-*•])\s*/, "").trim(); }).filter(Boolean);
       return { q: fi("Front"), a: fi("Answer"), more: [["Why", fi("Elaboration")], ["Memory aid", fi("Mnemonic")]].filter(function (x) { return x[1]; }), points: pts };
@@ -562,7 +562,7 @@
     if (q && a.indexOf(q) === 0) a = a.slice(q.length).trim();
     return { q: q, a: a || "(This card's answer is a picture or sound: see the card.)", more: [], points: [] };
   }
-  function renderResult(box) {
+  function renderResult(/** @type {HTMLElement} */ box) {
     var c = rc(); if (!c || !box) return;
     var g = tutor.grade || 3, parts = answerParts(c), last = tutor.turns.filter(function (t) { return t.who === "t"; }).pop();
     var labels = (O.review && O.review.labels) || {}, pf = O.settings().passFail;
@@ -641,7 +641,7 @@
     var lastStudent = tutor.turns.slice().reverse().filter(function (t) { return t.who === "s"; })[0];
     function offlineReply() { return O.studyLab.offlineReply(col(), c, lastStudent ? lastStudent.text : "", tutor.turns); }
     if (O.studyLab && O.studyLab.offlineTutor && O.settings().tutorOffline) { setTimeout(function () { offlineReply().then(finishReply); }, 0); return; }
-    O.studyLab.askTutor(O, c, tutor.turns).then(finishReply, function (e) {
+    O.studyLab.askTutor(O, c, tutor.turns).then(finishReply, function (/** @type {Event} */ e) {
       if (!rc() || rc().id !== cid) return;
       if (O.studyLab && O.studyLab.offlineTutor && O.studyLab.offlineFallback(e)) {
         offlineReply().then(finishReply);

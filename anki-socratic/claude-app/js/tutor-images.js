@@ -2,7 +2,7 @@
 (function (app) {
   "use strict";
   function pictures(html, io) {
-    var images = [], seen = new Set();
+    /** @type {any[]} */ var images = [], seen = new Set();
     ["q", "a"].forEach(function (side) {
       var t = document.createElement("template");
       t.innerHTML = html[side];
@@ -23,7 +23,7 @@
     return images;
   }
 
-  function instructions(html, io, mode) {
+  function instructions(/** @type {string} */ html, io, /** @type {string} */ mode) {
     var list = pictures(html, io).map(function (p, i) {
       return (i + 1) + " " + (p.side === "q" ? "front" : "back (only when done)");
     });
@@ -35,7 +35,7 @@
 
   function actions(panel, send) {
     var hints = panel.querySelector(".osr-tt-hints");
-    function add(title, request) {
+    function add(/** @type {string} */ title, /** @type {string} */ request) {
       var b = panel.ownerDocument.createElement("button");
       b.type = "button"; b.className = "osr-link"; b.textContent = title;
       b.onclick = function () { send(request); };
@@ -59,7 +59,7 @@
     });
   }
 
-  function reply(card, turns, res, guard) {
+  function reply(/** @type {OSRCard} */ card, turns, res, guard) {
     var v = res.visual || {}, io = app.ioInfo(card), first = !turns.some(function (t) { return t.who === "t"; });
     var state = { guard: guard, revealed: false, boxes: [] };
     if (Number.isInteger(v.card) || first) {
@@ -94,7 +94,7 @@
     return " [Visual: " + info + (v.failed ? ", unavailable" : v.peeked ? ", student revealed masks" : "") + "]";
   }
 
-  function themeColor(el, prop, fallback) {
+  function themeColor(el, /** @type {string} */ prop, fallback) {
     try {
       var v = el.ownerDocument.defaultView.getComputedStyle(el.ownerDocument.documentElement).getPropertyValue(prop).trim();
       return v || fallback;
@@ -171,7 +171,7 @@
   function render(node, v) {
     if (!v) return;
     var doc = node.ownerDocument;
-    function add(parent, tag, text) {
+    /** @param {any=} text */ function add(parent, /** @type {string} */ tag, text) {
       var el = doc.createElement(tag);
       if (text) el.textContent = text;
       parent.appendChild(el);
@@ -183,7 +183,7 @@
     var media = add(frame, v.draw ? "canvas" : "img");
     var native = v.pic && v.pic.shapes.length;
     var masked = native || (v.draw && v.draw.some(function (p) { return p[0] === "hide"; }));
-    function button(title, action) {
+    function button(/** @type {string} */ title, action) {
       var b = add(controls, "button", title);
       b.type = "button"; b.className = "osr-link"; b.onclick = action;
       return b;
@@ -275,10 +275,10 @@
         v.draw.forEach(function (p) { if (p[0] !== "hide") return; n++; if (Math.abs(px - p[1]) <= 26 && Math.abs(py - p[2]) <= 18) peek(n); });
       }
     });
-    var start = null;
+    /** @type {any} */ var start = null;
     function point(e) {
       var r = frame.getBoundingClientRect();
-      function clamp(n) { return Math.max(0, Math.min(1, n)); }
+      function clamp(/** @type {number} */ n) { return Math.max(0, Math.min(1, n)); }
       return [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
     }
     frame.onpointerdown = function (e) {
@@ -286,7 +286,7 @@
       e.preventDefault(); frame.setPointerCapture(e.pointerId);
       start = { id: e.pointerId, origin: point(e), preview: box([0, 0, 0, 0]) };
     };
-    function rectangle(e) {
+    function rectangle(/** @type {Event} */ e) {
       var p = point(e), a = start.origin;
       return [Math.min(p[0], a[0]), Math.min(p[1], a[1]), Math.abs(p[0] - a[0]), Math.abs(p[1] - a[1])];
     }

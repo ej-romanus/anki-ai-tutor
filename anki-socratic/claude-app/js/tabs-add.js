@@ -22,7 +22,7 @@
     try { W.sessionStorage.setItem(draftKey, JSON.stringify(addState)); }
     catch (e) { if (!T.warnedDraft) T.toast("Draft kept only while this page stays open."); T.warnedDraft = true; }
   }
-  TABS.add = function (body, args, tools) {
+  TABS.add = function (/** @type {HTMLElement} */ body, args, tools) {
     var c = col(), s = O.settings();
     if (O.addCopy) {
       // Create Copy: the note's type, deck, fields and tags, ready to change
@@ -55,7 +55,7 @@
     wireEditor(body);
     tagBox($('[data-x="tags"]', body));
     dupeWatch(body, function () { return addState.mid; });
-    var ioEd = null;
+    /** @type {any} */ var ioEd = null;
     if (io) {
       $$(".osr-fieldrow", body).forEach(function (r, i) { if (i < 2) r.hidden = true; });
       ioEd = T.ioEditor($('[data-x="io"]', body), addState.occlusion || {});
@@ -105,7 +105,7 @@
   }
 
   // ---- Make with AI
-  function genPrompt(material, n, deckName, existing, style, topic) {
+  function genPrompt(material, /** @type {number} */ n, deckName, existing, style, /** @type {boolean} */ topic) {
     return "You write spaced-repetition flashcards for a student, to be reviewed with a Socratic tutor.\n" +
       O.studyLab.rules + "\n" +
       "Write " + n + " cards from the material below. Rules:\n" +
@@ -146,14 +146,14 @@
     from.onchange = function () { $('[data-x="textf"]', body).hidden = from.value !== "text" && from.value !== "topic"; };
     $('[data-x="did"]', body).onchange = function (e) { addState.did = +e.target.value; addClaude(body); };
     $('[data-x="go"]', body).onclick = function () {
-      var btn = this, n = Math.max(1, Math.min(40, +$('[data-x="n"]', body).value || 10)), material;
+      var btn = this, n = Math.max(1, Math.min(40, +$('[data-x="n"]', body).value || 10)), /** @type {any} */ material;
       var topic = from.value === "topic";
       if (topic || from.value === "text") material = $('[data-x="text"]', body).value.trim();
       else { var s = srcs.filter(function (x) { return x.id === from.value; })[0]; material = s ? s.text : ""; }
       if (!material) { T.toast(from.value === "text" ? "Paste something to make cards from." : "That source's text isn't loaded yet."); return; }
       var selectedSource = s, generatedDid = addState.did;
       material = material.slice(0,60000);
-      var ids = c.subtreeIds(addState.did), existing = [];
+      var ids = c.subtreeIds(addState.did), /** @type {string[]} */ existing = [];
       c.d.cards.forEach(function (x) { if (ids[x.did] && existing.length < 80 && x.ord === 0) existing.push("- " + K.stripHtml(c.note[x.nid].f[0]).slice(0, 120)); });
       btn.disabled = true; btn.textContent = "Writing cards…";
       var out = $('[data-x="out"]', body); out.innerHTML = '<p class="dim osr-pad">Preparing cards from your material. This can take half a minute.</p>';
@@ -182,7 +182,7 @@
           save(); T.toast(plural(k, "card") + " added to " + c.deck[addState.did].name + ".");
           out.innerHTML = "";
         };
-      }, function (e) { btn.disabled = false; btn.textContent = "Make cards"; out.innerHTML = '<p class="osr-pad err">' + esc(O.askError(e)) + "</p>"; });
+      }, function (/** @type {Event} */ e) { btn.disabled = false; btn.textContent = "Make cards"; out.innerHTML = '<p class="osr-pad err">' + esc(O.askError(e)) + "</p>"; });
     };
   }
   function addSources(body) {
@@ -200,10 +200,10 @@
       if (f.size > 3e6 && !talk) { T.toast("That file is too big; paste the part you need."); return; }
       // transcripts and page photos go through the same reader as Incremental reading
       var read = !/\.html?$/i.test(f.name) && O.studyLab && O.studyLab.importSourceFile ? O.studyLab.importSourceFile(f, stat) : O.readTextFile(f);
-      read.then(function (t) {
+      read.then(function (/** @type {string} */ t) {
         if (/\.html?$/i.test(f.name)) t = K.stripHtml(t.replace(/<(br|p|div|li|h\d)[^>]*>/gi, "\n$&"));
         $('[data-x="text"]', body).value = t; if (!$('[data-x="name"]', body).value) $('[data-x="name"]', body).value = f.name.replace(/\.[^.]+$/, ""); stat.textContent = "";
-      }, function (err) { stat.textContent = ""; T.toast(err.message, "error"); });
+      }, function (/** @type {Error} */ err) { stat.textContent = ""; T.toast(err.message, "error"); });
     };
     $('[data-x="add"]', body).onclick = function () {
       var name = $('[data-x="name"]', body).value.trim() || "Notes", text = $('[data-x="text"]', body).value.trim();

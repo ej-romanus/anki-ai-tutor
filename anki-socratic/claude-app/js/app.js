@@ -10,7 +10,7 @@ function createApplication(G) {
   "use strict";
   var esc = K.esc;
 
-  G.claudeUse = function (name) {
+  G.claudeUse = function (/** @type {string} */ name) {
     try { return G.claude && G.claude.use ? Promise.resolve(G.claude.use(name)).catch(function () { return null; }) : Promise.resolve(null); }
     catch (e) { return Promise.resolve(null); }
   };
@@ -87,9 +87,9 @@ function createApplication(G) {
   }
   function migrate(old) {
     var col = new K.Col(), map = /** @type {Record<string, any>} */ ({});
-    (old.decks || []).forEach(function (dk) { map[dk.id] = col.deckId(dk.name || "Deck", true); });
+    (old.decks || []).forEach(function (/** @type {OSRDeck} */ dk) { map[dk.id] = col.deckId(dk.name || "Deck", true); });
     var t = K.today();
-    (old.cards || []).forEach(function (c) {
+    (old.cards || []).forEach(function (/** @type {OSRCard} */ c) {
       var did = map[c.deckId]; if (!did) return;
       var n = col.addNote("socratic", [esc(c.front || ""), esc(c.answer || ""), esc(c.elab || "")], did);
       var cd = col.cardsOf[n.id][0];
@@ -111,7 +111,7 @@ function createApplication(G) {
     col.dirty = { notes: {}, meta: false, revlog: false };
     return col;
   }
-  function setCol(col) {
+  function setCol(/** @type {OSRCol} */ col) {
     positions = Object.create(null);
     app.col = col;
     var s = col.d.settings = col.d.settings || {};
@@ -122,7 +122,7 @@ function createApplication(G) {
     col.unburyOld();
   }
 
-  var T = app.trace = function (m) { if (G.osrTrace) G.osrTrace(m); };
+  var T = app.trace = function (/** @type {string} */ m) { if (G.osrTrace) G.osrTrace(m); };
   // Icon colours belong to the device and never travel with an Anki collection.
   var iconVersion = 0;
   app.iconColours = function () {
@@ -174,7 +174,7 @@ function createApplication(G) {
     // say what it's waiting for if the account is slow to answer
     setTimeout(function () { var m = document.getElementById("bootmsg"), bt = document.getElementById("boot"); if (m && bt && !bt.hidden && Store.S.mode === "pending" && /^Opening/.test(m.textContent)) m.textContent = "Getting your collection from your Claude account…"; }, 3500);
     Store.S.onStatus = function () { app.changed(); };
-    var shown = false, late = false, loaded = null;
+    var shown = false, late = false, /** @type {any} */ loaded = null;
     Store.load(function (local) {
       if (local && local.d) {
         T("browser copy found"); setCol(opened(local.d)); shown = true; app.go("home");
@@ -218,7 +218,7 @@ function createApplication(G) {
       // a daily copy of the collection, once start-up has settled
       setTimeout(function () { idle(function () { Store.daily(app.col); }); }, 12000);
       app.sync = new Sync(app);
-      app.sync.connect().then(function (ok) {
+      app.sync.connect().then(function (/** @type {boolean} */ ok) {
         if (ok && app.settings().autoSync !== false && !G.OSR_NO_AUTOSYNC) app.runSync({ quiet: true });
       });
       app.dictation = G.claudeUse("dictation");
@@ -245,7 +245,7 @@ function createApplication(G) {
   // has read it. The decks list shows this with a Retry button.
   var UNREAD = "Couldn't load your account. Changes stay on this device until it loads.";
   app.accountUnread = function () { return Store.S.mode === "unread"; };
-  app.retryAccount = function (quiet) {
+  app.retryAccount = function (/** @type {boolean} */ quiet) {
     if (!app.accountUnread()) return Promise.resolve(false);
     if (!quiet) app.toast("Loading your account…", "progress");
     return Store.retry().then(function (r) {
@@ -326,7 +326,7 @@ function createApplication(G) {
   G.addEventListener("blur", function () { if (app.col && !app.col.d.sample) Store.flush(app.col); });
   // A toast lives in the page, so wait for the page that's opening.
   // Pass app.mounts to wait for the screen after the one showing now.
-  function toastSoon(msg, after) {
+  /** @param {any=} after */ function toastSoon(/** @type {string} */ msg, after) {
     var tries = 0;
     (function show() { var w = app.win; if (w && (after == null || app.mounts > after) && w.OSRTabs && w.document.readyState === "complete") app.toast(msg); else if (tries++ < 50) setTimeout(show, 100); })();
   }
@@ -354,7 +354,7 @@ function createApplication(G) {
       toastSoon(msg);
     }).catch(function (e) { toastSoon("Couldn't bring in the AnkiWeb sync: " + ((e && e.message) || e)); });
   }
-  app.editNote = function (note, fields, tags) {
+  app.editNote = function (/** @type {OSRNote} */ note, fields, /** @type {string[]} */ tags) {
     var C = this.col, before = C.d.cards.length;
     var clean = !C.dirty.meta && !Object.keys(C.dirty.notes).length && !C.d.sample;
     C.updateNote(note, fields, tags); note.fdirty = 1;
@@ -376,7 +376,7 @@ function createApplication(G) {
   };
 
   // ------------------------------------------------------------ views
-  function normalizeThemeMode(v) {
+  function normalizeThemeMode(/** @type {string} */ v) {
     return v === "light" || v === "dark" ? v : "system";
   }
   function themeMode() {
@@ -444,16 +444,16 @@ function createApplication(G) {
     }
     if (c.image && (app.page === "home" || app.page === "congrats")) d.dataset.rfBackground = "image"; else delete d.dataset.rfBackground;
   };
-  function idle(fn) {
+  function idle(/** @type {(...args: any[]) => any} */ fn) {
     if (G.requestIdleCallback) G.requestIdleCallback(fn, { timeout: 1500 });
     else setTimeout(fn, 80);
   }
-  var shell, navigation = 0, press = 0, visited = /** @type {Record<string, any>} */ ({});
+  /** @type {any} */ var shell, navigation = 0, press = 0, visited = /** @type {Record<string, any>} */ ({});
   function currentShell() {
     return shell && shell.win === app.win && shell.col === app.col && shell.tree === app.col.treeCounts() &&
       shell.did === app.col.d.conf.curDeck && shell.style === Pg.style(app.cfg(), theme());
   }
-  app.prepare = function (page) {
+  app.prepare = function (/** @type {string} */ page) {
     var owner = shell;
     idle(function () {
       if (!owner || shell !== owner || app.page === "review" || !currentShell()) return;
@@ -482,11 +482,11 @@ function createApplication(G) {
     });
   };
   var positions = Object.create(null), warmGeneration = 0;
-  function leavePanel(hide) {
+  /** @param {any=} hide */ function leavePanel(hide) {
     var tabs = app.win && app.win.OSRTabs;
     if (tabs && tabs.leavePanel) tabs.leavePanel(hide);
   }
-  app.go = function (page, args) {
+  app.go = function (/** @type {string} */ page, args) {
     leavePanel();
     if (!app.mounts && page === "home") page = router.initial();
     if (page === "options" && (!args || !app.col || !app.col.deck[args.did])) page = "home";
@@ -558,7 +558,7 @@ function createApplication(G) {
     } catch (e) { T("report not saved: " + e.message); }
   }
   app.bundle = function (page) { return (G.OSRBundles || {})[page] || null; };
-  app.mounted = function (w, page, args, reused, switched) {
+  app.mounted = function (w, /** @type {string} */ page, args, reused, switched) {
     if (!app.mounts) T("opened " + page);
     app.win = w; app.mounts = (app.mounts || 0) + 1;
     var boot = document.getElementById("boot");
@@ -619,13 +619,13 @@ function createApplication(G) {
   // Read a file the user picked as text, refusing binaries: a PDF, Word file or
   // image read with file.text() is noise, and must never reach a prompt.
   var BINARY_EXT = /\.(pdf|docx?|pptx?|xlsx?|odt|ods|odp|rtf|pages|key|numbers|epub|zip|apkg|colpkg|gz|7z|rar|mp3|m4a|wav|mp4|mov|png|jpe?g|gif|webp|heic|bmp|tiff?)$/i;
-  app.binaryText = function (text) {
+  app.binaryText = function (/** @type {string} */ text) {
     var t = String(text || "").slice(0, 8192), bad = 0;
     if (t.indexOf("\u0000") >= 0) return true;
     for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); if (c === 0xfffd || (c < 32 && c !== 9 && c !== 10 && c !== 13 && c !== 12)) bad++; }
     return t.length > 0 && bad / t.length > 0.02;
   };
-  app.readTextFile = function (file) {
+  app.readTextFile = function (/** @type {File} */ file) {
     var name = (file && file.name) || "file";
     if (BINARY_EXT.test(name)) {
       var kind = /\.pdf$/i.test(name) ? "PDF" : /\.docx?$/i.test(name) ? "Word" : "binary";
@@ -645,7 +645,7 @@ function createApplication(G) {
       ? "You're offline, so " + (what || "this") + " has to wait. Studying keeps working and everything is saved here."
       : "Couldn't reach " + (what || "the server") + ". Check your connection and try again.";
   };
-  app.toast = function (msg, kind) {
+  app.toast = function (/** @type {string} */ msg, kind) {
     if (typeof msg === "string" && NET.test(msg)) msg = app.netText();
     var w = app.win;
     if (w && w.OSRTabs) return w.OSRTabs.toast(msg, kind);
@@ -655,7 +655,7 @@ function createApplication(G) {
 
   // ------------------------------------------------------------ commands
   function dispatchCommand(cmd, w) {
-    var m;
+    /** @type {any} */ var m;
     if (cmd.indexOf("ba:") === 0) cmd = cmd.slice(3);
     if (destination(cmd)) {
       if (app.page === "review" && cmd === "decks" && G.OSROnigiri && G.OSROnigiri.focusDango) {
@@ -732,7 +732,7 @@ function createApplication(G) {
   var READY = { inbox: "inbox", warm_up: "warm ?-?up", today: "today", cool_down: "cool ?-?down" };
   app.studyReady = function (key) {
     var re = new RegExp("^onigiri ready\\s*[\u2014\u2013:-]+\\s*" + READY[key] + "$", "i"), loose = new RegExp("^" + READY[key] + "$", "i");
-    var decks = app.col.d.decks, dk = null;
+    var decks = app.col.d.decks, /** @type {any} */ dk = null;
     decks.forEach(function (d) { if (!dk && re.test(d.name.split("::").pop().trim())) dk = d; });
     if (!dk) decks.forEach(function (d) { if (!dk && loose.test(d.name.split("::").pop().trim()) && /onigiri ready/i.test(d.name)) dk = d; });
     var label = { inbox: "Inbox", warm_up: "Warm up", today: "Today", cool_down: "Cool-Down" }[key];
@@ -741,7 +741,7 @@ function createApplication(G) {
     app.study(dk.id);
   };
   app.pushTasks = function () { if (app.win && app.win.__baSetTasks) app.win.__baSetTasks(app.col.d.tasks); };
-  app.deckAction = function (action, did) {
+  app.deckAction = function (action, /** @type {OSRDid} */ did) {
     var w = app.win, dk = app.col.deck[did]; if (!dk) return;
     if (action === "rename") { if (w.__adStartDeckRename) w.__adStartDeckRename(did); return; }
     if (action === "options") { if (dk.dyn && w.OSRTabs && w.OSRTabs.filteredDialog) w.OSRTabs.filteredDialog(did); else app.go("options", { did: did }); return; }
@@ -760,7 +760,7 @@ function createApplication(G) {
     if (action === "exam") { app.go("exam", { did: did }); return; }
     if (action === "hidden") { app.go("browse", { q: '"deck:' + dk.name.replace(/[\\"*_]/g, function (x) { return "\\" + x; }) + '" (is:suspended OR is:buried)' }); return; }
     if (action === "delete") {
-      var sub = app.col.subtreeIds(did), n = app.col.d.cards.filter(function (c) { return sub[c.did]; }).length;
+      var sub = app.col.subtreeIds(did), n = app.col.d.cards.filter(function (/** @type {OSRCard} */ c) { return sub[c.did]; }).length;
       w.OSRTabs.confirm("Delete “" + dk.name + "”?", n ? "Its " + n.toLocaleString() + " card" + (n === 1 ? "" : "s") + " go too" + (dk.anki ? ", from Anki as well when you next sync." : ".") : "It has no cards.", "Delete deck", function () {
         app.col.deleteDeck(did); app.save(); app.go("home"); app.toast("Deck deleted.");
       }, true);
@@ -770,7 +770,7 @@ function createApplication(G) {
   };
 
   // ------------------------------------------------------------ cmd-K
-  app.cmdkSearch = function (seq, q, w) {
+  app.cmdkSearch = function (seq, /** @type {string} */ q, w) {
     var col = app.col, ql = q.toLowerCase().trim(), sections = [];
     var acts = [["decks", "Decks", "Go to your deck list", "home"], ["add", "Add cards", "Write a note or make cards with AI", "add"], ["browse", "Browse", "Search and edit cards", "browse"],
       ["stats", "Statistics", "Reviews, forecast and retention", "stats"], ["mistakes", "Review mistakes", "Re-quiz the cards you got wrong lately", "flag"], ["exam", "Exam practice", "A timed practice paper from your cards", "card"], ["reading", "Incremental reading", "Read sources a passage at a time and make cards", "card"], ["sync", "Sync with Anki", "Send reviews, get Anki's changes", "sync"], ["settings", "Settings", "Model, studying, Anki link", "settings"], ["profile", "Profile", "Your name, photo, level and milestones", "user"], ["appearance", "Appearance", "Colours, wallpaper and fonts", "palette"],
@@ -794,13 +794,13 @@ function createApplication(G) {
         if (at >= 0) { var cs = col.cardsOf[n.id] || []; if (cs[0]) cards.push({ do: "card:" + cs[0].id, title: K.stripHtml(n.f[0]).slice(0, 90), sub: txt.slice(Math.max(0, at - 30), at + 60), icon: "card" }); }
       }
       if (cards.length) sections.push({ title: "Cards", items: cards });
-      var tg = col.allTags().map(function (t) { return t.tag; }).filter(function (t) { return t.toLowerCase().indexOf(ql) >= 0; }).slice(0, 5).map(function (t) { return { do: "tag:" + encodeURIComponent(t), title: t, icon: "tag" }; });
+      var tg = col.allTags().map(function (t) { return t.tag; }).filter(function (/** @type {string} */ t) { return t.toLowerCase().indexOf(ql) >= 0; }).slice(0, 5).map(function (t) { return { do: "tag:" + encodeURIComponent(t), title: t, icon: "tag" }; });
       if (tg.length) sections.push({ title: "Tags", items: tg });
       sections.push({ title: "Search", items: [{ do: "search:" + encodeURIComponent(q), title: "Search cards for “" + q + "”", icon: "search" }] });
     }
     if (w.__baCmdkResults) w.__baCmdkResults({ seq: seq, q: q, sections: sections });
   };
-  app.cmdkDo = function (raw) {
+  app.cmdkDo = function (/** @type {string} */ raw) {
     var m = /^(\w+):(.*)$/.exec(raw); if (!m) return;
     if (app.win && app.win.__baCmdkClose) app.win.__baCmdkClose();
     if (m[1] === "action") { if (m[2] === "undo") return app.undo(); return app.cmd(m[2], app.win); }
@@ -811,7 +811,7 @@ function createApplication(G) {
   };
 
   // ------------------------------------------------------------ reviewer
-  app.study = function (did) {
+  app.study = function (/** @type {OSRDid} */ did) {
     if (!app.col.deck[did]) return;
     var s = app.settings();
     s.recentDecks = [did].concat((s.recentDecks || []).filter(function (id) { return id !== did; })).slice(0, 4);
@@ -826,7 +826,7 @@ function createApplication(G) {
   };
   // Custom study: a fixed list of cards, answered with the normal scheduler.
   // Third arg can be boolean `practice` or `{ practice, concept, title }`.
-  app.customSession = function (did, cids, opts) {
+  app.customSession = function (/** @type {OSRDid} */ did, /** @type {number[]} */ cids, opts) {
     var isObj = opts && typeof opts === "object";
     var practice = isObj ? !!opts.practice : opts === true;
     var concept = isObj ? (opts.concept || "") : "";
@@ -836,9 +836,9 @@ function createApplication(G) {
   };
   function customNext(r) {
     var col = app.col, now = K.nowS(), list = r.custom.map(function (id) { return col.card[id]; }).filter(Boolean);
-    var lrn = list.filter(function (c) { return c.queue === 1 && c.due <= now + 1200 && r.seen[c.id]; }).sort(function (a, b) { return a.due - b.due; })[0];
+    var lrn = list.filter(function (/** @type {OSRCard} */ c) { return c.queue === 1 && c.due <= now + 1200 && r.seen[c.id]; }).sort(function (a, b) { return a.due - b.due; })[0];
     if (lrn) return lrn;
-    return list.filter(function (c) { return !r.seen[c.id] && c.queue >= 0; })[0] || null;
+    return list.filter(function (/** @type {OSRCard} */ c) { return !r.seen[c.id] && c.queue >= 0; })[0] || null;
   }
   app.restore = function (data) {
     leavePanel();
@@ -857,14 +857,14 @@ function createApplication(G) {
     if (rem > r.total) r.total = rem;
     var total = r.total || 1, done = Math.max(0, total - rem);
     if (w.__reforgeProgress) w.__reforgeProgress(Math.min(100, Math.floor(done * 100 / total)), done, rem);
-    var set = function (id, v) { var e = w.document.getElementById(id); if (e) e.textContent = v; };
+    var set = function (/** @type {string} */ id, v) { var e = w.document.getElementById(id); if (e) e.textContent = v; };
     set("ba-rv-c-new", c.new); set("ba-rv-c-learn", c.learn); set("ba-rv-c-due", c.review);
     var kind = !r.card ? "" : r.card.type === 0 ? "new" : (r.card.type === 1 || r.card.type === 3) ? "learn" : "due";
     w.document.body.dataset.cardKind = kind;
   };
   // Prediction is a rendering hint only. The scheduler still chooses after
   // the grade, including burial, relearning, filtered and custom sessions.
-  var prepared;
+  /** @type {any} */ var prepared;
   function prepareCard(r) {
     var col = app.col, did = r ? r.did : col.d.conf.curDeck;
     if (!col.deck[did] || (app.review || null) !== r) return;
@@ -890,7 +890,7 @@ function createApplication(G) {
         if (pic.decode) pic.decode().catch(function () {});
       }).catch(function () {});
     });
-    html.q.replace(/\[sound:([^\]]+)\]/g, function (_, name) { mediaGet(name).catch(function () {}); });
+    html.q.replace(/\[sound:([^\]]+)\]/g, function (_, /** @type {string} */ name) { mediaGet(name).catch(function () {}); });
   }
   app.showQuestion = function () {
     var r = app.review, w = app.win; if (!r || !w) return;
@@ -941,7 +941,7 @@ function createApplication(G) {
     }
     return auto.on;
   };
-  function armAuto(side, played) {
+  function armAuto(side, /** @type {Promise<void>} */ played) {
     clearTimeout(auto.timer);
     var r = app.review; if (!auto.on || !r || !r.card) return;
     var cf = app.col.cconf(r.card), secs = side === "q" ? +cf.secsQ : +cf.secsA; if (!(secs > 0)) return;
@@ -973,7 +973,7 @@ function createApplication(G) {
     function upd() { var sec = Math.min(max, Math.floor((Date.now() - r.shownAt) / 1000)); t.textContent = Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2); t.classList.toggle("over", sec >= max); }
     upd(); auto.tick = setInterval(upd, 1000);
   }
-  app.wrapFields = function (card, html) { return html; };
+  app.wrapFields = function (/** @type {OSRCard} */ card, /** @type {string} */ html) { return html; };
   // Anki marks the reviewer body "nightMode night_mode" in dark mode, and
   // note types style their dark variant from it (.nightMode .card, ...).
   function nightMode(w) {
@@ -984,7 +984,7 @@ function createApplication(G) {
   function scriptsOn() { return app.settings().cardScripts === true; }
   // The host always renders sanitized markup. Scripted cards have an
   // opaque origin and no access to storage, native handlers or the parent.
-  function runScripts(root, w) {
+  function runScripts(/** @type {HTMLElement} */ root, w) {
     if (!scriptsOn() || root.querySelector("#typeans")) return;
     var r = app.review, doc = w.document, t = doc.createElement("template");
     var raw = app.col.renderCard(r.card, { scripts:true, typed:r.typed });
@@ -1039,7 +1039,7 @@ function createApplication(G) {
     if (!tn || tn.depth !== 1 || rules.depthSchedule === false) return null;
     return { ivlScale: app.DEPTH_SCALE };
   };
-  app.answer = function (ease) {
+  app.answer = function (/** @type {number} */ ease) {
     var r = app.review, w = app.win; if (!r || !r.card || r.state === "answered") return;
     if (r.state !== "answer") { app.showAnswer(); return; }
     if (app.settings().passFail && (ease === 2 || ease === 4)) ease = 3;
@@ -1089,7 +1089,7 @@ function createApplication(G) {
   };
   // Hide the card being studied: "today" (bury) or "always" (suspend), the
   // note's other cards too when note is set. Undo brings it back.
-  app.hideCard = function (mode, note) {
+  app.hideCard = function (/** @type {string} */ mode, /** @type {OSRNote} */ note) {
     var r = app.review, card = r && r.card; if (!card) return;
     var ids = note ? (app.col.cardsOf[card.nid] || []).map(function (x) { return x.id; }) : [card.id];
     var n = app.col.hide(ids, mode); app.save();
@@ -1101,7 +1101,7 @@ function createApplication(G) {
   };
   app.saveInlineEdit = function (payload) {
     var r = app.review; if (!r || !r.card) return;
-    var data; try { data = JSON.parse(payload); } catch (e) { return; }
+    /** @type {any} */ var data; try { data = JSON.parse(payload); } catch (e) { return; }
     var note = app.col.note[r.card.nid], m = app.col.d.models[note.mid], f = note.f.slice();
     Object.keys(data).forEach(function (name) { var i = m.fields.indexOf(name); if (i >= 0) f[i] = data[name]; });
     app.col.updateNote(note, f); note.fdirty = 1; app.save();
@@ -1112,8 +1112,8 @@ function createApplication(G) {
   };
 
   // Images and sounds: Anki's media, fetched through the link and kept in this browser.
-  var mediaCache = new Map(), loading = new Map(), bytes = 0, idbP = null;
-  function remember(name, url) {
+  var mediaCache = new Map(), loading = new Map(), bytes = 0, /** @type {any} */ idbP = null;
+  function remember(/** @type {string} */ name, /** @type {string} */ url) {
     if (mediaCache.has(name)) { bytes -= mediaCache.get(name).length; mediaCache.delete(name); }
     if (!url) return url;
     bytes += url.length; mediaCache.set(name, url);
@@ -1134,7 +1134,7 @@ function createApplication(G) {
     if (!loading.has(name)) loading.set(name, fetchMedia(name).finally(function () { loading.delete(name); }));
     return loading.get(name);
   }
-  function bridgeMediaFetch(name) {
+  function bridgeMediaFetch(/** @type {string} */ name) {
     if (typeof fetch !== "function") return Promise.resolve(null);
     var origin = (G.location && /^https?:$/i.test(G.location.protocol)) ? G.location.origin : "";
     var st = app.col && app.col.d && app.col.d.settings;
@@ -1149,7 +1149,7 @@ function createApplication(G) {
       headers: { "X-OSR-Token": tok, "Authorization": "Bearer " + tok }
     }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   }
-  function fetchMedia(name) {
+  function fetchMedia(/** @type {string} */ name) {
     return idb().then(function (db) {
       if (!db) return null;
       return new Promise(function (res) { var t = db.transaction("m").objectStore("m").get(name); t.onsuccess = function () { res(t.result || null); }; t.onerror = function () { res(null); }; });
@@ -1204,7 +1204,7 @@ function createApplication(G) {
     if (ss && (ss.speaking || ss.paused)) { if (ss.paused) ss.resume(); else ss.pause(); return true; }
     return false;
   };
-  app.audioSeek = function (secs) {
+  app.audioSeek = function (/** @type {number} */ secs) {
     var a = player.audio; if (!a) return false;
     try { a.currentTime = Math.max(0, Math.min((a.duration || 1e9) - 0.05, a.currentTime + secs)); } catch (e) { return false; }
     return true;
@@ -1241,7 +1241,7 @@ function createApplication(G) {
     var cf = app.col.cconf(r.card);
     app.playAll(r.state === "answer" ? (cf.replayQ !== false ? r.aSounds : r.aOnly) : r.qSounds);
   };
-  function readAloud(text) {
+  function readAloud(/** @type {string} */ text) {
     var s = app.settings(); if (!s.readAloud || !text || !G.OSRCardX) return;
     G.OSRCardX.speak(text.replace(/\s+/g, " ").slice(0, 600), s.readLang || "", s.readRate || 1);
   }
@@ -1274,7 +1274,7 @@ function createApplication(G) {
       img.src = url;
     });
   };
-  app.mediaData = function (name) { return mediaGet(name).then(function (u) { return u ? u.split(",")[1] : null; }); };
+  app.mediaData = function (/** @type {string} */ name) { return mediaGet(name).then(function (u) { return u ? u.split(",")[1] : null; }); };
   app.mediaUrl = mediaGet;
   app.media = function (root, opts) {
     opts = opts || {};
@@ -1285,7 +1285,7 @@ function createApplication(G) {
       var name = src.split("/").pop();
       try { name = decodeURIComponent(name); } catch (e) {}
       img.removeAttribute("src"); img.classList.add("osr-img-wait"); img.alt = img.alt || name;
-      mediaGet(name).then(function (url) {
+      mediaGet(name).then(function (/** @type {string} */ url) {
         if (url) { img.src = url; img.classList.remove("osr-img-wait"); }
         else {
           img.classList.add("osr-img-missing");
@@ -1311,18 +1311,18 @@ function createApplication(G) {
         if (!mm) { frag.appendChild(root.ownerDocument.createTextNode(p)); return; }
         var b = root.ownerDocument.createElement("button"); b.className = "osr-sound"; b.type = "button"; b.textContent = "▶"; b.title = "Play " + mm[1];
         b.dataset.sound = mm[1];
-        b.onclick = function (e) { e.stopPropagation(); mediaGet(mm[1]).then(function (u) { if (u) app.playAll([b]); else app.toast("That sound is in Anki's media."); }); };
+        b.onclick = function (/** @type {Event} */ e) { e.stopPropagation(); mediaGet(mm[1]).then(function (u) { if (u) app.playAll([b]); else app.toast("That sound is in Anki's media."); }); };
         frag.appendChild(b);
       });
       tn.parentNode.replaceChild(frag, tn);
     });
     var tts = Array.prototype.slice.call(root.querySelectorAll(".osr-tts"));
-    tts.forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); app.playAll([b]); }; });
+    tts.forEach(function (b) { b.onclick = function (/** @type {Event} */ e) { e.stopPropagation(); app.playAll([b]); }; });
     return Array.prototype.slice.call(root.querySelectorAll(".osr-sound"));
   };
 
   // ------------------------------------------------------------ Claude
-  var sampleP = null;
+  /** @type {any} */ var sampleP = null;
   app.modelOpts = function (tier) {
     var s = app.settings(), m = s.model || "auto", o = { cache: false };
     if (m === "auto") o.modelTier = tier || "default";
@@ -1330,7 +1330,7 @@ function createApplication(G) {
     else { o.model = m; o.modelTier = tier || "default"; if (s.effort && s.effort !== "default") o.effort = s.effort; }
     return o;
   };
-  app.ask = function (prompt, tier, extra) {
+  app.ask = function (/** @type {string} */ prompt, tier, extra) {
     sampleP = sampleP || G.claudeUse("sample");
     return sampleP.then(function (sample) {
       if (!sample) throw { code: "unavailable", message: "Asking Claude works when this page is open on claude.ai." };
@@ -1359,21 +1359,21 @@ function createApplication(G) {
       : "Couldn't reach the tutor. Check your connection, then try again.";
     return (e && e.message) || "The tutor couldn’t answer. Try again.";
   };
-  app.sourcesFor = function (did) {
+  app.sourcesFor = function (/** @type {OSRDid} */ did) {
     var ids = app.col.subtreeIds(did);
     var path = (app.col.deck[did] || { name: "" }).name.split("::");
     for (var i = 1; i < path.length; i++) { var a = app.col.deckByName[path.slice(0, i).join("::").toLowerCase()]; if (a) ids[a.id] = 1; }
     return (app.col.d.sources || []).filter(function (s) { return ids[s.did]; });
   };
   // A card's question as short plain text.
-  app.cardFront = function (card) {
+  app.cardFront = function (/** @type {OSRCard} */ card) {
     var note = app.col.note[card.nid], m = app.col.d.models[note.mid] || {}, i = (m.fields || []).indexOf("Front");
     var t = i >= 0 && (m.fields || []).indexOf("Answer") >= 0 ? K.stripHtml(note.f[i] || "") : K.stripHtml(app.col.renderCard(card).qText || "");
     t = t.replace(/\s+/g, " ").trim();
     return t.length > 200 ? t.slice(0, 197) + "…" : t;
   };
   // The next few cards of this session, without changing the queue.
-  app.upcoming = function (card, n) {
+  app.upcoming = function (/** @type {OSRCard} */ card, n) {
     var r = app.review, col = app.col, list;
     if (!r) return [];
     if (r.custom) list = r.custom.map(function (id) { return col.card[id]; }).filter(function (c) { return c && !r.seen[c.id]; });
@@ -1383,10 +1383,10 @@ function createApplication(G) {
   // A diagram (image occlusion) card: what's hidden on this card, as the
   // labels written when the boxes were drawn (Anki ignores the label=
   // property), and the note's header and back extra.
-  app.ioInfo = function (card) {
+  app.ioInfo = function (/** @type {OSRCard} */ card) {
     var note = app.col.note[card.nid], m = note && app.col.d.models[note.mid];
     if (!m || !m.io) return null;
-    var fs = m.fields || [], fi = function (n, d) { var i = fs.indexOf(n); i = i < 0 ? d : i; return i == null || i < 0 ? "" : String(note.f[i] || ""); };
+    var fs = m.fields || [], fi = function (/** @type {string} */ n, /** @type {number} */ d) { var i = fs.indexOf(n); i = i < 0 ? d : i; return i == null || i < 0 ? "" : String(note.f[i] || ""); };
     var occl = fi("Occlusion", 0), n = card.ord + 1, labels = [], all = 0, re = /\{\{c(\d+(?:,\d+)*)::image-occlusion:([^}]*)\}\}/g, x;
     while ((x = re.exec(occl))) {
       var ords = x[1].split(",").map(Number), lab = /(?:^|:)label=([^:]*)/.exec(x[2]);
@@ -1396,11 +1396,11 @@ function createApplication(G) {
     }
     return { labels: labels, header: K.stripHtml(fi("Header", 2)).trim(), extra: K.stripHtml(fi("Back Extra", 3)).trim(), shapes: all };
   };
-  app.tutorPrompt = function (card, turns) {
+  app.tutorPrompt = function (/** @type {OSRCard} */ card, turns) {
     var mode = app.settings().tutorMode, h = app.col.renderCard(card), note = app.col.note[card.nid];
     var src = mode === "card" ? "" : app.sourcesFor(card.did).map(function (s) { return "## " + s.name + "\n" + String(s.text || "").slice(0, 12000); }).join("\n\n").slice(0, 30000);
     var rules = { card: "Use only the card. Do not bring in facts beyond it.", sources: "Use the card, and the student's sources below where they help. Do not add facts from elsewhere.", open: "Use the card, the sources, and your own reliable knowledge for context, but the card stays the answer key." }[mode];
-    var front = h.qText, answer = h.aText, m = app.col.d.models[note.mid] || {}, fi = function (n) { var i = (m.fields || []).indexOf(n); return i < 0 ? "" : K.stripHtml(note.f[i] || "").trim(); };
+    var front = h.qText, answer = h.aText, m = app.col.d.models[note.mid] || {}, fi = function (/** @type {string} */ n) { var i = (m.fields || []).indexOf(n); return i < 0 ? "" : K.stripHtml(note.f[i] || "").trim(); };
     if (fi("Front") && (m.fields || []).indexOf("Answer") >= 0) {
       // a Socratic Card: its parts, labelled
       var deck = (app.col.deck[card.odid || card.did] || {}).name || "", stepsI = m.fields.indexOf("Steps");
@@ -1480,7 +1480,7 @@ function createApplication(G) {
     }
     if (app.sync.state === "off" && !opts.quiet) { app.toast(app.sync.note || "Set up your Anki connection in Settings."); if (w && w.__baSetSyncResult) w.__baSetSyncResult("error"); return; }
     if (w && w.__baSetSync) w.__baSetSync("active");
-    app.sync.run({ ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!app.settings().ankiweb, quiet: !!opts.quiet, progress: function (msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
+    app.sync.run({ ankiweb: opts.ankiweb != null ? !!opts.ankiweb : !!app.settings().ankiweb, quiet: !!opts.quiet, progress: function (/** @type {string} */ msg) { if (!opts.quiet) app.toast(msg, "progress"); } }).then(function (rep) {
       if (!rep) return;
       var p = rep.push || {}, parts = [];
       if (app.sync.removed) { parts.push(app.sync.removed); app.sync.removed = ""; }
@@ -1514,4 +1514,4 @@ function createApplication(G) {
 
 // Legacy screen plug-ins and native shells still use window.OSR.
 export const application = createApplication(window);
-window.OSR = application;
+window.OSR = /** @type {any} */ (application);

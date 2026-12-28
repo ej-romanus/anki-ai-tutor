@@ -7,30 +7,30 @@
   var K = G.OSRCore, O = G.OSR || (G.OSR = {});
   var S = O.studyLab || (O.studyLab = {});
 
-  function settings(col) { return (col.d.settings = col.d.settings || {}); }
+  function settings(/** @type {OSRCol} */ col) { return (col.d.settings = col.d.settings || {}); }
   function clampPriority(p) { var n = Math.round(+p || 3); return Math.max(1, Math.min(5, n)); }
   function cleanText(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
 
   // ------------------------------------------------------------ Priorities (1 = highest, 5 = lowest, default 3)
-  S.deckPriority = function (col, did) {
+  S.deckPriority = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did) {
     var map = (settings(col).deckPriorities) || {};
     var v = map[did];
     return v == null ? 3 : clampPriority(v);
   };
-  S.setDeckPriority = function (col, did, p) {
+  S.setDeckPriority = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did, p) {
     var map = (settings(col).deckPriorities = settings(col).deckPriorities || {});
     var v = clampPriority(p);
     if (v === 3) delete map[did]; else map[did] = v;
     col.touch();
     return v;
   };
-  S.cardPriority = function (col, c) {
+  S.cardPriority = function (/** @type {OSRCol} */ col, c) {
     if (!c) return 3;
     var map = (settings(col).cardPriorities) || {};
     var v = c.priority != null ? c.priority : map[c.id];
     return v == null ? 3 : clampPriority(v);
   };
-  S.setCardPriority = function (col, c, p) {
+  S.setCardPriority = function (/** @type {OSRCol} */ col, c, p) {
     if (!c) return 3;
     var map = (settings(col).cardPriorities = settings(col).cardPriorities || {});
     var v = clampPriority(p);
@@ -39,13 +39,13 @@
     col.touch();
     return v;
   };
-  S.priorityScore = function (col, c) {
+  S.priorityScore = function (/** @type {OSRCol} */ col, /** @type {OSRCard} */ c) {
     return S.cardPriority(col, c) + S.deckPriority(col, c.odid || c.did);
   };
   // The same score for many cards: reads the settings once, not per comparison.
-  function scorer(col) {
+  function scorer(/** @type {OSRCol} */ col) {
     var st = settings(col), cmap = st.cardPriorities || {}, dmap = st.deckPriorities || {}, dcache = /** @type {Record<string, any>} */ ({});
-    return function (c) {
+    return function (/** @type {OSRCard} */ c) {
       var did = c.odid || c.did, dp = dcache[did];
       if (dp == null) dp = dcache[did] = dmap[did] == null ? 3 : clampPriority(dmap[did]);
       var v = c.priority != null ? c.priority : cmap[c.id];
@@ -61,7 +61,7 @@
   }
 
   // ------------------------------------------------------------ Daily plan ("I have N minutes")
-  S.answerSeconds = function (col) {
+  S.answerSeconds = function (/** @type {OSRCol} */ col) {
     var rev = col.d.revlog || [], recent = rev.slice(-120).map(function (r) { return Math.min(90, Math.max(3, (r.time || 0) / 1000)); }).filter(function (x) { return x > 0; });
     if (!recent.length) return 30;
     recent.sort(function (a, b) { return a - b; });
@@ -71,17 +71,17 @@
   // What's due today across the visible decks, with new cards capped by each
   // deck's remaining "new cards/day" (as the deck list counts them), so the
   // plan never offers 2,000 new cards because the deck has them.
-  S.visibleDue = function (col) {
-    var t = K.today(), now = K.nowS(), hid = col.hiddenDeckIds(), out = [];
+  S.visibleDue = function (/** @type {OSRCol} */ col) {
+    var t = K.today(), now = K.nowS(), hid = col.hiddenDeckIds(), /** @type {OSRCard[]} */ out = [];
     var tree = col.treeCounts ? col.treeCounts() : null, left = /** @type {Record<string, any>} */ ({});
     var roots = Object.create(null), cached = col._visibleDue, until = Infinity;
     if (tree && cached && cached.tree === tree && now >= cached.at && now < cached.until)
       return cached.cards.slice();
-    function rootOf(dk) {
+    function rootOf(/** @type {OSRDeck} */ dk) {
       var top = dk.name.split("::")[0].toLowerCase(), r = col.deckByName[top];
       return r ? r.id : dk.id;
     }
-    (col.d.cards || []).forEach(function (c) {
+    (col.d.cards || []).forEach(function (/** @type {OSRCard} */ c) {
       var did = c.odid || c.did;
       if (hid[did] || c.queue < 0 || K.isBuried(c, t)) return;
       var dk = col.deck[c.did]; if (!dk || dk.dyn) return;
@@ -104,15 +104,15 @@
     return out;
   };
   // How many cards fit in N minutes, without ordering them: Home's summary.
-  S.planSummary = function (col, minutes) {
+  S.planSummary = function (/** @type {OSRCol} */ col, minutes) {
     var mins = Math.max(5, Math.min(180, Math.round(+minutes || 20)));
     var sec = S.answerSeconds(col), n = S.visibleDue(col).length;
     return { minutes: mins, secondsPerCard: sec, totalAvailable: n,
       totalMinutes: Math.max(1, Math.ceil(n * sec / 60)), count: Math.min(n, Math.max(1, Math.floor(mins * 60 / sec))) };
   };
-  S.dailyPlan = function (col, minutes) {
+  S.dailyPlan = function (/** @type {OSRCol} */ col, minutes) {
     var sum = S.planSummary(col, minutes), score = scorer(col);
-    var available = sortByKey(S.visibleDue(col), function (c) {
+    var available = sortByKey(S.visibleDue(col), function (/** @type {OSRCard} */ c) {
       return [(c.queue === 1 || c.queue === 3) ? 0 : (c.queue === 2 ? 1 : 2), score(c), c.due || 0, c.id];
     });
     return {
@@ -125,32 +125,32 @@
   };
 
   // ------------------------------------------------------------ Backlog rescue (spread overdue cards)
-  function isOverdue(col, c, t, hid) {
+  function isOverdue(/** @type {OSRCol} */ col, /** @type {OSRCard} */ c, t, hid) {
     var did = c.odid || c.did;
     if (hid[did] || c.queue !== 2 || c.due > t || K.isBuried(c, t)) return false;
     var dk = col.deck[c.did];
     return !!(dk && !dk.dyn);
   }
-  S.overdueCount = function (col) {
+  S.overdueCount = function (/** @type {OSRCol} */ col) {
     var t = K.today(), hid = col.hiddenDeckIds(), n = 0;
     (col.d.cards || []).forEach(function (c) { if (isOverdue(col, c, t, hid)) n++; });
     return n;
   };
-  S.overdueCards = function (col) {
+  S.overdueCards = function (/** @type {OSRCol} */ col) {
     var t = K.today(), hid = col.hiddenDeckIds(), score = scorer(col);
     // Lower priority (higher number) and stronger recall get pushed out first; urgent high-priority cards stay closest.
-    return sortByKey((col.d.cards || []).filter(function (c) { return isOverdue(col, c, t, hid); }), function (c) {
+    return sortByKey((col.d.cards || []).filter(function (c) { return isOverdue(col, c, t, hid); }), function (/** @type {OSRCard} */ c) {
       return [-score(c), c.due || 0];
     });
   };
-  S.previewSpread = function (col, limit, days) {
+  S.previewSpread = function (/** @type {OSRCol} */ col, /** @type {number} */ limit, days) {
     var t = K.today();
     var span = Math.max(2, Math.min(30, Math.round(+days || 7)));
     var list = S.overdueCards(col);
     var n = Math.max(1, Math.min(list.length, Math.round(+limit || list.length)));
     var chosen = list.slice(0, n);
-    var changes = [], byDay = /** @type {Record<string, any>} */ ({});
-    chosen.forEach(function (c, i) {
+    /** @type {any[]} */ var changes = [], byDay = /** @type {Record<string, any>} */ ({});
+    chosen.forEach(function (/** @type {OSRCard} */ c, /** @type {number} */ i) {
       var offset = 1 + (i % span);
       var target = t + offset;
       var plan = S.plan ? S.plan(col, c) : null;
@@ -164,7 +164,7 @@
     });
     return { days: span, totalOverdue: list.length, count: changes.length, changes: changes, byDay: byDay };
   };
-  S.applySpread = function (col, preview) {
+  S.applySpread = function (/** @type {OSRCol} */ col, preview) {
     if (!preview || !preview.changes || !preview.changes.length) return 0;
     var applied = 0, now = K.nowS();
     preview.undo = [];
@@ -182,7 +182,7 @@
     return applied;
   };
   // Put spread cards back where they were, unless they've been studied or moved since.
-  S.undoSpread = function (col, preview) {
+  S.undoSpread = function (/** @type {OSRCol} */ col, preview) {
     var n = 0, now = K.nowS();
     ((preview && preview.undo) || []).forEach(function (u) {
       var c = col.card[u.cid];
@@ -198,7 +198,7 @@
   // ------------------------------------------------------------ Optimal retention per deck (CMRR)
   // Computes the retention target R in [0.70, 0.97] minimizing study seconds per memorized card
   // over a 365-day horizon using the deck's FSRS-6 weights and observed answer times.
-  S.cmrr = function (col, did, opts) {
+  S.cmrr = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did, opts) {
     opts = opts || {};
     var cf = did && col.deck[did] ? col.confFor(did) : (col.d.dconf[0] || K.DEFAULT_CONF);
     var F = K.fsrs(cf.w);
@@ -215,7 +215,7 @@
     var cost = /** @type {Record<string, any>} */ ({});
     [1, 2, 3, 4].forEach(function (g) {
       var a = times[g];
-      if (a.length >= 5) { a.sort(function (x, y) { return x - y; }); cost[g] = a[Math.floor(a.length / 2)]; }
+      if (a.length >= 5) { a.sort(function (/** @type {number} */ x, y) { return x - y; }); cost[g] = a[Math.floor(a.length / 2)]; }
       else cost[g] = defaults[g];
     });
     // Estimate pass-grade distribution (Hard / Good / Easy) when recalled.
@@ -225,7 +225,7 @@
     var pGood = Math.max(0.1, 1 - pHard - pEasy);
     var maxIvl = Math.max(30, cf.maxIvl || 36500);
 
-    function simulate(rTarget) {
+    function simulate(/** @type {number} */ rTarget) {
       var rng = K.rng((Math.round(rTarget * 1000) * 2654435761) >>> 0);
       var totalSec = 0, memorized = 0;
       for (var k = 0; k < trials; k++) {
@@ -285,17 +285,17 @@
   };
 
   // ------------------------------------------------------------ Concept review
-  S.concepts = function (col, did) {
+  S.concepts = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did) {
     var sub = did && col.deck[did] ? col.subtreeIds(did) : null;
     var hid = col.hiddenDeckIds();
     var t = K.today();
-    var active = (col.d.cards || []).filter(function (c) {
+    var active = (col.d.cards || []).filter(function (/** @type {OSRCard} */ c) {
       var d = c.odid || c.did;
       if (hid[d] || (sub && !sub[d]) || c.queue < 0 || K.isBuried(c, t)) return false;
       var dk = col.deck[c.did]; return !!(dk && !dk.dyn);
     });
     var groups = /** @type {Record<string, any>} */ ({});
-    function add(kind, key, label, c) {
+    function add(/** @type {string} */ kind, /** @type {string} */ key, label, /** @type {OSRCard} */ c) {
       var id = kind + ":" + key;
       if (!groups[id]) groups[id] = { id: id, kind: kind, key: key, label: label, cids: [], recallSum: 0, recallN: 0 };
       if (groups[id].cids.indexOf(c.id) < 0) {
@@ -305,9 +305,9 @@
       }
     }
     var rootName = did && col.deck[did] ? col.deck[did].name : "";
-    active.forEach(function (c) {
+    active.forEach(function (/** @type {OSRCard} */ c) {
       var note = col.note[c.nid]; if (!note) return;
-      var m = col.d.models[note.mid] || {}, fi = (m.fields || []).indexOf("Spec");
+      var m = col.d.models[note.mid] || { fields: [] }, fi = (m.fields || []).indexOf("Spec");
       if (fi >= 0) {
         var sp = cleanText(K.stripHtml(note.f[fi] || ""));
         if (sp) add("spec", sp.toLowerCase(), sp, c);
@@ -317,7 +317,7 @@
         var leaf = dk.name.split("::").pop();
         add("deck", String(dk.id), leaf, c);
       }
-      (note.tags || []).forEach(function (tag) {
+      (note.tags || []).forEach(function (/** @type {string} */ tag) {
         if (!tag || /^(marked|leech|claude)$/i.test(tag)) return;
         add("tag", tag.toLowerCase(), "#" + tag, c);
       });
@@ -331,7 +331,7 @@
           var id = "spec-point:" + pt.toLowerCase();
           if (!groups[id]) {
             var sum = 0, rn = 0;
-            matched.forEach(function (cid) { var c = col.card[cid]; if (c && c.s && c.type) { sum += S.prediction(col, c, 0); rn++; } });
+            matched.forEach(function (/** @type {number} */ cid) { var c = col.card[cid]; if (c && c.s && c.type) { sum += S.prediction(col, c, 0); rn++; } });
             groups[id] = { id: id, kind: "spec-point", key: pt, label: pt, cids: matched, recallSum: sum, recallN: rn };
           }
         }
@@ -347,20 +347,20 @@
       return b.count - a.count;
     });
   };
-  S.conceptCards = function (col, did, kind, value) {
+  S.conceptCards = function (/** @type {OSRCol} */ col, /** @type {OSRDid} */ did, /** @type {string} */ kind, value) {
     var sub = did && col.deck[did] ? col.subtreeIds(did) : null;
     var hid = col.hiddenDeckIds(), t = K.today();
     var target = cleanText(value).toLowerCase();
     var norm = function (s) { return String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); };
     var normTarget = norm(value), phrase = normTarget.replace(/^(?:\d+ )+/, "");
-    return (col.d.cards || []).filter(function (c) {
+    return (col.d.cards || []).filter(function (/** @type {OSRCard} */ c) {
       var d = c.odid || c.did;
       if (hid[d] || (sub && !sub[d]) || c.queue < 0 || K.isBuried(c, t)) return false;
       var dk = col.deck[c.did]; if (!dk || dk.dyn) return false;
       var note = col.note[c.nid]; if (!note) return false;
       if (kind === "deck") return String(d) === String(value);
       if (kind === "tag") return (note.tags || []).some(function (tg) { return tg.toLowerCase() === target; });
-      var m = col.d.models[note.mid] || {}, fi = (m.fields || []).indexOf("Spec");
+      var m = col.d.models[note.mid] || { fields: [] }, fi = (m.fields || []).indexOf("Spec");
       var sp = fi >= 0 ? cleanText(K.stripHtml(note.f[fi] || "")) : "";
       if (kind === "spec") return sp.toLowerCase() === target;
       if (kind === "spec-point") {
@@ -373,7 +373,7 @@
   };
 
   // ------------------------------------------------------------ Incremental reading
-  S.readings = function (col) {
+  S.readings = function (/** @type {OSRCol} */ col) {
     if (!Array.isArray(col.d.readings)) col.d.readings = [];
     return col.d.readings;
   };
@@ -384,7 +384,7 @@
     var list = S.passages(reading), cur = Math.max(0, +(reading && reading.cursor) || 0);
     return cur < list.length ? list[cur] : null;
   };
-  S.addReading = function (col, item) {
+  S.addReading = function (/** @type {OSRCol} */ col, item) {
     var list = S.readings(col);
     var r = {
       id: String(K.uid()),
@@ -401,7 +401,7 @@
     col.touch();
     return r;
   };
-  S.advanceReading = function (col, id) {
+  S.advanceReading = function (/** @type {OSRCol} */ col, id) {
     var r = S.readings(col).filter(function (x) { return x.id === id; })[0];
     if (!r) return null;
     r.cursor = Math.min(S.passages(r).length, (r.cursor || 0) + 1);
@@ -409,7 +409,7 @@
     col.touch();
     return r;
   };
-  S.postponeReading = function (col, id, days) {
+  S.postponeReading = function (/** @type {OSRCol} */ col, id, days) {
     var r = S.readings(col).filter(function (x) { return x.id === id; })[0];
     if (!r) return null;
     var d = Math.max(1, Math.round(+days || 1));
@@ -417,18 +417,18 @@
     col.touch();
     return r;
   };
-  S.setReadingPriority = function (col, id, p) {
+  S.setReadingPriority = function (/** @type {OSRCol} */ col, id, p) {
     var r = S.readings(col).filter(function (x) { return x.id === id; })[0];
     if (!r) return null;
     r.priority = clampPriority(p);
     col.touch();
     return r;
   };
-  S.removeReading = function (col, id) {
+  S.removeReading = function (/** @type {OSRCol} */ col, id) {
     col.d.readings = S.readings(col).filter(function (x) { return x.id !== id; });
     col.touch();
   };
-  S.makeClozeFromPassage = function (col, reading, phrase) {
+  S.makeClozeFromPassage = function (/** @type {OSRCol} */ col, reading, phrase) {
     var passage = S.currentPassage(reading);
     var p = String(phrase || "").trim();
     if (!passage || !p) throw new Error("Enter part of this passage exactly as written.");
@@ -451,7 +451,7 @@
   };
 
   // ------------------------------------------------------------ Photo & transcript source import
-  S.parseTranscript = function (text, filename) {
+  S.parseTranscript = function (/** @type {string} */ text, filename) {
     var ext = String(filename || "").split(".").pop().toLowerCase();
     var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); });
     if (ext === "txt" || ext === "md") return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -459,8 +459,8 @@
     // then join the cues into paragraphs (Reading shows one paragraph at a time,
     // and a two-second caption is not one): a new paragraph starts after a pause
     // of 2 s or more, or at the end of a sentence once one runs past ~500 characters.
-    function secs(t) { var m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(t); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / 1000 : null; }
-    var paras = [], cur = [], len = 0, lastEnd = null, startNext = null, prev = "";
+    function secs(/** @type {string} */ t) { var m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(t); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / 1000 : null; }
+    /** @type {string[]} */ var paras = [], /** @type {string[]} */ cur = [], len = 0, lastEnd = null, startNext = null, prev = "";
     function close() { if (cur.length) paras.push(cur.join(" ").replace(/\s+/g, " ").trim()); cur = []; len = 0; }
     for (var i = 0; i < lines.length; i++) {
       var l = lines[i];
@@ -483,7 +483,7 @@
     close();
     return paras.join("\n\n");
   };
-  S.scanImageFile = function (file) {
+  S.scanImageFile = function (/** @type {File} */ file) {
     if (!file) return Promise.reject(new Error("No file selected."));
     if (file.size > 12 * 1024 * 1024) return Promise.reject(new Error("Choose a file under 12 MB."));
     return new Promise(function (resolve, reject) {
@@ -521,12 +521,12 @@
     });
   };
   // box: where a recording shows its progress and Stop button (js/transcribe.js)
-  S.importSourceFile = function (file, box) {
+  S.importSourceFile = function (/** @type {File} */ file, /** @type {HTMLElement} */ box) {
     if (!file) return Promise.reject(new Error("No file selected."));
     if (S.isRecording && S.isRecording(file)) return S.transcribeInto(file, box);
     if (file.size > 12 * 1024 * 1024) return Promise.reject(new Error("Choose a file under 12 MB."));
     if (/^image\//.test(file.type) || /\.(png|jpe?g|webp|heic|gif)$/i.test(file.name)) return S.scanImageFile(file);
-    return (O.readTextFile ? O.readTextFile(file) : file.text()).then(function (raw) {
+    return (O.readTextFile ? O.readTextFile(file) : file.text()).then(function (/** @type {string} */ raw) {
       var parsed = S.parseTranscript(raw, file.name);
       if (!parsed) throw new Error("No text found in that file.");
       return parsed;
@@ -551,7 +551,7 @@
       rules = rules || {};
       return { assisted: false, steps: 0, revealed: false, closure: false, firstAttemptDone: false, capAssisted: rules.helpAsAgain !== false, restate: rules.restate !== false };
     },
-    onStudentTurn: function (state, text, cardRevealed) {
+    onStudentTurn: function (state, /** @type {string} */ text, cardRevealed) {
       if (!state) return;
       var q = cleanText(text);
       if (/^(i don['’]t know|hint\b|tell me|give me the answer)/i.test(q)) { state.assisted = true; state.steps++; }
@@ -648,7 +648,7 @@
   };
 
   // ------------------------------------------------------------ Review report (deck + date filter, 30-day periods, JSON export)
-  S.reviewReport = function (col, opts) {
+  S.reviewReport = function (/** @type {OSRCol} */ col, opts) {
     opts = opts || {};
     var t = K.today();
     var sub = opts.did && col.deck[opts.did] ? col.subtreeIds(opts.did) : null;
@@ -705,7 +705,7 @@
   };
 
   // ------------------------------------------------------------ Monthly FSRS optimiser check
-  S.checkMonthlyOptimize = function (col, force) {
+  S.checkMonthlyOptimize = function (/** @type {OSRCol} */ col, force) {
     var st = settings(col);
     if (!force && !st.monthlyOptimize) return Promise.resolve(null);
     var now = Date.now(), THIRTY_DAYS = 30 * 86400000;
@@ -714,8 +714,8 @@
     st.lastOptCheck = now;
     // Every preset is fitted on its own decks' history: trainingSet wants a
     // map of deck id -> true, and a deck belongs to the preset confFor gives it.
-    var found = [];
-    return col.d.dconf.reduce(function (p, cf) {
+    /** @type {any[]} */ var found = [];
+    return col.d.dconf.reduce(function (p, /** @type {OSRPreset} */ cf) {
       return p.then(function () {
         var dids = /** @type {Record<string, any>} */ ({}), any = false;
         col.d.decks.forEach(function (d) { if (!d.dyn && col.confFor(d.id) === cf) { dids[d.id] = true; any = true; } });
@@ -739,7 +739,7 @@
     });
   };
   // Apply (or skip) the suggestion on show and move to the next preset's, if any.
-  S.resolveOptSuggestion = function (col, apply) {
+  S.resolveOptSuggestion = function (/** @type {OSRCol} */ col, apply) {
     var st = settings(col), sg = st.optSuggestion;
     if (sg && apply) {
       var cf = col.d.dconf.filter(function (x) { return x.id === sg.confId; })[0];
@@ -787,24 +787,24 @@
   };
 
   // ------------------------------------------------------------ Study reminders (Mac + browser)
-  var remTimer = null, nativeTimer = null;
+  /** @type {number | null} */ var remTimer = null, /** @type {any} */ nativeTimer = null;
   S.reminders = {
-    dueCount: function (col) { return S.visibleDue(col).length; },
+    dueCount: function (/** @type {OSRCol} */ col) { return S.visibleDue(col).length; },
     // Only the Mac and iPad apps listen. Counting every due card takes a
     // while on a big collection, so it waits until answering pauses.
-    notifyNative: function (col) {
+    notifyNative: function (/** @type {OSRCol} */ col) {
       var mh = G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.socrates;
       if (!mh) return;
       clearTimeout(nativeTimer);
       nativeTimer = setTimeout(function () { S.reminders.sendNative(col, mh); }, 1500);
     },
-    sendNative: function (col, mh) {
+    sendNative: function (/** @type {OSRCol} */ col, mh) {
       try {
         var st = settings(col), due = S.visibleDue(col).length;
         if (mh) mh.postMessage({ op: "status", status: { due: due, today: col.revToday().n, goal: st.dailyGoal || 50, reminders: !!st.reminders, reminderHour: st.reminderHour != null ? +st.reminderHour : 17 } });
       } catch (e) {}
     },
-    fireNow: function (col, force) {
+    fireNow: function (/** @type {OSRCol} */ col, force) {
       var st = settings(col);
       if (!force && !st.reminders) return false;
       var due = S.visibleDue(col).length;

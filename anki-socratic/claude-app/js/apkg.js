@@ -16,7 +16,7 @@
   }
 
   // SHA-1, for Anki's duplicate checksum (first 8 hex digits).
-  function sha1(bytes) {
+  function sha1(/** @type {Uint8Array<ArrayBuffer>} */ bytes) {
     var ml = bytes.length, wl = (((ml + 8) >> 6) + 1) * 16, w = new Int32Array(wl);
     for (var i = 0; i < ml; i++) w[i >> 2] |= bytes[i] << (24 - (i % 4) * 8);
     w[ml >> 2] |= 0x80 << (24 - (ml % 4) * 8);
@@ -50,7 +50,7 @@
 
   // ------------------------------------------------------------ zip (stored)
   function zip(files) {
-    var parts = [], central = [], off = 0, now = new Date();
+    /** @type {any[]} */ var parts = [], /** @type {Uint8Array<ArrayBuffer>[]} */ central = [], off = 0, now = new Date();
     var dtime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
     var ddate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
     files.forEach(function (f) {
@@ -91,14 +91,14 @@
     for (var j = 0; j < bytes.length - 1; j++) bytes[j] |= 0x80;
     return new Uint8Array(bytes);
   }
-  function intBytes(v, n) {
+  function intBytes(v, /** @type {number} */ n) {
     var b = new Uint8Array(n), x = BigInt.asUintN(n * 8, BigInt(v));
     for (var i = n - 1; i >= 0; i--) { b[i] = Number(x & 0xffn); x >>= 8n; }
     return b;
   }
   // One row as a SQLite record (null for the integer primary key column).
   function record(vals) {
-    var types = [], bodies = [];
+    /** @type {number[]} */ var types = [], /** @type {Uint8Array<ArrayBuffer>[]} */ bodies = [];
     vals.forEach(function (v) {
       if (v === null || v === undefined) { types.push(0); bodies.push(new Uint8Array(0)); }
       else if (typeof v === "number") {
@@ -121,7 +121,7 @@
 
   function Db() { this.pages = [null]; } // page 1 is filled last
   Db.prototype.alloc = function () { this.pages.push(new Uint8Array(PAGE)); return this.pages.length; };
-  Db.prototype.page = function (n) { return this.pages[n - 1]; };
+  Db.prototype.page = function (/** @type {number} */ n) { return this.pages[n - 1]; };
 
   // A table's b-tree from rows sorted by rowid; returns the root page.
   Db.prototype.table = function (rows, rootPage) {
@@ -146,17 +146,17 @@
       if (over) parts.push(intBytes(over, 4));
       return concat(parts);
     }
-    function fill(pg, start, type, cells, right) {
+    /** @param {any=} right */ function fill(pg, /** @type {number} */ start, /** @type {number} */ type, cells, right) {
       var hl = type === 0x05 ? 12 : 8, dv = new DataView(pg.buffer), end = PAGE;
       pg[start] = type;
       dv.setUint16(start + 3, cells.length);
-      cells.forEach(function (c, i) { end -= c.length; pg.set(c, end); dv.setUint16(start + hl + i * 2, end); });
+      cells.forEach(function (c, /** @type {number} */ i) { end -= c.length; pg.set(c, end); dv.setUint16(start + hl + i * 2, end); });
       dv.setUint16(start + 5, end);
       if (type === 0x05) dv.setUint32(start + 8, right);
     }
     var hdrOff = rootPage === 1 ? 100 : 0;
     // leaves
-    var leaves = [], cur = [], used = 0, room = PAGE - 8 - hdrOff;
+    var leaves = [], /** @type {any[]} */ cur = [], used = 0, room = PAGE - 8 - hdrOff;
     rows.forEach(function (r) {
       var c = cellFor(r);
       if (cur.length && used + c.length + 2 > room) { leaves.push(cur); cur = []; used = 0; room = PAGE - 8; }
@@ -174,7 +174,7 @@
       return { page: pn, key: cells.length ? cells[cells.length - 1].key : 0 };
     });
     while (level.length > 1) {
-      var next = [], group = [], gused = 0;
+      /** @type {any[]} */ var next = [], /** @type {any[]} */ group = [], gused = 0;
       var flush = function () {
         var pn = self.alloc(), last = group[group.length - 1];
         var cells = group.slice(0, -1).map(function (g) { return concat([intBytes(g.page, 4), varint(g.key)]); });
@@ -195,7 +195,7 @@
   Db.prototype.bytes = function (tables) {
     var self = this;
     this.pages[0] = new Uint8Array(PAGE);
-    var master = [];
+    /** @type {any[]} */ var master = [];
     tables.forEach(function (t, i) {
       var root = self.table(t.rows.map(function (r) { return { rowid: r[0], payload: record([t.pk ? null : r[0]].concat(r.slice(1)).slice(t.pk ? 0 : 1)) }; }));
       master.push({ rowid: i + 1, payload: record(["table", t.name, t.name, root, t.sql]) });
@@ -218,16 +218,16 @@
     graves: "CREATE TABLE graves (usn integer not null, oid integer not null, type integer not null)"
   };
   // A note's id across Anki (core.js has the one definition).
-  function guid(n) { return G.OSRCore.guid(n); }
-  function stripHtml(s) {
+  function guid(/** @type {OSRNote} */ n) { return G.OSRCore.guid(n); }
+  function stripHtml(/** @type {string} */ s) {
     return String(s || "").replace(/<img[^>]*src=["']?([^"' >]+)[^>]*>/gi, " $1 ").replace(/<[^>]+>/g, "")
       .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").trim();
   }
-  function stableId(key, base) {
+  function stableId(/** @type {string} */ key, /** @type {number} */ base) {
     var h = 0; for (var i = 0; i < key.length; i++) h = (Math.imul(h, 31) + key.charCodeAt(i)) | 0;
     return base + ((h >>> 0) % 99999999);
   }
-  function mediaRefs(html) {
+  function mediaRefs(/** @type {string} */ html) {
     // A quoted src may hold spaces ("my picture.jpg"); only an unquoted one ends at a space.
     var out = [], re = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^"'\s>]+))|\[sound:([^\]]+)\]/gi, m;
     while ((m = re.exec(html || ""))) { var nm = m[1] || m[2] || m[3] || m[4]; if (nm && nm.indexOf("&") >= 0) nm = nm.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'"); if (nm && !/^(https?:|data:|blob:)/.test(nm)) out.push(nm); }
@@ -237,10 +237,10 @@
   // What would go in a package: notes, cards and history.
   // opts: { did (deck and its subdecks; all when absent), onlyNew (notes
   //         not yet in Anki), sched (keep scheduling and history) }
-  function select(col, opts) {
+  function select(/** @type {OSRCol} */ col, opts) {
     var d = col.d, inDeck = opts.did ? col.subtreeIds(opts.did) : null;
     var nids = /** @type {Record<string, any>} */ ({});
-    d.cards.forEach(function (c) {
+    d.cards.forEach(function (/** @type {OSRCard} */ c) {
       var home = c.odid || c.did;
       if (inDeck && !inDeck[home]) return;
       var n = col.note[c.nid]; if (!n || n.example) return;
@@ -248,7 +248,7 @@
       nids[n.id] = 1;
     });
     var notes = d.notes.filter(function (n) { return nids[n.id]; });
-    var cards = d.cards.filter(function (c) { return nids[c.nid]; });
+    var cards = d.cards.filter(function (/** @type {OSRCard} */ c) { return nids[c.nid]; });
     return { notes: notes, cards: cards };
   }
 
@@ -289,8 +289,8 @@
 
     // decks and their presets
     var decks = /** @type {Record<string, any>} */ ({}), dconf = /** @type {Record<string, any>} */ ({}), didOf = /** @type {Record<string, any>} */ ({}), confOf = {};
-    function presetId(cf) { return cf.anki || (cf.id === 1 ? 1 : stableId("osr-conf:" + cf.id, 1500000000000)); }
-    function addPreset(cf) {
+    function presetId(/** @type {OSRPreset} */ cf) { return cf.anki || (cf.id === 1 ? 1 : stableId("osr-conf:" + cf.id, 1500000000000)); }
+    function addPreset(/** @type {OSRPreset} */ cf) {
       var id = presetId(cf); if (dconf[id]) return id;
       dconf[id] = { id: id, name: cf.name, mod: nowS, usn: -1, maxTaken: cf.maxAnswerSecs || 60, autoplay: cf.autoplay !== false, timer: cf.showTimer ? 1 : 0,
         replayq: cf.replayQ !== false, dyn: false,
@@ -301,7 +301,7 @@
       return id;
     }
     addPreset(K.DEFAULT_CONF);
-    function addDeck(did) {
+    function addDeck(/** @type {OSRDid} */ did) {
       if (didOf[did]) return didOf[did];
       var dk = col.deck[did];
       if (!dk || dk.dyn) {
@@ -320,7 +320,7 @@
     addDeck(1);
 
     // notes
-    var nidOf = /** @type {Record<string, any>} */ ({}), noteRows = [], files = /** @type {Record<string, any>} */ ({}), tagSet = /** @type {Record<string, any>} */ ({});
+    var nidOf = /** @type {Record<string, any>} */ ({}), /** @type {any[]} */ noteRows = [], files = /** @type {Record<string, any>} */ ({}), tagSet = /** @type {Record<string, any>} */ ({});
     sel.notes.forEach(function (n) {
       var id = n.anki ? uniq(n.anki) : uniq(K.idMs(n.id)); nidOf[n.id] = id;
       var m = d.models[n.mid] || {}, flds = (n.f || []).slice();
@@ -336,9 +336,9 @@
     noteRows.sort(function (a, b) { return a[0] - b[0]; });
 
     // cards
-    var cidOf = /** @type {Record<string, any>} */ ({}), cardRows = [], pos = 1, lastRev = /** @type {Record<string, any>} */ ({});
+    var cidOf = /** @type {Record<string, any>} */ ({}), /** @type {any[]} */ cardRows = [], pos = 1, lastRev = /** @type {Record<string, any>} */ ({});
     d.revlog.forEach(function (r) { if (!lastRev[r.cid] || r.id > lastRev[r.cid]) lastRev[r.cid] = r.id; });
-    sel.cards.slice().sort(function (a, b) { return (a.type === 0 ? a.due : 0) - (b.type === 0 ? b.due : 0); }).forEach(function (c) {
+    sel.cards.slice().sort(function (a, b) { return (a.type === 0 ? a.due : 0) - (b.type === 0 ? b.due : 0); }).forEach(function (/** @type {OSRCard} */ c) {
       var id = c.anki ? uniq(c.anki) : uniq(K.idMs(c.id)); cidOf[c.id] = id;
       var did = addDeck(c.odid || c.did), cf = col.cconf(c);
       var type = c.type || 0, queue = c.queue || 0, due, ivl = c.ivl || 0, left = 0, data = "";
@@ -366,7 +366,7 @@
     cardRows.sort(function (a, b) { return a[0] - b[0]; });
 
     // history
-    var revRows = [];
+    /** @type {any[]} */ var revRows = [];
     if (opts.sched) {
       var rused = /** @type {Record<string, any>} */ ({});
       d.revlog.forEach(function (r) {
@@ -397,7 +397,7 @@
     })).then(function (got) {
       // collection.anki21 for Anki 2.1+; collection.anki2 for older Anki and AnkiDroid (opts.legacy).
       // A .colpkg is the same package, of the whole collection (opts.colpkg).
-      var entries = [{ name: opts.legacy ? "collection.anki2" : "collection.anki21", data: db }], map = /** @type {Record<string, any>} */ ({}), i = 0, missing = [];
+      var entries = [{ name: opts.legacy ? "collection.anki2" : "collection.anki21", data: db }], map = /** @type {Record<string, any>} */ ({}), i = 0, /** @type {string[]} */ missing = [];
       got.forEach(function (g, k) {
         if (!g) { missing.push(names[k]); return; }
         var bin = atob(g.b64), arr = new Uint8Array(bin.length);

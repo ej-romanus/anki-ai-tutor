@@ -13,7 +13,7 @@
 
   H.TITLES.reading = "Reading";
 
-  function downloadJson(name, obj) {
+  function downloadJson(/** @type {string} */ name, obj) {
     var text = JSON.stringify(obj, null, 2);
     if (H.download) { H.download(name, text, "application/json"); return; }
     var blob = new Blob([text], { type: "application/json" });
@@ -23,7 +23,7 @@
     T.toast("Exported " + name + ".");
   }
 
-  function deckOptionsHtml(selectedDid) {
+  function deckOptionsHtml(/** @type {number} */ selectedDid) {
     return col().decksSorted().filter(function (d) { return !d.dyn; }).map(function (d) {
       return '<option value="' + d.id + '"' + (+selectedDid === d.id ? " selected" : "") + ">" + esc(d.name) + "</option>";
     }).join("");
@@ -69,7 +69,7 @@
   T.showWelcomeGuide = showWelcomeGuide;
 
   // ------------------------------------------------------------ Concept review modal
-  function showConceptPicker(initialDid) {
+  function showConceptPicker(/** @type {number} */ initialDid) {
     var C = col();
     var selDids = initialDid ? [+initialDid] : [];
     var d = modal('<h2>Concept review</h2><p class="dim small">Tick one or more decks (or leave unticked for all visible decks) to study every active card for a topic, spec point or tag together, then return to your normal mixed queue.</p>' +
@@ -78,7 +78,7 @@
     $('[data-x="no"]', d).onclick = closeModal;
     var tickBox = $('[data-x="dtick"]', d), listBox = $('[data-x="list"]', d);
     function draw() {
-      var items = [];
+      /** @type {any[]} */ var items = [];
       if (!selDids.length) {
         items = S.concepts(C, 0);
       } else if (selDids.length === 1) {
@@ -89,7 +89,7 @@
           S.concepts(C, did).forEach(function (g) {
             var key = g.kind + ":" + g.key;
             if (!merged[key]) merged[key] = { kind: g.kind, key: g.key, label: g.label, cids: [] };
-            g.cids.forEach(function (cid) { if (merged[key].cids.indexOf(cid) < 0) merged[key].cids.push(cid); });
+            g.cids.forEach(function (/** @type {number} */ cid) { if (merged[key].cids.indexOf(cid) < 0) merged[key].cids.push(cid); });
           });
         });
         items = Object.keys(merged).map(function (k) {
@@ -246,7 +246,7 @@
       $$("[data-tid]", ul).forEach(function (cb) { cb.onchange = function () { O.cmd("task-toggle:" + cb.dataset.tid); renderHomeTasks(); }; });
       $$("[data-tdel]", ul).forEach(function (b) { b.onclick = function () { O.cmd("task-remove:" + b.dataset.tdel); renderHomeTasks(); }; });
     }
-    $('[data-x="tf"]', tasksPanel).onsubmit = function (e) {
+    $('[data-x="tf"]', tasksPanel).onsubmit = function (/** @type {Event} */ e) {
       e.preventDefault();
       var inp = $('[data-x="ti"]', tasksPanel), v = inp.value.trim();
       if (!v) return;
@@ -276,7 +276,7 @@
 
   // ------------------------------------------------------------ Reading tab (Incremental reading)
   var readState = { adding: false, archive: false, openId: null, drafts: {} };
-  TABS.reading = function (body, args, tools) {
+  TABS.reading = function (/** @type {HTMLElement} */ body, args, tools) {
     var C = col(), all = S.readings(C);
     tools.innerHTML = '<button type="button" class="osr-btn primary" data-x="toggleAdd">' + (readState.adding ? "Cancel" : "Add source") + '</button>' +
       '<button type="button" class="osr-btn' + (readState.archive ? " on" : "") + '" data-x="toggleArch">' + (readState.archive ? "Showing finished" : "Finished") + '</button>';
@@ -343,7 +343,7 @@
       var f = fileIn.files && fileIn.files[0]; if (!f) return;
       var stat = $('[data-r="fstat"]', body), ta = $('[data-r="text"]', body), ti = $('[data-r="title"]', body);
       stat.textContent = "Reading " + f.name + "…";
-      S.importSourceFile(f, stat).then(function (txt) {
+      S.importSourceFile(f, stat).then(function (/** @type {string} */ txt) {
         ta.value = (ta.value ? ta.value + "\n\n" : "") + txt;
         if (!ti.value.trim()) ti.value = f.name.replace(/\.[^.]+$/, "");
         stat.textContent = "Imported " + f.name + ".";
@@ -435,7 +435,7 @@
               save(); kb.textContent = "Saved"; kb.disabled = true;
             };
           });
-        }, function (e) { b.disabled = false; out.innerHTML = '<p class="osr-exam-err">' + esc(O.askError(e)) + '</p>'; });
+        }, function (/** @type {Event} */ e) { b.disabled = false; out.innerHTML = '<p class="osr-exam-err">' + esc(O.askError(e)) + '</p>'; });
       };
     });
   };
@@ -452,7 +452,7 @@
       inp.onchange = function () {
         var f = inp.files && inp.files[0]; if (!f) return;
         stat.textContent = "Reading " + f.name + "…";
-        S.importSourceFile(f, stat).then(function (txt) {
+        S.importSourceFile(f, stat).then(function (/** @type {string} */ txt) {
           ta.value = (ta.value ? ta.value + "\n\n" : "") + txt;
           stat.textContent = "Added " + f.name + ".";
         }, function (e) { stat.textContent = (e && e.message) || "Couldn't read file."; });
@@ -486,7 +486,7 @@
   }
 
   // ------------------------------------------------------------ Deck options: Deck Priority + CMRR Optimal Retention
-  function enhanceOptions(body, args) {
+  function enhanceOptions(/** @type {HTMLElement} */ body, args) {
     var form = $("form.osr-opts", body);
     if (!form || form.querySelector(".osr-cmrr-row")) return;
     var C = col(), did = (args && args.did) || C.d.conf.curDeck || 1;
@@ -522,7 +522,7 @@
   }
 
   // ------------------------------------------------------------ Stats: Concept review, Tutor vs self-rating audit, Review report
-  function enhanceStats(body) {
+  function enhanceStats(/** @type {HTMLElement} */ body) {
     if (body.querySelector(".osr-report-panel") || body.querySelector(".osr-nb")) return;
     var C = col();
 
@@ -567,7 +567,7 @@
   }
 
   // ------------------------------------------------------------ Settings: Monthly optimiser, Study reminders, Welcome guide
-  function enhanceSettings(body) {
+  function enhanceSettings(/** @type {HTMLElement} */ body) {
     if (body.querySelector(".osr-extra-settings")) return;
     var C = col(), st = O.settings();
     var hr = st.reminderHour != null ? +st.reminderHour : 17;
@@ -624,7 +624,7 @@
   }
 
   // ------------------------------------------------------------ Reviewer: Priority badge & Concept review pill
-  function enhanceReviewer(card) {
+  function enhanceReviewer(/** @type {OSRCard} */ card) {
     if (!card) return;
     var head = $(".ba-rv-head, .ba-rv-top") || D.body;
     var existing = $(".osr-rv-meta", head);
@@ -649,7 +649,7 @@
 
   // ------------------------------------------------------------ Hook mount / refresh / newCard
   var origMount = T.mount;
-  T.mount = function (page, args) {
+  T.mount = function (/** @type {string} */ page, args) {
     origMount(page, args);
     var body = $("main.osr-tab");
     // Home's extras come from T.refresh, which mount has just run.

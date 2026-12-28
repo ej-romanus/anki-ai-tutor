@@ -324,6 +324,7 @@ td.g1 { color: #c8435f; } td.g2 { color: #b9781f; } td.g3 { color: #2f9668; } td
 .osr-tt-send { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--rf-accent); color: var(--rf-on-accent, #fff); display: grid; place-items: center; cursor: pointer; transition: opacity .15s, transform .15s; }
 .osr-tt-send svg { width: 18px; height: 18px; }
 .osr-tt-send:disabled { opacity: .4; cursor: default; }
+.osr-tt-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .osr-tt-hints { display: flex; justify-content: flex-start; align-items: center; gap: 16px; flex-wrap: wrap; padding: 6px 6px 0; font-size: 12px; color: var(--rf-ink-dim); }
 .osr-tt-hints .osr-tt-kbd { margin-left: auto; }
 .osr-tt-hints .osr-link { font-size: 13px; }
@@ -1369,6 +1370,7 @@ body.ba-with-side > center.ba-home[hidden] { display: none !important; }
 .osr-keyboard .osr-tt-field textarea { max-height: 12vh; }
 @media (pointer: coarse), (max-width: 600px) {
   .osr-tutor .osr-tt-in { padding-inline: 10px; }
+  .osr-tt-choices .osr-btn { min-height: 44px; }
   .osr-tt-hints { gap: 0; justify-content: space-between; padding: 0; }
   .osr-tt-hints .osr-action-short { display: inline; }
   .osr-tt-hints .osr-action-full, .osr-tt-hints .osr-tt-kbd { display: none; }

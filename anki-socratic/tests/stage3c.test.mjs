@@ -243,3 +243,45 @@ test('with the model on, answers in other words count and wrong ones still don\'
     assert.match((await S.offlineReply(col, card, 'lowers glucose in the blood', [{ who: 's', text: 'x' }])).message, /How deep/);
   } finally { delete S.meaning; S.offlineReset(); }
 });
+
+test('offline tutor: an answer it cannot match can be compared with the card', () => {
+  const { col, card } = oneCard('What did the Magna Carta establish?', 'That the king was subject to the law');
+  const out = talk(col, card, ["the king wasn't above the law", 'Compare with the card', 'maybe', 'Yes', 'Could apply it']);
+  assert.deepEqual(out[0].choices, ['Compare with the card']);
+  assert.match(out[1].message, /\*\*The card:\*\* That the king was subject to the law/);
+  assert.match(out[1].message, /\*\*You:\*\* the king wasn't above the law/);
+  assert.deepEqual(out[1].choices, ['Yes', 'Partly', 'No']);
+  assert.match(out[2].message, /yes, partly or no/);
+  assert.match(out[3].message, /How deep/);
+  assert.equal(out[4].grade, 3, 'your own word for it never earns Easy');
+  assert.equal(talk(col, card, ['he had to follow rules made by parliament', 'compare', 'no'])[2].grade, 1);
+  assert.equal(talk(col, card, ['he had to follow rules made by parliament', 'compare', 'partly'])[2].grade, 2);
+  assert.equal(talk(col, card, ['hint', 'he had to follow the rules too', 'compare', 'yes', '3'])[4].grade, 1, 'a hint still counts');
+  assert.match(talk(col, card, ['compare'])[0].message, /Answer first/);
+  // three real tries end in a comparison, not in Again
+  assert.match(talk(col, card, ['rulers must obey parliament', 'monarchs have limits now', 'nobody stands over statutes'])[2].message, /judge it yourself/);
+});
+
+test('offline tutor: more for less, and a comparison turned round, are the wrong way', () => {
+  const back = 'Less ATP is made, as the sea heats faster than the land';
+  assert.equal(S.contradictions(back, 'more ATP is made').length, 1);
+  assert.equal(S.contradictions(back, 'less ATP is made').length, 0);
+  assert.equal(S.contradictions(back, 'the land heats faster than the sea').length, 1);
+  assert.equal(S.contradictions(back, 'the land heats slower than the sea').length, 0);
+  assert.equal(S.contradictions('It doubles', 'it halves').length, 1);
+});
+
+test('offline tutor: on cards it had never seen, no good answer ends as wrong', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cards = JSON.parse(readFileSync(new URL('./fixtures/offline_answers_dec28.json', import.meta.url), 'utf8'));
+  let refused = 0, bad = 0;
+  for (const [q, a, right, wrong] of cards) {
+    const { col, card } = oneCard(q, a);
+    for (const said of right) {
+      const r = talk(col, card, [said])[0];
+      assert.ok(/How deep/.test(r.message) || r.choices && r.choices[0] === 'Compare with the card', a + ' | ' + said + '\n' + r.message);
+    }
+    for (const said of wrong) { bad++; if (!/How deep/.test(talk(col, card, [said])[0].message)) refused++; }
+  }
+  assert.ok(refused >= 18, refused + ' of ' + bad + ' wrong answers refused');
+});

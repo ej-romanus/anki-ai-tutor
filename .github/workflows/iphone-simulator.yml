@@ -1,0 +1,71 @@
+# Uses the real iPhone / iPad app in Apple's simulator: studying, the tutor with the on-screen
+# keyboard, adding a card, closing and reopening, turning the device, dark mode. The pictures of
+# every step are kept with the run.
+name: iPhone and iPad app
+
+on:
+  push:
+    branches: ["main", "claude/**", "codex/**"]
+    paths:
+      - ".github/workflows/iphone-simulator.yml"
+      - "ios-app/**"
+      - "anki-socratic/claude-app/**"
+      - "anki-socratic/companion/**"
+      - "mac-app/StudyRecorder.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the page and the project
+        run: |
+          brew install xcodegen
+          ios-app/build-page.sh
+          (cd ios-app && xcodegen)
+      - name: Build the app and its tests
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          xcodebuild -project Socrates.xcodeproj -scheme Socrates -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim \
+            CODE_SIGNING_ALLOWED=NO build-for-testing | tail -30
+      - name: Use it on an iPhone and an iPad
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available
+          phone=$(xcrun simctl list devices available | grep -oE '^ +iPhone 1[67] \(' | tail -1 | sed 's/^ *//;s/ ($//')
+          pad=$(xcrun simctl list devices available | grep -oE '^ +iPad (Air|Pro) 11-inch \([^)]*\)' | tail -1 | sed 's/^ *//')
+          fail=0
+          for d in "$phone" "$pad"; do
+            tag=$(echo "$d" | cut -d' ' -f1)
+            echo "== $d"
+            # The on-screen keyboard only shows when no hardware keyboard is connected.
+            defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+            xcodebuild -project Socrates.xcodeproj -scheme Socrates -sdk iphonesimulator \
+              -destination "platform=iOS Simulator,name=$d" -derivedDataPath sim \
+              -resultBundlePath "$tag.xcresult" -parallel-testing-enabled NO \
+              test-without-building 2>&1 | grep -vE "^    t = |^$" | tail -60 || fail=1
+            xcrun xcresulttool export attachments --path "$tag.xcresult" --output-path "shots/$tag" || true
+          done
+          exit $fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-iphone-ipad
+          path: ios-app/shots
+          if-no-files-found: ignore
+          retention-days: 14

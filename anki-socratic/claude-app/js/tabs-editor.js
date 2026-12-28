@@ -23,14 +23,14 @@
   }
   // Images are stored by name (as Anki does); the editor shows them from
   // this browser's media store and writes the bare names back.
-  function showImages(root) {
+  function showImages(/** @type {HTMLElement} */ root) {
     $$("img", root).forEach(function (img) {
       var src = img.getAttribute("src") || ""; if (/^(data:|blob:)/.test(src) || img.dataset.name) return;
       var name = decodeURIComponent(src.split("/").pop()); img.dataset.name = name;
       O.mediaUrl(name).then(function (u) { if (u) img.src = u; else img.classList.add("osr-img-missing"); });
     });
   }
-  function insertImage(file, f) {
+  function insertImage(/** @type {File} */ file, f) {
     if (!file || !/^image\//.test(file.type)) return;
     if (file.size > 20e6) { T.toast("That image is too big."); return; }
     O.storeImage(file).then(function (r) {
@@ -42,12 +42,12 @@
   // Listeners on a container that is redrawn in place are dropped and added
   // again, so they never pile up.
   function freshSignal(root) { if (root._edAbort) root._edAbort.abort(); root._edAbort = new AbortController(); return root._edAbort.signal; }
-  function wireEditor(root) {
-    var last = null, sig = freshSignal(root), on = function (t, fn) { root.addEventListener(t, fn, { signal: sig }); };
+  function wireEditor(/** @type {HTMLElement} */ root) {
+    /** @type {any} */ var last = null, sig = freshSignal(root), on = function (/** @type {string} */ t, /** @type {(...args: any[]) => any} */ fn) { root.addEventListener(t, fn, { signal: sig }); };
     on("focusin", function (e) { if (e.target.classList && e.target.classList.contains("osr-fld")) last = e.target; });
     showImages(root);
     var colpick = $('[data-x="colpick"]', root), imgpick = $('[data-x="imgpick"]', root);
-    function wrap(a, b) {
+    function wrap(/** @type {string} */ a, /** @type {string} */ b) {
       if (!last) return; last.focus();
       var txt = W.getSelection().toString();
       D.execCommand("insertText", false, a + txt + b);
@@ -64,7 +64,7 @@
       D.execCommand(c);
     }
     $$(".osr-fmt [data-c]", root).forEach(function (b) {
-      b.onmousedown = function (e) { e.preventDefault(); };
+      b.onmousedown = function (/** @type {Event} */ e) { e.preventDefault(); };
       b.onclick = function () { doCmd(b.dataset.c); };
     });
     if (colpick) colpick.onchange = function () { O.settings().fmtColor = colpick.value; save(); doCmd("color"); };
@@ -107,7 +107,7 @@
     box.oninput = function () { f.innerHTML = sanitize(box.value, true); showImages(f); f.dispatchEvent(new Event("input", { bubbles: true })); };
     box.focus();
   }
-  function sanitize(html, keepStyle) {
+  /** @param {any=} keepStyle */ function sanitize(html, keepStyle) {
     // an inert <template>: nothing pasted loads or fires (onerror) while it's cleaned
     var tp = D.createElement("template"); tp.innerHTML = String(html == null ? "" : html); var t = tp.content;
     $$("script,meta,link,iframe,object,embed,base,form" + (keepStyle ? "" : ",style"), t).forEach(function (x) { x.remove(); });
@@ -128,7 +128,7 @@
     if (!txt) { var s2 = W.getSelection(); if (s2.rangeCount) { s2.modify && s2.modify("move", "backward", "character"); s2.modify && s2.modify("move", "backward", "character"); } }
   }
   function fieldsHtml(m, values, pins) {
-    return m.fields.map(function (name, i) {
+    return m.fields.map(function (/** @type {string} */ name, i) {
       return '<div class="osr-fieldrow"><div class="osr-fieldname"><span id="fl' + i + '">' + esc(name) + "</span>" + (pins ? '<button type="button" class="osr-pin' + (pins[i] ? " on" : "") + '" data-pin="' + i + '" title="Keep this field’s text for the next note" aria-pressed="' + !!pins[i] + '">' + W.OSRIcon("pin") + '</button>' : "") + '</div><div class="osr-fld" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fl' + i + '" data-i="' + i + '">' + K.sanitize(values && values[i] || "") + "</div></div>";
     }).join("");
   }
@@ -138,11 +138,11 @@
     var h = c.innerHTML.trim();
     return h === "<br>" ? "" : h;
   }
-  function readFields(root) { return $$(".osr-fld", root).map(fieldHtml); }
+  function readFields(/** @type {HTMLElement} */ root) { return $$(".osr-fld", root).map(fieldHtml); }
   // Tag box with suggestions from the collection's tags.
   function tagBox(input) {
     var wrap = input.parentNode; wrap.classList.add("osr-tagbox");
-    var box = null, idx = -1, all = null;
+    /** @type {any} */ var box = null, idx = -1, /** @type {any} */ all = null;
     function cur() { var v = input.value, p = input.selectionStart || v.length, st = v.lastIndexOf(" ", p - 1) + 1; return { st: st, en: p, w: v.slice(st, p) }; }
     function close() { if (box) box.parentNode.removeChild(box); box = null; idx = -1; }
     function pick(t) { var c = cur(), v = input.value; input.value = v.slice(0, c.st) + t + " " + v.slice(c.en).replace(/^\S*\s?/, ""); input.dispatchEvent(new Event("input", { bubbles: true })); close(); input.focus(); }
@@ -156,7 +156,7 @@
       if (!box) { box = el('<div class="osr-tagsugg" role="listbox"></div>'); wrap.appendChild(box); }
       box.innerHTML = list.map(function (t) { return '<button type="button" role="option" data-t="' + esc(t.tag) + '"><span>' + esc(t.tag) + '</span><span class="dim small">' + t.n + "</span></button>"; }).join("");
       idx = -1;
-      $$("button", box).forEach(function (b) { b.onmousedown = function (ev) { ev.preventDefault(); pick(b.dataset.t); }; });
+      $$("button", box).forEach(function (b) { b.onmousedown = function (/** @type {Event} */ ev) { ev.preventDefault(); pick(b.dataset.t); }; });
     });
     input.addEventListener("keydown", function (e) {
       if (!box) return;
@@ -169,7 +169,7 @@
     input.addEventListener("focus", function () { all = null; });
   }
   function dupeWatch(root, getMid, exceptNid) {
-    var hint = $('[data-x="dupe"]', root), t;
+    var hint = $('[data-x="dupe"]', root), /** @type {number} */ t;
     if (!hint) return;
     function check() {
       var f = $(".osr-fld", root); if (!f) return;

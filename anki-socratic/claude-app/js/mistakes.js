@@ -20,7 +20,7 @@
     opts = opts || {};
     var col = app.col, days = opts.days || 30, since = Date.now() - days * DAY, t = K.today(), dids = opts.dids || null;
     var hid = col.hiddenDeckIds ? col.hiddenDeckIds() : {}, by = /** @type {Record<string, any>} */ ({});
-    function rec(cid) { return by[cid] || (by[cid] = { cid: cid, n: 0, last: 0, gaps: [], tutorG: 0 }); }
+    function rec(/** @type {number} */ cid) { return by[cid] || (by[cid] = { cid: cid, n: 0, last: 0, gaps: [], tutorG: 0 }); }
     for (var i = col.d.revlog.length - 1; i >= 0; i--) {
       var r = col.d.revlog[i];
       if (r.id < since) break;
@@ -36,7 +36,7 @@
       m.tutorG = x.g; m.tutorAt = x.t;
       if (x.m && m.gaps.indexOf(x.m) < 0) m.gaps.push(x.m);
     });
-    var out = [];
+    /** @type {any[]} */ var out = [];
     Object.keys(by).forEach(function (k) {
       var m = by[k], c = col.card[m.cid];
       if (!c || c.queue < 0 || (dids && !dids[c.odid || c.did])) return;
@@ -60,7 +60,7 @@
 
   // Start a Mistakes session for a deck (and its subdecks) or, with no deck,
   // the whole collection. Returns false when there's nothing to fix.
-  app.mistakesSession = function (did, opts) {
+  app.mistakesSession = function (/** @type {OSRDid} */ did, opts) {
     opts = opts || {};
     var col = app.col, dk = did && col.deck[did];
     var only = opts.cids ? {} : null;
@@ -83,7 +83,7 @@
   // ---------------------------------------------------------- Mistake Notebook
   // Your own note on why you got a card wrong ("I mixed up X and Y"), kept in
   // col.d.mistakeNotes[cid] = { t, text }. The tutor hears it in a Mistakes session.
-  app.mistakeNote = function (cid, text) {
+  app.mistakeNote = function (/** @type {number} */ cid, /** @type {string} */ text) {
     var notes = app.col.d.mistakeNotes || (app.col.d.mistakeNotes = {});
     if (arguments.length < 2) return notes[cid] || null;
     text = String(text || "").trim().slice(0, 2000);
@@ -97,7 +97,7 @@
   // live. A concept needs 2+ missed cards; ones that span decks rank first.
   //   returns [{ label, cids, dids, n, decks }]
   var STOP = /^(the|and|for|with|that|this|from|what|which|when|where|why|how|are|was|were|does|did|has|have|had|not|but|its|their|they|them|than|then|into|onto|about|between|answer|student|card|said|wrong|missed|forgot|left|out|correct|right|part|explain|explained|define|describe|give|name|state|one|two|three|more|less|also|only|some|any|each|other|such)$/;
-  function stems(text) {
+  function stems(/** @type {string} */ text) {
     var out = /** @type {Record<string, any>} */ ({});
     (String(text || "").toLowerCase().match(/[\p{L}][\p{L}\p{N}-]{3,}/gu) || []).forEach(function (word) {
       if (STOP.test(word)) return;
@@ -125,7 +125,7 @@
     var total = (list || []).length || 1;
     groups = groups.filter(function (g) { return g.n < Math.max(3, total * 0.6); });
     groups.sort(function (a, b) { return Number(b.decks > 1) - Number(a.decks > 1) || (b.gap - a.gap) || (b.n - a.n) || a.label.localeCompare(b.label); });
-    var used = /** @type {Record<string, any>} */ ({}), out = [];
+    var used = /** @type {Record<string, any>} */ ({}), /** @type {any[]} */ out = [];
     groups.forEach(function (g) {
       if (out.length >= (max || 8)) return;
       var key = g.cids.slice().sort().join(",");
@@ -137,7 +137,7 @@
   };
 
   // What the tutor hears about a card in a Mistakes session.
-  app.mistakeBrief = function (card) {
+  app.mistakeBrief = function (/** @type {OSRCard} */ card) {
     var r = app.review, m = r && r.mistakes && r.mistakes[card.id];
     if (!m) return "";
     var when = Math.max(0, Math.round((Date.now() - m.last) / DAY));

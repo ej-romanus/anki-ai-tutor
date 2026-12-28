@@ -15,7 +15,7 @@
   // what the filters were set to, kept while the screen stays open
   var nb = { days: 30, did: "", kind: "all", q: "" };
 
-  function deckName(C, did) { var d = C.deck[did]; return d ? d.name.split("::").pop() : ""; }
+  function deckName(/** @type {OSRCol} */ C, /** @type {OSRDid} */ did) { var d = C.deck[did]; return d ? d.name.split("::").pop() : ""; }
   function ago(t) {
     var d = Math.round((Date.now() - t) / DAY);
     return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago";
@@ -39,7 +39,7 @@
     return { C: C, all: all, list: list, concepts: O.mistakeConcepts ? O.mistakeConcepts(all, 6) : [] };
   }
 
-  T.mistakeNotebook = function (body) {
+  T.mistakeNotebook = function (/** @type {HTMLElement} */ body) {
     css();
     var d = gather(), C = d.C;
     var confident = d.all.filter(function (m) { return m.confident && !m.passedToday; }).length;
@@ -89,7 +89,7 @@
     $$("[data-f]", body).forEach(function (f) {
       var key = f.dataset.f;
       var apply = function () { nb[key] = key === "days" ? +f.value : f.value; T.mistakeNotebook(body); var again = $('[data-f="' + key + '"]', body); if (again && key === "q") { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } };
-      if (key === "q") { var tm; f.oninput = function () { clearTimeout(tm); tm = setTimeout(apply, 250); }; }
+      if (key === "q") { /** @type {number} */ var tm; f.oninput = function () { clearTimeout(tm); tm = setTimeout(apply, 250); }; }
       else f.onchange = apply;
     });
     $$("[data-drill]", body).forEach(function (b) {
@@ -107,7 +107,7 @@
     });
     $$("[data-open]", body).forEach(function (b) { b.onclick = function () { O.go("browse", { q: "cid:" + b.dataset.open }); }; });
     $$("[data-note]", body).forEach(function (ta) {
-      var tm;
+      /** @type {number} */ var tm;
       function store() { clearTimeout(tm); O.mistakeNote(+ta.dataset.note, ta.value); O.save(); }
       ta.oninput = function () { clearTimeout(tm); tm = setTimeout(store, 600); };
       ta.onblur = store;

@@ -8,7 +8,7 @@
   "use strict";
   var K = G.OSRCore;
   var LS = "osr-col-v1", CHUNK_BYTES = 450000;
-  var T = function (m) { if (G.osrTrace) G.osrTrace(m); };
+  var T = function (/** @type {string} */ m) { if (G.osrTrace) G.osrTrace(m); };
   var SLOW_MS = 4000, GIVE_UP_MS = 90000;
   /** @type {OSRModule} */
   var S = { db: null, base: "", mode: "pending", writing: {}, queued: {}, failed: {}, timer: null, onStatus: function () {}, last: {} };
@@ -18,7 +18,7 @@
   function own(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
   // Read older browser copies and keep a fallback for environments
   // without IndexedDB. Preserve the existing account document format.
-  var LP = LS + ":doc:", LIDX = LS + ":docs", lsKeys = null;
+  var LP = LS + ":doc:", LIDX = LS + ":docs", /** @type {any} */ lsKeys = null;
   function lsIndex() {
     if (lsKeys) return lsKeys;
     try { var idx = JSON.parse(localStorage.getItem(LIDX) || "null"); if (idx && idx.keys) { lsKeys = {}; idx.keys.forEach(function (k) { lsKeys[k] = 1; }); } } catch (e) {}
@@ -36,7 +36,7 @@
       var s = localStorage.getItem(LS); return s ? JSON.parse(s) : null;
     } catch (e) { return null; }
   }
-  function lsWrite(out, full) {
+  function lsWrite(out, /** @type {boolean} */ full) {
     try {
       var keys = full ? {} : (lsIndex() || {});
       Object.keys(out).forEach(function (k) {
@@ -80,13 +80,13 @@
   // collection documents plus a small overlay for answers. A grade never
   // has to serialise a chunk, pack a month, or wait for the account.
   /** @type {any} */ var mirror;
-  var baseline, patches = /** @type {Record<string, any>} */ ({}), months = /** @type {Record<string, any>} */ ({}), writes = 0, deltaCount = 0;
+  /** @type {any} */ var baseline, patches = /** @type {Record<string, any>} */ ({}), months = /** @type {Record<string, any>} */ ({}), writes = 0, deltaCount = 0;
   function openMirror() {
     return new Promise(function (resolve) {
       // The iOS wrapper copies its old server origin via localStorage
       // during migration. Keep that copy readable by existing installations.
       if (G.navigator && /SocratesiOS/.test(G.navigator.userAgent) && /^https?:$/.test(G.location.protocol)) return resolve(null);
-      var req;
+      /** @type {IDBOpenDBRequest} */ var req;
       try { req = G.indexedDB.open("osr-collection", 1); }
       catch (e) { resolve(null); return; }
       req.onupgradeneeded = function () { req.result.createObjectStore("docs"); };
@@ -97,7 +97,7 @@
   // The browser copy's records (their keys and stored values) as a collection, or null.
   /** @param {any[]} keys @param {any[]} values @returns {any} */
   function decode(keys, values) {
-    /** @type {any} */ var map = {}; /** @type {any[]} */ var overlay = [];
+    /** @type {any} */ var map = {}; /** @type {any[]} */ /** @type {any[]} */ var overlay = [];
     keys.forEach(function (key, i) {
       // Documents are stored as JSON text: reading text and parsing it
       // is several times faster than structured-clone reads, above
@@ -183,7 +183,7 @@
     /** @type {any} */ var tx;
     var done = false, late = false;
     writes++;
-    function status(ok) {
+    function status(/** @type {boolean} */ ok) {
       if (done) return;
       done = true; writes--; open.delete(tx);
       if (late) { S.stale = true; cancelSave(); if (S.onOutdated) S.onOutdated(); return; }
@@ -221,7 +221,7 @@
   function unpackRev(a) { var r = { id: a[0], cid: a[1], ease: a[2], ivl: a[3], lastIvl: a[4], time: a[5], type: a[6] }; if (a[7]) r.local = 1; if (a[8]) r.notFirst = 1; if (a[9]) r.confidence = a[9]; return r; }
 
   // Split a collection into documents.
-  function docs(col, only) {
+  /** @param {any=} only */ function docs(/** @type {OSRCol} */ col, only) {
     var d = col.d, out = {};
     if (!only || only.meta) {
       out.meta = { v: 1, crt: d.crt, conf: d.conf, decks: d.decks, dconf: d.dconf, models: d.models, tasks: d.tasks,
@@ -234,7 +234,7 @@
         if (only && only.notes && !only.notes[k]) return;
         (chunks[k] = chunks[k] || { notes: [], cards: [] }).notes.push(n);
       });
-      d.cards.forEach(function (c) {
+      d.cards.forEach(function (/** @type {OSRCard} */ c) {
         var n = col.note[c.nid]; if (!n) return;
         var k = n.k || 0; if (chunks[k]) chunks[k].cards.push(c);
       });
@@ -277,7 +277,7 @@
   function rechunk(col) {
     var all = col.dirty.full || col.d.conf.fillChunk == null, max = 0;
     function cost(n) { return JSON.stringify(n).length + JSON.stringify(col.cardsOf[n.id] || []).length; }
-    function move(n, k) { col.dirty.notes[n.k || 0] = 1; n.k = k; col.dirty.notes[k] = 1; }
+    function move(n, /** @type {number} */ k) { col.dirty.notes[n.k || 0] = 1; n.k = k; col.dirty.notes[k] = 1; }
     if (all) {
       var k = 0, used = 0;
       col.d.notes.forEach(function (n) {
@@ -291,7 +291,7 @@
     }
     col.d.notes.forEach(function (n) { if (n.k > max) max = n.k; });
     max = Math.max(max, col.d.conf.fillChunk || 0);
-    var look = /** @type {Record<string, any>} */ ({}), size = /** @type {Record<string, any>} */ ({}), todo = [];
+    var look = /** @type {Record<string, any>} */ ({}), size = /** @type {Record<string, any>} */ ({}), /** @type {any[]} */ todo = [];
     for (var d in col.dirty.notes) look[d] = 1;
     look[max] = 1;
     col.d.notes.forEach(function (n) {
@@ -312,13 +312,13 @@
   // Pictures for the look (wallpaper, profile photo): kept out of the
   // collection record, so saving a review never rewrites them.
   var IMG = /** @type {Record<string, any>} */ ({});
-  function imgKey(n) { return LS + ":img:" + n; }
-  function image(name) {
+  function imgKey(/** @type {string} */ n) { return LS + ":img:" + n; }
+  function image(/** @type {string} */ name) {
     if (name in IMG) return IMG[name];
     try { IMG[name] = localStorage.getItem(imgKey(name)) || ""; } catch (e) { IMG[name] = ""; }
     return IMG[name];
   }
-  function setImage(name, data) {
+  function setImage(/** @type {string} */ name, data) {
     IMG[name] = data || "";
     try { if (data) localStorage.setItem(imgKey(name), data); else localStorage.removeItem(imgKey(name)); } catch (e) {}
     if (S.mode === "db" && S.db) write("x-" + name, data ? { data: data } : null);
@@ -357,7 +357,7 @@
     if (local && onLocal) onLocal(local);
     return new Promise(function (resolve) {
       var done = false;
-      function finish(mode, data, map) { if (done) return; done = true; clearTimeout(slow); S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local, map: map || null }); }
+      /** @param {any=} map */ function finish(/** @type {string} */ mode, data, map) { if (done) return; done = true; clearTimeout(slow); S.mode = mode; S.onStatus(); resolve({ mode: mode, data: data, local: local, map: map || null }); }
       var slow = setTimeout(function () { if (!done && onSlow) onSlow(S.step); }, SLOW_MS);
       var timer = setTimeout(function () { T("gave up waiting for the account"); finish(S.db ? "unread" : "local", S.db ? "unknown" : null); }, GIVE_UP_MS);
       S.step = "storage";
@@ -443,7 +443,7 @@
   }
   // A field-only edit cannot change chunk membership. Fall back to the
   // document path for added clozes, sync, other dirty work or compaction.
-  function saveNote(col, note) {
+  function saveNote(/** @type {OSRCol} */ col, /** @type {OSRNote} */ note) {
     if (closed(col)) return false;
     if (!mirror || S.oldMirror || baseline !== col.d || S.mode !== "local" || S.timer || S.idle != null ||
         deltaCount >= 128 || col.dirty.full || col.dirty.sources || col.dirty.revlog) return false;
@@ -455,7 +455,7 @@
     col.dirty.meta = false; // editNote only takes this path when nothing else was waiting
     return true;
   }
-  function save(col, now, grade) {
+  /** @param {any=} now @param {any=} grade */ function save(/** @type {OSRCol} */ col, now, grade) {
     if (closed(col)) return;
     // General edits, undo and account writes use the normal document path.
     // Never discard a queued edit merely because a grade arrived after it.
@@ -480,7 +480,7 @@
       else S.idle = G.requestIdleCallback(function () { S.idle = null; flush(col); }, { timeout: 1200 });
     }, now ? 0 : 900);
   }
-  function flush(col) {
+  function flush(/** @type {OSRCol} */ col) {
     if (col === S.col) cancelSave();
     var dirty = col.dirty;
     if (!dirty.meta && !Object.keys(dirty.notes).length && !dirty.revlog && !dirty.sources) return;
@@ -525,14 +525,14 @@
   function flushPending() { if ((S.timer || S.idle != null) && S.col) flush(S.col); commitOpen(); }
   G.addEventListener && G.addEventListener("pagehide", flushPending);
   G.document && G.document.addEventListener("visibilitychange", function () { if (G.document.visibilityState === "hidden") flushPending(); });
-  function saveAll(col) {
+  function saveAll(/** @type {OSRCol} */ col) {
     cancelSave();
     col.dirty = { notes: {}, meta: true, revlog: true, allMonths: true, sources: null, full: true };
     col.d.notes.forEach(function (n) { col.dirty.notes[n.k || 0] = 1; });
     flush(col);
   }
   // Rewrite the whole browser copy (new format, packed chunks) when idle.
-  function upgrade(col) {
+  function upgrade(/** @type {OSRCol} */ col) {
     if (!S.oldMirror) return;
     col.dirty = { notes: {}, meta: true, revlog: true, allMonths: true, sources: null, full: true };
     col.d.notes.forEach(function (n) { col.dirty.notes[n.k || 0] = 1; });

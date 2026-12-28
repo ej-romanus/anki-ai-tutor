@@ -11,7 +11,9 @@
   //   2. "Hint" reveals the answer step by step, like a cloze: how many key terms and their first
   //      letters, then the answer with every key term masked, then half of them shown, then all.
   //      Any hint marks the card as helped (capped at Again under the tutor rules).
-  //   3. Once you've covered most of it, you rate your own depth (1 recalled, 2 could explain,
+  //   3. A word check can't recognise every good answer. When it doesn't know yours, you can
+  //      compare it with the card and say yourself whether it makes the same point.
+  //   4. Once you've covered most of it, you rate your own depth (1 recalled, 2 could explain,
   //      3 could apply), and the turn finishes with a grade for FSRS from what you covered,
   //      the hints you used and the depth you claimed.
   // State lives per card here, not in the chat: a new card (or a new chat) starts again.
@@ -47,6 +49,10 @@
    "gain gaining gained\nspend spent\nhold held\n" +
    "open opened\nclose closed shut\nstrong powerful\nweak feeble\nimportant key crucial vital essential\n" +
    "change alter modify\nmove travel\nbuy bought purchase\ncountry nation\ncollide collision\nwar conflict\nking monarch\ndoctor physician\n" +
+   "let allow permit enable\ngive provide supply offer\nget obtain receive acquire\nstay remain persist\nseparate divide\nconnect link\n" +
+   "repair fix mend\nhalve half halves halved\nrebuild reconstruct rebuilt\nintend intention\npoor poverty\nillness disease sickness\nmedicine drug medication\nkill destroy\neat ingest consume\n" +
+   "send transmit\ncarry transport deliver\nsurplus excess\nshortage scarcity\ncost price\npay payment paid\nsell sale sold\nmiddle centre center\nedge border boundary\n" +
+   "answer response reply respond\nexact precise\nstage phase\nrotate spin\ntilt lean slant\n" +
    "heart cardiac\nkidney renal\nliver hepatic\nlung pulmonary\n" +
    "adrenaline epinephrine\nnoradrenaline norepinephrine\nglucose dextrose\nerythrocyte rbc\nleukocyte leucocyte wbc\nthrombocyte platelet\n" +
    "colour color\nhaemoglobin hemoglobin\noxidation oxidise oxidize oxidised oxidized\ndefeat beat\nshort shorter\nlong longer\nhypertension hypertensive").split("\n").forEach(function (line) {
@@ -59,7 +65,7 @@
    "hot cold,left right,before after,inside outside,positive negative,anterior posterior,proximal distal,medial lateral,superior inferior,dorsal ventral," +
    "afferent efferent,sympathetic parasympathetic,hypertonic hypotonic,anabolic catabolic,aerobic anaerobic,acidic alkaline,acid base," +
    "depolarise hyperpolarise,depolarize hyperpolarize,systole diastole,systolic diastolic,arteries veins,artery vein,agonist antagonist," +
-   "exothermic endothermic,win lose,gain lose,early late,maximum minimum,import export,influx efflux,vasodilation vasoconstriction").split(",").forEach(function (p) {
+   "exothermic endothermic,double halve,shortage surplus,legal illegal,visible invisible,win lose,gain lose,early late,maximum minimum,import export,influx efflux,vasodilation vasoconstriction").split(",").forEach(function (p) {
     var ab = p.split(" ").map(function (w) { return canon(w); }); OPPOSITE[ab[0]] = ab[1]; OPPOSITE[ab[1]] = ab[0];
   });
   /** @param {string} w */
@@ -90,6 +96,27 @@
     });
     return out;
   }
+  // "more ATP", "less permeable": which way each thing goes. A thing that goes both ways is left out.
+  var MORE = /\b(more|greater|higher|larger|bigger|increased|extra|less|fewer|lower|smaller|reduced|decreased)\s+(?!than\b)([\p{L}\p{N}]+)/giu;
+  /** @param {string} text @returns {Record<string, number>} */
+  function ways(text) {
+    /** @type {Record<string, number>} */ var out = {};
+    var x; MORE.lastIndex = 0;
+    while ((x = MORE.exec(text))) {
+      var k = canon(x[2]), up = /^(?:more|gre|hi|la|bi|in|ex)/i.test(x[1]) ? 1 : -1;
+      if (!OFFLINE_STOP[x[2].toLowerCase()]) out[k] = out[k] && out[k] !== up ? 0 : up;
+    }
+    return out;
+  }
+  // "demand is greater than supply": what is compared with what, bigger or faster first
+  /** @param {string} text @returns {string[]|null} */
+  function versus(text) {
+    var m = /([^.,;]*?)\b(more|greater|higher|larger|bigger|faster|quicker|hotter|warmer|denser|stronger|heavier|longer|less|fewer|lower|smaller|slower|cooler|colder|weaker|lighter|shorter)\b([^.,;]*?)\bthan\b([^.,;]*)/i.exec(text);
+    if (!m) return null;
+    var a = S.keyTerms(m[1])[0], b = S.keyTerms(m[4])[0];
+    if (!a || !b || a.stem === b.stem) return null;
+    return /^(?:less|fewer|lower|smaller|slower|cooler|colder|weaker|lighter|shorter)$/i.test(m[2]) ? [b.stem, a.stem, m[0].trim()] : [a.stem, b.stem, m[0].trim()];
+  }
   var SIZES = /^(?:big|larg|small|long|short|high|low|fast|slow|thick|thin|wide|narrow|strong|weak|hot|cold|great)(?:e?r|e?st|e)?$/i;
   // The terms where the student says the opposite of the card: [{ word, stem, said }]
   S.contradictions = function (/** @type {string} */ answer, /** @type {string} */ said) {
@@ -103,6 +130,13 @@
       if (opp && spoke[opp] && !card[opp] && !spoke[t.stem] && !!noSaid[opp] === same) out.push({ word: t.word, stem: t.stem, said: spoke[opp] });
       else if (spoke[t.stem] && !!noSaid[t.stem] !== same) out.push({ word: t.word, stem: t.stem, said: (same ? "" : "not ") + spoke[t.stem] });
     });
+    var goes = ways(answer), went = ways(said), va = versus(answer), vb = versus(said);
+    Object.keys(goes).forEach(function (k) {
+      if (goes[k] && went[k] === -goes[k] && !noSaid[k] && !noCard[k] && !out.length) out.push({ word: k, stem: k, said: (went[k] > 0 ? "more " : "less ") + (spoke[k] || k) });
+    });
+    // "the land heats slower than the sea" is "the sea heats faster than the land"
+    if (va && vb && va[0] === vb[0] && va[1] === vb[1]) out = out.filter(function (o) { return !/^(?:increas|decreas|larg|small|strong|weak|long|short)/.test(o.stem); });
+    if (va && vb && va[0] === vb[1] && va[1] === vb[0] && !/\b(?:not|n['’]t)\b/i.test(va[2] + vb[2])) out.push({ word: va[0], stem: va[0], said: vb[2] });
     // "from high to low" said as "from low to high"
     /** @param {string} text @returns {string[]|null} */
     function way(text) { var m = /\bfrom (?:an? |the |areas? of |regions? of )*([\p{L}]+)[^.;]*? to (?:an? |the |areas? of |regions? of )*([\p{L}]+)/iu.exec(plain(text)); return m && [canon(m[1]), canon(m[2])]; }
@@ -217,6 +251,9 @@
     offline.turns = studentTurns;
     return offline;
   }
+  var COMPARE = "Compare with the card";
+  // What can be pressed instead of typed
+  var DEPTHS = ["Recalled it", "Could explain why", "Could apply it"], SAME_POINT = ["Yes", "Partly", "No"];
   var WANTS_HELP = /^(i don['’]t know|hint|help|clue|tell me|give me the answer|show)/i, DEEPER = /^go deeper/i;
   // A date, year or amount has to be the right one, however much else matches.
   function wrongNumber(/** @type {any[]} */ terms, /** @type {any[]} */ miss) {
@@ -279,17 +316,36 @@
     if (st.phase === "done") return reply({ message: "This card is finished. Rate it below, or move on." });
     if (st.phase === "depth") {
       var dm = /^\s*([123])\b/.exec(q) || (/recall/i.test(q) ? [0, "1"] : /explain/i.test(q) ? [0, "2"] : /apply/i.test(q) ? [0, "3"] : null);
-      if (!dm) return reply({ message: "Reply 1, 2 or 3: 1 = I recalled it, 2 = I could explain why it's true, 3 = I could apply it to a new case." });
+      if (!dm) return reply({ choices: DEPTHS, message: "Reply 1, 2 or 3: 1 = I recalled it, 2 = I could explain why it's true, 3 = I could apply it to a new case." });
       var depth = +dm[1], ratio = st.best.ratio, grade;
       if (st.hints) grade = 1;
       else if (depth === 1 || ratio < 0.6 || st.slips) grade = 2;
-      else if (depth === 3 && ratio >= 0.9) grade = 4;
+      else if (depth === 3 && ratio >= 0.9 && !st.best.judged) grade = 4;
       else grade = 3;
       return finish(grade, depth, grade >= 3 ? "right" : grade === 2 ? "partly" : "wrong", {
         message: grade === 1 ? "You got there with hints, so this one comes back soon. Read the answer once more and say it in your own words." :
           grade === 2 ? "Close enough to pass, but not secure: it comes back sooner." :
           "Good. Your answer " + (st.best.same ? "means the same as the card" : "covered the key terms") + (depth === 3 ? " and you say you could apply it." : ".")
       });
+    }
+    if (st.phase === "judge") {
+      var said = /^(?:y|yes|yeah|yep|same)\b/i.test(q) ? 3 : /^(?:part|half|almost|nearly|some)/i.test(q) ? 2 : /^(?:n|no|nope|not)\b/i.test(q) ? 1 : 0;
+      if (!said) return reply({ choices: SAME_POINT, message: "Does your answer make the same point as the card? Reply yes, partly or no." });
+      if (said === 1) return finish(1, 1, "wrong", { message: "Then it comes back soon. Say the card's answer once in your own words before you move on." });
+      if (said === 2) return finish(st.hints ? 1 : 2, 1, "partly", { message: "Partly right, so it comes back sooner. Say the part you left out before you move on." });
+      st.phase = "depth"; st.best = { hit: S.keywordCheck(answer, st.said, question).hit, miss: [], ratio: 1, same: true, judged: true };
+      return reply({ choices: DEPTHS, message: "Taken as right. How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
+    }
+    // The card beside what was said, for the student to judge
+    function compare(/** @type {string} */ lead) {
+      st.phase = "judge"; st.best = st.best || S.keywordCheck(answer, st.said, question);
+      return reply({ choices: SAME_POINT, message: lead + "**The card:** " + answer.slice(0, 800) + "\n\n**You:** " + st.heard.slice(0, 800) + "\n\nDoes yours make the same point? Be strict: a missing step or a wrong direction is “partly” or “no”." });
+    }
+    // enough of an answer to be right in other words
+    function substantial() { return S.keyTerms(st.heard).length >= Math.min(3, N) && !/^(?:no idea|not sure|dunno|idk|pass|skip)\b/i.test(st.heard); }
+    if (/^compare\b/i.test(q)) {
+      if (st.heard) return compare("");
+      return reply({ message: "Answer first, then compare it with the card." });
     }
     if (!q) {
       return reply({ message: ask + "Offline tutor (no AI connected). Answer in your own words and I'll check it against the key terms. Type “hint” for a clue (it counts as help), or “1/2/3” after you answer to rate your depth." });
@@ -308,23 +364,30 @@
         return reply({ assisted: true, message: "Hint 3 of 4, half the key terms shown:\n\n" + maskAnswer(answer, shown, terms).slice(0, 600) });
       }
       st.phase = "depth"; st.best = st.best || { hit: [], miss: terms, ratio: 0 };
-      return reply({ assisted: true, message: "The answer:\n\n" + answer.slice(0, 800) + "\n\nSay it back in your own words, then rate your depth: 1 recalled, 2 could explain, 3 could apply." });
+      return reply({ assisted: true, choices: DEPTHS, message: "The answer:\n\n" + answer.slice(0, 800) + "\n\nSay it back in your own words, then rate your depth: 1 recalled, 2 could explain, 3 could apply." });
     }
     // said the wrong way round: name it, and don't let the other words carry the answer
     if (verdict === "same") {
       st.tries++; st.phase = "depth";
       st.best = { hit: S.keywordCheck(answer, q, question).hit, miss: [], ratio: 1, same: true };
-      return reply({ message: "That means the same as the card. How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
+      return reply({ choices: DEPTHS, message: "That means the same as the card. How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
     }
     var wrong = S.contradictions(answer, q);
     // "because they are big", when the card calls something else small: a size on its own
     // doesn't say what it describes, so it isn't the card the wrong way round.
     if (N > 2 && !S.keywordCheck(answer, q, question).hit.length) wrong = wrong.filter(function (/** @type {any} */ w) { return !SIZES.test(w.said); });
+    // "the king wasn't above the law" for "subject to the law": a "not" the card lacks may be
+    // the same thing put another way, so it is a question for the student, not a mistake.
+    if (wrong.length && N > 1 && wrong.every(function (/** @type {any} */ w) { return /^not /.test(w.said); })) {
+      st.tries++; st.heard = (st.heard + " " + q).trim();
+      if (st.tries >= 3) return compare("I can't tell from the words whether this agrees with the card, so judge it yourself.\n\n");
+      return reply({ choices: [COMPARE], message: "Check the direction: you say what is not so, and the card doesn't put it that way. If yours comes to the same thing, compare it with the card. If not, answer again." });
+    }
     if (wrong.length) {
-      st.tries++; st.slips = (st.slips || 0) + 1;
+      st.tries++; st.slips = (st.slips || 0) + 1; st.heard = (st.heard + " " + q).trim();
       st.best = st.best || S.keywordCheck(answer, st.said, question);
       if (st.tries >= 3) return finish(1, 1, "wrong", { message: "The card says the opposite of “" + wrong[0].said + "”. Reveal the answer and compare it with yours: it comes back soon." });
-      return reply({ verdict: "wrong", message: "Check the direction: you said “" + wrong[0].said + "”. The card says otherwise. Think it through and answer again." });
+      return reply({ verdict: "wrong", message: "Check the direction: you said “" + wrong[0].said + "”. The card says otherwise. Think it through and answer again.", choices: [COMPARE] });
     }
     var chk = S.keywordCheck(answer, q, question);
     chk.hit.forEach(function (/** @type {any} */ t) { st.said[t.stem] = 1; });
@@ -334,11 +397,12 @@
     var clash = verdict === "clash", number = wrongNumber(terms, all.miss);
     if (all.ratio >= 0.6 && !clash && !number) {
       st.phase = "depth";
-      return reply({ message: "You covered " + all.hit.length + " of " + N + " key terms" + (all.miss.length ? " (not yet: " + all.miss.slice(0, 5).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ")" : "") + ". How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
+      return reply({ choices: DEPTHS, message: "You covered " + all.hit.length + " of " + N + " key terms" + (all.miss.length ? " (not yet: " + all.miss.slice(0, 5).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ")" : "") + ". How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
     }
+    if (st.tries >= 3 && !number && substantial()) return compare("I can't match this to the card by its words, so judge it yourself.\n\n");
     if (st.tries >= 3) return finish(1, 1, "wrong", { message: "That's three tries with " + all.hit.length + " of " + N + " key terms. Reveal the answer and study the gap: it comes back soon." });
     if (clash || number && all.ratio >= 0.6) return reply({ verdict: "wrong", message: number ? "Close, but check the number and answer again." : "That doesn't agree with the card. Check each part of what you said, and answer again." });
-    return reply({ message: "So far " + all.hit.length + " of " + N + " key terms. Still missing " + all.miss.length + ", starting with: " + all.miss.slice(0, 4).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ". Try again with what's missing, or type “hint”." +
+    return reply({ choices: substantial() ? [COMPARE] : null, message: "So far " + all.hit.length + " of " + N + " key terms. Still missing " + all.miss.length + ", starting with: " + all.miss.slice(0, 4).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ". Try again with what's missing, or type “hint”." + (substantial() ? " If you already said it in other words, compare it with the card." : "") +
       (st.tries === 1 && S.meaning && !S.meaning.on() ? "\n\nThis check looks for the card's own words. To have the meaning checked as well, turn on “Judge meaning too” in Settings › AI & tutor." : "") });
   };
 

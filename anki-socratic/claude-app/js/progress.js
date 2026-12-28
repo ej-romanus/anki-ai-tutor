@@ -14,7 +14,7 @@
   var pv = { view: "progress", path: "", all: false };
   var details = TABS.stats;
 
-  TABS.stats = function (body, args, tools) {
+  TABS.stats = function (/** @type {HTMLElement} */ body, args, tools) {
     if (args && args.view) pv.view = args.view;
     if (pv.view === "details") {
       details(body, args, tools);
@@ -39,8 +39,8 @@
 
   // ------------------------------------------------------------ data
   function isReview(r) { return r.type === 1 || r.type === 3; } // answers on learned cards
-  function pct(ok, n) { return n ? Math.round(ok * 100 / n) : null; }
-  function deckOf(C, c) { return C.deck[c.odid || c.did]; }
+  function pct(ok, /** @type {number} */ n) { return n ? Math.round(ok * 100 / n) : null; }
+  function deckOf(C, /** @type {OSRCard} */ c) { return C.deck[c.odid || c.did]; }
 
   function gather() {
     var C = col(), t = K.today(), hid = C.hiddenDeckIds ? C.hiddenDeckIds() : {};
@@ -138,7 +138,7 @@
         '<span class="osr-pg-s">' + fmtMin(d.week.ms) + " studying</span></div>" +
       "</section>";
   }
-  function fmtMin(ms) { var m = ms / 60000; return m < 1 ? (ms ? "under a minute" : "no time") : m < 90 ? Math.round(m) + " min" : (m / 60).toFixed(1) + " h"; }
+  function fmtMin(/** @type {number} */ ms) { var m = ms / 60000; return m < 1 ? (ms ? "under a minute" : "no time") : m < 90 ? Math.round(m) + " min" : (m / 60).toFixed(1) + " h"; }
 
   // Study calendar: the last 20 weeks, one square a day, darker = more reviews.
   // Days are study days (they start at Anki's rollover hour), so dates come
@@ -146,7 +146,7 @@
   function calendar(d, hb) {
     var weeks = 20, t = d.t, by = hb.by, today = new Date(Date.now() - ((K.clock && K.clock.rollover) || 0) * 3600000);
     var dow = K.weekday(t); // Monday first
-    var start = t - dow - (weeks - 1) * 7, i, vals = [];
+    var start = t - dow - (weeks - 1) * 7, i, /** @type {any[]} */ vals = [];
     for (i = start; i <= t; i++) if (by[i] > 0) vals.push(by[i]);
     // four shades by quartile of the days you studied, so a heavy week doesn't flatten the rest
     vals.sort(function (a, b) { return a - b; });
@@ -175,7 +175,7 @@
     if (!list.length) {
       return '<section class="osr-card-panel osr-pg-fix osr-pg-fix-empty"><div class="osr-pg-head" style="margin:0;"><h3>Mistakes to fix</h3><span class="dim small">None in the last ' + WINDOW + ' days</span></div></section>';
     }
-    var gaps = [], seen = /** @type {Record<string, any>} */ ({});
+    /** @type {any[]} */ var gaps = [], seen = /** @type {Record<string, any>} */ ({});
     list.slice().sort(function (a, b) { return b.last - a.last; }).forEach(function (m) { m.gaps.forEach(function (g) { if (!seen[g] && gaps.length < 4) { seen[g] = 1; gaps.push({ g: g, cid: m.cid }); } }); });
     var top = list.slice(0, 5);
     var html = '<section class="osr-card-panel osr-pg-fix"><div class="osr-pg-head"><h3>Mistakes to fix</h3>' +
@@ -220,7 +220,7 @@
 
   function forecastPanel(d) {
     var fut = d.fut, wk = fut.slice(0, 7).reduce(function (a, b) { return a + b; }, 0), today = new Date();
-    var items = fut.map(function (v, i) {
+    var items = fut.map(function (v, /** @type {number} */ i) {
       var lab = i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(today.getTime() + i * DAY).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
       return { v: v, label: lab, tip: lab + ": " + plural(v, "card") + (i === 0 && d.overdue ? " (" + d.overdue + " overdue)" : "") + " · about " + fmtMin(v * d.secs * 1000) };
     });
@@ -229,7 +229,7 @@
       "";
   }
 
-  function wire(body, d) {
+  function wire(/** @type {HTMLElement} */ body, d) {
     $$("[data-path]", body).forEach(function (b) { b.onclick = function () { pv.path = b.dataset.path; render(body); var p = $(".osr-pg-decks", body); if (p && p.scrollIntoView) p.scrollIntoView({ block: "nearest" }); }; });
     $$("[data-all]", body).forEach(function (/** @type {any} */ b) { b.onclick = function () { pv.all = true; render(body); var f = /** @type {HTMLElement|null} */ (body.querySelector(".osr-pg-row:nth-child(11) button")); if (f) f.focus(); }; });
     $$("[data-fix]", body).forEach(function (b) { b.onclick = function () { O.mistakesSession(b.dataset.fix ? +b.dataset.fix : null); }; });

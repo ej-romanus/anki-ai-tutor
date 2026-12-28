@@ -8,7 +8,7 @@
   const H = T._, esc = O.K.esc;
   const ignore = new Set("the in to of and or from that about this those it is are has have how who what where when why can you tell me explain question give please ask quiz make more with for does do which a an on my".split(" "));
 
-  function words(text) {
+  function words(/** @type {string} */ text) {
     return (String(text || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(x => !ignore.has(x));
   }
 
@@ -44,7 +44,7 @@
     return result;
   }
 
-  function rank(keys, terms, idx) {
+  /** @param {any=} idx */ function rank(keys, /** @type {Set<string>} */ terms, idx) {
     let score = 0;
     for (const word of terms) {
       if (keys.has(word)) score += idx ? 1 + Math.log((idx.chunks.length + 1) / ((idx.freq.get(word) || 0) + 1)) : 1;
@@ -52,7 +52,7 @@
     return score;
   }
 
-  function normalizeUrl(raw) {
+  function normalizeUrl(/** @type {string} */ raw) {
     let s = String(raw || "").trim();
     if (!s) throw Error("Enter a website address.");
     if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s)) s = "https://" + s;
@@ -68,7 +68,7 @@
     return "note";
   }
 
-  async function readAnyFile(file) {
+  async function readAnyFile(/** @type {File} */ file) {
     if (file.size > 20000000) throw Error("File exceeds 20 MB.");
     const name = file.name || "file";
     if (/\.pdf$/i.test(name) && host.OSRPdfText) return host.OSRPdfText(file);
@@ -89,7 +89,7 @@
     return cleaned;
   }
 
-  async function buildContext(C, cards, sources, query, turn, cancelled) {
+  async function buildContext(C, /** @type {OSRCard[]} */ cards, sources, /** @type {string} */ query, turn, cancelled) {
     const terms = new Set(words(query));
     const passages = [], matches = [], webLinks = [];
     let start = performance.now();
@@ -188,7 +188,7 @@
     } catch (e) { /* storage full or blocked: the chat just isn't kept */ }
   }
 
-  T.sandbox = function (body, tools, args) {
+  T.sandbox = function (/** @type {HTMLElement} */ body, tools, args) {
     const C = O.col;
     const state = C._tutorSpace ||= Object.assign({
       phase: "setup",
@@ -259,7 +259,7 @@
     const box = H.el('<div class="osr-space-v2"></div>');
     body.append(paper, box);
 
-    function toggle(on) {
+    function toggle(/** @type {boolean} */ on) {
       state.open = on;
       paper.hidden = on;
       box.hidden = !on;
@@ -275,14 +275,14 @@
     function selectedCards() {
       const S = O.studyLab;
       const seen = new Set();
-      const out = [];
+      /** @type {any[]} */ const out = [];
       if (state.useBrowseSelection && Array.isArray(state.ids)) {
         state.ids.forEach(id => {
           const c = C.card[id];
           if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
         });
       }
-      state.decks.forEach(did => {
+      state.decks.forEach((/** @type {OSRDid} */ did) => {
         const res = S && S.selectCards
           ? S.selectCards(C, { did, includeSubdecks: state.includeSubdecks, onePerNote: false, includeFiltered: false }).cards
           : C.d.cards.filter(c => (state.includeSubdecks ? C.subtreeIds(did)[c.odid || c.did] : (c.odid || c.did) === did) && c.queue >= 0);
@@ -324,7 +324,7 @@
       };
       if (!src.url && !src.text) throw Error("No readable text or link found.");
       if (src.text.length > 400000) throw Error("Split this source into parts under 400,000 characters.");
-      C.d.sources.push(src);
+      (C.d.sources ||= []).push(src);
       (C.dirty.sources ||= {})[src.id] = 1;
       delete C.d.sample;
       C.touchView();
@@ -340,7 +340,7 @@
       const did = state.specDid || [...state.decks][0] || 0;
       if (!did) return "";
       const spec = S.getStructuredSpec(C, did);
-      const pts = [];
+      /** @type {any[]} */ const pts = [];
       spec.topics.forEach(t => t.points.forEach(p => pts.push({ topic: t.topic, full: p.full })));
       if (!pts.length) return "";
       // Prioritize unrated or lowest-rated spec points first (Jane Street mastery progression)
@@ -406,7 +406,7 @@
       }
     }
 
-    async function sendReply(rawMsg, intent) {
+    async function sendReply(rawMsg, /** @type {string} */ intent) {
       const msg = String(rawMsg || "").trim();
       if (!msg || state.pending) return;
       const job = state.pending = {};
@@ -486,7 +486,7 @@
       const pickedSrcCount = selectedSources().length;
       const S = O.studyLab;
 
-      function deckCount(did) {
+      function deckCount(/** @type {OSRDid} */ did) {
         if (S && S.selectCards) return S.selectCards(C, { did, includeSubdecks: state.includeSubdecks, onePerNote: false, includeFiltered: false }).cards.length;
         return C.d.cards.filter(c => (c.odid || c.did) === did && c.queue >= 0).length;
       }
@@ -601,7 +601,7 @@
 
       box.querySelectorAll("[data-source]").forEach(cb => {
         cb.onchange = () => {
-          const s = C.d.sources[+cb.dataset.source];
+          const s = (C.d.sources || [])[+cb.dataset.source];
           if (!s) return;
           if (cb.checked) state.picked.add(s.id); else state.picked.delete(s.id);
           drawSetup();
@@ -609,10 +609,10 @@
       });
       box.querySelectorAll("[data-sdel]").forEach(btn => {
         btn.onclick = () => {
-          const s = C.d.sources[+btn.dataset.sdel];
+          const s = (C.d.sources || [])[+btn.dataset.sdel];
           if (!s) return;
           T.confirm("Delete source?", s.name + " will be removed from your sources.", "Delete", () => {
-            C.d.sources = C.d.sources.filter(x => x !== s);
+            C.d.sources = (C.d.sources || []).filter(x => x !== s);
             (C.dirty.sources ||= {})[s.id] = "delete";
             C.touchView(); O.save(true);
             state.picked.delete(s.id);
@@ -635,7 +635,7 @@
             drawSetup();
             const stEl = box.querySelector("[data-status]");
             if (stEl) stEl.textContent = "Added link: " + src.name + ". Fetching its text…";
-            const report = (msg) => { const el2 = box.querySelector("[data-status]"); if (el2) el2.textContent = msg; };
+            const report = (/** @type {string} */ msg) => { const el2 = box.querySelector("[data-status]"); if (el2) el2.textContent = msg; };
             // Best-effort background text extraction if CORS allows
             fetch(url.href, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000) })
               .then(r => (r.ok && /^text\//i.test(r.headers.get("content-type") || "")) ? r.text() : "")
@@ -677,7 +677,7 @@
       if (fileInput) fileInput.onchange = e => { handleFiles([...e.target.files]); e.target.value = ""; };
       const dz = q("[data-dropzone]");
       if (dz) {
-        dz.ondragover = e => { e.preventDefault(); dz.classList.add("drag"); };
+        dz.ondragover = (/** @type {Event} */ e) => { e.preventDefault(); dz.classList.add("drag"); };
         dz.ondragleave = () => dz.classList.remove("drag");
         dz.ondrop = e => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer?.files?.length) handleFiles([...e.dataTransfer.files]); };
       }
@@ -815,7 +815,7 @@
           q("form").requestSubmit();
         }
       };
-      q("form").onsubmit = e => {
+      q("form").onsubmit = (/** @type {Event} */ e) => {
         e.preventDefault();
         if (state.pending) { state.pending = null; draw(); return; }
         const val = ta.value.trim();
