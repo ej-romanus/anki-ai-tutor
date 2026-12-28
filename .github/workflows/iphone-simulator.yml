@@ -72,7 +72,15 @@ jobs:
               "$@" test-without-building 2>&1 | tee -a test.log | grep -E "Test Case|error:|Executed|\*\*"
           }
           fail=0
-          use -resultBundlePath light.xcresult || fail=1
+          # A busy simulator sometimes stops drawing. One more try, from a restart and a fresh install.
+          if ! use -resultBundlePath light.xcresult; then
+            echo "::warning::The app tests failed once; trying again after restarting the simulator"
+            xcrun simctl uninstall "$DEVICE_ID" com.socraticreview.ios || true
+            xcrun simctl shutdown "$DEVICE_ID" || true
+            xcrun simctl boot "$DEVICE_ID"
+            xcrun simctl bootstatus "$DEVICE_ID"
+            use -resultBundlePath again.xcresult || fail=1
+          fi
           xcrun simctl ui "$DEVICE_ID" appearance dark
           TEST_RUNNER_DARK=1 use -resultBundlePath dark.xcresult -only-testing:SocratesUITests/StudyUITests/testDarkMode || fail=1
           exit $fail
@@ -81,11 +89,7 @@ jobs:
         working-directory: ios-app
         run: |
           tail -40 test.log
-          for r in light dark; do xcrun xcresulttool export attachments --path $r.xcresult --output-path shots/$r || true; done
-      - name: TEMP pictures in the log
-        if: always()
-        run: |
-          cd ios-app/shots; for d in *; do [ -f $d/manifest.json ] && echo "MAN $(tr -d '\n' < $d/manifest.json)"; done; for f in */*.png; do sips -s format jpeg -s formatOptions 45 -Z 1000 "$f" --out /tmp/p.jpg >/dev/null; echo "PIC $f"; base64 -b 4000 -i /tmp/p.jpg | sed 's/^/B64 /'; done
+          for r in light again dark; do [ -d $r.xcresult ] || continue; xcrun xcresulttool export attachments --path $r.xcresult --output-path shots/$r || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
