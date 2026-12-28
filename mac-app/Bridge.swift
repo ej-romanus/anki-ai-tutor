@@ -30,6 +30,8 @@ enum ModelCatalogue {
         "claude": [
             Entry(id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", sub: "Balanced, fast & strong"),
             Entry(id: "claude-opus-5-5", label: "Claude Opus 5.5", sub: "Deepest reasoning", efforts: ["low", "medium", "high", "max"]),
+            Entry(id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", sub: "Needs an up-to-date Claude Code"),
+            Entry(id: "claude-opus-5-6", label: "Claude Opus 5.6", sub: "Needs an up-to-date Claude Code", efforts: ["low", "medium", "high", "max"]),
             Entry(id: "claude-haiku-5-5", label: "Claude Haiku 5.5", sub: "Fastest replies"),
             Entry(id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", sub: "Claude Code default"),
             Entry(id: "claude-opus-4-6", label: "Claude Opus 4.6", sub: "Complex material", efforts: ["low", "medium", "high", "max"]),

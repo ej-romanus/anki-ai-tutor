@@ -182,20 +182,20 @@ const continuousTutorCss = `
 /* Theme-aware semantic grade/state tokens & frosted elevation (crisp WCAG AA contrast in both Light and Dark modes) */
 :root{
   --rf-g1:#b83b2e;--rf-g2:#9a6715;--rf-g3:#237a4b;--rf-g4:#1d6ca8;
-  --rf-glass:color-mix(in srgb,var(--rf-panel, #ffffff) 90%, transparent);
+  --rf-glass:var(--rf-panel, #ffffff);
   --rf-shadow-md:0 10px 28px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.06);
   --rf-shadow-lg:0 16px 44px rgba(0,0,0,.16),0 3px 10px rgba(0,0,0,.07);
 }
 :root[data-rf-theme=dark],.nightMode,.night_mode{
   --rf-g1:#f29b90;--rf-g2:#e8c184;--rf-g3:#8be0a9;--rf-g4:#8ec8f5;
-  --rf-glass:color-mix(in srgb,var(--rf-panel, #1e1e1e) 86%, transparent);
+  --rf-glass:var(--rf-panel, #1e1e1e);
   --rf-shadow-md:0 12px 30px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.06);
   --rf-shadow-lg:0 20px 52px rgba(0,0,0,.54),inset 0 1px 0 rgba(255,255,255,.07);
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-rf-theme=light]){
     --rf-g1:#f29b90;--rf-g2:#e8c184;--rf-g3:#8be0a9;--rf-g4:#8ec8f5;
-    --rf-glass:color-mix(in srgb,var(--rf-panel, #1e1e1e) 86%, transparent);
+    --rf-glass:var(--rf-panel, #1e1e1e);
     --rf-shadow-md:0 12px 30px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.06);
     --rf-shadow-lg:0 20px 52px rgba(0,0,0,.54),inset 0 1px 0 rgba(255,255,255,.07);
   }
@@ -255,7 +255,7 @@ const continuousTutorCss = `
 
 .osr-tt-ratebar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px 4px;border-top:1px solid var(--rf-line, rgba(127,127,127,.16));flex-wrap:wrap;animation:osr-msg-in .2s cubic-bezier(.2,.8,.2,1)}
 .osr-tt-ratebar[hidden]{display:none !important}
-.osr-rb-label{font:600 11px/1 var(--rf-sans);text-transform:uppercase;letter-spacing:.08em;color:var(--rf-ink-faint)}
+.osr-rb-label{font:600 11px/1 var(--rf-sans);color:var(--rf-ink-faint)}
 .osr-rb-btns{display:flex;gap:6px;flex:1;justify-content:flex-end;flex-wrap:wrap}
 .osr-rb-btn{display:inline-flex;align-items:baseline;justify-content:center;gap:5px;padding:6px 12px;border-radius:9px;border:1px solid var(--rf-line-2, rgba(127,127,127,.28));background:color-mix(in srgb,currentColor 4%, transparent);color:var(--rf-ink);font:600 12.5px/1.1 var(--rf-sans);cursor:pointer;transition:transform .12s cubic-bezier(.2,.8,.2,1),border-color .15s,background .15s}
 .osr-rb-btn span{font-weight:400;font-size:11px;opacity:.75}
@@ -315,14 +315,14 @@ const continuousTutorCss = `
 .osr-fb-sec.partial,.osr-fb-sec.st-learn{border-left-color:#d4a35d}
 .osr-fb-sec.wrong,.osr-fb-sec.st-relearn{border-left-color:#e07466}
 .osr-fb-sec.improve,.osr-fb-sec.st-new{border-left-color:#5fa8e0}
-.osr-fb-sec h4{margin:0 0 4px;font:700 11px/1.2 var(--rf-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--rf-ink-dim)}
+.osr-fb-sec h4{margin:0 0 4px;font:700 11px/1.2 var(--rf-sans);color:var(--rf-ink-dim)}
 .osr-fb-sec ul{margin:0;padding-left:16px}
 .osr-fb-sec li{margin:2px 0}
 .osr-fb-sec p{margin:0}
 .osr-fb-card{border-top:1px solid var(--rf-line, rgba(127,127,127,.2));padding-top:8px;font-size:12px}
 .osr-fb-card summary{cursor:pointer;color:var(--rf-ink-dim);font-weight:600}
 .osr-fb-card-in{margin-top:6px}
-.osr-fb-card-in h5{margin:6px 0 2px;font:700 10.5px/1 var(--rf-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--rf-ink-faint)}
+.osr-fb-card-in h5{margin:6px 0 2px;font:600 11px/1 var(--rf-sans);color:var(--rf-ink-faint)}
 .osr-fb-card-in p{margin:0 0 4px;color:var(--rf-ink)}
 
 /* Current & Upcoming Cards drawer specifics */
@@ -351,7 +351,7 @@ const continuousTutorCss = `
 .osr-q-item-q{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--rf-ink)}
 .osr-q-item.exp .osr-q-item-q{display:none}
 .osr-q-item-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.osr-q-tag{font:700 10px/1.2 var(--rf-sans);padding:1.5px 6px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
+.osr-q-tag{font:700 10px/1.2 var(--rf-sans);padding:1.5px 6px;border-radius:999px;}
 .osr-q-tag.st-new{background:color-mix(in srgb,#5fa8e0 16%, transparent);color:var(--rf-g4)}
 .osr-q-tag.st-learn{background:color-mix(in srgb,#d4a35d 16%, transparent);color:var(--rf-g2)}
 .osr-q-tag.st-relearn{background:color-mix(in srgb,#e07466 16%, transparent);color:var(--rf-g1)}

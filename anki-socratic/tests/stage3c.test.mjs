@@ -179,6 +179,14 @@ test('offline tutor: an answer the wrong way round is named, and costs the top g
   assert.equal(out[2].grade, 2);
 });
 
+test('offline tutor: a size said of something else is not the card the wrong way round', () => {
+  const { col, card } = oneCard('Why do multicellular organisms need specialised exchange surfaces?', 'Their surface area to volume ratio is small, so diffusion alone is too slow to supply all cells');
+  const say = said => talk(col, card, [said])[0].message;
+  assert.doesNotMatch(say('because they are big'), /Check the direction/);
+  assert.doesNotMatch(say('they are larger'), /Check the direction/);
+  assert.match(say('their surface area to volume ratio is large'), /Check the direction: you said “large”/);
+});
+
 test('an AI tutor\'s first question that gives the answer away is asked for once more', async () => {
   const q = 'What was the main cause of the 1931 sterling crisis?', a = "Loss of confidence in the pound after the European banking crisis, which drained Britain's gold reserves.";
   assert.equal(S.givenAway('Why did investors sell pounds in 1931, and what started it?', a, q), '');
