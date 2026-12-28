@@ -5,12 +5,12 @@
 "use strict";
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { chromium, devices } = require("playwright");
+const { chromium, webkit, devices } = require("playwright");
 const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.html");
 const KEYBOARD = 330;
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await (process.env.WEBKIT ? webkit : chromium).launch();
   for (const shrink of [false, true]) {
     const context = await browser.newContext({ ...devices["iPhone 13"] });
     const page = await context.newPage();

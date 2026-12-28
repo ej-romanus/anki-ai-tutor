@@ -1215,6 +1215,10 @@ html:has(body.card), body.card { overscroll-behavior: none; }
 .osr-field select:is([multiple], [size]) { background-image: none; padding-right: 10px; }
 /* With a mouse plugged in, macOS and Windows keep scroll bars on screen; here it squeezed the labels. */
 .ba-side { scrollbar-width: none; }
+:is(.ba-side, .ba-side-pager-track)::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* The Mac app, when macOS always shows scroll bars: with scrollbar-width: none WebKit still
+   draws the handle, so only the rule above is used there. */
+@supports (font: -apple-system-body) { :root :is(.ba-side, .ba-side-pager-track) { scrollbar-width: auto !important; } }
 .ba-side-actions-grid .ba-side-item:is([data-cmd="create"], [data-cmd="import"]) { gap: 6px; white-space: nowrap; }
 
 /* --- Custom thin scrollbars in Safari / WebKit ------------------------ */
