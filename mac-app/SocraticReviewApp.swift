@@ -61,6 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         config.userContentController.add(self, name: "socrates")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "providerSetup")
+        // Spoken answers (LiveSpeech.swift), only for the app's own page.
+        let speech = SpeechBridge { [weak self] m in
+            let o = m.frameInfo.securityOrigin
+            return m.webView === self?.webView && o.protocol == "http" && o.host == "127.0.0.1" && o.port == Int(port)
+        }
+        config.userContentController.addScriptMessageHandler(speech, contentWorld: .page, name: "osrSpeech")
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self

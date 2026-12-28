@@ -1,7 +1,8 @@
-/* The runner that small AI models use on this device (js/transcribe.js, js/meaning.js).
+/* The runner that small AI models use on this device (js/transcribe.js, js/meaning.js, js/speech.js).
    It is code, so its files are pinned by version and SHA-256 and checked every
    time. They are kept, so a model works offline after its first use.
-     OSR.studyLab.onDevice.files(gpu, tool, signal) -> Promise<[lib, mjs, wasm]> */
+     OSR.studyLab.onDevice.files(gpu, tool, signal) -> Promise<[lib, mjs, wasm]>
+     .pinned([url, sha256], tool, signal) -> Promise<ArrayBuffer>   any other file, the same way */
 (function (G) {
   "use strict";
   var S = G.OSR.studyLab;
@@ -33,6 +34,7 @@
     return buf;
   }
   S.onDevice = {
+    pinned: pinned,
     files: function (/** @type {boolean} */ gpu, /** @type {{name:string, offline:string}} */ tool, /** @type {AbortSignal} */ signal) {
       return Promise.all((gpu ? GPU : CPU).map(function (f) { return pinned(f, tool, signal); }));
     }

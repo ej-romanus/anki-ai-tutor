@@ -1,7 +1,8 @@
 /* Recordings to text (lectures, voice memos), on this device: Whisper runs in
    a worker, so nothing is uploaded and no AI account is needed. The runner and
    the speech model download the first time (about 95 MB, or 230 MB with a
-   graphics processor); the browser keeps them.
+   graphics processor); the browser keeps them. A bigger model installed in
+   Settings (js/speech.js) is used instead.
    The runner's files are checked in js/on_device.js. The model is data, never
    run as code.
      OSR.studyLab.transcribe(file, onStatus) -> { done: Promise<string>, stop() } */
@@ -69,22 +70,22 @@
     var W = self;
     /** @type {any} */
     var asr = null;
-    var lang = "en";
+    var lang = "en", english = false;
     /** @param {BlobPart} b @param {string} t */
     function url(b, t) { return URL.createObjectURL(new Blob([b], { type: t })); }
     W.onmessage = async function (/** @type {any} */ e) {
       var m = e.data;
       try {
         if (m.lib) {
-          lang = m.lang;
+          lang = m.lang; english = m.english;
           var tf = await import(url(m.lib, "text/javascript")), wasm = tf.env.backends.onnx.wasm;
           tf.env.useWasmCache = false; tf.env.allowLocalModels = false;
           wasm.wasmPaths = { mjs: url(m.mjs, "text/javascript"), wasm: url(m.wasm, "application/wasm") };
           if (!W.crossOriginIsolated) wasm.numThreads = 1;
           /** @type {Record<string, number[]>} */ var got = {};
           asr = await tf.pipeline("automatic-speech-recognition", m.model, {
-            device: m.gpu ? "webgpu" : "wasm",
-            dtype: m.gpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8",
+            revision: m.revision || "main", device: m.gpu ? "webgpu" : "wasm",
+            dtype: m.dtype || (m.gpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8"),
             progress_callback: function (/** @type {any} */ p) {
               if (p.status !== "progress" || !p.total) return;
               got[p.file] = [p.loaded, p.total];
@@ -94,7 +95,7 @@
           });
           W.postMessage({ ready: 1 });
         } else {
-          var r = await asr(m.pcm, { language: lang, task: "transcribe" });
+          var r = await asr(m.pcm, english ? {} : { language: lang, task: "transcribe" });
           W.postMessage({ text: String(r.text || "").trim() });
         }
       } catch (err) { W.postMessage({ error: String(err && /** @type {any} */ (err).message || err) }); }
@@ -128,7 +129,8 @@
             w.postMessage(msg, move);
           });
         }
-        return ask({ lib: b[0], mjs: b[1], wasm: b[2], gpu: gpu, model: MODEL, lang: S.speechLanguage() }, b, "ready").then(function () {
+        var code = S.speechLanguage(), fast = O.voice && O.voice.fast, big = gpu && fast ? fast.best(code) : null;
+        return ask({ lib: b[0], mjs: b[1], wasm: b[2], gpu: gpu, model: big ? big.repo : MODEL, revision: big && big.revision, dtype: big && big.dtype, english: !!big && !big.any, lang: code }, b, "ready").then(function () {
           return function (/** @type {Float32Array} */ pcm) { return ask({ pcm: pcm }, [pcm.buffer], "text"); };
         });
       });

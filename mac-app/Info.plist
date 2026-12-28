@@ -14,6 +14,7 @@
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>UIDesignRequiresCompatibility</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Neurogenesis transcribes spoken answers on this device when you tap the microphone.</string>
   <key>NSMicrophoneUsageDescription</key><string>Neurogenesis records your spoken answers when you use voice answers.</string>

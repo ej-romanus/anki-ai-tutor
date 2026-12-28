@@ -71,6 +71,29 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-tt-mic.kbd { opacity: .55; }
 @keyframes osr-voice-wave { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .osr-tt-voice.talking .w2 { animation: none; } }
+/* speak mode: the answer box gives way to one circle that shows whose turn it is */
+.osr-talk-go { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px 0 9px; border: 1px solid var(--rf-line-2); border-radius: 15px; background: var(--rf-panel); color: var(--rf-ink); font: 500 13px var(--rf-sans); cursor: pointer; transition: transform var(--osr-dur-1) var(--osr-ease-out); }
+.osr-talk-go svg { width: 15px; height: 15px; }
+.osr-talk-go:active { transform: scale(.96); }
+.osr-talk { flex: 0 0 auto; display: grid; justify-items: center; gap: 8px; padding: 8px 14px calc(16px + env(safe-area-inset-bottom, 0px)); animation: osr-rise var(--osr-dur-3) var(--osr-ease-out); }
+.osr-talk[hidden], .osr-tt-in[hidden] { display: none; }
+.osr-talk p { margin: 0; text-align: center; }
+.osr-talk-words { min-height: 1.45em; max-height: 5.8em; overflow: auto; max-width: 640px; font: 16px/1.45 var(--rf-sans); color: var(--rf-ink); }
+.osr-talk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 20px; width: 100%; max-width: 420px; }
+.osr-talk-row .osr-link { min-height: 44px; font-size: 14px; }
+.osr-talk-row .osr-link:first-child { justify-self: end; } .osr-talk-row .osr-link:last-child { justify-self: start; }
+.osr-talk-row .osr-link:disabled { opacity: .45; cursor: default; }
+.osr-talk-orb { position: relative; width: 76px; height: 76px; border: 0; border-radius: 50%; background: var(--rf-accent); color: var(--rf-on-accent, #fff); display: grid; place-items: center; cursor: pointer; transition: transform var(--osr-dur-1) var(--osr-ease-out), background var(--osr-dur-2), color var(--osr-dur-2); }
+.osr-talk-orb svg { width: 28px; height: 28px; }
+.osr-talk-orb:active { transform: scale(.96); }
+.osr-talk-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--rf-accent); opacity: 0; pointer-events: none; }
+.osr-talk[data-mode="listening"] .osr-talk-orb::before { animation: osr-talk-ring 1.8s var(--osr-ease-out) infinite; }
+.osr-talk[data-mode="speaking"] .w2 { animation: osr-voice-wave 1.1s ease-in-out infinite; }
+.osr-talk[data-mode="thinking"] .osr-talk-orb, .osr-talk[data-mode="held"] .osr-talk-orb { background: var(--rf-panel); color: var(--rf-ink); box-shadow: inset 0 0 0 1px var(--rf-line-2); cursor: default; }
+.osr-talk[data-mode="held"] .osr-talk-orb { cursor: pointer; }
+.osr-talk-state { font: 500 13px var(--rf-sans); color: var(--rf-ink-dim); }
+@keyframes osr-talk-ring { from { opacity: .7; transform: none; } to { opacity: 0; transform: scale(1.45); } }
+@media (prefers-reduced-motion: reduce) { .osr-talk, .osr-talk .osr-talk-orb::before, .osr-talk[data-mode="speaking"] .w2 { animation: none; } .osr-talk[data-mode="listening"] .osr-talk-orb::before { opacity: .5; transform: scale(1.1); } .osr-talk-orb:active, .osr-talk-go:active { transform: none; } }
 @keyframes osr-pulse { 50% { opacity: .45; } }
 
 .osr-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--rf-row-hover); border: 1px solid var(--rf-line); }
@@ -94,6 +117,16 @@ main.osr-tab { max-width: var(--rf-measure, 1120px); margin: 0 auto; padding: 28
 .osr-field textarea, .osr-card-panel > textarea { resize: vertical; }
 .osr-field input:focus, .osr-field select:focus, .osr-field textarea:focus, .osr-search:focus, .osr-fld:focus, .osr-card-panel > textarea:focus { outline: 2px solid color-mix(in srgb, var(--rf-accent) 55%, transparent); outline-offset: 0; border-color: var(--rf-accent); }
 .osr-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; cursor: pointer; }
+/* speech models to install: one on a line, its button at the end */
+.osr-card-panel .osr-speech { margin: 14px 0; padding: 0; border: 0; min-width: 0; }
+.osr-card-panel .osr-speech legend { margin: 0; padding: 0 0 4px; font: 500 12px/1.2 var(--rf-sans); color: var(--rf-ink-dim); }
+.osr-speech-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.osr-speech-row + .osr-speech-row { border-top: 1px solid var(--rf-line, var(--border)); }
+.osr-speech-row .osr-check { flex: 1; min-width: 0; align-items: flex-start; }
+.osr-speech-row .osr-check input { margin-top: 2px; }
+.osr-speech-row b { display: block; font-weight: 500; }
+.osr-speech-row small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; }
+.osr-speech-row .osr-btn { flex: none; min-width: 92px; font-variant-numeric: tabular-nums; }
 .osr-check input { accent-color: var(--rf-accent); width: 16px; height: 16px; flex: none; }
 .osr-choices { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 14px; }
 .osr-choices label { display: flex; gap: 8px; align-items: center; font-size: 14px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }

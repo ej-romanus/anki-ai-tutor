@@ -116,6 +116,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         config.setURLSchemeHandler(PageSchemeHandler(), forURLScheme: pageScheme)
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "socratesNative")
         config.userContentController.addScriptMessageHandler(migration, contentWorld: .page, name: "socratesMigrate")
+        // Spoken answers (mac-app/LiveSpeech.swift), only for the app's own page.
+        let speech = SpeechBridge { [weak self] m in self?.isAppOrigin(m.frameInfo.securityOrigin) ?? false }
+        config.userContentController.addScriptMessageHandler(speech, contentWorld: .page, name: "osrSpeech")
         bridge.controller = self
 
         webView = WKWebView(frame: view.bounds, configuration: config)

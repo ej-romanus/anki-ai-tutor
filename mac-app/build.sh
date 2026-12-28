@@ -16,7 +16,7 @@ cp SocraticReviewApp.swift build/main.swift
 for arch in arm64 x86_64; do
   swiftc -O -target "$arch-apple-macos13.0" \
     -o "build/Socrates-$arch" \
-    build/main.swift Bridge.swift HeadlessAnki.swift Updater.swift \
+    build/main.swift Bridge.swift HeadlessAnki.swift Updater.swift LiveSpeech.swift \
     -framework AppKit -framework WebKit -framework Network -framework Vision -framework UserNotifications -lsqlite3
 done
 lipo -create build/Socrates-arm64 build/Socrates-x86_64 -output "$APP/Contents/MacOS/Socrates"

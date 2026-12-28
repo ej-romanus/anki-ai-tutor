@@ -387,6 +387,13 @@ const continuousTutorCss = `
   .osr-rb-btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:6px}
   .osr-rb-btn{flex-direction:column;align-items:center;gap:2px;min-height:44px;padding:6px 4px}
 }
+@media (max-width:480px){
+  /* with Feedback in it, the row would cover the way back */
+  .osr-tt-top-right:has(.osr-tt-fb-btn:not([hidden])){gap:4px}
+  .osr-tt-top-right:has(.osr-tt-fb-btn:not([hidden])) .osr-tt-prog{display:none}
+  .osr-tutor:has(.osr-talk:not([hidden])) .osr-tt-voice{display:none}
+}
+@media (max-width:374px){.osr-tt-top .osr-tt-fb-btn,.osr-tt-top .osr-tt-q-btn{padding:5px 7px;gap:4px}}
 @keyframes osr-tutor-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes osr-msg-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes osr-fb-in{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
