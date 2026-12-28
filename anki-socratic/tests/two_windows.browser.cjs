@@ -149,13 +149,21 @@ const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.htm
     await back.waitForFunction(() => window.OSR?.mounts && OSR.col);
     assert.equal((await look(back)).reviews, 1);
 
-    // If another window has saved since, its work stands
-    const other = await open(slow);
+    // An answer that was undone stays undone
     await stall(back);
     await question(back);
-    await back.evaluate(() => OSR.answer(3));
-    const kept = await back.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith("osr-noted:")));
+    await back.evaluate(() => { OSR.answer(3); OSR.undo(); });
     await back.close();
+    const undone = await open(slow);
+    assert.equal((await look(undone)).reviews, 1);
+
+    // If another window has saved since, its work stands
+    const other = await open(slow);
+    await stall(undone);
+    await question(undone);
+    await undone.evaluate(() => OSR.answer(3));
+    const kept = await undone.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith("osr-noted:")));
+    await undone.close();
     await add(other, "side");
     await other.waitForFunction(() => !OSRStore.pending() && !OSRStore.outdated() && !document.body.inert);
     await other.evaluate(([k, v]) => localStorage.setItem(k, v), kept);

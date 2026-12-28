@@ -196,6 +196,13 @@
       else localStorage.removeItem(NOTED + TAB);
     } catch (e) {}
   }
+  // An answer that was undone must not come back.
+  function forgetUndone(/** @type {OSRCol} */ col) {
+    if (!noted.length) return;
+    /** @type {any} */ var ids = {}; col.d.revlog.slice(-200).forEach(function (r) { ids["delta-review-" + r.id] = 1; });
+    noted = noted.filter(function (s) { return Object.keys(s.out).every(function (k) { return k.indexOf("delta-review-") || ids[k]; }); });
+    keepNoted();
+  }
   /** @param {any} db @returns {Promise<any>} */
   function replay(db) {
     /** @type {string[]} */ var keys = [];
@@ -521,6 +528,7 @@
       persist(out, false, false, true);
       if (!waiting) { col.dirty = { notes: {}, meta: false, revlog: false }; return; }
     }
+    if (!grade) forgetUndone(col);
     cancelSave(); S.col = col;
     S.timer = setTimeout(function () {
       S.timer = null;
@@ -533,6 +541,7 @@
     var dirty = col.dirty;
     if (!dirty.meta && !Object.keys(dirty.notes).length && !dirty.revlog && !dirty.sources) return;
     if (closed(col)) return;
+    forgetUndone(col);
     var compact = mirror && Object.keys(patches).length && (dirty.revlog || Object.keys(dirty.notes).length);
     // compaction drops the delta records, the meta ones too: meta must be written with it
     if (compact) { Object.assign(dirty.notes, patches); dirty.meta = true; }
