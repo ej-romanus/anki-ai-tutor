@@ -21,7 +21,8 @@ one() {
       OUT="$tmp/voice" VOICES=Bryony,Hugh,Imogen,Maeve,Hadley,Miles node tests/natural_voice.browser.cjs "$html" &&
       SIZE=large OUT="$tmp/voice" node tests/natural_voice.browser.cjs "$html" ;;
     *-accuracy)
-      npm install --no-audit --no-fund --prefix "$tmp/tf" @huggingface/transformers@4.3.2 && mkdir -p "$tmp/plain" && cp "$tmp"/samples/*.txt "$tmp/plain" &&
+      # skip: the files for Nvidia cards, which come from another server and aren't used
+      ONNXRUNTIME_NODE_INSTALL=skip npm install --no-audit --no-fund --prefix "$tmp/tf" @huggingface/transformers@4.3.2 && mkdir -p "$tmp/plain" && cp "$tmp"/samples/*.txt "$tmp/plain" &&
       for f in "$tmp"/samples/*.wav; do sox "$f" -r 16000 -c 1 -b 16 "$tmp/plain/$(basename "$f")" || return 1; done &&
       MODULES="$tmp/tf" node tools/speech_accuracy.mjs "${1%-accuracy}" "$tmp/plain" ;;
     *-gpu) GPU=1 ONLY="bio-1[0-2]" SIZE="${1%-gpu}" SPEECH="$tmp/samples" node tests/speech.browser.cjs "$html" ;;
