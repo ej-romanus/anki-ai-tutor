@@ -334,7 +334,7 @@
       if (said === 1) return finish(1, 1, "wrong", { message: "Then it comes back soon. Say the card's answer once in your own words before you move on." });
       if (said === 2) return finish(st.hints ? 1 : 2, 1, "partly", { message: "Partly right, so it comes back sooner. Say the part you left out before you move on." });
       st.phase = "depth"; st.best = { hit: S.keywordCheck(answer, st.said, question).hit, miss: [], ratio: 1, same: true, judged: true };
-      return reply({ choices: DEPTHS, message: "Taken as right. How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
+      return reply({ choices: DEPTHS, message: "Taken as right. How deep is it?" });
     }
     // The card beside what was said, for the student to judge
     function compare(/** @type {string} */ lead) {
@@ -348,7 +348,7 @@
       return reply({ message: "Answer first, then compare it with the card." });
     }
     if (!q) {
-      return reply({ message: ask + "Offline tutor (no AI connected). Answer in your own words and I'll check it against the key terms. Type “hint” for a clue (it counts as help), or “1/2/3” after you answer to rate your depth." });
+      return reply({ message: ask + "Offline tutor (no AI connected). Answer in your own words and I'll check it against the key terms. Type “hint” for a clue (it counts as help)." });
     }
     if (DEEPER.test(q)) {
       return reply({ message: "What changes if you reverse the premise? Give a concrete counterexample, then explain where the original answer still holds." });
@@ -370,7 +370,7 @@
     if (verdict === "same") {
       st.tries++; st.phase = "depth";
       st.best = { hit: S.keywordCheck(answer, q, question).hit, miss: [], ratio: 1, same: true };
-      return reply({ choices: DEPTHS, message: "That means the same as the card. How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
+      return reply({ choices: DEPTHS, message: "That means the same as the card. How deep is it?" });
     }
     var wrong = S.contradictions(answer, q);
     // "because they are big", when the card calls something else small: a size on its own
@@ -397,7 +397,7 @@
     var clash = verdict === "clash", number = wrongNumber(terms, all.miss);
     if (all.ratio >= 0.6 && !clash && !number) {
       st.phase = "depth";
-      return reply({ choices: DEPTHS, message: "You covered " + all.hit.length + " of " + N + " key terms" + (all.miss.length ? " (not yet: " + all.miss.slice(0, 5).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ")" : "") + ". How deep is it? Reply 1 = I recalled it, 2 = I could explain why, 3 = I could apply it to a new case." });
+      return reply({ choices: DEPTHS, message: "You covered " + all.hit.length + " of " + N + " key terms" + (all.miss.length ? " (not yet: " + all.miss.slice(0, 5).map(function (/** @type {any} */ t) { return maskWord(t.word); }).join(", ") + ")" : "") + ". How deep is it?" });
     }
     if (st.tries >= 3 && !number && substantial()) return compare("I can't match this to the card by its words, so judge it yourself.\n\n");
     if (st.tries >= 3) return finish(1, 1, "wrong", { message: "That's three tries with " + all.hit.length + " of " + N + " key terms. Reveal the answer and study the gap: it comes back soon." });
