@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# a newer push replaces the run before it, so it doesn't hold up GitHub's few Macs
+concurrency:
+  group: speech-to-text-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   real-recording:
     runs-on: ubuntu-latest

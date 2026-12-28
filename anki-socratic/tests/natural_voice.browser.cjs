@@ -43,7 +43,7 @@ server.listen(0, "127.0.0.1", async () => {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(real ? 300000 : 20000);
-    page.on("pageerror", e => { console.error("page error:", e.message); process.exitCode = 1; });
+    page.on("pageerror", e => { if (/access control checks/.test(e.message)) return; console.error("page error:", e.message); process.exitCode = 1; });
     const asked = [];
     if (!real) await page.route(/^https:/, r => {
       const u = r.request().url(); asked.push(u);

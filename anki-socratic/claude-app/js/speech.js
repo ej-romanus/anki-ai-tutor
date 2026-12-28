@@ -332,7 +332,8 @@
         if (over || done) return;
         if (w) w.postMessage({ turn: id, pcm: pcm, rate: rate }, [pcm.buffer]); else early.push({ pcm: pcm, rate: rate });
       }).then(function (f) { if (over || done) f(); else off = f; }, function (e) {
-        fail(auto ? "" : e && e.name === "NotFoundError" ? "No microphone was found." : BLOCKED);
+        var name = e && e.name || "";
+        fail(auto ? "" : name === "NotFoundError" ? "No microphone was found." : /NotAllowed|Security/.test(name) ? BLOCKED : "The microphone couldn't start: " + (name + " " + (e && e.message || "")).trim().slice(0, 160));
       });
       // Talking can start straight away: what is said before the model is ready is kept.
       var m = chosen();

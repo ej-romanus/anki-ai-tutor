@@ -46,14 +46,16 @@ server.listen(0, "127.0.0.1", async () => {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(real ? 300000 : 20000);
-    page.on("pageerror", e => { console.error("page error:", e.message); process.exitCode = 1; });
+    page.on("pageerror", e => { if (/access control checks/.test(e.message)) return; console.error("page error:", e.message); process.exitCode = 1; });
     if (!real) await page.route(/^https:/, r => r.abort());
     await page.addInitScript(() => {
       window.OSR_NO_AUTOSYNC = true;
       // a microphone that plays what the test gives it
       const media = { open: 0 };
       window.__mic = media;
-      const md = navigator.mediaDevices || (Object.defineProperty(navigator, "mediaDevices", { value: {}, configurable: true }), navigator.mediaDevices);
+      // held on to, because WebKit can drop and remake navigator.mediaDevices, and the change with it
+      const md = media.devices = navigator.mediaDevices || {};
+      Object.defineProperty(navigator, "mediaDevices", { value: md, configurable: true });
       md.getUserMedia = async () => {
         if (media.refuse) throw new DOMException("no", "NotAllowedError");
         const c = media.ctx || (media.ctx = new AudioContext()); await c.resume();

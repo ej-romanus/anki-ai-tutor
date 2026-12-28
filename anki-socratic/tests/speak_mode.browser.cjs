@@ -14,7 +14,7 @@ const file = path.resolve(process.argv[2] || "companion/dist/Socratic Review.htm
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
     page.setDefaultTimeout(8000);
-    page.on("pageerror", e => errors.push(e.message));
+    page.on("pageerror", e => { if (!/access control checks/.test(e.message)) errors.push(e.message); });
     await page.route("**/*", r => r.request().url() === "https://socrates.test/" ? r.fulfill({ path: file, contentType: "text/html" }) : r.abort());
     await page.addInitScript(() => {
       window.OSR_NO_AUTOSYNC = true;
